@@ -1,10 +1,8 @@
 package review
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
-	"maps"
 	"os"
 	"strings"
 	"time"
@@ -152,19 +150,11 @@ func (c *PrereviewController) applyLLMStatus(state *PrereviewState) {
 	c.applyAgentCursor(state)
 }
 
-// OnConnect records the connecting group's Session so broadcast can fan updates
-// out to every open tab of every browser. It also refreshes the status
-// fields from the file: LLMState is not persisted, so the restored connect-time
+// OnConnect refreshes the status fields from the file: LLMState is not persisted, so the restored connect-time
 // state has it blank, and the connect render must reflect the current file (the
 // same value the initial GET/SSR rendered) or a tab that opened mid-work would
 // desync from its own server-rendered DOM.
 func (c *PrereviewController) OnConnect(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
-	c.sessionMu.Lock()
-	if c.sessions == nil {
-		c.sessions = make(map[string]livetemplate.Session)
-	}
-	c.sessions[ctx.GroupID()] = ctx.Session()
-	c.sessionMu.Unlock()
 	c.applyLLMStatus(&state)
 	// Same reasoning as applyLLMStatus above: the view prefs are no longer
 	// lvt:"persist", so the restored connect-time state has them zeroed — reload
@@ -411,32 +401,27 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 	}
 }
 
-// broadcast dispatches action to every open tab of every connected browser (each
-// re-runs it against its own state). A group with no tab open right now
-// (ErrSessionDisconnected) is dropped, not an error: a tab that opens later
-// reads current state on Mount and registers again in OnConnect.
-func (c *PrereviewController) broadcast(action string) {
-	c.sessionMu.Lock()
-	groups := make(map[string]livetemplate.Session, len(c.sessions))
-	maps.Copy(groups, c.sessions)
-	c.sessionMu.Unlock()
-	for group, session := range groups {
-		err := session.TriggerAction(action, nil)
-		switch {
-		case errors.Is(err, livetemplate.ErrSessionDisconnected):
-			c.dropSession(group, session)
-		case err != nil:
-			slog.Warn("broadcast: TriggerAction failed", "action", action, "err", err)
-		}
-	}
+// ReviewTopic is the livetemplate topic every tab subscribes to in Mount, and
+// the only topic the server's ACL admits.
+const ReviewTopic = "review"
+
+// Publisher sends an action to every connection subscribed to a topic:
+// livetemplate's LiveHandler.
+type Publisher interface {
+	Publish(topic, action string, data map[string]interface{}) error
 }
 
-// dropSession forgets group's handle, unless the group reconnected (and stored a
-// new handle) while broadcast was sending.
-func (c *PrereviewController) dropSession(group string, stale livetemplate.Session) {
-	c.sessionMu.Lock()
-	defer c.sessionMu.Unlock()
-	if c.sessions[group] == stale {
-		delete(c.sessions, group)
+// SetLive wires broadcasts to the live handler. Call it once, before serving.
+func (c *PrereviewController) SetLive(p Publisher) { c.live = p }
+
+// broadcast dispatches action to every open tab of every browser, and each tab
+// re-runs it against its own state. With no tab open nothing happens: a tab
+// that opens later reads current state on Mount.
+func (c *PrereviewController) broadcast(action string) {
+	if c.live == nil {
+		return
+	}
+	if err := c.live.Publish(ReviewTopic, action, nil); err != nil {
+		slog.Warn("broadcast: Publish failed", "action", action, "err", err)
 	}
 }

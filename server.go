@@ -259,7 +259,9 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// GET/HEAD for allowlisted asset extensions and serves them from the
 	// repo root; everything else (POSTs, WS upgrades, non-asset paths)
 	// falls through to the LiveHandler unchanged.
-	mux.Handle("/", staticFallback(absRepo, review.WithRequestHost(tmpl.Handle(controller, livetemplate.AsState(initial)))))
+	live := tmpl.Handle(controller, livetemplate.AsState(initial))
+	controller.SetLive(live)
+	mux.Handle("/", staticFallback(absRepo, review.WithRequestHost(live)))
 	registerUsageRoute(mux)
 	if controller.LibraryDir != "" {
 		mux.HandleFunc("/_library-review", guardLibraryRoute(libraryReviewHandler(controller.LibraryDir)))
@@ -601,7 +603,9 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 	mux := http.NewServeMux()
 	// No staticFallback: there is no repo to serve assets from. The live
 	// site's own assets flow through the proxy origin, not this one.
-	mux.Handle("/", review.WithRequestHost(tmpl.Handle(controller, livetemplate.AsState(initial))))
+	live := tmpl.Handle(controller, livetemplate.AsState(initial))
+	controller.SetLive(live)
+	mux.Handle("/", review.WithRequestHost(live))
 	registerUsageRoute(mux)
 
 	uiLn, err := net.Listen("tcp", net.JoinHostPort(bindHost, fmt.Sprintf("%d", port)))
@@ -805,7 +809,15 @@ func agentHome() string {
 // origin allow-list (#65); nil keeps livetemplate's same-origin check. Never
 // DevMode or a permissive check: the origin check is the CSWSH guard.
 func newTemplate(files []string, origins []string, people *review.People) (*livetemplate.Template, error) {
-	opts := []livetemplate.Option{livetemplate.WithParseFiles(files...), livetemplate.WithWebSocketCompression()}
+	opts := []livetemplate.Option{
+		livetemplate.WithParseFiles(files...),
+		livetemplate.WithWebSocketCompression(),
+		// Every tab subscribes to the one review topic for broadcasts; topics are
+		// deny-all by default, so admit exactly that one.
+		livetemplate.WithTopicACL(func(topic, _ string, _ *http.Request) (bool, error) {
+			return topic == review.ReviewTopic, nil
+		}),
+	}
 	if people != nil {
 		// The person becomes ctx.UserID() in every action, fan-out included.
 		opts = append(opts, livetemplate.WithAuthenticator(people))

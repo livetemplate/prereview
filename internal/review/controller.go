@@ -127,19 +127,11 @@ type PrereviewController struct {
 	// at once may each stamp a new explanation.
 	firstSeenMu sync.Mutex
 
-	// sessionMu guards sessions. The controller is a singleton shared by all
-	// sessions, so OnConnect (any connection) writes it while the llm-status
-	// watcher goroutine reads it.
-	sessionMu sync.Mutex
-	// sessions holds one Session handle per connected group (browser), captured in
-	// OnConnect, so broadcast reaches every open tab in every browser: a second
-	// person in a shared session, or a second browser of one person. This bends
-	// the "never store per-user data on the controller" rule above: a handle is
-	// group-scoped and re-resolves the group's live connections at TriggerAction
-	// time. livetemplate's OnDisconnect doesn't say which connection closed, so
-	// broadcast drops a group whose send reports ErrSessionDisconnected; a
-	// browser that comes back re-registers in OnConnect.
-	sessions map[string]livetemplate.Session
+	// live fans broadcasts out to every open tab of every browser: each
+	// connection subscribes to ReviewTopic in Mount, and livetemplate drops a
+	// closed connection's subscription itself. Set once by SetLive before the
+	// server serves; nil (no broadcasts) until then and in unit tests.
+	live Publisher
 
 	// reviewedGen is bumped by checkpointVersions whenever a new non-baseline
 	// version lands — a settled run of reviewed-file edits (#198: quiet for
@@ -453,6 +445,16 @@ func fileMtime(full string) time.Time {
 // list from `git diff` so the user sees current state without restarting
 // the binary.
 func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	// Subscribe here, not in OnConnect: Mount re-runs on a WebSocket reconnect,
+	// so the subscription survives one. On an HTTP GET it only checks the ACL.
+	// A failure is logged, never returned, so it can't blank the page. Unit
+	// tests mount with no context and no publisher: nothing broadcasts there.
+	if ctx != nil && c.live != nil {
+		if err := ctx.Subscribe(ReviewTopic); err != nil {
+			slog.Warn("live updates: subscribe failed", "topic", ReviewTopic, "err", err)
+		}
+	}
+
 	// Reload comments from CSV every Mount. The framework doesn't persist
 	// state.Comments across WebSocket reconnects (it's not lvt:"persist"
 	// tagged, and we don't want it to be — comments can be large).

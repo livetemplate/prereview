@@ -97,7 +97,17 @@ func writeLLMStatusFile(t *testing.T, repo, body string) {
 	}
 }
 
-func TestE2E_LLMStatusMultiTab(t *testing.T) {
+// Two tabs of one browser: one session group, so one cookie jar.
+func TestE2E_LLMStatusMultiTab(t *testing.T) { llmStatusFanOut(t, false) }
+
+// Two separate browsers (two people in a shared review, or one person's phone
+// and laptop): two cookie jars, so two session groups. Both must get the
+// broadcast; before the review topic, only the browser that connected last did.
+func TestE2E_LLMStatusTwoBrowsers(t *testing.T) { llmStatusFanOut(t, true) }
+
+// llmStatusFanOut checks an agent status change reaches two open tabs live. With
+// separateBrowsers the second tab runs in its own browser process.
+func llmStatusFanOut(t *testing.T, separateBrowsers bool) {
 	if runtime.GOOS == "windows" {
 		t.Skip("e2e not supported on windows")
 	}
@@ -123,35 +133,39 @@ func TestE2E_LLMStatusMultiTab(t *testing.T) {
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), allocOpts...)
 	defer allocCancel()
 
-	// Tab 1 owns the browser; tabs 2 and 3 are created from it so they share the
-	// cookie jar (same livetemplate session group = same browser, many tabs).
+	// Tab 1 owns the browser. Tab 2 is created from it, sharing the cookie jar
+	// (same livetemplate session group), or with separateBrowsers from a second
+	// allocator: its own browser process and cookie jar (another group).
 	ctx1, cancel1 := chromedp.NewContext(allocCtx)
 	defer cancel1()
 
-	// Observability (per CLAUDE.md): console + WS frames on tab 1, server stderr
-	// shared, and a per-tab HTML dump on failure.
+	// Observability (per CLAUDE.md): console + WS frames on both tabs, server
+	// stderr shared, and a per-tab HTML dump on failure.
 	var mu sync.Mutex
 	var consoleLines, wsFrames []string
-	chromedp.ListenTarget(ctx1, func(ev any) {
-		mu.Lock()
-		defer mu.Unlock()
-		switch e := ev.(type) {
-		case *cdpruntime.EventConsoleAPICalled:
-			parts := []string{string(e.Type)}
-			for _, a := range e.Args {
-				if a.Value != nil {
-					parts = append(parts, string(a.Value))
-				} else {
-					parts = append(parts, a.Description)
+	listen := func(ctx context.Context, tab string) {
+		chromedp.ListenTarget(ctx, func(ev any) {
+			mu.Lock()
+			defer mu.Unlock()
+			switch e := ev.(type) {
+			case *cdpruntime.EventConsoleAPICalled:
+				parts := []string{tab, string(e.Type)}
+				for _, a := range e.Args {
+					if a.Value != nil {
+						parts = append(parts, string(a.Value))
+					} else {
+						parts = append(parts, a.Description)
+					}
 				}
+				consoleLines = append(consoleLines, strings.Join(parts, " "))
+			case *cdpnetwork.EventWebSocketFrameReceived:
+				wsFrames = append(wsFrames, tab+" recv "+e.Response.PayloadData)
+			case *cdpnetwork.EventWebSocketFrameSent:
+				wsFrames = append(wsFrames, tab+" sent "+e.Response.PayloadData)
 			}
-			consoleLines = append(consoleLines, strings.Join(parts, " "))
-		case *cdpnetwork.EventWebSocketFrameReceived:
-			wsFrames = append(wsFrames, "recv "+e.Response.PayloadData)
-		case *cdpnetwork.EventWebSocketFrameSent:
-			wsFrames = append(wsFrames, "sent "+e.Response.PayloadData)
-		}
-	})
+		})
+	}
+	listen(ctx1, "tab1")
 	diag := func(ctx context.Context) string {
 		var html string
 		// Bounded: never let diagnostics hang the test if the tab is wedged.
@@ -161,8 +175,8 @@ func TestE2E_LLMStatusMultiTab(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		return "\n--- server ---\n" + stderr.String() +
-			"\n--- console (tab1) ---\n" + strings.Join(consoleLines, "\n") +
-			"\n--- ws (tab1) ---\n" + strings.Join(wsFrames, "\n") +
+			"\n--- console ---\n" + strings.Join(consoleLines, "\n") +
+			"\n--- ws ---\n" + strings.Join(wsFrames, "\n") +
 			"\n--- html ---\n" + html
 	}
 
@@ -181,8 +195,15 @@ func TestE2E_LLMStatusMultiTab(t *testing.T) {
 	if err := nav(ctx1); err != nil {
 		t.Fatalf("tab1 nav: %v%s", err, diag(ctx1))
 	}
-	ctx2, cancel2 := chromedp.NewContext(ctx1)
+	parent := ctx1
+	if separateBrowsers {
+		alloc2, allocCancel2 := chromedp.NewExecAllocator(context.Background(), allocOpts...)
+		defer allocCancel2()
+		parent = alloc2
+	}
+	ctx2, cancel2 := chromedp.NewContext(parent)
 	defer cancel2()
+	listen(ctx2, "tab2")
 	if err := nav(ctx2); err != nil {
 		t.Fatalf("tab2 nav: %v%s", err, diag(ctx2))
 	}
@@ -236,7 +257,7 @@ func TestE2E_LLMStatusMultiTab(t *testing.T) {
 
 	mu.Lock()
 	for _, l := range consoleLines {
-		if strings.HasPrefix(l, "error ") {
+		if strings.Contains(l, " error ") {
 			t.Errorf("browser console error: %s", l)
 		}
 	}
