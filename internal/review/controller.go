@@ -127,23 +127,19 @@ type PrereviewController struct {
 	// at once may each stamp a new explanation.
 	firstSeenMu sync.Mutex
 
-	// sessionMu guards session. The controller is a singleton shared by all
+	// sessionMu guards sessions. The controller is a singleton shared by all
 	// sessions, so OnConnect (any connection) writes it while the llm-status
 	// watcher goroutine reads it.
 	sessionMu sync.Mutex
-	// session is the most recent connected group's Session handle, captured in
-	// OnConnect. The watcher uses it to fan llm-status changes out to every open
-	// tab. This deliberately bends the "never store per-user data on the
-	// controller" rule above: a Session is group-scoped, and #78 targets multi-tab
-	// of ONE browser (= one groupID), so a single latest-wins handle is correct
-	// for the whole session — the handle re-resolves live connections at
-	// TriggerAction time, so within one browser latest-wins is a no-op. The only
-	// consequence is multi-*browser* (two groupIDs): the earlier browser stops
-	// getting live fan-out until it reconnects — acceptable for a single-user
-	// local tool, out of scope for #78. There is no OnDisconnect: the watcher
-	// treats ErrSessionDisconnected (no tabs) as a skip, so nothing needs
-	// clearing.
-	session livetemplate.Session
+	// sessions holds one Session handle per connected group (browser), captured in
+	// OnConnect, so broadcast reaches every open tab in every browser: a second
+	// person in a shared session, or a second browser of one person. This bends
+	// the "never store per-user data on the controller" rule above: a handle is
+	// group-scoped and re-resolves the group's live connections at TriggerAction
+	// time. livetemplate's OnDisconnect doesn't say which connection closed, so
+	// broadcast drops a group whose send reports ErrSessionDisconnected; a
+	// browser that comes back re-registers in OnConnect.
+	sessions map[string]livetemplate.Session
 
 	// reviewedGen is bumped by checkpointVersions whenever a new non-baseline
 	// version lands — a settled run of reviewed-file edits (#198: quiet for

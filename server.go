@@ -29,7 +29,7 @@ import (
 
 // externalURL, when set, adds the live site to the review (#114): the session
 // fronts it through the reverse proxy as runExternal does, alongside the files.
-func run(repo, base, host string, explicitHost, explicitBase bool, port int, publicURL string, agentMode bool, skillSyncs []skills.ClientSync, out string, replace bool, externalURL string, noExternal bool) error {
+func run(repo, base, host string, explicitHost, explicitBase bool, port int, publicURL string, agentMode bool, skillSyncs []skills.ClientSync, out string, replace bool, externalURL string, noExternal bool, shared sharedOptions) error {
 	var target *url.URL
 	if externalURL != "" {
 		var err error
@@ -56,6 +56,16 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// .prereview/ store and every filepath.Join(absRepo, relPath) stay
 	// valid whether the path was a repo, a loose dir, or a single file.
 	absRepo = tgt.RepoPath
+
+	// A shared review names each person by the proxy's header, which is only
+	// trustworthy on loopback (main refused --host already).
+	var people *review.People
+	if shared.on() {
+		if people, err = resolvePeople(absRepo, shared); err != nil {
+			return err
+		}
+		host, explicitHost = sharedBindHost, true
+	}
 
 	// Clean working tree + no explicit --base: the HEAD diff is empty and there
 	// is nothing to review, so diff against the empty tree instead — every
@@ -150,7 +160,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		fmt.Fprintf(os.Stderr, "prereview: %s\n", warn)
 	}
 
-	tmpl, err := newTemplate(tmplFiles, netaddr.AllowedOrigins(publicURL, bindHost, tsIP, magicDNS, port))
+	tmpl, err := newTemplate(tmplFiles, netaddr.AllowedOrigins(publicURL, bindHost, tsIP, magicDNS, port), people)
 	if err != nil {
 		return fmt.Errorf("livetemplate.New: %w", err)
 	}
@@ -267,8 +277,13 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		return err
 	}
 
+	var handler http.Handler = guardedHandler(token, mux, staticFallback(absRepo, http.NotFoundHandler()))
+	if people != nil {
+		handler = people.Require(handler)
+		reportPeople(os.Stderr, people)
+	}
 	srv := &http.Server{
-		Handler:           guardedHandler(token, mux, staticFallback(absRepo, http.NotFoundHandler())),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 
@@ -537,7 +552,7 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 		return fmt.Errorf("stage templates: %w", err)
 	}
 	defer cleanup()
-	tmpl, err := newTemplate(tmplFiles, nil)
+	tmpl, err := newTemplate(tmplFiles, nil, nil)
 	if err != nil {
 		return fmt.Errorf("livetemplate.New: %w", err)
 	}
@@ -788,8 +803,12 @@ func agentHome() string {
 // win on the phone-over-Tailscale path. origins, when set, is the WebSocket
 // origin allow-list (#65); nil keeps livetemplate's same-origin check. Never
 // DevMode or a permissive check: the origin check is the CSWSH guard.
-func newTemplate(files []string, origins []string) (*livetemplate.Template, error) {
+func newTemplate(files []string, origins []string, people *review.People) (*livetemplate.Template, error) {
 	opts := []livetemplate.Option{livetemplate.WithParseFiles(files...), livetemplate.WithWebSocketCompression()}
+	if people != nil {
+		// The person becomes ctx.UserID() in every action, fan-out included.
+		opts = append(opts, livetemplate.WithAuthenticator(people))
+	}
 	if len(origins) > 0 {
 		opts = append(opts, livetemplate.WithAllowedOrigins(origins))
 	}

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/livetemplate/livetemplate"
 )
 
 // newStatusController returns a controller whose store lives under a fresh temp
@@ -233,7 +235,7 @@ func TestWatchLLMStatusFiresOnChangeOnly(t *testing.T) {
 	c, sp := newStatusController(t)
 	fs := &fakeSession{actions: make(chan string, 8)}
 	c.sessionMu.Lock()
-	c.session = fs
+	c.sessions = map[string]livetemplate.Session{"g": fs}
 	c.sessionMu.Unlock()
 
 	stop := make(chan struct{})

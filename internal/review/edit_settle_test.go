@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/livetemplate/livetemplate"
 )
 
 type settleHarness struct {
@@ -74,7 +76,7 @@ func newSettleHarness(t *testing.T, settle time.Duration, extra ...string) *sett
 			}
 		}
 	}()
-	c.session = fs
+	c.sessions = map[string]livetemplate.Session{"g": fs}
 	go func() { c.WatchLLMStatus(stop, 10*time.Millisecond); close(exited) }()
 	// Wait for the watcher to return: cleanups run LIFO, so the EditSettle restore
 	// above runs next and would race a watcher still mid-tick.
