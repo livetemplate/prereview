@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 
 	"github.com/livetemplate/prereview/internal/review"
 )
@@ -46,18 +48,22 @@ func (o sharedOptions) check(explicitHost bool, external string) error {
 // --user-header, else from the team settings on the default branch, and the
 // login map from people.yml.
 func resolvePeople(repo string, o sharedOptions) (*review.People, error) {
+	team := review.OpenTeam(repo)
 	header, source := o.userHeader, "--user-header"
 	if header == "" {
-		settings, ok, err := review.LoadTeamSettings(repo)
+		settings, ok, err := team.Settings()
 		if err != nil {
 			return nil, err
 		}
 		if !ok || settings.IdentityHeader == "" {
 			return nil, fmt.Errorf("--shared needs the header your team's proxy names people with: set identity_header in %s on the default branch, or pass --user-header", review.TeamSettingsFile)
 		}
+		if !slices.ContainsFunc(review.KnownIdentityHeaders, func(h string) bool { return strings.EqualFold(h, settings.IdentityHeader) }) {
+			return nil, fmt.Errorf("%s names identity_header %q, which isn't a header prereview knows a proxy to overwrite (%s). If your proxy sets and overwrites it, pass --user-header %s", review.TeamSettingsFile, settings.IdentityHeader, strings.Join(review.KnownIdentityHeaders, ", "), settings.IdentityHeader)
+		}
 		header, source = settings.IdentityHeader, review.TeamSettingsFile
 	}
-	logins, err := review.LoadPeopleMap(repo)
+	logins, err := team.People()
 	if err != nil {
 		return nil, err
 	}

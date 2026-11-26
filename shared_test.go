@@ -96,6 +96,13 @@ func TestTeamSettings_Header(t *testing.T) {
 		t.Fatalf("no header anywhere: err = %v, want one naming identity_header", err)
 	}
 
+	// A header a browser sets freely is refused from the repo; the host may
+	// still name it with --user-header.
+	_, err = resolvePeople(sharedRepo(t, "identity_header: User-Agent\n"), sharedOptions{shared: true, owner: "ravi"})
+	if err == nil || !strings.Contains(err.Error(), "--user-header User-Agent") {
+		t.Fatalf("repo names User-Agent: err = %v, want a refusal pointing at --user-header", err)
+	}
+
 	_, err = resolvePeople(sharedRepo(t, "identity_header: [a, b]\n"), sharedOptions{shared: true, owner: "ravi"})
 	if err == nil || !strings.Contains(err.Error(), "line 1") {
 		t.Fatalf("malformed settings: err = %v, want one naming the line", err)

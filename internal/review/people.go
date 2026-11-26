@@ -25,16 +25,30 @@ type People struct {
 	// logins maps a lower-cased header value to a platform login
 	// (.prereview-team/people.yml).
 	logins map[string]string
+	// mapped holds the lower-cased logins people.yml maps to, and the owner's. An
+	// unmapped header value equal to one of them is refused: it would pass as
+	// that person.
+	mapped map[string]bool
 }
 
 // NewPeople builds the identity config. logins comes from people.yml and may be
 // nil; its keys are matched without regard to case.
 func NewPeople(header, source, owner string, logins map[string]string) *People {
-	folded := make(map[string]string, len(logins))
+	p := &People{Header: header, Source: source, Owner: owner,
+		logins: make(map[string]string, len(logins)), mapped: make(map[string]bool, len(logins))}
 	for k, v := range logins {
-		folded[strings.ToLower(strings.TrimSpace(k))] = strings.TrimSpace(v)
+		if login := strings.TrimSpace(v); login != "" {
+			p.logins[strings.ToLower(strings.TrimSpace(k))] = login
+			p.mapped[strings.ToLower(login)] = true
+		}
 	}
-	return &People{Header: header, Source: source, Owner: owner, logins: folded}
+	// The owner's login is reserved too, once people.yml maps anyone: the host's
+	// own proxy identity must then be mapped to it, so a stranger whose proxy
+	// name happens to equal it can't pass as the host.
+	if owner != "" && len(p.logins) > 0 {
+		p.mapped[strings.ToLower(owner)] = true
+	}
+	return p
 }
 
 // errNoPerson is Identify's error for a request without the identity header.
@@ -42,19 +56,28 @@ func NewPeople(header, source, owner string, logins map[string]string) *People {
 // this only fires if a route skips Require.
 var errNoPerson = errors.New("prereview: request has no identity header")
 
+// wordDecoder decodes RFC 2047 values; it holds no state, so one is shared.
+var wordDecoder mime.WordDecoder
+
 // Login turns a raw header value into the person's id: their platform login when
 // people.yml maps it, else the value itself. Tailscale Q-encodes a non-ASCII
-// login (RFC 2047), so the value is decoded first. "" means no person.
+// login (RFC 2047), so the value is decoded first. "" means no person, including
+// an unmapped value that equals a login people.yml maps to: the proxy's names
+// and the platform's logins are different namespaces, and such a value would
+// otherwise pass as that teammate.
 func (p *People) Login(raw string) string {
 	v := strings.TrimSpace(raw)
-	if dec, err := new(mime.WordDecoder).DecodeHeader(v); err == nil {
+	if dec, err := wordDecoder.DecodeHeader(v); err == nil {
 		v = strings.TrimSpace(dec)
 	}
 	if v == "" {
 		return ""
 	}
-	if login, ok := p.logins[strings.ToLower(v)]; ok && login != "" {
+	if login, ok := p.logins[strings.ToLower(v)]; ok {
 		return login
+	}
+	if p.mapped[strings.ToLower(v)] {
+		return ""
 	}
 	return v
 }

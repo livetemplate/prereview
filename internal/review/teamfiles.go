@@ -24,6 +24,22 @@ const TeamSettingsFile = TeamDir + "/settings.yml"
 // lsRemoteTimeout bounds the network fallback in defaultBranchRef.
 const lsRemoteTimeout = 10 * time.Second
 
+// KnownIdentityHeaders are headers that common identity-aware proxies set and
+// overwrite: Tailscale Serve, oauth2-proxy, Cloudflare Access, and the
+// Remote-User family (Authelia, Authentik, Caddy, nginx auth_request). Team
+// settings may only name one of these; any other header must come from
+// --user-header, so a cloned repo can't name a header a browser sets freely.
+var KnownIdentityHeaders = []string{
+	"Tailscale-User-Login",
+	"X-Forwarded-User",
+	"X-Forwarded-Email",
+	"X-Auth-Request-User",
+	"X-Auth-Request-Email",
+	"Cf-Access-Authenticated-User-Email",
+	"Remote-User",
+	"X-Remote-User",
+}
+
 // TeamSettings is .prereview-team/settings.yml. Each workstream adds the keys it
 // reads; unknown keys are ignored, so an older prereview reads a newer file.
 type TeamSettings struct {
@@ -31,16 +47,23 @@ type TeamSettings struct {
 	IdentityHeader string `yaml:"identity_header"`
 }
 
-// ReadTeamFile returns .prereview-team/<name> as committed on the remote's
-// default branch, as last fetched. ok is false when there is no remote, no
-// default branch or no such file: the team has no such setting. prereview
-// doesn't fetch, so a change merged since the last fetch is not seen yet.
-func ReadTeamFile(repo, name string) (data []byte, ok bool) {
-	ref := defaultBranchRef(repo)
-	if ref == "" {
+// Team reads the team files of one repo as committed on the remote's default
+// branch, as last fetched. prereview doesn't fetch, so a change merged since
+// the last fetch is not seen yet. The branch is looked up once, in OpenTeam,
+// because the lookup may ask the network.
+type Team struct{ repo, ref string }
+
+// OpenTeam finds repo's default branch. A repo with no remote or no default
+// branch has no team files.
+func OpenTeam(repo string) Team { return Team{repo: repo, ref: defaultBranchRef(repo)} }
+
+// read returns .prereview-team/<name>. ok is false when there is no default
+// branch or no such file: the team has no such setting.
+func (t Team) read(name string) (data []byte, ok bool) {
+	if t.ref == "" {
 		return nil, false
 	}
-	out, err := exec.Command("git", "-C", repo, "show", ref+":"+TeamDir+"/"+name).Output()
+	out, err := exec.Command("git", "-C", t.repo, "show", t.ref+":"+TeamDir+"/"+name).Output()
 	if err != nil {
 		return nil, false
 	}
@@ -75,10 +98,10 @@ func defaultBranchRef(repo string) string {
 	return ""
 }
 
-// LoadTeamSettings parses the team settings file. ok is false when the team has
-// none; a malformed file is an error naming the line at fault.
-func LoadTeamSettings(repo string) (s TeamSettings, ok bool, err error) {
-	data, ok := ReadTeamFile(repo, "settings.yml")
+// Settings parses the team settings file. ok is false when the team has none;
+// a malformed file is an error naming the line at fault.
+func (t Team) Settings() (s TeamSettings, ok bool, err error) {
+	data, ok := t.read("settings.yml")
 	if !ok {
 		return s, false, nil
 	}
@@ -88,10 +111,10 @@ func LoadTeamSettings(repo string) (s TeamSettings, ok bool, err error) {
 	return s, true, nil
 }
 
-// LoadPeopleMap parses .prereview-team/people.yml: header values mapped to
-// platform logins. A team without the file maps nobody.
-func LoadPeopleMap(repo string) (map[string]string, error) {
-	data, ok := ReadTeamFile(repo, "people.yml")
+// People parses .prereview-team/people.yml: header values mapped to platform
+// logins. A team without the file maps nobody.
+func (t Team) People() (map[string]string, error) {
+	data, ok := t.read("people.yml")
 	if !ok {
 		return nil, nil
 	}

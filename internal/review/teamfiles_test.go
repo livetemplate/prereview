@@ -43,9 +43,9 @@ func TestTeamSettings_DefaultBranchOnly(t *testing.T) {
 	clone := teamClone(t, map[string]string{"settings.yml": "identity_header: Tailscale-User-Login\nmin_people: 3\n"})
 	onBranch(t, clone, map[string]string{"settings.yml": "identity_header: X-Forged\n"})
 
-	s, ok, err := LoadTeamSettings(clone)
+	s, ok, err := OpenTeam(clone).Settings()
 	if err != nil || !ok {
-		t.Fatalf("LoadTeamSettings: ok=%v err=%v", ok, err)
+		t.Fatalf("Settings: ok=%v err=%v", ok, err)
 	}
 	if s.IdentityHeader != "Tailscale-User-Login" {
 		t.Fatalf("header = %q, want the default branch's, not the branch edit", s.IdentityHeader)
@@ -56,16 +56,16 @@ func TestTeamSettings_NoneAndMalformed(t *testing.T) {
 	// No remote at all: no team settings, and no error.
 	lone := t.TempDir()
 	gitIn(t, lone, "init", "-q")
-	if _, ok, err := LoadTeamSettings(lone); ok || err != nil {
+	if _, ok, err := OpenTeam(lone).Settings(); ok || err != nil {
 		t.Fatalf("no remote: ok=%v err=%v, want none", ok, err)
 	}
 	// A remote without the file: none.
-	if _, ok, err := LoadTeamSettings(teamClone(t, nil)); ok || err != nil {
+	if _, ok, err := OpenTeam(teamClone(t, nil)).Settings(); ok || err != nil {
 		t.Fatalf("no file: ok=%v err=%v, want none", ok, err)
 	}
 	// A malformed file is an error that names the file and the line.
 	bad := teamClone(t, map[string]string{"settings.yml": "auto_propose: true\nidentity_header: [a, b]\n"})
-	_, _, err := LoadTeamSettings(bad)
+	_, _, err := OpenTeam(bad).Settings()
 	if err == nil || !strings.Contains(err.Error(), "settings.yml") || !strings.Contains(err.Error(), "line 2") {
 		t.Fatalf("malformed: err = %v, want one naming settings.yml and line 2", err)
 	}
@@ -75,11 +75,11 @@ func TestPeopleMap_ProxyToLogin(t *testing.T) {
 	clone := teamClone(t, map[string]string{"people.yml": "people:\n  Sara@Acme.dev: sara\n  ravi@acme.dev: ravi\n  ravi@gmail.com: ravi\n"})
 	onBranch(t, clone, map[string]string{"people.yml": "people:\n  sneaky@acme.dev: sara\n"})
 
-	logins, err := LoadPeopleMap(clone)
+	logins, err := OpenTeam(clone).People()
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := NewPeople("Tailscale-User-Login", "test", "ravi", logins)
+	p := NewPeople("Tailscale-User-Login", "test", "owner", logins)
 	for raw, want := range map[string]string{
 		"sara@acme.dev":   "sara",            // mapped, whatever the case
 		"RAVI@ACME.DEV":   "ravi",            // case again
@@ -88,6 +88,9 @@ func TestPeopleMap_ProxyToLogin(t *testing.T) {
 		"sneaky@acme.dev": "sneaky@acme.dev", // only on a branch: ignored
 		"=?utf-8?q?j=C3=B6rg@acme.dev?=": "jörg@acme.dev", // Tailscale's RFC 2047 encoding
 		"  ": "",
+		"sara":  "", // unmapped, but equal to a mapped login: would pass as sara
+		"SARA":  "", // whatever the case
+		"owner": "", // unmapped, but equal to the host's login
 	} {
 		if got := p.Login(raw); got != want {
 			t.Errorf("Login(%q) = %q, want %q", raw, got, want)
