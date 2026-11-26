@@ -61,9 +61,11 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// trustworthy on loopback (main refused --host already).
 	var people *review.People
 	if shared.on() {
-		if people, err = resolvePeople(absRepo, shared); err != nil {
+		var source string
+		if people, source, err = resolvePeople(absRepo, shared); err != nil {
 			return err
 		}
+		reportPeople(os.Stderr, people, source)
 		host, explicitHost = sharedBindHost, true
 	}
 
@@ -280,7 +282,6 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	var handler http.Handler = guardedHandler(token, mux, staticFallback(absRepo, http.NotFoundHandler()))
 	if people != nil {
 		handler = people.Require(handler)
-		reportPeople(os.Stderr, people)
 	}
 	srv := &http.Server{
 		Handler:           handler,

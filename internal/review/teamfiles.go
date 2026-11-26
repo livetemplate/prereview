@@ -1,7 +1,6 @@
 package review
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -10,16 +9,17 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/livetemplate/prereview/gitdiff"
 )
 
-// TeamDir is the repo directory that holds the team's settings and taste
+// teamDir is the repo directory that holds the team's settings and taste
 // profile. prereview reads it from the default branch only, so a branch that
 // edits it changes nothing until the edit is merged.
-const TeamDir = ".prereview-team"
+const teamDir = ".prereview-team"
 
-// TeamSettingsFile is the team settings file's display path, as the startup line
-// names it.
-const TeamSettingsFile = TeamDir + "/settings.yml"
+// TeamSettingsFile is the team settings file's path in the repo.
+const TeamSettingsFile = teamDir + "/settings.yml"
 
 // lsRemoteTimeout bounds the network fallback in defaultBranchRef.
 const lsRemoteTimeout = 10 * time.Second
@@ -57,24 +57,46 @@ type Team struct{ repo, ref string }
 // branch has no team files.
 func OpenTeam(repo string) Team { return Team{repo: repo, ref: defaultBranchRef(repo)} }
 
-// read returns .prereview-team/<name>. ok is false when there is no default
-// branch or no such file: the team has no such setting.
-func (t Team) read(name string) (data []byte, ok bool) {
+// load decodes .prereview-team/<name> into v. A missing file (or no default
+// branch) leaves v as it is: the team has no such setting. A malformed file is
+// an error naming the file and the line at fault.
+func (t Team) load(name string, v any) error {
 	if t.ref == "" {
-		return nil, false
+		return nil
 	}
-	out, err := exec.Command("git", "-C", t.repo, "show", t.ref+":"+TeamDir+"/"+name).Output()
+	path := teamDir + "/" + name
+	data, err := gitdiff.ShowFile(t.repo, t.ref, path)
 	if err != nil {
-		return nil, false
+		return nil
 	}
-	return out, true
+	if err := yaml.Unmarshal(data, v); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+// Settings parses the team settings file; a team without one has zero settings.
+func (t Team) Settings() (TeamSettings, error) {
+	var s TeamSettings
+	err := t.load("settings.yml", &s)
+	return s, err
+}
+
+// People parses .prereview-team/people.yml: header values mapped to platform
+// logins. A team without the file maps nobody.
+func (t Team) People() (map[string]string, error) {
+	var f struct {
+		People map[string]string `yaml:"people"`
+	}
+	err := t.load("people.yml", &f)
+	return f.People, err
 }
 
 // defaultBranchRef names the remote's default branch: origin/HEAD, which a clone
 // (and a fetch on a current git) sets, else the branch `git ls-remote --symref`
 // reports as the remote's HEAD. "" when there is neither.
 func defaultBranchRef(repo string) string {
-	if err := exec.Command("git", "-C", repo, "rev-parse", "--verify", "--quiet", "origin/HEAD").Run(); err == nil {
+	if gitdiff.ResolveRef(repo, "origin/HEAD") != "" {
 		return "origin/HEAD"
 	}
 	// ls-remote asks the network: never prompt for credentials, and give up
@@ -87,51 +109,10 @@ func defaultBranchRef(repo string) string {
 	if err != nil {
 		return ""
 	}
-	// "ref: refs/heads/main\tHEAD"
-	for _, line := range strings.Split(string(out), "\n") {
-		if rest, found := strings.CutPrefix(line, "ref: refs/heads/"); found {
-			if branch, _, found := strings.Cut(rest, "\t"); found {
-				return "origin/" + branch
-			}
-		}
+	// The first line is "ref: refs/heads/main\tHEAD".
+	line, _, _ := strings.Cut(string(out), "\t")
+	if branch, ok := strings.CutPrefix(line, "ref: refs/heads/"); ok {
+		return "origin/" + branch
 	}
 	return ""
-}
-
-// Settings parses the team settings file. ok is false when the team has none;
-// a malformed file is an error naming the line at fault.
-func (t Team) Settings() (s TeamSettings, ok bool, err error) {
-	data, ok := t.read("settings.yml")
-	if !ok {
-		return s, false, nil
-	}
-	if err := decodeTeamYAML(data, &s); err != nil {
-		return s, true, fmt.Errorf("%s: %w", TeamSettingsFile, err)
-	}
-	return s, true, nil
-}
-
-// People parses .prereview-team/people.yml: header values mapped to platform
-// logins. A team without the file maps nobody.
-func (t Team) People() (map[string]string, error) {
-	data, ok := t.read("people.yml")
-	if !ok {
-		return nil, nil
-	}
-	var f struct {
-		People map[string]string `yaml:"people"`
-	}
-	if err := decodeTeamYAML(data, &f); err != nil {
-		return nil, fmt.Errorf("%s/people.yml: %w", TeamDir, err)
-	}
-	return f.People, nil
-}
-
-// decodeTeamYAML decodes one team file, tolerating unknown keys and an empty
-// file. yaml.v3's errors already name the line.
-func decodeTeamYAML(data []byte, v any) error {
-	if len(bytes.TrimSpace(data)) == 0 {
-		return nil
-	}
-	return yaml.Unmarshal(data, v)
 }

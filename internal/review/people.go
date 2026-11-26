@@ -15,11 +15,13 @@ import (
 // browser sent. prereview only trusts that header because a shared session binds
 // to loopback, so every request reaches it through the proxy.
 type People struct {
+	// AnonymousAuthenticator supplies GetSessionGroup: one session group per
+	// browser, as without --shared, so the lvt:"persist" fields (drafts,
+	// selection, toggled rows) stay per device rather than being shared between
+	// one person's phone and laptop. People's own Identify takes precedence.
+	livetemplate.AnonymousAuthenticator
 	// Header is the request header that names the person.
 	Header string
-	// Source says where Header came from, for the startup line: "--user-header"
-	// or the team settings file.
-	Source string
 	// Owner is the host's platform login: whose personal taste profile learns.
 	Owner string
 	// logins maps a lower-cased header value to a platform login
@@ -33,8 +35,8 @@ type People struct {
 
 // NewPeople builds the identity config. logins comes from people.yml and may be
 // nil; its keys are matched without regard to case.
-func NewPeople(header, source, owner string, logins map[string]string) *People {
-	p := &People{Header: header, Source: source, Owner: owner,
+func NewPeople(header, owner string, logins map[string]string) *People {
+	p := &People{Header: header, Owner: owner,
 		logins: make(map[string]string, len(logins)), mapped: make(map[string]bool, len(logins))}
 	for k, v := range logins {
 		if login := strings.TrimSpace(v); login != "" {
@@ -92,13 +94,6 @@ func (p *People) Identify(r *http.Request) (string, error) {
 		return who, nil
 	}
 	return "", errNoPerson
-}
-
-// GetSessionGroup keeps one session group per browser, as without --shared: the
-// lvt:"persist" fields (drafts, selection, toggled rows) stay per device rather
-// than being shared between one person's phone and laptop.
-func (p *People) GetSessionGroup(r *http.Request, userID string) (string, error) {
-	return (&livetemplate.AnonymousAuthenticator{}).GetSessionGroup(r, userID)
 }
 
 // Require refuses any request without the identity header with 403, before it

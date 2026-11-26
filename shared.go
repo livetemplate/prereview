@@ -46,32 +46,32 @@ func (o sharedOptions) check(explicitHost bool, external string) error {
 
 // resolvePeople builds the identity config for repo: the header from
 // --user-header, else from the team settings on the default branch, and the
-// login map from people.yml.
-func resolvePeople(repo string, o sharedOptions) (*review.People, error) {
+// login map from people.yml. source says where the header came from.
+func resolvePeople(repo string, o sharedOptions) (people *review.People, source string, err error) {
 	team := review.OpenTeam(repo)
 	header, source := o.userHeader, "--user-header"
 	if header == "" {
-		settings, ok, err := team.Settings()
+		settings, err := team.Settings()
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		if !ok || settings.IdentityHeader == "" {
-			return nil, fmt.Errorf("--shared needs the header your team's proxy names people with: set identity_header in %s on the default branch, or pass --user-header", review.TeamSettingsFile)
+		if settings.IdentityHeader == "" {
+			return nil, "", fmt.Errorf("--shared needs the header your team's proxy names people with: set identity_header in %s on the default branch, or pass --user-header", review.TeamSettingsFile)
 		}
 		if !slices.ContainsFunc(review.KnownIdentityHeaders, func(h string) bool { return strings.EqualFold(h, settings.IdentityHeader) }) {
-			return nil, fmt.Errorf("%s names identity_header %q, which isn't a header prereview knows a proxy to overwrite (%s). If your proxy sets and overwrites it, pass --user-header %s", review.TeamSettingsFile, settings.IdentityHeader, strings.Join(review.KnownIdentityHeaders, ", "), settings.IdentityHeader)
+			return nil, "", fmt.Errorf("%s names identity_header %q, which isn't a header prereview knows a proxy to overwrite (%s). If your proxy sets and overwrites it, pass --user-header %s", review.TeamSettingsFile, settings.IdentityHeader, strings.Join(review.KnownIdentityHeaders, ", "), settings.IdentityHeader)
 		}
 		header, source = settings.IdentityHeader, review.TeamSettingsFile
 	}
 	logins, err := team.People()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return review.NewPeople(header, source, o.owner, logins), nil
+	return review.NewPeople(header, o.owner, logins), source, nil
 }
 
 // reportPeople prints the trust a shared session runs on, so the host can check
 // the header is the one their proxy overwrites.
-func reportPeople(w io.Writer, p *review.People) {
-	fmt.Fprintf(w, "prereview: shared review: people are named by the %s header (from %s); host %s\n", p.Header, p.Source, p.Owner)
+func reportPeople(w io.Writer, p *review.People, source string) {
+	fmt.Fprintf(w, "prereview: shared review: people are named by the %s header (from %s); host %s\n", p.Header, source, p.Owner)
 }

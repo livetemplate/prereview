@@ -17,35 +17,37 @@ func teamClone(t *testing.T, team map[string]string) string {
 	up := filepath.Join(root, "up")
 	gitIn(t, root, "init", "-q", "-b", "main", up)
 	writeAt(t, up, "README.md", "x")
-	for name, body := range team {
-		writeAt(t, up, TeamDir+"/"+name, body)
-	}
-	gitIn(t, up, "add", "-A")
-	gitIn(t, up, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "seed")
+	commitTeam(t, up, team, "seed")
 	clone := filepath.Join(root, "clone")
 	gitIn(t, root, "clone", "-q", up, clone)
 	return clone
 }
 
-// onBranch commits files to a new branch of clone and checks it out, so the
-// working tree differs from the default branch.
+// onBranch commits team files to a new branch of clone and checks it out, so
+// the working tree differs from the default branch.
 func onBranch(t *testing.T, clone string, team map[string]string) {
 	t.Helper()
 	gitIn(t, clone, "checkout", "-q", "-b", "edit")
+	commitTeam(t, clone, team, "branch edit")
+}
+
+// commitTeam writes team files under .prereview-team/ in dir and commits them.
+func commitTeam(t *testing.T, dir string, team map[string]string, msg string) {
+	t.Helper()
 	for name, body := range team {
-		writeAt(t, clone, TeamDir+"/"+name, body)
+		writeAt(t, dir, teamDir+"/"+name, body)
 	}
-	gitIn(t, clone, "add", "-A")
-	gitIn(t, clone, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "branch edit")
+	gitIn(t, dir, "add", "-A")
+	gitIn(t, dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", msg)
 }
 
 func TestTeamSettings_DefaultBranchOnly(t *testing.T) {
 	clone := teamClone(t, map[string]string{"settings.yml": "identity_header: Tailscale-User-Login\nmin_people: 3\n"})
 	onBranch(t, clone, map[string]string{"settings.yml": "identity_header: X-Forged\n"})
 
-	s, ok, err := OpenTeam(clone).Settings()
-	if err != nil || !ok {
-		t.Fatalf("Settings: ok=%v err=%v", ok, err)
+	s, err := OpenTeam(clone).Settings()
+	if err != nil {
+		t.Fatal(err)
 	}
 	if s.IdentityHeader != "Tailscale-User-Login" {
 		t.Fatalf("header = %q, want the default branch's, not the branch edit", s.IdentityHeader)
@@ -56,16 +58,16 @@ func TestTeamSettings_NoneAndMalformed(t *testing.T) {
 	// No remote at all: no team settings, and no error.
 	lone := t.TempDir()
 	gitIn(t, lone, "init", "-q")
-	if _, ok, err := OpenTeam(lone).Settings(); ok || err != nil {
-		t.Fatalf("no remote: ok=%v err=%v, want none", ok, err)
+	if s, err := OpenTeam(lone).Settings(); s != (TeamSettings{}) || err != nil {
+		t.Fatalf("no remote: %+v, %v; want none", s, err)
 	}
 	// A remote without the file: none.
-	if _, ok, err := OpenTeam(teamClone(t, nil)).Settings(); ok || err != nil {
-		t.Fatalf("no file: ok=%v err=%v, want none", ok, err)
+	if s, err := OpenTeam(teamClone(t, nil)).Settings(); s != (TeamSettings{}) || err != nil {
+		t.Fatalf("no file: %+v, %v; want none", s, err)
 	}
 	// A malformed file is an error that names the file and the line.
 	bad := teamClone(t, map[string]string{"settings.yml": "auto_propose: true\nidentity_header: [a, b]\n"})
-	_, _, err := OpenTeam(bad).Settings()
+	_, err := OpenTeam(bad).Settings()
 	if err == nil || !strings.Contains(err.Error(), "settings.yml") || !strings.Contains(err.Error(), "line 2") {
 		t.Fatalf("malformed: err = %v, want one naming settings.yml and line 2", err)
 	}
@@ -79,7 +81,7 @@ func TestPeopleMap_ProxyToLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := NewPeople("Tailscale-User-Login", "test", "owner", logins)
+	p := NewPeople("Tailscale-User-Login", "owner", logins)
 	for raw, want := range map[string]string{
 		"sara@acme.dev":   "sara",            // mapped, whatever the case
 		"RAVI@ACME.DEV":   "ravi",            // case again
@@ -99,7 +101,7 @@ func TestPeopleMap_ProxyToLogin(t *testing.T) {
 }
 
 func TestPeople_RequireAndIdentify(t *testing.T) {
-	p := NewPeople("Tailscale-User-Login", "test", "ravi", nil)
+	p := NewPeople("Tailscale-User-Login", "ravi", nil)
 	reached := ""
 	h := p.Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reached, _ = p.Identify(r)

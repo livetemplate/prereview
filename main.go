@@ -365,8 +365,8 @@ func main() {
 		return
 	}
 
-	people := sharedOptions{shared: *shared, userHeader: *userHeader, owner: *owner}
-	if err := people.check(explicitHost, *external); err != nil {
+	sharedOpts := sharedOptions{shared: *shared, userHeader: *userHeader, owner: *owner}
+	if err := sharedOpts.check(explicitHost, *external); err != nil {
 		fmt.Fprintf(os.Stderr, "prereview: %v\n", err)
 		os.Exit(2)
 	}
@@ -490,7 +490,7 @@ func main() {
 		return
 	}
 
-	if err := run(reviewPath(flag.Args()), *base, *host, explicitHost, explicitBase, listenPort, pubURL, agentMode, skillSyncs, *out, *replace, *external, *noExternal, people); err != nil {
+	if err := run(reviewPath(flag.Args()), *base, *host, explicitHost, explicitBase, listenPort, pubURL, agentMode, skillSyncs, *out, *replace, *external, *noExternal, sharedOpts); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
