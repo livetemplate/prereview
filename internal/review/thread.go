@@ -52,7 +52,9 @@ const (
 //
 // A reply imported from a remote copy of the doc (#209) is a reviewer entry
 // (so it hands the comment back to the agent), with the remote author's Name
-// and its RemoteID; the server writes it at drain time.
+// and its RemoteID; the server writes it at drain time. A reviewer reply left
+// here in a shared review carries the person's login in Name and no RemoteID:
+// RemoteID, not Name, is what marks an entry as imported.
 type ThreadEntry struct {
 	TargetID string `json:"target_id"`
 	Author   string `json:"author"`
@@ -66,7 +68,7 @@ type ThreadEntry struct {
 }
 
 // Who is how the card names the entry's author: the remote author of an
-// imported reply, else agent or reviewer.
+// imported reply or the person in a shared review, else agent or reviewer.
 func (e ThreadEntry) Who() string {
 	if e.Name != "" {
 		return e.Name
@@ -221,9 +223,10 @@ func threadActionable(settled, resolved bool, thread []ThreadEntry) bool {
 
 // appendReviewerReply records a reviewer's thread entry in the server-owned
 // reviewer-replies.jsonl (append-only, mirroring processed.go's appendMark). at is a
-// nanosecond timestamp so it sorts against the agent's replies.
-func appendReviewerReply(csvPath, targetID, body string, at int64) error {
-	line, err := json.Marshal(ThreadEntry{TargetID: targetID, Author: AuthorReviewer, Body: body, At: at})
+// nanosecond timestamp so it sorts against the agent's replies. person is who wrote
+// it in a shared review, kept in Name; "" otherwise.
+func appendReviewerReply(csvPath, targetID, person, body string, at int64) error {
+	line, err := json.Marshal(ThreadEntry{TargetID: targetID, Author: AuthorReviewer, Name: person, Body: body, At: at})
 	if err != nil {
 		return err
 	}

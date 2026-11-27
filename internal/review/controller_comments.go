@@ -61,6 +61,20 @@ func (c *PrereviewController) materializeDraft(state PrereviewState) PrereviewSt
 	return st
 }
 
+// addNewComment adds a comment the reviewer just made: it records who made it
+// (Person, in a shared review), queues it (#129: the Queue button pulses) and
+// lands scroll and focus on it once the composer closes, clearing any heading
+// target so the two scroll intents don't fight. The returned func takes it back
+// out if saving fails.
+func (s *PrereviewState) addNewComment(cm Comment) (rollback func()) {
+	cm.Author = s.Person
+	s.Comments = append(s.Comments, cm)
+	noteEnqueue(s)
+	s.ScrollToCommentID = cm.ID
+	s.ScrollToHeadingID = ""
+	return func() { s.Comments = s.Comments[:len(s.Comments)-1] }
+}
+
 // AddComment validates body+selection, appends a Comment, writes the CSV
 // atomically, and clears selection + draft for the next round. Save enqueues
 // (the comment is actionable); the draft path is materializeDraft.
@@ -210,15 +224,7 @@ func (c *PrereviewController) addCommentBody(state PrereviewState, body string) 
 			Anchor:       anchor,
 			AnchorStatus: anchorOK,
 		}
-		state.Comments = append(state.Comments, cm)
-		noteEnqueue(&state) // #129: a new saved comment enters the queue → pulse
-		// Land scroll + focus on the just-saved comment so a keyboard user
-		// lands on it after the composer closes (see commentCardFull/Simple).
-		// Clear any pending heading target — the two scroll intents are
-		// mutually exclusive (else the comment scroll fights a stale heading).
-		state.ScrollToCommentID = cm.ID
-		state.ScrollToHeadingID = ""
-		rollback = func() { state.Comments = state.Comments[:len(state.Comments)-1] }
+		rollback = state.addNewComment(cm)
 	}
 
 	if err := c.persist(state.Comments); err != nil {
@@ -280,15 +286,7 @@ func (c *PrereviewController) addFileLevelComment(state PrereviewState, body str
 			// "no anchor to relocate" contract is what IsFileLevel()
 			// keys off of in relocate() and the UI ranges.
 		}
-		state.Comments = append(state.Comments, cm)
-		noteEnqueue(&state) // #129: a new saved comment enters the queue → pulse
-		// Land scroll + focus on the just-saved comment so a keyboard user
-		// lands on it after the composer closes (see commentCardFull/Simple).
-		// Clear any pending heading target — the two scroll intents are
-		// mutually exclusive (else the comment scroll fights a stale heading).
-		state.ScrollToCommentID = cm.ID
-		state.ScrollToHeadingID = ""
-		rollback = func() { state.Comments = state.Comments[:len(state.Comments)-1] }
+		rollback = state.addNewComment(cm)
 	}
 
 	if err := c.persist(state.Comments); err != nil {
@@ -336,15 +334,7 @@ func (c *PrereviewController) addAreaComment(state PrereviewState, body string) 
 			// "no anchor to relocate" contract is what IsAreaLevel()
 			// keys off of in relocate() and the UI ranges.
 		}
-		state.Comments = append(state.Comments, cm)
-		noteEnqueue(&state) // #129: a new saved comment enters the queue → pulse
-		// Land scroll + focus on the just-saved comment so a keyboard user
-		// lands on it after the composer closes (see commentCardFull/Simple).
-		// Clear any pending heading target — the two scroll intents are
-		// mutually exclusive (else the comment scroll fights a stale heading).
-		state.ScrollToCommentID = cm.ID
-		state.ScrollToHeadingID = ""
-		rollback = func() { state.Comments = state.Comments[:len(state.Comments)-1] }
+		rollback = state.addNewComment(cm)
 	}
 
 	if err := c.persist(state.Comments); err != nil {
@@ -395,15 +385,7 @@ func (c *PrereviewController) addRegionComment(state PrereviewState, body string
 			// File/FromLine/ToLine/Side/Anchor stay zero — IsRegionLevel()
 			// keys off the "no anchor to relocate" contract.
 		}
-		state.Comments = append(state.Comments, cm)
-		noteEnqueue(&state) // #129: a new saved comment enters the queue → pulse
-		// Land scroll + focus on the just-saved comment so a keyboard user
-		// lands on it after the composer closes (see commentCardFull/Simple).
-		// Clear any pending heading target — the two scroll intents are
-		// mutually exclusive (else the comment scroll fights a stale heading).
-		state.ScrollToCommentID = cm.ID
-		state.ScrollToHeadingID = ""
-		rollback = func() { state.Comments = state.Comments[:len(state.Comments)-1] }
+		rollback = state.addNewComment(cm)
 	}
 
 	if err := c.persist(state.Comments); err != nil {
@@ -454,11 +436,7 @@ func (c *PrereviewController) addTextComment(state PrereviewState, body string) 
 	}
 	if rollback == nil {
 		cm := newTextComment(state.SelectedFile, from, to, state.SelectionFromCol, state.SelectionToCol, side, body, anchor)
-		state.Comments = append(state.Comments, cm)
-		noteEnqueue(&state) // #129: a new saved comment enters the queue → pulse
-		state.ScrollToCommentID = cm.ID
-		state.ScrollToHeadingID = ""
-		rollback = func() { state.Comments = state.Comments[:len(state.Comments)-1] }
+		rollback = state.addNewComment(cm)
 	}
 
 	if err := c.persist(state.Comments); err != nil {
@@ -779,7 +757,7 @@ func (c *PrereviewController) enqueueForAgent(state PrereviewState, id string) (
 		// and tells the agent why it came back; with no thread the tombstone suffices.
 		// Written BEFORE the tombstone, whose scheduleEmit must see it.
 		if agentRepliedLast(groupThreads(loadThreads(c.CSVPath))[id]) {
-			if err := appendReviewerReply(c.CSVPath, id, reenqueueNote, time.Now().UnixNano()); err != nil {
+			if err := appendReviewerReply(c.CSVPath, id, state.Person, reenqueueNote, time.Now().UnixNano()); err != nil {
 				return state, err
 			}
 			state.ThreadEntries = loadThreads(c.CSVPath)

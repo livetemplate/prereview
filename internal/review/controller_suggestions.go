@@ -51,7 +51,7 @@ func (c *PrereviewController) setDecision(state *PrereviewState, id, verdict str
 		slog.Warn("decision on unknown suggestion", "id", id, "verdict", verdict)
 		return
 	}
-	c.commitDecisions(state, upsertDecision(slices.Clone(state.Decisions), newDecision(*sg, verdict, "", false)))
+	c.commitDecisions(state, upsertDecision(slices.Clone(state.Decisions), newDecision(*sg, verdict, "", false, state.Person)))
 }
 
 // AcceptSuggestion records an "accept" AND auto-rejects every OTHER suggestion in
@@ -67,7 +67,7 @@ func (c *PrereviewController) AcceptSuggestion(state PrereviewState, ctx *livete
 		slog.Warn("accept on unknown suggestion", "id", id)
 		return state, nil
 	}
-	c.commitDecisions(&state, acceptWithSiblings(slices.Clone(state.Decisions), *sg, state.Suggestions))
+	c.commitDecisions(&state, acceptWithSiblings(slices.Clone(state.Decisions), *sg, state.Suggestions, state.Person))
 	// An accepted suggestion is now queued work for the agent (apply the edit), so
 	// it rides the exact same feedback adding a comment gets (#159): pulse the
 	// toolbar Queue button + bump its count. No toast — matching AddComment, which
@@ -78,13 +78,13 @@ func (c *PrereviewController) AcceptSuggestion(state PrereviewState, ctx *livete
 }
 
 // acceptWithSiblings adds an accept for sg to next and an Auto reject for every other
-// alternative for the same text (#117).
-func acceptWithSiblings(next []SuggestionDecision, sg Suggestion, all []Suggestion) []SuggestionDecision {
-	next = upsertDecision(next, newDecision(sg, verdictAccept, "", false))
+// alternative for the same text (#117), both made by by.
+func acceptWithSiblings(next []SuggestionDecision, sg Suggestion, all []Suggestion, by string) []SuggestionDecision {
+	next = upsertDecision(next, newDecision(sg, verdictAccept, "", false, by))
 	key := sg.groupKey()
 	for _, other := range all {
 		if other.ID != sg.ID && other.groupKey() == key {
-			next = upsertDecision(next, newDecision(other, verdictReject, "", true))
+			next = upsertDecision(next, newDecision(other, verdictReject, "", true, by))
 		}
 	}
 	return next
@@ -106,6 +106,7 @@ func (c *PrereviewController) RequestRevert(state PrereviewState, ctx *livetempl
 	for i := range next {
 		if next[i].SuggestionID == id {
 			next[i].Revert = true
+			next[i].By = state.Person // the revert is now the decision to act on
 			found = true
 		}
 	}

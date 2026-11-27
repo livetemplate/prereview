@@ -887,6 +887,9 @@ func (c *PrereviewController) QueueAllFindings(state PrereviewState, ctx *livete
 // and any half-typed draft or comment being edited — exactly as it was.
 func (c *PrereviewController) appendQueued(state PrereviewState, cms ...Comment) (PrereviewState, error) {
 	n := len(state.Comments)
+	for i := range cms {
+		cms[i].Author = state.Person // who queued it
+	}
 	state.Comments = append(state.Comments, cms...)
 	if err := c.persist(state.Comments); err != nil {
 		state.Comments = state.Comments[:n]

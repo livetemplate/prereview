@@ -23,6 +23,11 @@ type PrereviewState struct {
 	CSVPath   string `json:"csv_path"   lvt:"persist"`
 	Version   string `json:"version"    lvt:"persist"`
 
+	// Person is whom this tab belongs to in a shared review (--shared): the login
+	// the proxy's header names, set from the request on every Mount. "" when the
+	// review isn't shared. New comments, replies and decisions record it.
+	Person string `json:"person"`
+
 	// External (proxy) mode — `prereview --external <url>`. When true the
 	// session reviews a live local website framed through the reverse proxy
 	// instead of files in a repo: there is no git diff and no file list, and

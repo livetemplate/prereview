@@ -64,11 +64,15 @@ type SuggestionDecision struct {
 	Revert      bool      `json:"revert,omitempty"`
 	Fingerprint string    `json:"fingerprint"` // of the suggestion content decided on
 	Created     time.Time `json:"created"`
+	// By is who decided in a shared review (--shared): the person who clicked, or
+	// for an auto-reject the person whose accept caused it. "" otherwise.
+	By string `json:"by,omitempty"`
 }
 
 // newDecision builds a decision stamped with the suggestion's current content
-// fingerprint (so it auto-invalidates if the suggestion later changes) + time.
-func newDecision(sg Suggestion, verdict, note string, auto bool) SuggestionDecision {
+// fingerprint (so it auto-invalidates if the suggestion later changes), the time,
+// and who made it (by, "" outside a shared review).
+func newDecision(sg Suggestion, verdict, note string, auto bool, by string) SuggestionDecision {
 	return SuggestionDecision{
 		SuggestionID: sg.ID,
 		Verdict:      verdict,
@@ -76,6 +80,7 @@ func newDecision(sg Suggestion, verdict, note string, auto bool) SuggestionDecis
 		Auto:         auto,
 		Fingerprint:  suggestionFingerprint(sg),
 		Created:      time.Now().UTC(),
+		By:           by,
 	}
 }
 

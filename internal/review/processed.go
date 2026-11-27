@@ -109,7 +109,10 @@ func (c *PrereviewController) applyProcessed(state *PrereviewState) {
 // read the sidecar, so `prereview comments --json` and `done --all-open` saw Processed
 // == false for every comment — which is why --all-open kept re-marking work already done.
 func applyProcessedMarks(comments []Comment, csvPath string) {
-	applyImportSources(comments, csvPath) // the other id-keyed sidecar every read path needs
+	// The other id-keyed sidecars every read path needs: where an imported
+	// comment came from, and who made each comment in a shared review.
+	applyImportSources(comments, csvPath)
+	authors := commentAuthors(csvPath)
 	done := doneMarks(csvPath)
 	ac := loadMarkCounts(AnsweredPath(csvPath)) // #205: a plain set, never netted
 	// No early return on an empty done set: a re-enqueue that cancels every
@@ -118,6 +121,7 @@ func applyProcessedMarks(comments []Comment, csvPath string) {
 		id := comments[i].ID
 		comments[i].Processed = done[id]
 		comments[i].Answered = ac[id] > 0
+		comments[i].Author = authors[id]
 	}
 }
 

@@ -449,9 +449,12 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// so the subscription survives one. On an HTTP GET it only checks the ACL.
 	// A failure is logged, never returned, so it can't blank the page. Unit
 	// tests mount with no context and no publisher: nothing broadcasts there.
-	if ctx != nil && c.live != nil {
-		if err := ctx.Subscribe(ReviewTopic); err != nil {
-			slog.Warn("live updates: subscribe failed", "topic", ReviewTopic, "err", err)
+	if ctx != nil {
+		state.Person = ctx.UserID() // "" unless the review is shared
+		if c.live != nil {
+			if err := ctx.Subscribe(ReviewTopic); err != nil {
+				slog.Warn("live updates: subscribe failed", "topic", ReviewTopic, "err", err)
+			}
 		}
 	}
 
@@ -673,7 +676,7 @@ func (c *PrereviewController) persist(comments []Comment) error {
 		return fmt.Errorf("csv writer not configured")
 	}
 	c.persistMu.Lock()
-	rows, mine, err := c.mergeRows(comments)
+	rows, mine, added, err := c.mergeRows(comments)
 	if err == nil {
 		err = c.CSVWriter.Write(rows)
 	}
@@ -681,6 +684,7 @@ func (c *PrereviewController) persist(comments []Comment) error {
 	if err != nil {
 		return err // base stays, so the tab's change is still its own next time
 	}
+	recordAuthors(c.CSVPath, comments, added)
 	for i := range comments { // the tab has now seen each row as it has it
 		comments[i].base = mine[i]
 	}
@@ -692,13 +696,14 @@ func (c *PrereviewController) persist(comments []Comment) error {
 
 // mergeRows is persist's merge (persistMu held): the file's order, each row
 // merged per field with the tab's version when it has one (mergeRow), then the
-// tab's new rows. mine is each comment's own row, for its next base. It fails
+// tab's new rows. mine is each comment's own row, for its next base; added
+// indexes the comments the file didn't have. It fails
 // rather than write from the tab alone when the file can't be read: that would
 // drop every row the tab never loaded.
-func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Row, err error) {
+func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Row, added []int, err error) {
 	disk, err := csv.Read(c.CSVPath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read before saving: %w", err)
+		return nil, nil, nil, fmt.Errorf("read before saving: %w", err)
 	}
 	mine = make([]csv.Row, len(comments))
 	at := make(map[string]int, len(comments))
@@ -725,9 +730,10 @@ func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Ro
 	for i, cm := range comments {
 		if _, left := at[cm.ID]; left && !c.deletedIDs[cm.ID] {
 			rows = append(rows, mine[i])
+			added = append(added, i)
 		}
 	}
-	return rows, mine, nil
+	return rows, mine, added, nil
 }
 
 // mergeRow is a three-way merge of one row: each field mine changed since base

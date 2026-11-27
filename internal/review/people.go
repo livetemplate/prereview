@@ -1,9 +1,12 @@
 package review
 
 import (
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"mime"
 	"net/http"
+	"path/filepath"
 	"strings"
 
 	"github.com/livetemplate/livetemplate"
@@ -107,4 +110,52 @@ func (p *People) Require(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// PeopleFileName is the store's record of who made each comment: one
+// {"id","person"} line per comment, appended when the comment first reaches
+// comments.csv. It is a sidecar, not a CSV column, because an older binary
+// rewrites comments.csv without the columns it doesn't know.
+const PeopleFileName = "people.jsonl"
+
+// PeoplePath is the people file of the store whose CSV is at csvPath.
+func PeoplePath(csvPath string) string {
+	return filepath.Join(filepath.Dir(csvPath), PeopleFileName)
+}
+
+// authorRecord is one line of people.jsonl.
+type authorRecord struct {
+	ID     string `json:"id"`
+	Person string `json:"person"`
+}
+
+// commentAuthors reads people.jsonl as comment id → person. The first record of
+// an id wins: who made a comment never changes, and restoring a deleted comment
+// appends its record again.
+func commentAuthors(csvPath string) map[string]string {
+	out := map[string]string{}
+	readJSONL(PeoplePath(csvPath), func(line []byte) {
+		var r authorRecord
+		if json.Unmarshal(line, &r) != nil || r.ID == "" || r.Person == "" {
+			return
+		}
+		if _, seen := out[r.ID]; !seen {
+			out[r.ID] = r.Person
+		}
+	})
+	return out
+}
+
+// recordAuthors appends the author of each comment at the added indexes that
+// has one. A failure is logged: the comment is saved, only its author is lost.
+func recordAuthors(csvPath string, comments []Comment, added []int) {
+	var recs []any
+	for _, i := range added {
+		if a := comments[i].Author; a != "" {
+			recs = append(recs, authorRecord{ID: comments[i].ID, Person: a})
+		}
+	}
+	if err := AppendJSONL(PeoplePath(csvPath), recs...); err != nil {
+		slog.Warn("record comment authors", "file", PeopleFileName, "err", err)
+	}
 }
