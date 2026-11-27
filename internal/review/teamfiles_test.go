@@ -83,16 +83,16 @@ func TestPeopleMap_ProxyToLogin(t *testing.T) {
 	}
 	p := NewPeople("Tailscale-User-Login", "owner", logins)
 	for raw, want := range map[string]string{
-		"sara@acme.dev":   "sara",            // mapped, whatever the case
-		"RAVI@ACME.DEV":   "ravi",            // case again
-		"ravi@gmail.com":  "ravi",            // a second identity, same login
-		"kim@acme.dev":    "kim@acme.dev",    // unmapped: kept as it is
-		"sneaky@acme.dev": "sneaky@acme.dev", // only on a branch: ignored
-		"=?utf-8?q?j=C3=B6rg@acme.dev?=": "jörg@acme.dev", // Tailscale's RFC 2047 encoding
-		"  ": "",
-		"sara":  "", // unmapped, but equal to a mapped login: would pass as sara
-		"SARA":  "", // whatever the case
-		"owner": "", // unmapped, but equal to the host's login
+		"sara@acme.dev":                  "sara",            // mapped, whatever the case
+		"RAVI@ACME.DEV":                  "ravi",            // case again
+		"ravi@gmail.com":                 "ravi",            // a second identity, same login
+		"kim@acme.dev":                   "kim@acme.dev",    // unmapped: kept as it is
+		"sneaky@acme.dev":                "sneaky@acme.dev", // only on a branch: ignored
+		"=?utf-8?q?j=C3=B6rg@acme.dev?=": "jörg@acme.dev",   // Tailscale's RFC 2047 encoding
+		"  ":                             "",
+		"sara":                           "", // unmapped, but equal to a mapped login: would pass as sara
+		"SARA":                           "", // whatever the case
+		"owner":                          "", // unmapped, but equal to the host's login
 	} {
 		if got := p.Login(raw); got != want {
 			t.Errorf("Login(%q) = %q, want %q", raw, got, want)
