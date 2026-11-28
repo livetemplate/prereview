@@ -5,23 +5,23 @@
 class Prereview < Formula
   desc "Local review-and-fix webapp — review any change and hand the fixes to an LLM before you push"
   homepage "https://github.com/livetemplate/prereview"
-  version "0.39.0"
+  version "0.39.1"
   license "MIT"
 
   depends_on "git"
 
   on_macos do
     if Hardware::CPU.intel?
-      url "https://github.com/livetemplate/prereview/releases/download/v0.39.0/prereview_0.39.0_darwin_amd64.tar.gz"
-      sha256 "b1108a9ec9af1e5e75a4884283dd7ab3204b2a9f46e2ea7b548e1be65a1a8364"
+      url "https://github.com/livetemplate/prereview/releases/download/v0.39.1/prereview_0.39.1_darwin_amd64.tar.gz"
+      sha256 "5af47c63acd1adcc5cc5768e1918230ff3346e187963d5b40caed9830963bf65"
 
       define_method(:install) do
         bin.install "prereview"
       end
     end
     if Hardware::CPU.arm?
-      url "https://github.com/livetemplate/prereview/releases/download/v0.39.0/prereview_0.39.0_darwin_arm64.tar.gz"
-      sha256 "d51f67d53ffacfc25e4979bd1086c2b05680c66131e4a4ee7f1c0addd521c632"
+      url "https://github.com/livetemplate/prereview/releases/download/v0.39.1/prereview_0.39.1_darwin_arm64.tar.gz"
+      sha256 "60ad110cf0cbfab08849774ca9b61d856ba6b65e19484fcad23dec5bbbad7dcf"
 
       define_method(:install) do
         bin.install "prereview"
@@ -31,15 +31,15 @@ class Prereview < Formula
 
   on_linux do
     if Hardware::CPU.intel? && Hardware::CPU.is_64_bit?
-      url "https://github.com/livetemplate/prereview/releases/download/v0.39.0/prereview_0.39.0_linux_amd64.tar.gz"
-      sha256 "c9556f9b9f765d4abf084b484ed6858591622538090dad8f377017100d8ddf60"
+      url "https://github.com/livetemplate/prereview/releases/download/v0.39.1/prereview_0.39.1_linux_amd64.tar.gz"
+      sha256 "8429712b0c89c2aaaea213be017c190be40b3d305ab2cce6f316a45f51133abd"
       define_method(:install) do
         bin.install "prereview"
       end
     end
     if Hardware::CPU.arm? && Hardware::CPU.is_64_bit?
-      url "https://github.com/livetemplate/prereview/releases/download/v0.39.0/prereview_0.39.0_linux_arm64.tar.gz"
-      sha256 "d037364b86cff49cc1b1668795fef40494257504a593e05ecf565d92ebc7fb20"
+      url "https://github.com/livetemplate/prereview/releases/download/v0.39.1/prereview_0.39.1_linux_arm64.tar.gz"
+      sha256 "074285a97540a93877d045856ba7af6953a997798114a992d1956a584024923c"
       define_method(:install) do
         bin.install "prereview"
       end
