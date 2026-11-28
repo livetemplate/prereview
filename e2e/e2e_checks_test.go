@@ -697,6 +697,13 @@ func TestE2E_FindingIgnoreHide(t *testing.T) {
 	); err != nil {
 		t.Fatalf("show, then ignore: %v%s", err, diag())
 	}
+	var toast string
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(`.toast.flash-toast`, chromedp.ByQuery), chromedp.Evaluate(phoneToastProblemsJS, &toast)); err != nil {
+		t.Fatalf("measure the toast: %v%s", err, diag())
+	}
+	if toast != "" {
+		t.Errorf("on a phone the toast is in the way:\n%s%s", toast, diag())
+	}
 	after := textOf(t, p, `.checks-trigger .checks-count`)
 	if after == before || !strings.HasPrefix(after, string(rune(before[0]+1))) {
 		t.Errorf("ignoring the only finding should pass the check: %s → %s%s", before, after, diag())

@@ -3333,6 +3333,18 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   cursor: pointer; line-height: 1;
 }
 .toast-dismiss svg { pointer-events: none; display: block; }
+/* On a phone a toast goes at the bottom, above the footer: at the top it
+   covered the one-row file header's actions while it showed. It rises above
+   the agent's "working" pill and the bottom prompts (Undo, refresh), so it
+   never covers their buttons either. */
+@media (max-width: 899px) {
+  .theme-root { --toast-bottom: 2.4rem; }
+  .theme-root:has(.toast.llm-working) { --toast-bottom: 5rem; }
+  .theme-root:has(main.viewer > .undo-toast, main.viewer > .reanchor-prompt) { --toast-bottom: 6.6rem; }
+  .theme-root:has(.toast.llm-working):has(main.viewer > .undo-toast, main.viewer > .reanchor-prompt) { --toast-bottom: 9.2rem; }
+  .toast:not(.llm-working) { top: auto; bottom: var(--toast-bottom); left: 0.75rem; right: 0.75rem; }
+  .toast.learn-toast.below-flash { top: auto; bottom: calc(var(--toast-bottom) + 2.8rem); }
+}
 @media (min-width: 900px) {
   .toast { font-size: 0.85rem; max-width: 500px; }
   .toast .toast-msg { white-space: normal; }
