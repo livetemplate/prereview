@@ -351,11 +351,15 @@ func runReadmeShots(allocCtx context.Context, url, outDir string) {
 type labelGroup struct{ Sel, Label string }
 
 var toolbarGroups = []labelGroup{
-	{`.toolbar-inline`, "The whole review: Focus, Annotations, Understand, the theme, shortcuts and the guide"},
+	{`header.bar .search-btn`, "Search the files' names and contents (⌘K)"},
+	{`.toolbar-inline .tb-annot`, "Annotations: every comment, suggestion and question in one list"},
+	{`.toolbar-inline .tb-views`, "Understand: a walkthrough of the change, and a quiz"},
+	{`.toolbar-inline .tb-nav`, "Focus, and the previous and next file"},
+	{`.toolbar-inline .tb-prefs`, "Colour scheme, light or dark, shortcuts and the guide"},
 	{`.library-trigger`, "The Library: your learnings, skills and checks"},
 	{`.queue-trigger`, "The Queue: whether your agent is connected, and what it's working on"},
-	{`header.file-head .file-head-view`, "This file: Preview or Raw, Diff, Whitespace, Fold, Annotate"},
-	{`header.file-head .file-head-actions`, "This file: reading progress, a comment on the whole file, its versions, and checks on prose"},
+	{`header.file-head .file-head-view`, "This file: Preview or Raw, Diff, Whitespace, Fold, Annotate, Boxes"},
+	{`header.file-head .file-head-actions`, "This file: reading, a comment on the whole file, checks and versions"},
 }
 
 // labelGroups outlines each group with a numbered box and draws a key of the

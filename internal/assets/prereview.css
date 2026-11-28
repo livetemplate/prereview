@@ -1818,15 +1818,15 @@ main.viewer > article > .file-sticky {
 @media (min-width: 900px) {
   .file-sticky > .ann-nav, .file-sticky > .ck-strip:not(.is-idle) { position: static; }
 }
-/* A phone keeps the old stacking: its header holds no view controls (they're in
-   the ⋯ menu), and a stuck header plus the bar would cost too much reading
-   room, so the group dissolves and the bar sticks over the header as before. */
+/* On a phone only the bar sticks: the header (name, then actions) scrolls away
+   with the file. A stuck header plus the bar costs too much reading room, and
+   the one-row bar sliding over the two-row header left its actions half
+   covered. The header stays positioned so its menus can sit above the content. */
 @media (max-width: 899px) {
   main.viewer > article > .file-sticky { display: contents; }
-  main.viewer > article > .file-sticky > header.file-head { position: sticky; top: 0; z-index: 5; }
-  /* The filter bar below sticks above the header (z-index 7), so a menu opened
-     from the header (Checks, Versions) would open under it. Lift the header
-     while one is open. */
+  main.viewer > article > .file-sticky > header.file-head { position: relative; z-index: 5; }
+  /* The bar below sticks at z-index 7, so a menu opened from the header
+     (Checks, Versions) would open under it. Lift the header while one is open. */
   main.viewer > article > .file-sticky > header.file-head:has(.tb-dropdown.open) { z-index: 8; }
 }
 /* Basename: bold, one line, and last to give up space (it identifies the file). */
@@ -1848,11 +1848,14 @@ main.viewer > article > .file-sticky > header.file-head small { color: var(--pic
    (each clips + ellipsizes itself); clipping the whole name box risks shaving the
    text vertically under baseline alignment on some browsers. */
 header.file-head .file-head-name { display: flex; align-items: baseline; gap: 0; min-width: 0; flex: 1 1 auto; }
-/* On a narrow header, the filename takes the whole first row and the action chips
-   wrap to their own row (right-aligned) — no more squeezing or 5-line paths. */
-@media (max-width: 700px) {
-  header.file-head .file-head-name { flex-basis: 100%; }
+/* On a phone the header is one row of the file's actions, as icons. The name
+   is left out: shortened to fit it said little, and the file list (☰) names
+   the open file, as it does on a desktop while the list shows. */
+@media (max-width: 899px) {
+  main.viewer > article > .file-sticky > header.file-head { flex-wrap: nowrap; }
+  header.file-head .file-head-name { display: none; }
   header.file-head .file-head-actions { margin-left: auto; }
+  header.file-head .file-head-resume .resume-label { display: none; }
 }
 header.file-head .file-head-comment { margin: 0; flex-shrink: 0; }
 header.file-head .file-head-comment button {
@@ -2957,8 +2960,8 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   /* Mobile declutter (#119): the continuous-enqueue toolbar had too many chips
      and wrapped to two rows. Keep the bar to ☰ 🔍 Queue ⋮ — pause/resume and
      end-session now live inside the Queue dropdown; prev/next move to the ⋮
-     overflow menu; drop the redundant filename (it's in the sticky .file-head
-     right below). */
+     overflow menu; drop the redundant filename (it's in the .file-head right
+     below). */
   header.bar .nav-prev,
   header.bar .nav-next,
   header.bar .title-file,
@@ -3330,6 +3333,18 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   cursor: pointer; line-height: 1;
 }
 .toast-dismiss svg { pointer-events: none; display: block; }
+/* On a phone a toast goes at the bottom, above the footer: at the top it
+   covered the one-row file header's actions while it showed. It rises above
+   the agent's "working" pill and the bottom prompts (Undo, refresh), so it
+   never covers their buttons either. */
+@media (max-width: 899px) {
+  .theme-root { --toast-bottom: 2.4rem; }
+  .theme-root:has(.toast.llm-working) { --toast-bottom: 5rem; }
+  .theme-root:has(main.viewer > .undo-toast, main.viewer > .reanchor-prompt) { --toast-bottom: 6.6rem; }
+  .theme-root:has(.toast.llm-working):has(main.viewer > .undo-toast, main.viewer > .reanchor-prompt) { --toast-bottom: 9.2rem; }
+  .toast:not(.llm-working) { top: auto; bottom: var(--toast-bottom); left: 0.75rem; right: 0.75rem; }
+  .toast.learn-toast.below-flash { top: auto; bottom: calc(var(--toast-bottom) + 2.8rem); }
+}
 @media (min-width: 900px) {
   .toast { font-size: 0.85rem; max-width: 500px; }
   .toast .toast-msg { white-space: normal; }
