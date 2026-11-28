@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/livetemplate/prereview/internal/netaddr"
 	"github.com/livetemplate/prereview/internal/review"
 )
 
@@ -76,7 +78,7 @@ func TestTeam_RefusesFlags(t *testing.T) {
 	}
 	// --host is refused for both kinds.
 	for _, id := range []string{"network", "proxy-header:X-Forwarded-User"} {
-		if _, err := resolveTeam(stubWhois("ravi@acme.dev", nil), t.TempDir(), true, teamOptions{identity: id}, true, "", tailnetIP); err == nil || !strings.Contains(err.Error(), "--host") {
+		if _, err := resolveTeam(stubWhois("ravi@acme.dev", nil), t.TempDir(), true, teamOptions{identity: id}, true, "", "", tailnetIP); err == nil || !strings.Contains(err.Error(), "--host") {
 			t.Errorf("--identity %s --host: err = %v, want a refusal", id, err)
 		}
 	}
@@ -86,7 +88,7 @@ func TestTeam_RefusesFlags(t *testing.T) {
 // overrides it; a repo naming a header outside the known list gets a team of 1.
 func TestTeamSettings_Identity(t *testing.T) {
 	repo := teamRepo(t, map[string]string{"settings.yml": proxySetting + "auto_propose: false\n", "people.yml": members})
-	tm, err := resolveTeam(stubWhois("", nil), repo, false, teamOptions{}, false, "", "")
+	tm, err := resolveTeam(stubWhois("", nil), repo, false, teamOptions{}, false, "", "", "")
 	if err != nil || tm.people == nil {
 		t.Fatalf("from the repo: %+v, %v", tm, err)
 	}
@@ -97,13 +99,13 @@ func TestTeamSettings_Identity(t *testing.T) {
 		t.Fatalf("startup note %q, want the source and the member count", tm.note)
 	}
 
-	tm, err = resolveTeam(stubWhois("ravi@acme.dev", nil), repo, false, teamOptions{identity: "network"}, false, "", tailnetIP)
+	tm, err = resolveTeam(stubWhois("ravi@acme.dev", nil), repo, false, teamOptions{identity: "network"}, false, "", "", tailnetIP)
 	if err != nil || tm.people == nil || tm.people.Kind.Name() != review.KindNetwork || !strings.Contains(tm.note, "--identity") {
 		t.Fatalf("--identity overrides: %+v, %v", tm, err)
 	}
 
 	bad := teamRepo(t, map[string]string{"settings.yml": "identity:\n  kind: proxy-header\n  header: User-Agent\n", "people.yml": members})
-	tm, err = resolveTeam(stubWhois("", nil), bad, false, teamOptions{}, false, "", "")
+	tm, err = resolveTeam(stubWhois("", nil), bad, false, teamOptions{}, false, "", "", "")
 	if err != nil || tm.people != nil || !strings.Contains(tm.note, "--identity proxy-header:User-Agent") {
 		t.Fatalf("repo names User-Agent: %+v, %v; want a team of 1 pointing at --identity", tm, err)
 	}
@@ -113,29 +115,31 @@ func TestTeamSettings_Identity(t *testing.T) {
 // say why on stderr; a repo with no team says nothing.
 func TestTeam_OfOne(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		files    map[string]string
-		o        teamOptions
-		noGit    bool
-		host     bool
-		external string
-		note     string // "" = no note
+		name            string
+		files           map[string]string
+		o               teamOptions
+		noGit           bool
+		host            bool
+		external        string
+		note            string // "" = no note
+		publicURL, tsIP string
 	}{
-		{"no people.yml", map[string]string{"settings.yml": proxySetting}, teamOptions{}, false, false, "", ""},
-		{"not a git repo", nil, teamOptions{}, true, false, "", ""},
-		{"--solo", fullTeam, teamOptions{solo: true}, false, false, "", ""},
-		{"members, no kind", map[string]string{"people.yml": members}, teamOptions{}, false, false, "", "names no identity kind"},
-		{"malformed people.yml", map[string]string{"settings.yml": proxySetting, "people.yml": "people: [a, b]\n"}, teamOptions{}, false, false, "", "people.yml"},
-		{"--host", fullTeam, teamOptions{}, false, true, "", "--host"},
-		{"--external", fullTeam, teamOptions{}, false, false, "http://localhost:3000", "--external"},
-		{"network, no tailnet", map[string]string{"settings.yml": "identity:\n  kind: network\n", "people.yml": members}, teamOptions{}, false, false, "", "no tailnet IP"},
+		{"no people.yml", map[string]string{"settings.yml": proxySetting}, teamOptions{}, false, false, "", "", "", ""},
+		{"not a git repo", nil, teamOptions{}, true, false, "", "", "", ""},
+		{"--solo", fullTeam, teamOptions{solo: true}, false, false, "", "", "", ""},
+		{"members, no kind", map[string]string{"people.yml": members}, teamOptions{}, false, false, "", "names no identity kind", "", ""},
+		{"malformed people.yml", map[string]string{"settings.yml": proxySetting, "people.yml": "people: [a, b]\n"}, teamOptions{}, false, false, "", "people.yml", "", ""},
+		{"--host", fullTeam, teamOptions{}, false, true, "", "--host", "", ""},
+		{"--external", fullTeam, teamOptions{}, false, false, "http://localhost:3000", "--external", "", ""},
+		{"network, no tailnet", map[string]string{"settings.yml": "identity:\n  kind: network\n", "people.yml": members}, teamOptions{}, false, false, "", "no tailnet IP", "", ""},
+		{"network, --public-url", map[string]string{"settings.yml": "identity:\n  kind: network\n", "people.yml": members}, teamOptions{}, false, false, "", "--public-url", "https://review.acme.dev", tailnetIP},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			repo := t.TempDir()
 			if !tc.noGit {
 				repo = teamRepo(t, tc.files)
 			}
-			tm, err := resolveTeam(stubWhois("", nil), repo, tc.noGit, tc.o, tc.host, tc.external, "")
+			tm, err := resolveTeam(stubWhois("ravi@acme.dev", nil), repo, tc.noGit, tc.o, tc.host, tc.external, tc.publicURL, tc.tsIP)
 			if err != nil || tm.people != nil {
 				t.Fatalf("got %+v, %v; want a team of 1", tm, err)
 			}
@@ -151,7 +155,7 @@ func TestTeam_OfOne(t *testing.T) {
 // Handlers are wrapped as run wraps them.
 func TestTeam_MembersOnly(t *testing.T) {
 	repo := teamRepo(t, fullTeam)
-	tm, err := resolveTeam(stubWhois("", nil), repo, false, teamOptions{owner: "ravi"}, false, "", "")
+	tm, err := resolveTeam(stubWhois("", nil), repo, false, teamOptions{owner: "ravi"}, false, "", "", "")
 	if err != nil || tm.people == nil {
 		t.Fatalf("%+v, %v", tm, err)
 	}
@@ -173,7 +177,7 @@ func TestTeam_MembersOnly(t *testing.T) {
 		t.Fatalf("not a member: %d as %q, want 403", code, got)
 	}
 
-	tm, err = resolveTeam(stubWhois("", nil), t.TempDir(), true, teamOptions{identity: "proxy-header:X-Forwarded-User"}, false, "", "")
+	tm, err = resolveTeam(stubWhois("", nil), t.TempDir(), true, teamOptions{identity: "proxy-header:X-Forwarded-User"}, false, "", "", "")
 	if err != nil || tm.people == nil || !strings.Contains(tm.note, "anyone") {
 		t.Fatalf("--identity, no list: %+v, %v", tm, err)
 	}
@@ -186,14 +190,21 @@ func TestTeam_MembersOnly(t *testing.T) {
 // tailscaled once at startup, and won't start without a tailnet from the flag.
 func TestNetwork_BindsTailnetOnly(t *testing.T) {
 	o := teamOptions{identity: "network"}
-	tm, err := resolveTeam(stubWhois("ravi@acme.dev", nil), t.TempDir(), true, o, false, "", tailnetIP)
+	tm, err := resolveTeam(stubWhois("ravi@acme.dev", nil), t.TempDir(), true, o, false, "", "", tailnetIP)
 	if err != nil || tm.bind != tailnetIP {
 		t.Fatalf("on a tailnet: bind %q, %v; want %s", tm.bind, err, tailnetIP)
 	}
-	if _, err := resolveTeam(stubWhois("", nil), t.TempDir(), true, o, false, "", ""); err == nil || !strings.Contains(err.Error(), "tailnet") {
+	if _, err := resolveTeam(stubWhois("", nil), t.TempDir(), true, o, false, "", "", ""); err == nil || !strings.Contains(err.Error(), "tailnet") {
 		t.Fatalf("no tailnet IP: err = %v, want a refusal", err)
 	}
-	if _, err := resolveTeam(stubWhois("", errors.New("exec: tailscale: not found")), t.TempDir(), true, o, false, "", tailnetIP); err == nil || !strings.Contains(err.Error(), "tailscaled") {
+	tagged := fmt.Errorf("a tagged device: %w", netaddr.ErrNoUser)
+	if tm, err := resolveTeam(stubWhois("", tagged), t.TempDir(), true, o, false, "", "", tailnetIP); err != nil || tm.bind != tailnetIP {
+		t.Fatalf("a tagged host: %+v, %v; want the review to start, since tailscaled answered", tm, err)
+	}
+	if _, err := resolveTeam(stubWhois("ravi@acme.dev", nil), t.TempDir(), true, o, false, "", "https://review.acme.dev", tailnetIP); err == nil || !strings.Contains(err.Error(), "--public-url") {
+		t.Fatalf("--public-url: err = %v, want a refusal: a proxy hides every peer's address", err)
+	}
+	if _, err := resolveTeam(stubWhois("", errors.New("exec: tailscale: not found")), t.TempDir(), true, o, false, "", "", tailnetIP); err == nil || !strings.Contains(err.Error(), "tailscaled") {
 		t.Fatalf("whois fails at startup: err = %v, want a refusal naming tailscaled", err)
 	}
 }
@@ -202,7 +213,7 @@ func TestNetwork_BindsTailnetOnly(t *testing.T) {
 // proxy-header review without the proxy's header is refused before the token
 // is checked or any page is served.
 func TestProxyHeader_MissingHeader403(t *testing.T) {
-	tm, err := resolveTeam(stubWhois("", nil), t.TempDir(), true, teamOptions{identity: "proxy-header:Tailscale-User-Login"}, false, "", tailnetIP)
+	tm, err := resolveTeam(stubWhois("", nil), t.TempDir(), true, teamOptions{identity: "proxy-header:Tailscale-User-Login"}, false, "", "", tailnetIP)
 	if err != nil || tm.bind != "127.0.0.1" {
 		t.Fatalf("bind %q, %v; want loopback", tm.bind, err)
 	}

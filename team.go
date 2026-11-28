@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/livetemplate/prereview/internal/netaddr"
 	"github.com/livetemplate/prereview/internal/review"
 )
 
@@ -45,11 +46,12 @@ type team struct {
 // resolveTeam decides between a team of 1 and a team review, and how the team
 // review names and admits people. noGit reviews have no team files. tsIP is
 // this host's tailnet IP, or "". whois names a tailnet peer (netaddr.Whois).
+// publicURL is --public-url: a proxy in front of prereview.
 //
 // Anything wrong with a team from --identity stops the launch. Anything wrong
 // with a team from the repo starts a team of 1 and says why: the host didn't
 // ask for a team on the command line, and a bare launch must keep working.
-func resolveTeam(whois func(ip string) (string, error), repo string, noGit bool, o teamOptions, explicitHost bool, external, tsIP string) (team, error) {
+func resolveTeam(whois func(ip string) (string, error), repo string, noGit bool, o teamOptions, explicitHost bool, external, publicURL, tsIP string) (team, error) {
 	if o.solo {
 		return team{}, nil
 	}
@@ -104,10 +106,16 @@ func resolveTeam(whois func(ip string) (string, error), repo string, noGit bool,
 		}
 		bind = tsIP
 	}
-	// Ask about this host once now: a missing CLI or a stopped tailscaled fails
-	// here, not as a 403 on every page load.
 	if kind.Name() == review.KindNetwork {
-		if _, err := whois(tsIP); err != nil {
+		// network names the peer from its address, and behind a proxy every
+		// request comes from the proxy: everyone would get in as whoever runs it.
+		if publicURL != "" {
+			return solo("identity kind network names people by their address, which a proxy hides, so it can't take --public-url")
+		}
+		// Ask about this host once now: a missing CLI or a stopped tailscaled
+		// fails here, not as a 403 on every page load. A tagged host has no
+		// user, and that answer is fine.
+		if _, err := whois(tsIP); err != nil && !errors.Is(err, netaddr.ErrNoUser) {
 			return solo(fmt.Sprintf("identity kind network can't ask tailscaled who people are: %v", err))
 		}
 	}

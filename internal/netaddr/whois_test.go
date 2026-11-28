@@ -1,6 +1,7 @@
 package netaddr
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,8 +39,13 @@ echo '{"Node":{"Name":"phone."},"UserProfile":{"LoginName":"sara@acme.dev"}}'`)
 	} {
 		t.Run(name, func(t *testing.T) {
 			stubCLI(t, body)
-			if got, err := Whois("100.64.0.7"); err == nil || got != "" {
+			got, err := Whois("100.64.0.7")
+			if err == nil || got != "" {
 				t.Fatalf("got %q, %v; want no person and an error", got, err)
+			}
+			// Only an answer that names no user is ErrNoUser; a failed run isn't.
+			if answered := name == "tagged device" || name == "no login"; errors.Is(err, ErrNoUser) != answered {
+				t.Fatalf("%v: ErrNoUser = %v, want %v", err, errors.Is(err, ErrNoUser), answered)
 			}
 		})
 	}

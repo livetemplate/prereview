@@ -29,6 +29,10 @@ func tailscaleOutput(args ...string) ([]byte, error) {
 	return cmd.Output()
 }
 
+// ErrNoUser is Whois's error when tailscaled answered but the device has no
+// user: a tagged device, which belongs to the tailnet rather than a person.
+var ErrNoUser = errors.New("the device has no user")
+
 // Whois asks tailscaled who owns the tailnet peer at ip: the login of the user
 // the device belongs to. tailscaled answers without root.
 //
@@ -53,10 +57,10 @@ func Whois(ip string) (string, error) {
 		return "", fmt.Errorf("tailscale whois %s: %s", ip, strings.TrimSpace(string(out)))
 	}
 	if len(who.Node.Tags) > 0 {
-		return "", fmt.Errorf("tailscale whois %s: a tagged device (%s) has no user", ip, strings.Join(who.Node.Tags, ", "))
+		return "", fmt.Errorf("tailscale whois %s: a tagged device (%s): %w", ip, strings.Join(who.Node.Tags, ", "), ErrNoUser)
 	}
 	if who.UserProfile.LoginName == "" {
-		return "", errors.New("tailscale whois " + ip + ": no user login")
+		return "", fmt.Errorf("tailscale whois %s: no user login: %w", ip, ErrNoUser)
 	}
 	return who.UserProfile.LoginName, nil
 }

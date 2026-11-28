@@ -210,7 +210,14 @@ func startPrereviewStdout(t *testing.T, binary, repo string, afterPreamble func(
 	// flag (Go's flag package stops parsing at the first non-flag). extraArgs
 	// are flags (e.g. --agent), so append the path last.
 	args := append([]string{"--base", "HEAD", "--port", "0", "--host", "127.0.0.1"}, extraArgs...)
-	args = append(args, repo)
+	return launchPrereview(t, binary, repo, afterPreamble, append(args, repo))
+}
+
+// launchPrereview starts binary with exactly args (the review path included)
+// and reads its preamble, as startPrereviewStdout does. Use it when a test
+// must choose the bind itself, as a team review does.
+func launchPrereview(t *testing.T, binary, repo string, afterPreamble func(io.ReadCloser), args []string) (string, string, *exec.Cmd, *bytesBuf) {
+	t.Helper()
 	cmd := exec.Command(binary, args...)
 	cmd.Env = prefsIsolatedEnv(repo)
 	stdout, err := cmd.StdoutPipe()
