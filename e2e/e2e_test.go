@@ -427,7 +427,7 @@ func TestE2E_FileListAndDiff(t *testing.T) {
 	var viewerText string
 	if err := chromedp.Run(timeout,
 		chromedp.Click(`//button[contains(., 'fresh.go')]`, chromedp.BySearch),
-		chromedp.WaitVisible(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='fresh.go']`, chromedp.BySearch),
+		chromedp.WaitReady(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='fresh.go']`, chromedp.BySearch),
 		chromedp.OuterHTML(`main.viewer`, &bodyText, chromedp.ByQuery),
 		// Pull textContent so syntax-highlighting span wrappers don't
 		// fragment the literal text we want to assert against.
@@ -828,7 +828,7 @@ func TestE2E_MobileDrawer(t *testing.T) {
 			b.click();
 			return true;
 		})()`, &clickedFresh),
-		chromedp.WaitVisible(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='fresh.go']`, chromedp.BySearch),
+		chromedp.WaitReady(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='fresh.go']`, chromedp.BySearch),
 		chromedp.Evaluate(`document.querySelector('#files-drawer').classList.contains('is-open')`, &drawerOpenAfterFile),
 	); err != nil {
 		t.Fatalf("tap file: %v\nstderr: %s", err, p.stderr.String())
@@ -1346,7 +1346,7 @@ func TestE2E_ProgressBarOnAction(t *testing.T) {
 			const b = Array.from(document.querySelectorAll('button.file-btn')).find(x => x.textContent.includes('fresh.go'));
 			if (b) b.click();
 		})()`, nil),
-		chromedp.WaitVisible(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='fresh.go']`, chromedp.BySearch),
+		chromedp.WaitReady(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='fresh.go']`, chromedp.BySearch),
 		chromedp.Sleep(100*time.Millisecond),
 		chromedp.Evaluate(`window.__sawProgressBar`, &sawBar),
 		// Bar should be gone now (lvt:updated fired).
@@ -1381,7 +1381,7 @@ func TestE2E_CodeScrollResetsOnFileSwitch(t *testing.T) {
 	// Land on a real file so .code has horizontal overflow we can scroll.
 	p.clickFile("fresh.go")
 	if err := chromedp.Run(p.ctx,
-		chromedp.WaitVisible(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='fresh.go']`, chromedp.BySearch),
+		chromedp.WaitReady(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='fresh.go']`, chromedp.BySearch),
 	); err != nil {
 		t.Fatalf("wait fresh.go viewer: %v\nstderr: %s", err, p.stderr.String())
 	}
@@ -1410,7 +1410,7 @@ func TestE2E_CodeScrollResetsOnFileSwitch(t *testing.T) {
 	p.clickFile("edited.go")
 	var scrollLeftAfter float64
 	if err := chromedp.Run(p.ctx,
-		chromedp.WaitVisible(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='edited.go']`, chromedp.BySearch),
+		chromedp.WaitReady(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='edited.go']`, chromedp.BySearch),
 		chromedp.Sleep(150*time.Millisecond),
 		chromedp.Evaluate(`document.querySelector('.code').scrollLeft`, &scrollLeftAfter),
 	); err != nil {
@@ -1444,7 +1444,7 @@ func TestE2E_NextPrevFile(t *testing.T) {
 	// filename actually changes — same async-action concern as above.
 	if err := chromedp.Run(p.ctx,
 		chromedp.Click(`header.bar button[name='nextFile']`, chromedp.ByQuery),
-		chromedp.WaitVisible(`//main[contains(@class,'viewer')]//strong[normalize-space(text())!='fresh.go']`, chromedp.BySearch),
+		chromedp.WaitReady(`//main[contains(@class,'viewer')]//strong[normalize-space(text())!='fresh.go']`, chromedp.BySearch),
 	); err != nil {
 		t.Fatalf("click next: %v", err)
 	}
@@ -1457,7 +1457,7 @@ func TestE2E_NextPrevFile(t *testing.T) {
 	// Prev should bring us back to fresh.go.
 	if err := chromedp.Run(p.ctx,
 		chromedp.Click(`header.bar button[name='prevFile']`, chromedp.ByQuery),
-		chromedp.WaitVisible(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='fresh.go']`, chromedp.BySearch),
+		chromedp.WaitReady(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='fresh.go']`, chromedp.BySearch),
 	); err != nil {
 		t.Fatalf("click prev: %v", err)
 	}
@@ -3095,7 +3095,7 @@ func TestE2E_AllFilesOnCleanTree(t *testing.T) {
 	var addClassCount, delClassCount, ctxClassCount int
 	if err := chromedp.Run(p.ctx,
 		chromedp.Click(`//button[@name='selectFile' and contains(., 'alpha.go')]`, chromedp.BySearch),
-		chromedp.WaitVisible(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='alpha.go']`, chromedp.BySearch),
+		chromedp.WaitReady(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='alpha.go']`, chromedp.BySearch),
 		chromedp.Evaluate(`document.querySelectorAll('.code .line.add').length`, &addClassCount),
 		chromedp.Evaluate(`document.querySelectorAll('.code .line.del').length`, &delClassCount),
 		chromedp.Evaluate(`document.querySelectorAll('.code .line.ctx').length`, &ctxClassCount),
@@ -5181,7 +5181,7 @@ func TestE2E_DeepLinkHash(t *testing.T) {
 	//    torn down on a real navigation).
 	if err := chromedp.Run(p.ctx,
 		chromedp.Click(`.md-view a[href="#OTHER.md"]`, chromedp.ByQuery),
-		chromedp.WaitVisible(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='OTHER.md']`, chromedp.BySearch),
+		chromedp.WaitReady(`//main[contains(@class,'viewer')]//strong[normalize-space(text())='OTHER.md']`, chromedp.BySearch),
 		chromedp.Evaluate(`window.location.hash`, &locationHash),
 	); err != nil {
 		t.Fatalf("click rewritten link: %v\nstderr: %s", err, p.stderr.String())

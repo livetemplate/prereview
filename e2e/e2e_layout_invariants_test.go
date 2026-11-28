@@ -135,7 +135,7 @@ func TestE2E_LiveToolbarFits(t *testing.T) {
 	waitJSDiag(t, p, `/\d/.test(document.querySelector('header.bar .queue-trigger').textContent)`, "the Queue shows a count", diag)
 	pickSurface(t, p, true, diag)
 
-	for _, w := range []int64{390, 900, 1000, 1100, 1219, 1220, 1280, 1359, 1360, 1519, 1520, 1600, 1719, 1720, 1920} {
+	for _, w := range []int64{390, 900, 1000, 1100, 1219, 1220, 1279, 1280, 1359, 1360, 1519, 1520, 1600, 1779, 1780, 1920} {
 		if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(w, 900), chromedp.Sleep(150*time.Millisecond)); err != nil {
 			t.Fatalf("resize to %d: %v%s", w, err, diag())
 		}

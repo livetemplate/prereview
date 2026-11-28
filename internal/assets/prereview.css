@@ -2120,10 +2120,13 @@ header.file-head .file-head-comment button svg { display: block; }
 }
 /* "Resume reading" chip — compact, matches the other file-head action chips. */
 .file-head-resume { margin: 0; }
+/* The file header's actions share one height, whichever show a key or a
+   word. */
+header.file-head .file-head-actions button { min-height: 30px; }
 .file-head-resume button {
-  width: auto; margin: 0; padding: 0.08rem 0.5rem;
-  display: inline-flex; align-items: center; gap: 0.2rem;
-  font-size: 0.76rem; white-space: nowrap;
+  width: auto; margin: 0; padding: 0.2rem 0.55rem;
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  font-size: 0.8rem; white-space: nowrap;
 }
 /* Sized here: iconViewedCircle (Mark unread) has no width of its own. */
 .file-head-resume button svg { flex: none; width: 14px; height: 14px; }
@@ -4414,7 +4417,10 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 @media (min-width: 900px) {
   /* A search field on the left: wider when the bar has room, its key at the
      right end; it shrinks back to its content when the bar is tight. */
-  header.bar form:has(> .search-btn) { flex: 0 1 16rem; min-width: max-content; margin: 0; }
+  /* Grows into spare width, up to 16rem, from its content size: a 16rem
+     basis would wrap the bar (a wrapping row breaks on the basis, before
+     anything shrinks). */
+  header.bar form:has(> .search-btn) { flex: 1 1 auto; max-width: 16rem; margin: 0; }
   header.bar .search-btn { display: inline-flex; align-items: center; gap: 0.45rem; width: 100%; justify-content: flex-start; padding: 0.2rem 0.55rem 0.2rem 0.75rem !important; }
   header.bar .search-btn .tb-kbd { margin-left: auto; }
   header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: inline; }
@@ -4430,11 +4436,15 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 @media (min-width: 900px) and (max-width: 1359px) {
   header.bar .tb-kbd { display: none; }
 }
-/* The live site's bar also carries Live, Annotate and Boxes: drop the keys
-   until 1520px (they fit from about 1480px) and keep the preference buttons
-   icon-only until 1720px (their words fit from about 1680px), each with about
-   40px spare; TestE2E_LiveToolbarFits. */
-@media (min-width: 900px) and (max-width: 1719px) {
+/* The live site's bar also carries Live, Annotate and Boxes, so its words
+   and keys come back later, each with about 40px spare
+   (TestE2E_LiveToolbarFits): the buttons' words at 1280px (they fit from
+   about 1240px), the keys at 1520px (about 1480px), the preference buttons'
+   words at 1780px (about 1740px). */
+@media (min-width: 900px) and (max-width: 1279px) {
+  header.bar:has(.region-toggle) .tb-btn .tb-word { display: none; }
+}
+@media (min-width: 900px) and (max-width: 1779px) {
   header.bar:has(.region-toggle) .tb-prefs .tb-word { display: none; }
 }
 @media (min-width: 900px) and (max-width: 1519px) {
