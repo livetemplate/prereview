@@ -23,6 +23,8 @@ import (
 //   - no control extends past the viewport's right edge, overflows its own
 //     box, or is clipped by an ancestor that hides overflow;
 //   - no two file-header controls overlap;
+//   - the file header's view controls on one row share their top and height,
+//     so a key hint (Raw's v) can't make one button taller than the rest;
 //   - on a desktop (oneRow), the toolbar is a single row.
 const layoutProblemsJS = `((oneRow) => {
   const out = [], vw = window.innerWidth;
@@ -51,6 +53,13 @@ const layoutProblemsJS = `((oneRow) => {
     const a = head[i].getBoundingClientRect(), b = head[j].getBoundingClientRect();
     if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
       out.push(name(head[i]) + ' overlaps ' + name(head[j]));
+  }
+  const view = head.filter(c => c.closest('.file-head-view'));
+  for (let i = 1; i < view.length; i++) {
+    const a = view[0].getBoundingClientRect(), b = view[i].getBoundingClientRect();
+    if (b.top >= a.bottom - 1) continue; // a wrapped row
+    if (Math.abs(a.top - b.top) > 1 || Math.abs(a.height - b.height) > 1)
+      out.push(name(view[i]) + ' is not aligned with ' + name(view[0]) + ': top ' + Math.round(b.top) + ' vs ' + Math.round(a.top) + ', ' + Math.round(b.height) + 'px vs ' + Math.round(a.height) + 'px tall');
   }
   const bar = document.querySelector('header.bar');
   if (oneRow && bar && bar.offsetHeight > 70) out.push('toolbar wrapped: ' + bar.offsetHeight + 'px tall');
