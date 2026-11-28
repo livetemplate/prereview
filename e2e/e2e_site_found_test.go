@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"fmt"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -14,20 +13,29 @@ import (
 	"time"
 )
 
-// serveFromRepo starts a static site whose working directory is dir, as a dev
-// server run from the repo would be, and waits until it answers.
-func serveFromRepo(t *testing.T, dir string) int {
+// requirePython returns python3's path, or skips: it plays the repo's dev
+// server.
+func requirePython(t *testing.T) string {
 	t.Helper()
 	py, err := exec.LookPath("python3")
 	if err != nil {
 		t.Skip("python3 not found; it plays the repo's dev server")
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	return py
+}
+
+// waitText waits up to 10s for src() to contain want.
+func waitText(src func() string, want string) {
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && !strings.Contains(src(), want); time.Sleep(100 * time.Millisecond) {
 	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
+}
+
+// serveFromRepo starts a static site whose working directory is dir, as a dev
+// server run from the repo would be, and waits until it answers.
+func serveFromRepo(t *testing.T, dir string) int {
+	t.Helper()
+	py := requirePython(t)
+	port := freePort(t)
 	cmd := exec.Command(py, "-m", "http.server", "--bind", "127.0.0.1", fmt.Sprint(port))
 	cmd.Dir = dir
 	if err := cmd.Start(); err != nil {
@@ -70,10 +78,7 @@ func TestE2E_TwoSitesRunningNeedADeclaration(t *testing.T) {
 	p := bootChromeAgainstRepo(t, repo, 1280, 900, "--agent")
 	diag := captureDiag(t, p)
 	p.waitReadyAt(1280, 900)
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) && !strings.Contains(p.stderr.String(), "several sites are running") {
-		time.Sleep(100 * time.Millisecond)
-	}
+	waitText(p.stderr.String, "several sites are running")
 	if s := p.stderr.String(); !strings.Contains(s, "several sites are running") || !strings.Contains(s, fmt.Sprint(a)) || !strings.Contains(s, fmt.Sprint(b)) {
 		t.Errorf("stderr should name both sites (%d, %d) and ask for a declaration%s", a, b, diag())
 	}

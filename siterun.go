@@ -31,8 +31,13 @@ func siteRunHash(cmds []string) string {
 // siteRunner starts the commands and stops them.
 type siteRunner struct {
 	mu    sync.Mutex
-	procs []*exec.Cmd
-	done  []chan struct{}
+	procs []siteProc
+}
+
+// siteProc is one started command, and a channel closed when it exits.
+type siteProc struct {
+	cmd  *exec.Cmd
+	done chan struct{}
 }
 
 // start runs each command in dir, logging to logPath.
@@ -55,8 +60,7 @@ func (r *siteRunner) start(dir, logPath string, cmds []string) error {
 		fmt.Fprintf(log, "--- started (pid %d): %s\n", cmd.Process.Pid, c)
 		done := make(chan struct{})
 		go func() { _ = cmd.Wait(); close(done) }()
-		r.procs = append(r.procs, cmd)
-		r.done = append(r.done, done)
+		r.procs = append(r.procs, siteProc{cmd, done})
 	}
 	return nil
 }
@@ -65,19 +69,19 @@ func (r *siteRunner) start(dir, logPath string, cmds []string) error {
 // grace.
 func (r *siteRunner) stop() {
 	r.mu.Lock()
-	procs, done := r.procs, r.done
-	r.procs, r.done = nil, nil
+	procs := r.procs
+	r.procs = nil
 	r.mu.Unlock()
 	for _, p := range procs {
-		terminateGroup(p)
+		terminateGroup(p.cmd)
 	}
 	deadline := time.After(siteRunStopGrace)
-	for i, d := range done {
+	for i, p := range procs {
 		select {
-		case <-d:
+		case <-p.done:
 		case <-deadline:
-			for _, p := range procs[i:] {
-				killGroup(p)
+			for _, q := range procs[i:] {
+				killGroup(q.cmd)
 			}
 			return
 		}

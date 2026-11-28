@@ -142,7 +142,11 @@ func NewDoc(path string, lines []string) *Doc {
 		pos += len(l)
 	}
 	for _, br := range breaks {
-		d.breaks = append(d.breaks, lineByte[br[0]]+len(string(masked[br[0]][:br[1]])))
+		off := lineByte[br[0]]
+		for _, r := range masked[br[0]][:br[1]] {
+			off += utf8.RuneLen(r)
+		}
+		d.breaks = append(d.breaks, off)
 	}
 	d.text = b.String()
 	d.byteRune = make([]int32, len(d.text)+1)

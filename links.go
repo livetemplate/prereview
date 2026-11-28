@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/livetemplate/prereview/internal/library"
@@ -36,11 +38,11 @@ type runningRecord struct {
 	StartedAt time.Time `json:"started_at"`
 }
 
-// printLinks prints the READY line, then the ALT lines: the stdout contract.
-func printLinks(r runningRecord) {
-	fmt.Printf("READY %s\n", r.Ready)
+// printLinks writes the READY line, then the ALT lines: the stdout contract.
+func printLinks(w io.Writer, r runningRecord) {
+	fmt.Fprintf(w, "READY %s\n", r.Ready)
 	for _, a := range r.Alt {
-		fmt.Printf("ALT %s\n", a)
+		fmt.Fprintf(w, "ALT %s\n", a)
 	}
 }
 
@@ -57,33 +59,62 @@ func runningPath(dir, store string) string {
 	return filepath.Join(dir, hex.EncodeToString(sum[:8])+".json")
 }
 
-// recordRunning writes rec and returns a func that removes it, if it is still
-// this process's (a --replace successor keeps its own). Errors are not fatal:
-// the review runs without a record.
-func recordRunning(rec runningRecord) (remove func()) {
-	dir := runningDir()
-	if dir == "" {
-		return func() {}
-	}
-	path := runningPath(dir, rec.Store)
-	b, err := json.Marshal(rec)
-	if err == nil {
-		err = os.MkdirAll(dir, 0o700)
-	}
-	if err == nil {
-		err = library.WriteFileAtomic(path, b, 0o600)
-	}
-	if err == nil {
-		err = os.Chmod(path, 0o600) // WriteFileAtomic keeps an existing file's mode
-	}
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "prereview: couldn't record this review's link for `prereview links`:", err)
-		return func() {}
-	}
-	return func() {
-		if cur, ok := readRunning(path); ok && cur.PID == rec.PID {
-			_ = os.Remove(path)
+// runningFile is one review's record on disk.
+type runningFile struct {
+	mu   sync.Mutex
+	path string // "" when there is no library folder or the write failed
+	rec  runningRecord
+}
+
+// recordRunning writes rec. Errors are not fatal: the review runs without a
+// record.
+func recordRunning(rec runningRecord) *runningFile {
+	f := &runningFile{rec: rec}
+	if dir := runningDir(); dir != "" {
+		f.path = runningPath(dir, rec.Store)
+		if err := f.write(); err != nil {
+			fmt.Fprintln(os.Stderr, "prereview: couldn't record this review's link for `prereview links`:", err)
+			f.path = ""
 		}
+	}
+	return f
+}
+
+func (f *runningFile) write() error {
+	b, err := json.Marshal(f.rec)
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(f.path), 0o700)
+	}
+	if err == nil {
+		err = library.WriteFileAtomic(f.path, b, 0o600)
+	}
+	if err == nil {
+		err = os.Chmod(f.path, 0o600) // WriteFileAtomic keeps an existing file's mode
+	}
+	return err
+}
+
+// setTarget records the live site that joined the review after launch.
+func (f *runningFile) setTarget(target string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.path == "" {
+		return
+	}
+	f.rec.Target = target
+	_ = f.write()
+}
+
+// remove deletes the record if it is still this process's (a --replace
+// successor keeps its own).
+func (f *runningFile) remove() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.path == "" {
+		return
+	}
+	if cur, ok := readRunning(f.path); ok && cur.PID == f.rec.PID {
+		_ = os.Remove(f.path)
 	}
 }
 
@@ -171,16 +202,14 @@ func runLinks(args []string, w io.Writer) error {
 		if i > 0 {
 			fmt.Fprintln(w)
 		}
-		what := r.Repo
-		if r.Target != "" && what == "" {
-			what = r.Target
-		} else if r.Target != "" {
-			what += " + " + r.Target
+		var what []string
+		for _, v := range []string{r.Repo, r.Target} {
+			if v != "" {
+				what = append(what, v)
+			}
 		}
-		fmt.Fprintf(w, "%s  (started %s)\nREADY %s\n", what, r.StartedAt.Local().Format("Jan 2 15:04"), r.Ready)
-		for _, a := range r.Alt {
-			fmt.Fprintf(w, "ALT %s\n", a)
-		}
+		fmt.Fprintf(w, "%s  (started %s)\n", strings.Join(what, " + "), r.StartedAt.Local().Format("Jan 2 15:04"))
+		printLinks(w, r)
 	}
 	return nil
 }

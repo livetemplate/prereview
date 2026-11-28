@@ -4,10 +4,8 @@ package e2e
 
 import (
 	"fmt"
-	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -16,7 +14,7 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-// siteAnswers reports whether something answers on port.
+// siteUp reports whether something answers on port.
 func siteUp(port int) bool {
 	c := http.Client{Timeout: 500 * time.Millisecond}
 	resp, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/", port))
@@ -44,16 +42,8 @@ func stopPrereview(t *testing.T, p *runningPrereview) {
 // after Run in the page; the trust holds for the next launch of the same
 // commands, a changed command asks again, and ending the review stops the site.
 func TestE2E_SiteRunNeedsTrust(t *testing.T) {
-	py, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 not found; it plays the repo's dev server")
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close()
+	py := requirePython(t)
+	port := freePort(t)
 
 	repo := setupFixtureRepo(t)
 	if err := os.WriteFile(filepath.Join(repo, "index.html"), []byte("<!doctype html><h1>STARTED SITE</h1>"), 0o644); err != nil {

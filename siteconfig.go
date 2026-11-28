@@ -35,33 +35,47 @@ type siteConfig struct {
 	} `yaml:"external"`
 }
 
-// loadSiteConfig reads repo's .prereview.yml. ok is false when there is none or
-// it declares no site; err reports a file that can't be used.
-func loadSiteConfig(repo string) (cfg siteConfig, target *url.URL, ok bool, err error) {
+// declaredSite is the live site .prereview.yml declares.
+type declaredSite struct {
+	target *url.URL // the running site
+	probe  *url.URL // where to ask whether it's up: target, at ready's path
+	run    []string // commands that start it
+}
+
+// loadSiteConfig reads repo's .prereview.yml: nil when there is none or it
+// declares no site; err reports a file that can't be used.
+func loadSiteConfig(repo string) (*declaredSite, error) {
 	b, err := os.ReadFile(filepath.Join(repo, siteConfigName))
 	if errors.Is(err, os.ErrNotExist) {
-		return cfg, nil, false, nil
+		return nil, nil
 	}
 	if err != nil {
-		return cfg, nil, false, err
+		return nil, err
 	}
+	var cfg siteConfig
 	if err := yaml.Unmarshal(b, &cfg); err != nil {
-		return cfg, nil, false, fmt.Errorf("%s: %w", siteConfigName, err)
+		return nil, fmt.Errorf("%s: %w", siteConfigName, err)
 	}
 	if strings.TrimSpace(cfg.External.URL) == "" {
-		return cfg, nil, false, nil
+		return nil, nil
 	}
-	target, err = parseExternalURL(cfg.External.URL)
+	target, err := parseExternalURL(cfg.External.URL)
 	if err != nil {
-		return cfg, nil, false, fmt.Errorf("%s: %w", siteConfigName, err)
-	}
-	if _, err := readyPath(cfg.External.Ready); err != nil {
-		return cfg, nil, false, fmt.Errorf("%s: %w", siteConfigName, err)
+		return nil, fmt.Errorf("%s: %w", siteConfigName, err)
 	}
 	if !isOwnHost(target.Hostname()) {
-		return cfg, nil, false, fmt.Errorf("%s: external.url must be on this machine (localhost, 127.0.0.1 or one of its own addresses), not %s; pass --external to review another host", siteConfigName, target.Hostname())
+		return nil, fmt.Errorf("%s: external.url must be on this machine (localhost, 127.0.0.1 or one of its own addresses), not %s; pass --external to review another host", siteConfigName, target.Hostname())
 	}
-	return cfg, target, true, nil
+	probe := *target // the site's own host: ready only sets the path
+	if ready := strings.TrimSpace(cfg.External.Ready); ready != "" {
+		p, err := url.Parse(ready)
+		// A full URL or `//host` would send the probe off this machine.
+		if err != nil || p.Scheme != "" || p.Host != "" || p.User != nil || p.Opaque != "" || strings.HasPrefix(ready, "//") || !strings.HasPrefix(p.Path, "/") {
+			return nil, fmt.Errorf("%s: external.ready must be a path on the site, such as /health, not %q", siteConfigName, ready)
+		}
+		probe.Path, probe.RawQuery = p.Path, p.RawQuery
+	}
+	return &declaredSite{target: target, probe: &probe, run: cfg.External.Run}, nil
 }
 
 // isOwnHost reports whether host is loopback or one of this machine's own
@@ -93,57 +107,50 @@ func isOwnHost(host string) bool {
 // Live button has an explanation.
 //
 // `run:` commands start only once this user trusts them for this repo: the page
-// asks, and Run starts them. The returned stop ends them with the review.
-func startDeclaredSite(ctx context.Context, repo, store, bindHost string, token launchToken, proxy *lateProxy, controller *review.PrereviewController) (stop func()) {
-	runner := &siteRunner{}
-	stop = runner.stop
-	cfg, target, ok, err := loadSiteConfig(repo)
+// asks, and Run starts them. The returned stop ends the search and the
+// commands, with the review.
+func startDeclaredSite(repo, store, bindHost string, token launchToken, proxy *lateProxy, controller *review.PrereviewController, links *runningFile) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	attach := func(target, probe *url.URL) {
+		attachWhenUp(ctx, target, probe, bindHost, token, proxy, controller, links)
+	}
+	site, err := loadSiteConfig(repo)
 	switch {
 	case err != nil:
 		fmt.Fprintln(os.Stderr, "prereview:", err)
-		return
-	case !ok:
+		return cancel
+	case site == nil:
 		// No declared site: look for one already running from the repo.
 		go func() {
 			switch sites := findRunningSites(ctx, repo); len(sites) {
 			case 1:
-				attachWhenUp(ctx, sites[0], "", bindHost, token, proxy, controller)
+				attach(sites[0], sites[0])
 			case 0:
 				fmt.Fprintf(os.Stderr, "prereview: no live site: start it, declare it in %s (external: url: http://127.0.0.1:PORT), or pass --external <url>\n", siteConfigName)
 			default:
 				fmt.Fprintf(os.Stderr, "prereview: several sites are running from this repo (%s); declare the one to review in %s, or pass --external <url>\n", describeSites(sites), siteConfigName)
 			}
 		}()
-		return
+		return cancel
 	}
-	if cmds := cfg.External.Run; len(cmds) > 0 {
+	stop = cancel
+	if len(site.run) > 0 {
+		runner := &siteRunner{}
+		stop = func() { cancel(); runner.stop() }
 		start := func() {
-			if err := runner.start(repo, siteLogPath(store), cmds); err != nil {
+			if err := runner.start(repo, siteLogPath(store), site.run); err != nil {
 				fmt.Fprintln(os.Stderr, "prereview: starting the site:", err)
 			}
 		}
-		if hash := siteRunHash(cmds); controller.SiteRunTrusted(hash) {
+		if hash := siteRunHash(site.run); controller.SiteRunTrusted(hash) {
 			start()
 		} else {
-			fmt.Fprintf(os.Stderr, "prereview: %s wants to run %d command(s) to start the site; the review page asks before running them\n", siteConfigName, len(cmds))
-			controller.OfferSiteRun(cmds, hash, start)
+			fmt.Fprintf(os.Stderr, "prereview: %s wants to run %d command(s) to start the site; the review page asks before running them\n", siteConfigName, len(site.run))
+			controller.OfferSiteRun(site.run, hash, start)
 		}
 	}
-	go attachWhenUp(ctx, target, cfg.External.Ready, bindHost, token, proxy, controller)
-	return
-}
-
-// readyPath parses external.ready, which may only be a path on the site (and
-// a query): a full URL or `//host` would send the probe off this machine.
-func readyPath(ready string) (*url.URL, error) {
-	if strings.TrimSpace(ready) == "" {
-		return nil, nil
-	}
-	p, err := url.Parse(ready)
-	if err != nil || p.Scheme != "" || p.Host != "" || p.User != nil || p.Opaque != "" || strings.HasPrefix(ready, "//") || !strings.HasPrefix(p.Path, "/") {
-		return nil, fmt.Errorf("external.ready must be a path on the site, such as /health, not %q", ready)
-	}
-	return p, nil
+	go attach(site.target, site.probe)
+	return stop
 }
 
 // lateProxy holds the live site's proxy server, which may start after launch,
@@ -173,19 +180,15 @@ func (l *lateProxy) Shutdown(ctx context.Context) error {
 // sitePollInterval is how often attachWhenUp asks the site whether it's up.
 var sitePollInterval = time.Second
 
-// attachWhenUp polls target (at ready, default /) until it answers, then starts
-// the proxy and adds the live site to the session: open tabs get the Live
-// toggle, and a PROXY line is printed. It stops when ctx ends.
-func attachWhenUp(ctx context.Context, target *url.URL, ready, bindHost string, token launchToken, proxy *lateProxy, controller *review.PrereviewController) {
-	probe := *target // the site's own host: ready only sets the path
-	if p, err := readyPath(ready); err == nil && p != nil {
-		probe.Path, probe.RawQuery = p.Path, p.RawQuery
-	}
-	client := &http.Client{Timeout: 2 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+// attachWhenUp polls probe until the site answers, then starts the proxy for
+// target and adds the live site to the session: open tabs get the Live toggle,
+// `prereview links` names the site, and a PROXY line is printed. It stops when
+// ctx ends.
+func attachWhenUp(ctx context.Context, target, probe *url.URL, bindHost string, token launchToken, proxy *lateProxy, controller *review.PrereviewController, links *runningFile) {
 	tick := time.NewTicker(sitePollInterval)
 	defer tick.Stop()
 	for {
-		if siteAnswers(ctx, client, probe.String()) {
+		if resp := probeSite(ctx, probe.String()); resp != nil && resp.StatusCode < 500 {
 			srv, base, err := startProxy(target, bindHost, token)
 			if err != nil {
 				fmt.Fprintln(os.Stderr, "prereview: the live site is up, but its proxy didn't start:", err)
@@ -193,6 +196,7 @@ func attachWhenUp(ctx context.Context, target *url.URL, ready, bindHost string, 
 			}
 			proxy.set(srv)
 			controller.AttachLive(base, target.String())
+			links.setTarget(target.String())
 			fmt.Printf("PROXY %s\n", base)
 			return
 		}
@@ -202,18 +206,4 @@ func attachWhenUp(ctx context.Context, target *url.URL, ready, bindHost string, 
 		case <-tick.C:
 		}
 	}
-}
-
-// siteAnswers reports whether url answers with anything but a server error.
-func siteAnswers(ctx context.Context, client *http.Client, u string) bool {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return false
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	resp.Body.Close()
-	return resp.StatusCode < 500
 }

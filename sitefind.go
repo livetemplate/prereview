@@ -36,23 +36,32 @@ func findRunningSites(ctx context.Context, repo string) []*url.URL {
 	if err != nil {
 		return nil
 	}
+	inRepo := map[int]bool{} // per pid: does it work inside repo?
+	keep := func(pid int) bool {
+		if pid == os.Getpid() {
+			return false
+		}
+		in, ok := inRepo[pid]
+		if !ok {
+			cwd, err := processCwd(pid)
+			in = err == nil && within(repo, cwd)
+			inRepo[pid] = in
+		}
+		return in
+	}
 	seen := map[int]bool{}
 	var out []*url.URL
-	for _, l := range listeners() {
-		if l.pid == os.Getpid() || seen[l.port] {
+	for _, l := range listeners(keep) {
+		if seen[l.port] {
 			continue
 		}
-		cwd, err := processCwd(l.pid)
-		if err != nil || !within(repo, cwd) {
-			continue
-		}
+		seen[l.port] = true
 		host := "127.0.0.1"
 		if !l.ip.IsUnspecified() && !l.ip.IsLoopback() {
 			host = l.ip.String()
 		}
 		u := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(l.port)), Path: "/"}
 		if servesHTML(ctx, u.String()) {
-			seen[l.port] = true
 			out = append(out, u)
 		}
 	}
@@ -72,20 +81,25 @@ func within(root, dir string) bool {
 // and a local site can't bounce it to another host.
 var probeClient = &http.Client{Timeout: siteFindTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-// servesHTML reports whether u answers a GET with an HTML page.
-func servesHTML(ctx context.Context, u string) bool {
-	ctx, cancel := context.WithTimeout(ctx, siteFindTimeout)
-	defer cancel()
+// probeSite GETs u once, without following a redirect, and returns the
+// response (body closed), or nil when nothing answers.
+func probeSite(ctx context.Context, u string) *http.Response {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return false
+		return nil
 	}
 	resp, err := probeClient.Do(req)
 	if err != nil {
-		return false
+		return nil
 	}
 	resp.Body.Close()
-	return resp.StatusCode < 400 && strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/html")
+	return resp
+}
+
+// servesHTML reports whether u answers a GET with an HTML page.
+func servesHTML(ctx context.Context, u string) bool {
+	resp := probeSite(ctx, u)
+	return resp != nil && resp.StatusCode < 400 && strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/html")
 }
 
 // describeSites lists sites for a message: "http://127.0.0.1:8084/ and …".

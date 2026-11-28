@@ -27,10 +27,12 @@ func maskHTML(lines [][]rune) (breaks [][2]int) {
 		l := lines[li]
 		for i := 0; i < len(l); i++ {
 			if raw != "" {
-				if l[i] == '<' && closesRaw(l[i:], raw) {
-					raw = ""
-					i-- // re-read the closing tag as a tag
-					continue
+				if l[i] == '<' {
+					if name, closing := tagName(l[i+1:]); closing && name == raw {
+						raw = ""
+						i-- // re-read the closing tag as a tag
+						continue
+					}
 				}
 				l[i] = ' '
 				continue
@@ -38,11 +40,10 @@ func maskHTML(lines [][]rune) (breaks [][2]int) {
 			if l[i] != '<' {
 				continue
 			}
-			endL, endC, ok := tagEnd(lines, li, i, maxTagLines)
+			name, closing, endL, endC, ok := tagEnd(lines, li, i, maxTagLines)
 			if !ok {
 				continue
 			}
-			name, closing := tagName(l[i+1:])
 			blankSpan(lines, li, i, endL, endC)
 			switch {
 			case closing && blockClose[name]:
@@ -63,13 +64,12 @@ func maskHTML(lines [][]rune) (breaks [][2]int) {
 	return breaks
 }
 
-// tagEnd finds the `>` that ends the tag or comment opening at lines[li][i]:
-// a comment ends at `-->`; a tag must name a known element. ok is false when
-// it isn't a tag or doesn't close within max lines.
-func tagEnd(lines [][]rune, li, i, max int) (endL, endC int, ok bool) {
+// tagEnd finds the `>` that ends the tag or comment opening at lines[li][i],
+// and the tag's name: a comment ends at `-->`; a tag must name a known
+// element. ok is false when it isn't a tag or doesn't close within max lines.
+func tagEnd(lines [][]rune, li, i, max int) (name string, closing bool, endL, endC int, ok bool) {
 	l := lines[li]
-	rest := string(l[i:])
-	if strings.HasPrefix(rest, "<!--") {
+	if i+3 < len(l) && l[i+1] == '!' && l[i+2] == '-' && l[i+3] == '-' {
 		for j := li; j < len(lines) && j < li+max*4; j++ {
 			from := 0
 			if j == li {
@@ -77,15 +77,15 @@ func tagEnd(lines [][]rune, li, i, max int) (endL, endC int, ok bool) {
 			}
 			for k := from; k+2 < len(lines[j]); k++ {
 				if lines[j][k] == '-' && lines[j][k+1] == '-' && lines[j][k+2] == '>' {
-					return j, k + 2, true
+					return "", false, j, k + 2, true
 				}
 			}
 		}
-		return 0, 0, false
+		return "", false, 0, 0, false
 	}
-	name, _ := tagName(l[i+1:])
+	name, closing = tagName(l[i+1:])
 	if !htmlElems[name] {
-		return 0, 0, false
+		return "", false, 0, 0, false
 	}
 	quote := rune(0)
 	for j := li; j < len(lines) && j < li+max; j++ {
@@ -102,11 +102,11 @@ func tagEnd(lines [][]rune, li, i, max int) (endL, endC int, ok bool) {
 			case c == '"' || c == '\'':
 				quote = c
 			case c == '>':
-				return j, k, true
+				return name, closing, j, k, true
 			}
 		}
 	}
-	return 0, 0, false
+	return "", false, 0, 0, false
 }
 
 // tagName reads the element name after `<` (or `</`), lowercased.
@@ -119,12 +119,6 @@ func tagName(after []rune) (name string, closing bool) {
 		n++
 	}
 	return strings.ToLower(string(after[:n])), closing
-}
-
-// closesRaw reports whether at starts with the closing tag of raw.
-func closesRaw(at []rune, raw string) bool {
-	name, closing := tagName(at[1:])
-	return closing && name == raw
 }
 
 // blankSpan blanks from (li, i) through (endL, endC) inclusive.

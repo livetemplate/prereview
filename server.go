@@ -293,8 +293,9 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	for _, alt := range netaddr.AltURLs(bindHost, tsIP, magicDNS, actual.Port) {
 		links.Alt = append(links.Alt, token.url(alt))
 	}
-	printLinks(links)
-	defer recordRunning(links)()
+	printLinks(os.Stdout, links)
+	running := recordRunning(links)
+	defer running.remove()
 	// A combined session (#114) names the live site's proxy origin, as
 	// runExternal does.
 	if proxyBaseURL != "" {
@@ -348,10 +349,8 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 
 	// Without --external, the site the repo declares joins the session once it
 	// answers (#299).
-	siteCtx, stopSite := context.WithCancel(context.Background())
-	defer stopSite()
 	if target == nil && !noExternal && tgt.SingleFile == "" {
-		defer startDeclaredSite(siteCtx, absRepo, store, bindHost, token, proxy, controller)()
+		defer startDeclaredSite(absRepo, store, bindHost, token, proxy, controller, running)()
 	}
 	return serveAndWait(srv, ln, proxy, shutdownReq)
 }
@@ -446,7 +445,8 @@ func registerUsageRoute(mux *http.ServeMux) {
 
 // serveAndWait runs the UI server (and an optional secondary server, e.g. the
 // external-mode reverse proxy) until an OS signal, a UI Quit, or a serve error
-// arrives, then shuts both down gracefully. extra may be nil.
+// arrives, then shuts both down gracefully. extra is the live site's proxy: a
+// server, or a lateProxy that may never start one.
 func serveAndWait(srv *http.Server, ln net.Listener, extra interface{ Shutdown(context.Context) error }, shutdownReq <-chan struct{}) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -473,9 +473,7 @@ func serveAndWait(srv *http.Server, ln net.Listener, extra interface{ Shutdown(c
 	started := time.Now()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	if extra != nil {
-		_ = extra.Shutdown(shutdownCtx)
-	}
+	_ = extra.Shutdown(shutdownCtx)
 	err := srv.Shutdown(shutdownCtx)
 	slog.Info("servers stopped", "took", time.Since(started).Round(time.Millisecond))
 	if err != nil {
@@ -606,8 +604,9 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 	for _, alt := range netaddr.AltURLs(bindHost, tsIP, magicDNS, uiPort) {
 		links.Alt = append(links.Alt, token.url(alt))
 	}
-	printLinks(links)
-	defer recordRunning(links)()
+	printLinks(os.Stdout, links)
+	running := recordRunning(links)
+	defer running.remove()
 	fmt.Printf("PROXY %s\n", proxyBaseURL)
 	// REPO points at the annotation store root so the agent can locate <out>/.prereview/;
 	// STORE names the store itself — the --out for the subcommands, same as repo mode.
@@ -625,7 +624,7 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 		go controller.WatchLLMStatus(stopWatch, review.LLMStatusPollInterval)
 	}
 
-	return serveAndWait(uiSrv, uiLn, &lateProxy{srv: proxySrv}, shutdownReq)
+	return serveAndWait(uiSrv, uiLn, proxySrv, shutdownReq)
 }
 
 // parseExternalURL validates an --external target: an absolute http(s) URL.

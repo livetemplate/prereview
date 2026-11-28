@@ -11,9 +11,10 @@ import (
 )
 
 // listeners reads the listening TCP sockets from /proc/net/tcp{,6} and maps
-// each to its process through /proc/<pid>/fd. Only this user's processes are
-// readable, which are the ones a review cares about.
-func listeners() []listener {
+// each to its process through /proc/<pid>/fd, for the pids keep accepts (it
+// runs first, so a process outside the repo costs one readlink). Only this
+// user's processes are readable, which are the ones a review cares about.
+func listeners(keep func(pid int) bool) []listener {
 	inodes := map[string]listener{}
 	for _, f := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
 		file, err := os.Open(f)
@@ -37,23 +38,25 @@ func listeners() []listener {
 	if len(inodes) == 0 {
 		return nil
 	}
+	procs, _ := os.ReadDir("/proc")
 	var out []listener
-	procs, _ := filepath.Glob("/proc/[0-9]*/fd/*")
-	for _, fd := range procs {
-		link, err := os.Readlink(fd)
-		if err != nil || !strings.HasPrefix(link, "socket:[") {
+	for _, p := range procs {
+		pid, err := strconv.Atoi(p.Name())
+		if err != nil || !keep(pid) {
 			continue
 		}
-		l, ok := inodes[strings.TrimSuffix(strings.TrimPrefix(link, "socket:["), "]")]
-		if !ok {
-			continue
+		fdDir := filepath.Join("/proc", p.Name(), "fd")
+		fds, _ := os.ReadDir(fdDir)
+		for _, fd := range fds {
+			link, err := os.Readlink(filepath.Join(fdDir, fd.Name()))
+			if err != nil || !strings.HasPrefix(link, "socket:[") {
+				continue
+			}
+			if l, ok := inodes[strings.TrimSuffix(strings.TrimPrefix(link, "socket:["), "]")]; ok {
+				l.pid = pid
+				out = append(out, l)
+			}
 		}
-		pid, err := strconv.Atoi(strings.Split(fd, "/")[2])
-		if err != nil {
-			continue
-		}
-		l.pid = pid
-		out = append(out, l)
 	}
 	return out
 }

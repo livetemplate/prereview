@@ -7,8 +7,9 @@ import (
 	"strings"
 )
 
-// listeners asks lsof for the listening TCP sockets and their processes.
-func listeners() []listener {
+// listeners asks lsof for the listening TCP sockets and their processes, for
+// the pids keep accepts.
+func listeners(keep func(pid int) bool) []listener {
 	out, err := exec.Command("lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn").Output()
 	if err != nil {
 		return nil
@@ -32,7 +33,7 @@ func listeners() []listener {
 			if host == "*" {
 				ip = net.IPv4zero
 			}
-			if ip != nil {
+			if ip != nil && keep(pid) {
 				res = append(res, listener{pid: pid, ip: ip, port: p})
 			}
 		}

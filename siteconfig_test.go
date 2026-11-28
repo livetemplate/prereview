@@ -32,8 +32,8 @@ func TestLoadSiteConfig(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		_, target, ok, err := loadSiteConfig(repo)
-		if ok != tc.ok {
+		site, err := loadSiteConfig(repo)
+		if ok := site != nil; ok != tc.ok {
 			t.Errorf("%s: ok = %v, want %v (err %v)", tc.name, ok, tc.ok, err)
 		}
 		if tc.errHas != "" && (err == nil || !strings.Contains(err.Error(), tc.errHas)) {
@@ -42,8 +42,8 @@ func TestLoadSiteConfig(t *testing.T) {
 		if tc.errHas == "" && err != nil {
 			t.Errorf("%s: unexpected err %v", tc.name, err)
 		}
-		if ok && target == nil {
-			t.Errorf("%s: ok without a target", tc.name)
+		if site != nil && (site.target == nil || site.probe == nil || site.probe.Host != site.target.Host) {
+			t.Errorf("%s: the probe must go to the site's own host: %+v", tc.name, site)
 		}
 	}
 }

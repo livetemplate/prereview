@@ -21,12 +21,7 @@ import (
 // after the review, the open tab gains the Live toggle without a reload, on the
 // same link, and the framed site loads through the proxy.
 func TestE2E_SiteDeclaredAttaches(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port := ln.Addr().(*net.TCPAddr).Port
-	ln.Close() // free until the site starts
+	port := freePort(t)
 
 	repo := setupFixtureRepo(t)
 	if err := os.WriteFile(filepath.Join(repo, ".prereview.yml"), []byte(fmt.Sprintf("external:\n  url: http://127.0.0.1:%d\n", port)), 0o644); err != nil {
@@ -61,10 +56,7 @@ func TestE2E_SiteDeclaredAttaches(t *testing.T) {
 	}
 	pickSurface(t, p, true, diag)
 	waitFramedPage(t, p, "/", diag)
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) && !strings.Contains(out.String(), "PROXY http") {
-		time.Sleep(100 * time.Millisecond)
-	}
+	waitText(out.String, "PROXY http")
 	if !strings.Contains(out.String(), "PROXY http") {
 		t.Errorf("no PROXY line on stdout once the site attached%s", diag())
 	}

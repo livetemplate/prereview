@@ -51,7 +51,7 @@ type PrereviewController struct {
 	// with a path) sets the proxy fields and leaves ExternalMode false: it has
 	// a repo. Set by main.go at launch, or later by AttachLive when a site
 	// declared or found for the repo starts answering (#299); read them
-	// through liveURLs.
+	// through applyLive.
 	ExternalMode bool
 	ProxyBaseURL string
 	TargetURL    string
@@ -546,9 +546,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// of truth on every connect, so a persisted copy from another launch (a
 	// live-only session's ExternalMode, an old proxy port) never renders.
 	state.ExternalMode = c.ExternalMode
-	proxyBase, target := c.liveURLs()
-	state.ProxyBaseURL = proxyURLFor(proxyBase, ctx)
-	state.TargetURL = target
+	c.applyLive(&state, ctx)
 	state.SiteRunAsk = c.pendingSiteRun()
 	if !state.Combined() {
 		state.LiveView = false

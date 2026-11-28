@@ -7,12 +7,15 @@ import (
 	"github.com/livetemplate/livetemplate"
 )
 
-// liveURLs reads the live site's proxy and target under liveMu: AttachLive
+// applyLive copies the live site's proxy and target into state, the proxy at
+// the host this tab reached the page by. They're read under liveMu: AttachLive
 // may set them while a tab mounts.
-func (c *PrereviewController) liveURLs() (proxyBase, target string) {
+func (c *PrereviewController) applyLive(state *PrereviewState, ctx *livetemplate.Context) {
 	c.liveMu.Lock()
-	defer c.liveMu.Unlock()
-	return c.ProxyBaseURL, c.TargetURL
+	proxyBase, target := c.ProxyBaseURL, c.TargetURL
+	c.liveMu.Unlock()
+	state.ProxyBaseURL = proxyURLFor(proxyBase, ctx)
+	state.TargetURL = target
 }
 
 // AttachLive adds a live site to the running session (#299): a site declared in
@@ -28,9 +31,7 @@ func (c *PrereviewController) AttachLive(proxyBase, target string) {
 // LiveAttached copies the live site into a tab's state, as Mount does on
 // connect. Broadcast by AttachLive.
 func (c *PrereviewController) LiveAttached(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
-	proxyBase, target := c.liveURLs()
-	state.ProxyBaseURL = proxyURLFor(proxyBase, ctx)
-	state.TargetURL = target
+	c.applyLive(&state, ctx)
 	return state, nil
 }
 
@@ -39,8 +40,7 @@ type siteRun struct {
 	mu    sync.Mutex
 	cmds  []string
 	hash  string
-	start func()
-	once  sync.Once
+	start func() // nil once Run took it, so it runs once
 }
 
 // SiteRunTrusted reports whether this user already let commands with hash
@@ -77,7 +77,7 @@ func (c *PrereviewController) SiteRunOffered(state PrereviewState, ctx *livetemp
 func (c *PrereviewController) TrustSiteRun(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	c.siteRun.mu.Lock()
 	hash, start := c.siteRun.hash, c.siteRun.start
-	c.siteRun.cmds = nil
+	c.siteRun.cmds, c.siteRun.start = nil, nil
 	c.siteRun.mu.Unlock()
 	state.SiteRunAsk = nil
 	if hash == "" || start == nil {
@@ -90,7 +90,7 @@ func (c *PrereviewController) TrustSiteRun(state PrereviewState, ctx *livetempla
 	trusted[c.RepoPath] = hash
 	state.TrustedSiteRun = trusted
 	c.savePrefs(state)
-	c.siteRun.once.Do(func() { go start() })
+	go start()
 	go c.broadcast("SiteRunOffered")
 	return state, nil
 }
