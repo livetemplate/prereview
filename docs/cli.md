@@ -209,6 +209,7 @@ prereview watch     [--out <dir>] [--since <seq>]
 prereview comments  [--out <dir>] [--json] [--all]
 prereview done      [--out <dir>] [--file <f>|-] [--all-open] <comment-id>...
 prereview status    [--out <dir>] <working|done> [message]
+prereview links     [--out <dir>] [--json]
 prereview suggest   [--out <dir>] [--file <payload.json>]
 prereview import    [--out <dir>] [--file <payload.json>]
 - `prereview ask` - ask the reviewer to choose from two to four options, one

@@ -278,18 +278,21 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// as a clickable link.
 	// With --public-url (#65) READY is that URL, the one a browser outside the
 	// box can open, and the local bind URL drops to the first ALT line.
+	links := runningRecord{PID: os.Getpid(), Store: store, Repo: absRepo, Target: externalURL, StartedAt: time.Now().UTC()}
 	if publicURL != "" {
-		fmt.Printf("READY %s\n", token.url(publicURL))
-		fmt.Printf("ALT %s\n", token.url(url))
+		links.Ready = token.url(publicURL)
+		links.Alt = append(links.Alt, token.url(url))
 	} else {
-		fmt.Printf("READY %s\n", token.url(url))
+		links.Ready = token.url(url)
 	}
 	// ALT lines are additive, human-facing alternatives the harness
 	// ignores by contract: chiefly the MagicDNS hostname, far nicer to
 	// tap on a phone than a 100.x octet string. Same format, one per line.
 	for _, alt := range netaddr.AltURLs(bindHost, tsIP, magicDNS, actual.Port) {
-		fmt.Printf("ALT %s\n", token.url(alt))
+		links.Alt = append(links.Alt, token.url(alt))
 	}
+	printLinks(links)
+	defer recordRunning(links)()
 	// A combined session (#114) names the live site's proxy origin, as
 	// runExternal does.
 	if proxyBaseURL != "" {
@@ -590,10 +593,12 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 	uiSrv := &http.Server{Handler: guardedHandler(token, mux, nil), ReadHeaderTimeout: 10 * time.Second}
 
 	uiURL := fmt.Sprintf("http://%s:%d", bindHost, uiPort)
-	fmt.Printf("READY %s\n", token.url(uiURL))
+	links := runningRecord{PID: os.Getpid(), Store: store, Target: externalURL, Ready: token.url(uiURL), StartedAt: time.Now().UTC()}
 	for _, alt := range netaddr.AltURLs(bindHost, tsIP, magicDNS, uiPort) {
-		fmt.Printf("ALT %s\n", token.url(alt))
+		links.Alt = append(links.Alt, token.url(alt))
 	}
+	printLinks(links)
+	defer recordRunning(links)()
 	fmt.Printf("PROXY %s\n", proxyBaseURL)
 	// REPO points at the annotation store root so the agent can locate <out>/.prereview/;
 	// STORE names the store itself — the --out for the subcommands, same as repo mode.

@@ -116,6 +116,19 @@ Every printed URL ends in `?token=…`, a secret made fresh at each launch. Show
 URL whole: never shorten it, and never build one from the port, or the page answers
 403. A restart (including `--replace`) makes a new token, so share the new link.
 
+**When the link is needed again**, because the user asks for it late in a long
+session or you relaunched, run `prereview links --out "<STORE>"`. It prints the
+review's `READY` and `ALT` lines as they were printed at launch, and a relaunch
+updates them. Share it the same way. Don't search the log for it, and don't build
+it from the port. Without `--out` it lists every review running on this machine.
+
+**Keep it findable (Claude Code).** In a long session, offer once to keep the
+link in a private artifact, so it stays in the user's artifact list on desktop
+and mobile. Ask first, using your options UI: the page is stored on claude.ai,
+and the link carries the review's access token. If they agree, publish a short
+page with the link, and republish the same artifact with the new link after a
+relaunch.
+
 ## Start the background learner
 
 Right after you share the link, start **one background sub-agent** that learns

@@ -40,6 +40,7 @@ Subcommands (for the coding agent; each takes --out <STORE>):
   status     echo the agent's status to the review UI: status <working|done> [message]
   suggest    submit proposed edits as inline suggestion boxes (--file/stdin)
   watch      deliver the next batch of queue events after --since <seq> (blocks when caught up), until the terminating end event
+  links      print the links of the reviews running on this machine (--json); never opens a browser
   help       show this message
 
   Run a subcommand with -h for its own flags, e.g. ` + "`prereview done -h`" + `.
@@ -279,6 +280,15 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "status" {
 		if err := runStatus(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "prereview status:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	// `prereview links [--out <dir>] [--json]` — the running reviews' links (#292).
+	if len(os.Args) > 1 && os.Args[1] == "links" {
+		if err := runLinks(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "prereview links:", err)
 			os.Exit(1)
 		}
 		return
