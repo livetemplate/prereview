@@ -43,10 +43,10 @@ var keepTags = map[atom.Atom][]string{
 	atom.Em: nil, atom.Strong: nil, atom.B: nil, atom.I: nil, atom.U: nil,
 	atom.S: nil, atom.Del: nil, atom.Ins: nil, atom.Mark: nil, atom.Small: nil,
 	atom.Sub: nil, atom.Sup: nil, atom.Abbr: nil, atom.Cite: nil, atom.Q: nil,
-	atom.Time: {"datetime"},
+	atom.Time:  {"datetime"},
 	atom.Table: nil, atom.Caption: nil, atom.Thead: nil, atom.Tbody: nil,
 	atom.Tfoot: nil, atom.Tr: nil, atom.Th: {"colspan", "rowspan", "align"},
-	atom.Td: {"colspan", "rowspan", "align"},
+	atom.Td:      {"colspan", "rowspan", "align"},
 	atom.Details: {"open"}, atom.Summary: nil, atom.Figure: nil, atom.Figcaption: nil,
 	atom.A: {"href"}, atom.Img: nil, // img attributes: buildSafeImg
 }
