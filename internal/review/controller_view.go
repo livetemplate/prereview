@@ -22,12 +22,17 @@ func (c *PrereviewController) ToggleCommentList(state PrereviewState, ctx *livet
 		state.LastResolvedIDs = nil // Resolve all's Undo belongs to the screen (a deleted comment's stays)
 		return state, nil
 	}
-	c.openCommentList(&state, "")
+	// From the live site, the list opens on its boxes (the Live site chip).
+	filter := ""
+	if state.LiveShowing() {
+		filter = CommentFilterAnnotations
+	}
+	c.openCommentList(&state, filter)
 	return state, nil
 }
 
-// OpenAnnotations opens the Annotations page on the live site's annotations, from the
-// live page's count or a tap on an annotation's marker. With an id, that
+// OpenAnnotations opens the Annotations page on the live site's annotations, from a
+// tap on an annotation's marker. With an id, that
 // annotation's card scrolls into view.
 func (c *PrereviewController) OpenAnnotations(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	c.openCommentList(&state, CommentFilterAnnotations)
