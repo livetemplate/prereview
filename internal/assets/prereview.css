@@ -1848,11 +1848,12 @@ main.viewer > article > .file-sticky > header.file-head small { color: var(--pic
    (each clips + ellipsizes itself); clipping the whole name box risks shaving the
    text vertically under baseline alignment on some browsers. */
 header.file-head .file-head-name { display: flex; align-items: baseline; gap: 0; min-width: 0; flex: 1 1 auto; }
-/* On a narrow header, the filename takes the whole first row and the action chips
-   wrap to their own row (right-aligned) — no more squeezing or 5-line paths. */
-@media (max-width: 700px) {
-  header.file-head .file-head-name { flex-basis: 100%; }
-  header.file-head .file-head-actions { margin-left: auto; }
+/* On a phone the header is one row, like the desktop's: the name first (its
+   directory shortens, then the name itself), then the actions as icons. Two
+   rows put the name and the actions at opposite ends and cost reading room. */
+@media (max-width: 899px) {
+  main.viewer > article > .file-sticky > header.file-head { flex-wrap: nowrap; }
+  header.file-head .file-head-resume .resume-label { display: none; }
 }
 header.file-head .file-head-comment { margin: 0; flex-shrink: 0; }
 header.file-head .file-head-comment button {
