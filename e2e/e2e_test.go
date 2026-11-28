@@ -1433,7 +1433,7 @@ func TestE2E_NextPrevFile(t *testing.T) {
 	// auto-select. We need to wait for the filename to update.
 	p.clickFile("fresh.go")
 	var first string
-	if err := chromedp.Run(p.ctx, chromedp.Text(`main.viewer article header strong`, &first, chromedp.ByQuery)); err != nil {
+	if err := chromedp.Run(p.ctx, chromedp.TextContent(`main.viewer article header strong`, &first, chromedp.ByQuery)); err != nil {
 		t.Fatalf("read first filename: %v", err)
 	}
 	if first != "fresh.go" {
@@ -1449,7 +1449,7 @@ func TestE2E_NextPrevFile(t *testing.T) {
 		t.Fatalf("click next: %v", err)
 	}
 	var afterNext string
-	_ = chromedp.Run(p.ctx, chromedp.Text(`main.viewer article header strong`, &afterNext, chromedp.ByQuery))
+	_ = chromedp.Run(p.ctx, chromedp.TextContent(`main.viewer article header strong`, &afterNext, chromedp.ByQuery))
 	if afterNext == first || afterNext == "" {
 		t.Errorf("after Next: filename = %q (was %q); expected to advance", afterNext, first)
 	}
@@ -1462,7 +1462,7 @@ func TestE2E_NextPrevFile(t *testing.T) {
 		t.Fatalf("click prev: %v", err)
 	}
 	var afterPrev string
-	_ = chromedp.Run(p.ctx, chromedp.Text(`main.viewer article header strong`, &afterPrev, chromedp.ByQuery))
+	_ = chromedp.Run(p.ctx, chromedp.TextContent(`main.viewer article header strong`, &afterPrev, chromedp.ByQuery))
 	if afterPrev != first {
 		t.Errorf("after Prev: filename = %q; expected to return to %q", afterPrev, first)
 	}
@@ -3042,7 +3042,7 @@ func TestE2E_AutoSelectFirstFile(t *testing.T) {
 	var headFilename string
 	var hasEmptyPlaceholder bool
 	if err := chromedp.Run(p.ctx,
-		chromedp.Text(`main.viewer article header.file-head strong`, &headFilename, chromedp.ByQuery),
+		chromedp.TextContent(`main.viewer article header.file-head strong`, &headFilename, chromedp.ByQuery),
 		chromedp.Evaluate(`!!Array.from(document.querySelectorAll('main.viewer p.empty')).find(p => p.textContent.includes('Pick a file'))`, &hasEmptyPlaceholder),
 	); err != nil {
 		t.Fatalf("post-mount query: %v\nstderr: %s", err, p.stderr.String())
