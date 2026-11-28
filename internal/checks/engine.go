@@ -110,6 +110,7 @@ func RunInline(r *Rule, d *Doc) Result {
 // with Markdown code masked to spaces, so regexes see prose only and every rune
 // keeps its original column.
 type Doc struct {
+	breaks    []int   // byte offsets in text where a sentence must end (maskHTML)
 	text      string  // masked text
 	byteRune  []int32 // byte offset in text → rune index
 	lineStart []int   // rune index where each 0-based line starts
@@ -123,19 +124,25 @@ func NewDoc(path string, lines []string) *Doc {
 	for i, l := range lines {
 		masked[i] = []rune(l)
 	}
+	var breaks [][2]int
 	if markdown {
-		maskMarkdown(masked)
+		breaks = maskMarkdown(masked)
 	}
 	var b strings.Builder
 	pos := 0
+	lineByte := make([]int, len(masked))
 	for i, l := range masked {
 		if i > 0 {
 			b.WriteByte('\n')
 			pos++
 		}
 		d.lineStart = append(d.lineStart, pos)
+		lineByte[i] = b.Len()
 		b.WriteString(string(l))
 		pos += len(l)
+	}
+	for _, br := range breaks {
+		d.breaks = append(d.breaks, lineByte[br[0]]+len(string(masked[br[0]][:br[1]])))
 	}
 	d.text = b.String()
 	d.byteRune = make([]int32, len(d.text)+1)
@@ -273,7 +280,7 @@ func (d *Doc) units(scope string) [][2]int {
 		return trimUnits(d.text, blocks)
 	}
 	var out [][2]int
-	for _, b := range blocks {
+	for _, b := range d.cutAtBreaks(blocks) {
 		s := b[0]
 		for _, m := range sentenceEnd.FindAllStringIndex(d.text[b[0]:b[1]], -1) {
 			out = append(out, [2]int{s, b[0] + m[1]})
@@ -284,6 +291,26 @@ func (d *Doc) units(scope string) [][2]int {
 		}
 	}
 	return trimUnits(d.text, out)
+}
+
+// cutAtBreaks splits blocks at d.breaks, where a block-level HTML element
+// closed: the text on either side belongs to different sentences.
+func (d *Doc) cutAtBreaks(blocks [][2]int) [][2]int {
+	if len(d.breaks) == 0 {
+		return blocks
+	}
+	var out [][2]int
+	for _, b := range blocks {
+		s := b[0]
+		for _, br := range d.breaks {
+			if br > s && br < b[1] {
+				out = append(out, [2]int{s, br})
+				s = br
+			}
+		}
+		out = append(out, [2]int{s, b[1]})
+	}
+	return out
 }
 
 // blockStart matches a line that begins a new Markdown block: heading, list item,
@@ -324,9 +351,10 @@ func sortFindings(fs []Finding) {
 var fence = regexp.MustCompile("^\\s{0,3}(```+|~~~+)")
 
 // maskMarkdown blanks what Vale skips in Markdown: front matter, fenced code,
-// inline code spans, link destinations and autolinks. Masked runes become spaces
-// so columns don't shift.
-func maskMarkdown(lines [][]rune) {
+// inline code spans, link destinations and autolinks, and raw HTML (maskHTML).
+// Masked runes become spaces so columns don't shift. It returns the positions
+// where a block-level HTML element closes, which end a sentence.
+func maskMarkdown(lines [][]rune) [][2]int {
 	blank := func(l []rune, a, b int) {
 		for i := a; i < b && i < len(l); i++ {
 			l[i] = ' '
@@ -362,6 +390,7 @@ func maskMarkdown(lines [][]rune) {
 		}
 		maskInline(l, blank)
 	}
+	return maskHTML(lines)
 }
 
 // maskInline blanks `code` spans, ](link targets) and <autolinks> on one line.
