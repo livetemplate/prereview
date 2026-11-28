@@ -4399,7 +4399,10 @@ header.bar .tb-kbd { font-size: 0.7rem; }
 /* The search button is icon-only on a phone; desktop adds its word and key. */
 header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none; }
 @media (min-width: 900px) {
-  header.bar .search-btn { display: inline-flex; align-items: center; gap: 0.35rem; width: auto; }
+  /* A search field on the left: wider when the bar has room, its key at the
+     right end; it shrinks back to its content when the bar is tight. */
+  header.bar .search-btn { display: inline-flex; align-items: center; gap: 0.35rem; width: auto; flex: 0 1 16rem; min-width: max-content; justify-content: flex-start; }
+  header.bar .search-btn .tb-kbd { margin-left: auto; }
   header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: inline; }
 }
 /* Narrower desktops drop words, then keys; icons, counts and titles stay. The

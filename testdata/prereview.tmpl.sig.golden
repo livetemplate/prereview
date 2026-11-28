@@ -1712,14 +1712,7 @@
 {{template "toolbarButtons" $}}
   </div>
   
-  {{if and (gt (len .Files) 1) (not .LiveShowing)}}
-  <form method="POST" class="nav-prev">
-    <button type="submit" name="prevFile" title="Previous file" aria-label="Previous file" class="contrast">{{template "iconChevronLeft"}}{{with index $.KeyHint "prevFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
-  </form>
-  <form method="POST" class="nav-next">
-    <button type="submit" name="nextFile" title="Next file" aria-label="Next file" class="contrast">{{with index $.KeyHint "nextFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}{{template "iconChevronRight"}}</button>
-  </form>
-  {{end}}{{template "libraryButton" $}}
+  {{template "libraryButton" $}}
   
   {{if .AgentMode}}
 {{template "workQueue" $}}
@@ -1749,12 +1742,20 @@
       </form>{{end}}
     </div>
     <div class="tb-group tb-views">
-      <form method="POST" title="{{if .FileShowing}}Focus: hide the side columns{{else}}Open a file to focus on it{{end}}">
-        <button type="submit" name="toggleFocusMode" class="tb-btn" aria-pressed="{{if .FocusMode}}true{{else}}false{{end}}" {{if not .FileShowing}}disabled{{end}}>{{template "iconFocus"}}<span class="tb-word">Focus</span>{{with index $.KeyHint "toggleFocusMode"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
-      </form>
       <form method="POST" title="{{if or .ShowUnderstandEntry .ShowUnderstand}}Walk through the whole change, and quiz yourself on it{{else}}No walkthrough or quiz yet, and no agent to make one{{end}}">
         <button type="submit" name="toggleUnderstand" class="tb-btn" aria-pressed="{{if .ShowUnderstand}}true{{else}}false{{end}}" {{if not (or .ShowUnderstandEntry .ShowUnderstand)}}disabled{{end}}>{{template "iconQuiz"}}<span class="tb-word">Understand</span>{{with .QuizScoreLabel}}<span class="tb-count">{{.}}</span>{{end}}{{with index $.KeyHint "toggleUnderstand"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
       </form>
+    </div>
+    <div class="tb-group tb-nav">
+      <form method="POST" title="{{if .FileShowing}}Focus: hide the side columns{{else}}Open a file to focus on it{{end}}">
+        <button type="submit" name="toggleFocusMode" class="tb-btn" aria-pressed="{{if .FocusMode}}true{{else}}false{{end}}" {{if not .FileShowing}}disabled{{end}}>{{template "iconFocus"}}<span class="tb-word">Focus</span>{{with index $.KeyHint "toggleFocusMode"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      </form>{{if and (gt (len .Files) 1) (not .LiveShowing)}}
+      <form method="POST" class="nav-prev">
+        <button type="submit" name="prevFile" title="Previous file" aria-label="Previous file" class="contrast">{{template "iconChevronLeft"}}{{with index $.KeyHint "prevFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      </form>
+      <form method="POST" class="nav-next">
+        <button type="submit" name="nextFile" title="Next file" aria-label="Next file" class="contrast">{{with index $.KeyHint "nextFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}{{template "iconChevronRight"}}</button>
+      </form>{{end}}
     </div>
     <div class="tb-group tb-prefs">
       <form method="POST">

@@ -15,7 +15,7 @@ func TestRawHTMLRendersSanitized(t *testing.T) {
 		has, not  []string
 	}{
 		{"structure and text stay", "<section class=\"hero\" id=\"top\"><h1>Build apps</h1><p class=\"sub\">Write <code>html/template</code>.</p></section>\n",
-			[]string{"<section>", "<h1>Build apps</h1>", "<code>html/template</code>"}, []string{"class=", "id="}},
+			[]string{"<section>", `<h1 id="html-build-apps">Build apps</h1>`, "<code>html/template</code>"}, []string{"class=", `id="top"`}},
 		{"details stays", "<details><summary>x</summary>body</details>\n", []string{"<details>", "<summary>x</summary>"}, nil},
 		{"safe links stay", "<p><a href=\"/getting-started\">Docs</a> <a href=\"https://example.com\">Site</a></p>\n",
 			[]string{`href="/getting-started"`, `href="https://example.com"`}, nil},
@@ -48,6 +48,36 @@ func TestRawHTMLRendersSanitized(t *testing.T) {
 			if strings.Contains(got, s) {
 				t.Errorf("%s: %q still has %q", tc.name, got, s)
 			}
+		}
+	}
+}
+
+// TestRawHTMLHeadingsInTheOutline: a page laid out in raw HTML lists its
+// headings in the contents sidebar, and each entry's id is on the rendered
+// heading, so its link and the scroll tracking find it.
+func TestRawHTMLHeadingsInTheOutline(t *testing.T) {
+	src := "<section id=\"x\">\n  <h1>Build apps in Go</h1>\n  <h2 class=\"t\">Line by line</h2>\n</section>\n\n## A Markdown heading\n"
+	hs := ExtractHeadings([]byte(src))
+	want := []Heading{
+		{Level: 1, ID: "html-build-apps-in-go", Text: "Build apps in Go", Line: 1},
+		{Level: 2, ID: "html-line-by-line", Text: "Line by line", Line: 1},
+		{Level: 2, ID: "a-markdown-heading", Text: "A Markdown heading", Line: 6},
+	}
+	if len(hs) != len(want) {
+		t.Fatalf("headings = %+v, want %+v", hs, want)
+	}
+	for i := range want {
+		if hs[i] != want[i] {
+			t.Errorf("heading %d = %+v, want %+v", i, hs[i], want[i])
+		}
+	}
+	var html strings.Builder
+	for _, b := range RenderMarkdownBlocks([]byte(src), "") {
+		html.WriteString(string(b.HTML))
+	}
+	for _, h := range hs {
+		if !strings.Contains(html.String(), `id="`+h.ID+`"`) {
+			t.Errorf("no rendered heading carries id %q: %s", h.ID, html.String())
 		}
 	}
 }

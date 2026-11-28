@@ -45,26 +45,7 @@
   </div>
   {{/* "Comment on file" used to live here; it now sits in the file header
        (.file-head) next to the filename, which declutters the toolbar. */}}
-  {{if and (gt (len .Files) 1) (not .LiveShowing)}}
-  <form method="POST" class="nav-prev">
-    <button
-      type="submit"
-      name="prevFile"
-      title="Previous file"
-      aria-label="Previous file"
-      class="contrast"
-    >{{template "iconChevronLeft"}}{{with index $.KeyHint "prevFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
-  </form>
-  <form method="POST" class="nav-next">
-    <button
-      type="submit"
-      name="nextFile"
-      title="Next file"
-      aria-label="Next file"
-      class="contrast"
-    >{{with index $.KeyHint "nextFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}{{template "iconChevronRight"}}</button>
-  </form>
-  {{end}}{{template "libraryButton" $}}
+  {{template "libraryButton" $}}
   {{/* Work queue (#119) — the hub for a continuous-enqueue session: what's queued
        / worked-on / held as drafts, PLUS Pause/Resume and End session. A direct
        child of the bar (reachable on mobile) placed AFTER the flex:1 .title so it
