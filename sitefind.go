@@ -102,10 +102,15 @@ func servesHTML(ctx context.Context, u string) bool {
 	return resp != nil && resp.StatusCode < 400 && strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/html")
 }
 
-// describeSites lists sites for a message: "http://127.0.0.1:8084/ and …".
+// describeSites lists sites for a message: the first five, then how many more.
 func describeSites(us []*url.URL) string {
+	const show = 5
 	var s []string
-	for _, u := range us {
+	for i, u := range us {
+		if i == show {
+			s = append(s, fmt.Sprintf("and %d more", len(us)-show))
+			break
+		}
 		s = append(s, u.String())
 	}
 	return strings.Join(s, ", ")
