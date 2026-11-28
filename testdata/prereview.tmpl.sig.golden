@@ -491,14 +491,14 @@
   <div class="resize-handle" aria-hidden="true"></div>
 </dialog>
 === fileHeader ===
-{{with $.CurrentDiff}}  <header class="file-head">{{if gt $.ReadPercent 0}}<div class="read-progress-fill" style="width: {{$.ReadPercent}}%" aria-hidden="true"></div>{{end}}<span class="file-head-name" title="{{.Path}}">{{if $.SelectedFileDir}}<span class="fh-dir">{{$.SelectedFileDir}}</span>{{end}}<strong class="fh-base">{{$.SelectedFileBase}}</strong>{{if .Note}} <small>{{.Note}}</small>{{end}}</span>
+{{with $.CurrentDiff}}  <header class="file-head">{{if gt $.ReadPercent 0}}<div class="read-progress-fill" style="width: {{$.ReadPercent}}%" aria-hidden="true"></div>{{end}}<span class="file-head-name" title="{{.Path}}">{{if $.SelectedFileDir}}<span class="fh-dir">{{$.SelectedFileDir}}</span>{{end}}<strong class="fh-base">{{$.SelectedFileBase}}</strong>{{with $.SelectedFileStatus}} <span class="status-badge {{.}}" title="{{with $.CurrentDiff.Note}}{{.}}{{else}}{{.}}{{end}}">{{.}}</span>{{end}}{{with $.SelectedFileNote}} <small>{{.}}</small>{{end}}</span>
     {{$previewable := or $.IsMarkdown $.IsHTML}}{{$raw := or (and $.IsMarkdown $.RawMarkdown) (and $.IsHTML $.RawHTML)}}
     <span class="file-head-view" role="toolbar" aria-label="How this file shows">
       <span class="fh-seg">
         <form method="POST" title="{{if $previewable}}Show the rendered file{{else}}Only for Markdown and HTML files{{end}}"><input type="hidden" name="view" value="rendered"><button type="submit" name="{{if $.IsHTML}}setHTMLView{{else}}setMarkdownView{{end}}" class="fh-btn" aria-pressed="{{if and $previewable (not $raw)}}true{{else}}false{{end}}"{{if not $previewable}} disabled{{end}}>Preview</button></form>
-        <form method="POST" title="{{if $previewable}}Show the raw source{{else}}Only for Markdown and HTML files{{end}}"><input type="hidden" name="view" value="raw"><button type="submit" name="{{if $.IsHTML}}setHTMLView{{else}}setMarkdownView{{end}}" class="fh-btn" aria-pressed="{{if $raw}}true{{else}}false{{end}}"{{if not $previewable}} disabled{{end}}>Raw</button></form>
+        <form method="POST" title="{{if $previewable}}Show the raw source{{else}}Only for Markdown and HTML files{{end}}"><input type="hidden" name="view" value="raw"><button type="submit" name="{{if $.IsHTML}}setHTMLView{{else}}setMarkdownView{{end}}" class="fh-btn" aria-pressed="{{if $raw}}true{{else}}false{{end}}"{{if not $previewable}} disabled{{end}}>Raw{{if $previewable}}{{with index $.KeyHint "toggleRawView"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}{{end}}</button></form>
       </span>
-      <form method="POST" title="{{if $.ShowRenderedHTML}}Not in the HTML preview{{else}}Mark what changed; off shows the plain file{{end}}"><button type="submit" name="toggleFileView" class="fh-btn" aria-pressed="{{if and (not $.FileView) (not $.ShowRenderedHTML)}}true{{else}}false{{end}}"{{if $.ShowRenderedHTML}} disabled{{end}}>{{template "iconDiff"}}<span>Diff</span>{{with index $.KeyHint "toggleFileView"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button></form>
+      <form method="POST" title="{{with $.DiffOffReason}}{{.}}{{else}}Mark what changed; off shows the plain file{{end}}"><button type="submit" name="toggleFileView" class="fh-btn" aria-pressed="{{if and (not $.FileView) (not $.ShowRenderedHTML)}}true{{else}}false{{end}}"{{if $.DiffOffReason}} disabled{{end}}>{{template "iconDiff"}}<span>Diff</span>{{with index $.KeyHint "toggleFileView"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button></form>
       <form method="POST" title="{{if $.ShowsDiffRows}}Show whitespace-only changes as unchanged{{else}}Only in a diff{{end}}"><button type="submit" name="toggleHideWhitespace" class="fh-btn" aria-pressed="{{if and $.ShowsDiffRows $.HideWhitespace}}true{{else}}false{{end}}"{{if not $.ShowsDiffRows}} disabled{{end}}>Whitespace</button></form>
       <form method="POST" title="{{if $.HasMechanical}}Fold the changes the walkthrough calls mechanical{{else}}No mechanical changes to fold{{end}}"><button type="submit" name="toggleFoldMechanical" class="fh-btn" aria-pressed="{{if and $.HasMechanical (not $.UnfoldMechanical)}}true{{else}}false{{end}}"{{if not $.HasMechanical}} disabled{{end}}>Fold</button></form>
       {{if $.CanAnnotate}}{{template "regionToggle" $}}{{else}}<form method="POST" class="region-toggle" title="Only on an image or the HTML preview"><button type="button" class="fh-btn" disabled>{{template "iconAnnotate"}}<span class="annotate-word"> Annotate</span></button></form>{{end}}
@@ -552,7 +552,7 @@
     </span>
   </header>{{end}}
 === fileRow ===
-<li class="tree-file" data-key="{{.Path}}">
+<li class="tree-file" data-key="{{.Path}}"{{if .Reveal}} lvt-fx:scroll="into-view"{{end}}>
   <div class="file-row{{if .IsViewed}} is-viewed{{end}}" style="{{.DepthStyle}}">
     <form method="POST" class="file-select-form">
       <input type="hidden" name="path" value="{{.Path}}">
@@ -853,7 +853,7 @@
     {{if and $.LiveShowing (eq $.CommentMode "region")}}{{template "composer" $}}{{end}}
 === liveToggle ===
 <form method="POST">
-  <button type="submit" name="toggleLiveView" class="live-toggle {{if .LiveShowing}}contrast{{else}}outline contrast{{end}}" aria-pressed="{{if .LiveShowing}}true{{else}}false{{end}}" title="{{if .LiveShowing}}Back to the files{{else}}Show the live site{{end}}{{with index $.KeyHint "toggleLiveView"}} ({{.}}){{end}}">Live</button>
+  <button type="submit" name="toggleLiveView" class="live-toggle {{if .LiveShowing}}contrast{{else}}outline contrast{{end}}" aria-pressed="{{if .LiveShowing}}true{{else}}false{{end}}" title="{{if .LiveShowing}}Back to the files{{else}}Show the live site{{end}}{{with index $.KeyHint "toggleLiveView"}} ({{.}}){{end}}">Live{{with index $.KeyHint "toggleLiveView"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
 </form>
 === markdownView ===
 {{with $.CurrentDiff}}  <div class="md-view" data-key="md-{{.Path}}" lvt-spy="h1, h2, h3" lvt-fx:text-select="selectText" data-surface="block">{{range $.RenderedMarkdown}}{{$bs := .StartLine}}{{$be := .EndLine}}{{$mbkey := printf "MB-%d-%d" $bs $be}}{{$mbstatus := index $.BlockDiffStatus $mbkey}}<div class="md-block{{if and (ne $.SelectionEndMax 0) (ge $.SelectionEndMax $bs) (le $.SelectionEndMax $be)}} selected{{end}}{{if $mbstatus}} md-{{$mbstatus}}{{end}}{{if index $.RowToggled $mbkey}} row-toggled{{end}}" data-key="{{$mbkey}}"{{if or (eq $.ScrollHeadingBlockKey $mbkey) (eq $.ScrollToReadKey $mbkey)}} lvt-fx:scroll="into-view"{{end}}>{{$ba := index $.BlockAnnotations $mbkey}}{{if gt $ba.Total 0}}<button type="button" class="md-block-marks" lvt-on:click="toggleRow" data-row="{{$mbkey}}" aria-label="Show or hide the annotations in this block" title="Show/hide this block's annotations">
@@ -918,10 +918,10 @@
       <span class="menu-label">Raw{{if not $previewable}}<small class="menu-why">Only for Markdown and HTML files</small>{{end}}</span>
     </button>
   </form>
-  <form method="POST" title="{{if (not $.ShowRenderedHTML)}}Mark what changed; off shows the plain file{{else}}Not in the HTML preview{{end}}">
-    <button type="submit" name="toggleFileView" class="menu-item menu-file-view{{if and (not $.ShowRenderedHTML) (not $.FileView)}} is-on{{end}}" role="menuitemcheckbox" aria-checked="{{if and (not $.ShowRenderedHTML) (not $.FileView)}}true{{else}}false{{end}}" {{if not (not $.ShowRenderedHTML)}}disabled{{end}}>
+  <form method="POST" title="{{with $.DiffOffReason}}{{.}}{{else}}Mark what changed; off shows the plain file{{end}}">
+    <button type="submit" name="toggleFileView" class="menu-item menu-file-view{{if and (not $.ShowRenderedHTML) (not $.FileView)}} is-on{{end}}" role="menuitemcheckbox" aria-checked="{{if and (not $.ShowRenderedHTML) (not $.FileView)}}true{{else}}false{{end}}" {{if $.DiffOffReason}}disabled{{end}}>
       <span class="menu-icon">{{if and (not $.ShowRenderedHTML) (not $.FileView)}}{{template "iconCheck"}}{{else}}{{template "iconCircle16"}}{{end}}</span>
-      <span class="menu-label">Diff{{with index $.KeyHint "toggleFileView"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}{{if not (not $.ShowRenderedHTML)}}<small class="menu-why">Not in the HTML preview</small>{{end}}</span>
+      <span class="menu-label">Diff{{with index $.KeyHint "toggleFileView"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}{{with $.DiffOffReason}}<small class="menu-why">{{.}}</small>{{end}}</span>
     </button>
   </form>
   <form method="POST" title="{{if $.ShowsDiffRows}}Show whitespace-only changes as unchanged{{else}}Only in a diff{{end}}">
@@ -1697,29 +1697,22 @@
 <header class="bar" lvt-fx:url-hash="setURLHash" data-lvt-url-hash="{{.URLHash}}">
   <form method="POST">
     <button type="submit" name="toggleFiles" class="hamburger outline contrast" aria-label="Toggle files">{{template "iconHamburger"}}</button>
-  </form>{{if .LiveAvailable}}{{template "liveToggle" $}}{{end}}
+  </form>
   
   {{if not .ExternalMode}}
   <form method="POST">
     <button type="submit" name="openSearch" class="search-btn outline contrast" aria-label="Search files" title="Search files (⌘/Ctrl + K)">{{template "iconSearch"}}<span class="tb-word">Search</span>{{with index $.KeyHint "openSearch"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">⌘K</kbd>{{end}}</button>
   </form>
-  {{end}}
+  {{end}}{{if .LiveAvailable}}{{template "liveToggle" $}}{{end}}
   <div class="title">
-    <span class="title-main">{{if .ShowAllComments}}{{else}}{{if .LiveShowing}}<button type="button" class="live-count outline" lvt-on:click="openAnnotations" title="List the live site's annotations">{{template "iconChat14"}}{{len .RegionComments}}<span class="live-count-word"> annotation{{if ne (len .RegionComments) 1}}s{{end}}</span></button>{{else}}{{if .CurrentDiff}}<span class="title-file">{{.CurrentDiff.Path}}</span>{{else}}<small>Pick a file from {{len .Files}} file{{if ne (len .Files) 1}}s{{end}}</small>{{end}}{{end}}{{end}}</span>
-  </div>{{if and .CanAnnotate .LiveShowing}}{{template "regionToggle" $}}{{end}}
+    <span class="title-main">{{if .ShowAllComments}}{{else}}{{if .LiveShowing}}{{else}}{{if .CurrentDiff}}<span class="title-file">{{.CurrentDiff.Path}}</span>{{else}}<small>Pick a file from {{len .Files}} file{{if ne (len .Files) 1}}s{{end}}</small>{{end}}{{end}}{{end}}</span>
+  </div>
   
   <div class="toolbar-inline">
 {{template "toolbarButtons" $}}
   </div>
   
-  {{if and (gt (len .Files) 1) (not .LiveShowing)}}
-  <form method="POST" class="nav-prev">
-    <button type="submit" name="prevFile" title="Previous file" aria-label="Previous file" class="contrast">{{template "iconChevronLeft"}}<span class="nav-label">Prev{{with index $.KeyHint "prevFile"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</span></button>
-  </form>
-  <form method="POST" class="nav-next">
-    <button type="submit" name="nextFile" title="Next file" aria-label="Next file" class="contrast"><span class="nav-label">Next{{with index $.KeyHint "nextFile"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</span>{{template "iconChevronRight"}}</button>
-  </form>
-  {{end}}{{template "libraryButton" $}}
+  {{template "libraryButton" $}}
   
   {{if .AgentMode}}
 {{template "workQueue" $}}
@@ -1740,18 +1733,28 @@
   </form>
 </header>
 === toolbarButtons ===
-    <div class="tb-group tb-views">
-      <form method="POST" title="{{if .FileShowing}}Focus: hide the side columns{{else}}Open a file to focus on it{{end}}">
-        <button type="submit" name="toggleFocusMode" class="tb-btn" aria-pressed="{{if .FocusMode}}true{{else}}false{{end}}" {{if not .FileShowing}}disabled{{end}}>{{template "iconFocus"}}<span class="tb-word">Focus</span>{{with index $.KeyHint "toggleFocusMode"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
-      </form>
+    <div class="tb-group tb-annot">{{if and .CanAnnotate .LiveShowing}}{{template "regionToggle" $}}{{end}}
       {{with .AnnotationTotals}}<form method="POST" title="{{if or .Open .Resolved $.ShowAllComments}}Every annotation in the review: {{.Open}} open, {{.Resolved}} resolved{{if .Outdated}}; {{.Outdated}} need re-anchoring{{end}}{{else}}No annotations yet{{end}}">
         <button type="submit" name="toggleCommentList" class="tb-btn" aria-pressed="{{if $.ShowAllComments}}true{{else}}false{{end}}" {{if not (or .Open .Resolved $.ShowAllComments)}}disabled{{end}}>{{template "iconComments"}}<span class="tb-word">Annotations</span><span class="tb-count">{{.Open}}</span>{{if .Resolved}}<span class="tb-count-sub">+{{.Resolved}}</span>{{end}}{{if .Outdated}}<span class="tb-outdated" aria-label="{{.Outdated}} outdated">⚠{{.Outdated}}</span>{{end}}{{with index $.KeyHint "toggleCommentList"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
-      </form>{{end}}
-      <form method="POST" title="{{if or .ShowUnderstandEntry .ShowUnderstand}}Walk through the whole change, and quiz yourself on it{{else}}No walkthrough or quiz yet, and no agent to make one{{end}}">
-        <button type="submit" name="toggleUnderstand" class="tb-btn" aria-pressed="{{if .ShowUnderstand}}true{{else}}false{{end}}" {{if not (or .ShowUnderstandEntry .ShowUnderstand)}}disabled{{end}}>{{template "iconQuiz"}}<span class="tb-word">Understand</span>{{with .QuizScoreLabel}}<span class="tb-count">{{.}}</span>{{end}}{{with index $.KeyHint "toggleUnderstand"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
-      </form>{{if .LiveShowing}}
+      </form>{{end}}{{if .LiveShowing}}
       <form method="POST" title="{{if .RegionComments}}Outline every annotation's box on the page{{else}}No annotations on this page{{end}}">
         <button type="submit" name="toggleBoxes" class="tb-btn" aria-pressed="{{if .ShowBoxes}}true{{else}}false{{end}}" {{if not .RegionComments}}disabled{{end}}>{{template "iconAnnotate"}}<span class="tb-word">Boxes</span>{{with index $.KeyHint "toggleBoxes"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      </form>{{end}}
+    </div>
+    <div class="tb-group tb-views">
+      <form method="POST" title="{{if or .ShowUnderstandEntry .ShowUnderstand}}Walk through the whole change, and quiz yourself on it{{else}}No walkthrough or quiz yet, and no agent to make one{{end}}">
+        <button type="submit" name="toggleUnderstand" class="tb-btn" aria-pressed="{{if .ShowUnderstand}}true{{else}}false{{end}}" {{if not (or .ShowUnderstandEntry .ShowUnderstand)}}disabled{{end}}>{{template "iconQuiz"}}<span class="tb-word">Understand</span>{{with .QuizScoreLabel}}<span class="tb-count">{{.}}</span>{{end}}{{with index $.KeyHint "toggleUnderstand"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      </form>
+    </div>
+    <div class="tb-group tb-nav">
+      <form method="POST" title="{{if .FileShowing}}Focus: hide the side columns{{else}}Open a file to focus on it{{end}}">
+        <button type="submit" name="toggleFocusMode" class="tb-btn" aria-pressed="{{if .FocusMode}}true{{else}}false{{end}}" {{if not .FileShowing}}disabled{{end}}>{{template "iconFocus"}}<span class="tb-word">Focus</span>{{with index $.KeyHint "toggleFocusMode"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      </form>{{if and (gt (len .Files) 1) (not .LiveShowing)}}
+      <form method="POST" class="nav-prev">
+        <button type="submit" name="prevFile" title="Previous file" aria-label="Previous file" class="contrast">{{template "iconChevronLeft"}}{{with index $.KeyHint "prevFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      </form>
+      <form method="POST" class="nav-next">
+        <button type="submit" name="nextFile" title="Next file" aria-label="Next file" class="contrast">{{with index $.KeyHint "nextFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}{{template "iconChevronRight"}}</button>
       </form>{{end}}
     </div>
     <div class="tb-group tb-prefs">
@@ -1845,7 +1848,18 @@
   </form>
 </div>
 {{end}}{{end}}
-{{if .AgentPaused}}
+{{with .SiteRunAsk}}
+
+<div class="reanchor-prompt site-run-prompt" role="alertdialog" aria-label="Start this repo's site?">
+  <span>This repo's <code>.prereview.yml</code> wants to start its site by running {{range $i, $c := .}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}. Run these commands?</span>
+  <form method="POST" class="toast-dismiss-form">
+    <button type="submit" name="trustSiteRun" class="refresh-btn">Run</button>
+  </form>
+  <form method="POST" class="toast-dismiss-form">
+    <button type="submit" name="dismissSiteRun" class="outline secondary site-run-later">Not now</button>
+  </form>
+</div>
+{{end}}{{if .AgentPaused}}
 
 <div class="reanchor-prompt paused-prompt" role="status">
   <span>⏸ Batching — comments are held, not sent to the agent yet.</span>

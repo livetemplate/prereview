@@ -20,7 +20,8 @@ import (
 // carry counts. Rules:
 //   - an icon in a control is at most 24px each way;
 //   - a control is one line: at most 48px tall;
-//   - no control extends past the viewport's right edge;
+//   - no control extends past the viewport's right edge, overflows its own
+//     box, or is clipped by an ancestor that hides overflow;
 //   - no two file-header controls overlap;
 //   - on a desktop (oneRow), the toolbar is a single row.
 const layoutProblemsJS = `((oneRow) => {
@@ -32,6 +33,12 @@ const layoutProblemsJS = `((oneRow) => {
     const r = c.getBoundingClientRect();
     if (r.height > 48) out.push(name(c) + ': ' + Math.round(r.height) + 'px tall');
     if (r.right > vw + 1) out.push(name(c) + ': past the right edge by ' + Math.round(r.right - vw) + 'px');
+    if (c.scrollWidth > c.clientWidth + 1) out.push(name(c) + ': its content is cut off (' + c.scrollWidth + ' > ' + c.clientWidth + ')');
+    for (let a = c.parentElement; a && a !== document.body; a = a.parentElement) {
+      if (getComputedStyle(a).overflowX === 'visible') continue;
+      const ar = a.getBoundingClientRect();
+      if (r.right > ar.right + 1 || r.left < ar.left - 1) { out.push(name(c) + ': clipped by ' + (a.className || a.tagName)); break; }
+    }
     for (const s of c.querySelectorAll('svg')) {
       if (!seen(s)) continue;
       const b = s.getBoundingClientRect();
@@ -104,4 +111,56 @@ func TestE2E_LayoutInvariants(t *testing.T) {
 	addLineComment(t, p, 0, 4, "a queued comment")
 	waitJSDiag(t, p, `/\d/.test(document.querySelector('header.bar .queue-trigger').textContent)`, "the Queue shows a count", diag)
 	check("buttons with counts")
+}
+
+// TestE2E_LiveToolbarFits: the toolbar on the live site carries Live, Annotate
+// and Boxes on top of the review's buttons; with counts on Annotations and the
+// Queue it still keeps every control whole and on one row, at every width.
+func TestE2E_LiveToolbarFits(t *testing.T) {
+	repo := setupFixtureRepo(t)
+	pdir := filepath.Join(repo, ".prereview")
+	if err := os.MkdirAll(pdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seed := "id,file,from_line,to_line,side,body,created_at,resolved,anchor,anchor_status,kind,area,url\n" +
+		"c1,edited.go,0,0,,settled,2026-06-30T12:00:00Z,true,,,file,,\n"
+	if err := os.WriteFile(filepath.Join(pdir, "comments.csv"), []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	app := newLiveApp(t)
+	p := bootChromeCombined(t, repo, app.srv.URL, 1440, 900, "--agent")
+	diag := captureDiag(t, p)
+	p.clickFile("edited.go")
+	addLineComment(t, p, 0, 4, "a queued comment")
+	waitJSDiag(t, p, `/\d/.test(document.querySelector('header.bar .queue-trigger').textContent)`, "the Queue shows a count", diag)
+	pickSurface(t, p, true, diag)
+
+	for _, w := range []int64{390, 900, 1000, 1100, 1219, 1220, 1279, 1280, 1359, 1360, 1519, 1520, 1600, 1779, 1780, 1920} {
+		if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(w, 900), chromedp.Sleep(150*time.Millisecond)); err != nil {
+			t.Fatalf("resize to %d: %v%s", w, err, diag())
+		}
+		var problems []string
+		if err := chromedp.Run(p.ctx, chromedp.Evaluate(fmt.Sprintf(`%s(%t)`, layoutProblemsJS, w >= 900), &problems)); err != nil {
+			t.Fatalf("live at %dpx: %v%s", w, err, diag())
+		}
+		if len(problems) > 0 {
+			t.Errorf("the live site's toolbar at %dpx:\n  %s", w, strings.Join(problems, "\n  "))
+		}
+	}
+
+	// The review controls sit together after Search and Live (the spare width
+	// goes before the preferences), and Live shows its key, l.
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(1536, 900), chromedp.Sleep(150*time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	// Search, then Live, then the review controls, with no gap between.
+	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar .live-toggle').getBoundingClientRect().left - document.querySelector('header.bar .search-btn').getBoundingClientRect().right)`); gap < 0 || gap > 40 {
+		t.Errorf("Live sits %dpx after Search; it should follow it%s", gap, diag())
+	}
+	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar button[name="toggleRegionSelect"]').getBoundingClientRect().left - document.querySelector('header.bar .live-toggle').getBoundingClientRect().right)`); gap > 40 {
+		t.Errorf("Annotate sits %dpx after Live; the review controls should follow it%s", gap, diag())
+	}
+	if got := evalStr(t, p, `document.querySelector('header.bar .live-toggle .tb-kbd')?.textContent || ''`); got != "l" {
+		t.Errorf("Live's key hint = %q, want l%s", got, diag())
+	}
 }

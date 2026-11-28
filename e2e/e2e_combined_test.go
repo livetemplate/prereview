@@ -218,11 +218,16 @@ func TestE2E_CombinedOneQueue(t *testing.T) {
 	waitJSDiag(t, p, `!!document.querySelector('.live-wrap:not(.live-hidden)') && !!document.querySelector('.pin-layer .is-focused') && document.querySelector('button.live-toggle').getAttribute('aria-pressed') === 'true'`,
 		"the queue jump shows the focused annotation", diag)
 
-	// All comments lists the annotation by its page, and jumps back to it.
+	// From the live site, Annotations opens on its boxes; Everything lists the
+	// file's comment too, and the annotation jumps back to its page.
 	if err := chromedp.Run(p.ctx, chromedp.KeyEvent("a")); err != nil {
 		t.Fatal(err)
 	}
-	waitJSDiag(t, p, `[...document.querySelectorAll('.ac-where code')].map(e => e.textContent).sort().join('|') === '/|edited.go'`, "All comments lists both", diag)
+	waitJSDiag(t, p, `[...document.querySelectorAll('.ac-where code')].map(e => e.textContent).join('|') === '/' && document.querySelector('.ac-filter button[aria-pressed="true"]').textContent.startsWith('Live site')`, "Annotations from Live opens on the live site", diag)
+	if err := chromedp.Run(p.ctx, chromedp.Click(`.ac-filter button[data-filter=""]`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("tap Everything: %v%s", err, diag())
+	}
+	waitJSDiag(t, p, `[...document.querySelectorAll('.ac-where code')].map(e => e.textContent).sort().join('|') === '/|edited.go'`, "Everything lists both", diag)
 	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`[...document.querySelectorAll('.ac-item')].find(i => i.querySelector('.ac-where code').textContent === '/').querySelector('.ac-jump-btn').click()`, nil)); err != nil {
 		t.Fatalf("jump from All comments: %v%s", err, diag())
 	}

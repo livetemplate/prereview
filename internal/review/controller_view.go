@@ -22,12 +22,17 @@ func (c *PrereviewController) ToggleCommentList(state PrereviewState, ctx *livet
 		state.LastResolvedIDs = nil // Resolve all's Undo belongs to the screen (a deleted comment's stays)
 		return state, nil
 	}
-	c.openCommentList(&state, "")
+	// From the live site, the list opens on its boxes (the Live site chip).
+	filter := ""
+	if state.LiveShowing() {
+		filter = CommentFilterAnnotations
+	}
+	c.openCommentList(&state, filter)
 	return state, nil
 }
 
-// OpenAnnotations opens the Annotations page on the live site's annotations, from the
-// live page's count or a tap on an annotation's marker. With an id, that
+// OpenAnnotations opens the Annotations page on the live site's annotations, from a
+// tap on an annotation's marker. With an id, that
 // annotation's card scrolls into view.
 func (c *PrereviewController) OpenAnnotations(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	c.openCommentList(&state, CommentFilterAnnotations)
@@ -296,6 +301,10 @@ func (c *PrereviewController) CloseTOC(state PrereviewState, ctx *livetemplate.C
 // file-view mode. See PrereviewState.FileView. Closes the overflow
 // menu so the effect on the diff is immediately visible.
 func (c *PrereviewController) ToggleFileView(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if state.DiffOffReason() != "" { // the d key on a new file or the HTML preview
+		state.MoreMenuOpen = false
+		return state, nil
+	}
 	state.FileView = !state.FileView
 	state.MoreMenuOpen = false
 	c.savePrefs(state)
@@ -361,6 +370,22 @@ func (c *PrereviewController) ToggleSuggestions(state PrereviewState, ctx *livet
 // state: the value is the final mode, not a flip.
 func (c *PrereviewController) SetMarkdownView(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	state.RawMarkdown = ctx.GetString("view") == "raw"
+	state.MoreMenuOpen = false
+	c.savePrefs(state)
+	return state, nil
+}
+
+// ToggleRawView switches the open Markdown or HTML file between Preview and
+// Raw (the v key). Any other file has only one view, so it does nothing.
+func (c *PrereviewController) ToggleRawView(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	switch {
+	case state.IsMarkdown():
+		state.RawMarkdown = !state.RawMarkdown
+	case state.IsHTML():
+		state.RawHTML = !state.RawHTML
+	default:
+		return state, nil
+	}
 	state.MoreMenuOpen = false
 	c.savePrefs(state)
 	return state, nil

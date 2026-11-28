@@ -99,6 +99,10 @@ type PrereviewState struct {
 	EditorTemplate string                         `json:"editor_template"`
 	EditorSSHHost  string                         `json:"editor_ssh_host"`
 	TrustedVale    []string                       `json:"trusted_vale"`
+	TrustedSiteRun map[string]string              `json:"trusted_site_run"`
+	// SiteRunAsk is the .prereview.yml `run:` commands waiting for your trust:
+	// the page asks before prereview starts them (#299). Empty once answered.
+	SiteRunAsk []string `json:"site_run_ask"`
 
 	// The Library's Learnings tab (checks M3). LibraryTab is "" (Learnings, the
 	// first tab) or "checks". Learnings is the folded log, carried only while that
@@ -644,6 +648,9 @@ type PrereviewState struct {
 	// deliberately does NOT touch the durable FileView pref. Cleared on SelectFile
 	// so it never leaks onto later navigation. Not persisted.
 	RevealFile string `json:"reveal_file"`
+	// RevealSelectedFile scrolls the open file's row into view in the file
+	// list: set when a file opens, cleared when it was opened from the list.
+	RevealSelectedFile bool `json:"reveal_selected_file"`
 
 	// CursorKey is the data-key ("L<old>-<new>") of the diff line the keyboard
 	// line cursor is on. ArrowUp/ArrowDown move it (CursorUp/CursorDown); the

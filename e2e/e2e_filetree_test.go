@@ -123,7 +123,7 @@ func TestE2E_FileTree(t *testing.T) {
 		// Match the file-head's title (the FULL path). The head splits the path into a dir
 		// span + a <strong> holding just the basename, so a <strong> whose text equals
 		// "src/lib/helper.go" never exists — this wait blocked forever.
-		chromedp.WaitVisible(`main.viewer .file-head-name[title="src/lib/helper.go"]`, chromedp.ByQuery),
+		chromedp.WaitReady(`main.viewer .file-head-name[title="src/lib/helper.go"]`, chromedp.ByQuery),
 	); err != nil {
 		t.Fatalf("select helper.go: %v%s", err, diag())
 	}

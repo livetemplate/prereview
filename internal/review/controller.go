@@ -49,10 +49,14 @@ type PrereviewController struct {
 	// a repo. ProxyBaseURL is the second-origin URL the UI iframes; TargetURL
 	// is the upstream shown to the user. A combined session (#114, --external
 	// with a path) sets the proxy fields and leaves ExternalMode false: it has
-	// a repo. Set once by main.go.
+	// a repo. Set by main.go at launch, or later by AttachLive when a site
+	// declared or found for the repo starts answering (#299); read them
+	// through applyLive.
 	ExternalMode bool
 	ProxyBaseURL string
 	TargetURL    string
+	liveMu       sync.Mutex
+	siteRun      siteRun
 
 	// Version is the build version (main.version; "dev" for source
 	// builds) surfaced into state for the footer.
@@ -542,8 +546,8 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// of truth on every connect, so a persisted copy from another launch (a
 	// live-only session's ExternalMode, an old proxy port) never renders.
 	state.ExternalMode = c.ExternalMode
-	state.ProxyBaseURL = proxyURLFor(c.ProxyBaseURL, ctx)
-	state.TargetURL = c.TargetURL
+	c.applyLive(&state, ctx)
+	state.SiteRunAsk = c.pendingSiteRun()
 	if !state.Combined() {
 		state.LiveView = false
 	}
@@ -622,6 +626,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// Eager-load the diff for the selected file so the right pane is
 	// populated on first paint (no second-roundtrip needed).
 	if state.SelectedFile != "" {
+		state.RevealSelectedFile = true // a fresh page shows the open file's row
 		diff, err := c.loadDiffCached(state.Base, state.SelectedFile)
 		if err != nil {
 			slog.Warn("load diff in mount", "path", state.SelectedFile, "err", err)

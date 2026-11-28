@@ -11,6 +11,10 @@ when finished. Two more lines follow: `REPO <dir>` names the directory the
 reviewed files are under (resolve each comment's `file` against it), and
 `STORE <dir>` names this review's store — pass that one to `--out`.
 
+When the reviewer asks for the link again later, or after you relaunched, run
+`prereview links --out <STORE>`: it prints the current `READY` and `ALT` links.
+Don't search the log for them or build one from the port.
+
 Read the actionable comments as JSON (no CSV parsing) whenever the reviewer says
 they have commented, or has clicked End session:
 

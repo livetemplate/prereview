@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"unicode"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -43,10 +44,10 @@ var keepTags = map[atom.Atom][]string{
 	atom.Em: nil, atom.Strong: nil, atom.B: nil, atom.I: nil, atom.U: nil,
 	atom.S: nil, atom.Del: nil, atom.Ins: nil, atom.Mark: nil, atom.Small: nil,
 	atom.Sub: nil, atom.Sup: nil, atom.Abbr: nil, atom.Cite: nil, atom.Q: nil,
-	atom.Time: {"datetime"},
+	atom.Time:  {"datetime"},
 	atom.Table: nil, atom.Caption: nil, atom.Thead: nil, atom.Tbody: nil,
 	atom.Tfoot: nil, atom.Tr: nil, atom.Th: {"colspan", "rowspan", "align"},
-	atom.Td: {"colspan", "rowspan", "align"},
+	atom.Td:      {"colspan", "rowspan", "align"},
 	atom.Details: {"open"}, atom.Summary: nil, atom.Figure: nil, atom.Figcaption: nil,
 	atom.A: {"href"}, atom.Img: nil, // img attributes: buildSafeImg
 }
@@ -131,6 +132,12 @@ func sanitizeNode(n *html.Node) []*html.Node {
 		return kids // unknown element: keep its content
 	}
 	out := &html.Node{Type: html.ElementNode, Data: n.Data, DataAtom: n.DataAtom}
+	if headingLevel[n.DataAtom] > 0 {
+		// Our own id, never the page's: the contents sidebar links to it.
+		if id := rawHeadingID(nodeText(n)); id != "" {
+			out.Attr = append(out.Attr, html.Attribute{Key: "id", Val: id})
+		}
+	}
 	if n.DataAtom == atom.Img {
 		var attrs []rawAttr
 		for _, a := range n.Attr {
@@ -232,4 +239,84 @@ func safeHref(v string) bool {
 		return !strings.ContainsAny(v, "\x00\t\n\r") // a scheme split by whitespace is not ""
 	}
 	return false
+}
+
+// headingLevel is each heading element's level.
+var headingLevel = map[atom.Atom]int{atom.H1: 1, atom.H2: 2, atom.H3: 3, atom.H4: 4, atom.H5: 5, atom.H6: 6}
+
+// rawHeading is a heading found in a raw HTML block.
+type rawHeading struct {
+	level int
+	text  string
+}
+
+// htmlHeadings lists the h1–h6 in a raw HTML block, in order, for the contents
+// sidebar.
+func htmlHeadings(raw string) []rawHeading {
+	body := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
+	nodes, err := html.ParseFragment(strings.NewReader(raw), body)
+	if err != nil {
+		return nil
+	}
+	var out []rawHeading
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.ElementNode && dropWhole[n.DataAtom] {
+			return
+		}
+		if lvl := headingLevel[n.DataAtom]; lvl > 0 && n.Type == html.ElementNode {
+			if t := nodeText(n); t != "" {
+				out = append(out, rawHeading{lvl, t})
+			}
+			return
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	for _, n := range nodes {
+		walk(n)
+	}
+	return out
+}
+
+// nodeText is n's text, its whitespace collapsed.
+func nodeText(n *html.Node) string {
+	var b strings.Builder
+	var walk func(*html.Node)
+	walk = func(n *html.Node) {
+		if n.Type == html.TextNode {
+			b.WriteString(n.Data)
+			b.WriteByte(' ')
+		}
+		if n.Type == html.ElementNode && dropWhole[n.DataAtom] {
+			return
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+// rawHeadingID is the id a raw HTML heading gets: "html-" and its text as a
+// slug. The prefix keeps it apart from Markdown headings' ids.
+func rawHeadingID(text string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(text) {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			b.WriteRune(r)
+			dash = false
+		} else if !dash && b.Len() > 0 {
+			b.WriteByte('-')
+			dash = true
+		}
+	}
+	slug := strings.TrimSuffix(b.String(), "-")
+	if slug == "" {
+		return ""
+	}
+	return "html-" + slug
 }

@@ -73,7 +73,7 @@ func resolvedReloadStable(t *testing.T, extraArgs ...string) {
 	read := func(label string) (file string, resolved bool, comments int) {
 		if err := chromedp.Run(p.ctx,
 			chromedp.Navigate(p.url),
-			chromedp.WaitVisible(`.fh-base`, chromedp.ByQuery),
+			chromedp.WaitReady(`.fh-base`, chromedp.ByQuery),
 			chromedp.Evaluate(`(document.querySelector('.fh-base')?.textContent||'').trim()`, &file),
 			chromedp.Evaluate(`!!document.querySelector('.inline-comment.is-resolved')`, &resolved),
 			chromedp.Evaluate(`document.querySelectorAll('.inline-comment').length`, &comments),

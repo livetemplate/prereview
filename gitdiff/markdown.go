@@ -306,6 +306,15 @@ func ExtractHeadings(src []byte) []Heading {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
+		if b, ok := n.(*ast.HTMLBlock); ok {
+			// A page laid out in raw HTML has its headings there; they get the
+			// id the sanitizer gives them (rawhtml.go).
+			start, _ := segmentSpan(b)
+			for _, rh := range htmlHeadings(htmlBlockRaw(b, src)) {
+				out = append(out, Heading{Level: rh.level, ID: rawHeadingID(rh.text), Text: rh.text, Line: lineAt(start)})
+			}
+			return ast.WalkSkipChildren, nil
+		}
 		h, ok := n.(*ast.Heading)
 		if !ok {
 			return ast.WalkContinue, nil

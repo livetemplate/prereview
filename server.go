@@ -29,7 +29,7 @@ import (
 
 // externalURL, when set, adds the live site to the review (#114): the session
 // fronts it through the reverse proxy as runExternal does, alongside the files.
-func run(repo, base, host string, explicitHost, explicitBase bool, port int, publicURL string, agentMode bool, skillSyncs []skills.ClientSync, out string, replace bool, externalURL string) error {
+func run(repo, base, host string, explicitHost, explicitBase bool, port int, publicURL string, agentMode bool, skillSyncs []skills.ClientSync, out string, replace bool, externalURL string, noExternal bool) error {
 	var target *url.URL
 	if externalURL != "" {
 		var err error
@@ -168,12 +168,14 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// AFTER the framework has rendered the "stopping…" state back to the client.
 	shutdownReq := make(chan struct{}, 1)
 
-	var proxySrv *http.Server
+	proxy := &lateProxy{}
 	proxyBaseURL := ""
 	if target != nil {
-		if proxySrv, proxyBaseURL, err = startProxy(target, bindHost, token); err != nil {
+		var srv *http.Server
+		if srv, proxyBaseURL, err = startProxy(target, bindHost, token); err != nil {
 			return err
 		}
+		proxy.set(srv)
 	}
 
 	controller := &review.PrereviewController{
@@ -278,18 +280,22 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// as a clickable link.
 	// With --public-url (#65) READY is that URL, the one a browser outside the
 	// box can open, and the local bind URL drops to the first ALT line.
+	links := runningRecord{PID: os.Getpid(), Store: store, Repo: absRepo, Target: externalURL, StartedAt: time.Now().UTC()}
 	if publicURL != "" {
-		fmt.Printf("READY %s\n", token.url(publicURL))
-		fmt.Printf("ALT %s\n", token.url(url))
+		links.Ready = token.url(publicURL)
+		links.Alt = append(links.Alt, token.url(url))
 	} else {
-		fmt.Printf("READY %s\n", token.url(url))
+		links.Ready = token.url(url)
 	}
 	// ALT lines are additive, human-facing alternatives the harness
 	// ignores by contract: chiefly the MagicDNS hostname, far nicer to
 	// tap on a phone than a 100.x octet string. Same format, one per line.
 	for _, alt := range netaddr.AltURLs(bindHost, tsIP, magicDNS, actual.Port) {
-		fmt.Printf("ALT %s\n", token.url(alt))
+		links.Alt = append(links.Alt, token.url(alt))
 	}
+	printLinks(os.Stdout, links)
+	running := recordRunning(links)
+	defer running.remove()
 	// A combined session (#114) names the live site's proxy origin, as
 	// runExternal does.
 	if proxyBaseURL != "" {
@@ -341,7 +347,12 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		}()
 	}
 
-	return serveAndWait(srv, ln, proxySrv, shutdownReq)
+	// Without --external, the site the repo declares joins the session once it
+	// answers (#299).
+	if target == nil && !noExternal && tgt.SingleFile == "" {
+		defer startDeclaredSite(absRepo, store, bindHost, token, proxy, controller, running)()
+	}
+	return serveAndWait(srv, ln, proxy, shutdownReq)
 }
 
 // liveQueueDepth bounds the stdout live channel's queue (#215): worst-case
@@ -434,8 +445,9 @@ func registerUsageRoute(mux *http.ServeMux) {
 
 // serveAndWait runs the UI server (and an optional secondary server, e.g. the
 // external-mode reverse proxy) until an OS signal, a UI Quit, or a serve error
-// arrives, then shuts both down gracefully. extra may be nil.
-func serveAndWait(srv *http.Server, ln net.Listener, extra *http.Server, shutdownReq <-chan struct{}) error {
+// arrives, then shuts both down gracefully. extra is the live site's proxy: a
+// server, or a lateProxy that may never start one.
+func serveAndWait(srv *http.Server, ln net.Listener, extra interface{ Shutdown(context.Context) error }, shutdownReq <-chan struct{}) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -461,9 +473,7 @@ func serveAndWait(srv *http.Server, ln net.Listener, extra *http.Server, shutdow
 	started := time.Now()
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
-	if extra != nil {
-		_ = extra.Shutdown(shutdownCtx)
-	}
+	_ = extra.Shutdown(shutdownCtx)
 	err := srv.Shutdown(shutdownCtx)
 	slog.Info("servers stopped", "took", time.Since(started).Round(time.Millisecond))
 	if err != nil {
@@ -590,10 +600,13 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 	uiSrv := &http.Server{Handler: guardedHandler(token, mux, nil), ReadHeaderTimeout: 10 * time.Second}
 
 	uiURL := fmt.Sprintf("http://%s:%d", bindHost, uiPort)
-	fmt.Printf("READY %s\n", token.url(uiURL))
+	links := runningRecord{PID: os.Getpid(), Store: store, Target: externalURL, Ready: token.url(uiURL), StartedAt: time.Now().UTC()}
 	for _, alt := range netaddr.AltURLs(bindHost, tsIP, magicDNS, uiPort) {
-		fmt.Printf("ALT %s\n", token.url(alt))
+		links.Alt = append(links.Alt, token.url(alt))
 	}
+	printLinks(os.Stdout, links)
+	running := recordRunning(links)
+	defer running.remove()
 	fmt.Printf("PROXY %s\n", proxyBaseURL)
 	// REPO points at the annotation store root so the agent can locate <out>/.prereview/;
 	// STORE names the store itself — the --out for the subcommands, same as repo mode.

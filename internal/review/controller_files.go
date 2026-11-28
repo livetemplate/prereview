@@ -74,6 +74,7 @@ func (c *PrereviewController) SelectFile(state PrereviewState, ctx *livetemplate
 		return state, fmt.Errorf("load diff %s: %w", path, err)
 	}
 	c.enterFile(&state, path, diff)
+	state.RevealSelectedFile = false // tapped in the list: its row is in view
 	// #128: re-open at the last read location — stamp a one-shot scroll on the
 	// line the reviewer last had at the top of the viewport for this file.
 	state.ScrollToReadKey = state.LastReadTopKey[path]
@@ -113,6 +114,7 @@ func (c *PrereviewController) enterFile(state *PrereviewState, path string, diff
 // of the selected file doesn't: a reconnect must keep the surface it had.
 func (c *PrereviewController) openFile(state *PrereviewState, path string, diff *gitdiff.FileDiff) {
 	state.SelectedFile = path
+	state.RevealSelectedFile = true // the file list scrolls to it (SelectFile clears it)
 	c.showDiff(state, diff)
 	state.LiveView = false
 	c.recordLook(state)

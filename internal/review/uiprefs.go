@@ -61,6 +61,10 @@ type UIPrefs struct {
 	EditorSSHHost  string   `json:"editor_ssh_host,omitempty"`
 	// TrustedVale lists repos (absolute paths) whose Vale config you let run.
 	TrustedVale []string `json:"trusted_vale,omitempty"`
+	// TrustedSiteRun maps a repo (absolute path) to the hash of the
+	// .prereview.yml `run:` commands you let start its site (#299). A changed
+	// command has another hash, so it asks again.
+	TrustedSiteRun map[string]string `json:"trusted_site_run,omitempty"`
 	// AutoLearnOff turns off "Learn after each review" (checks M3): asking the agent
 	// to read this review once it goes idle with enough new signals. On by default.
 	AutoLearnOff bool `json:"auto_learn_off,omitempty"`
@@ -159,6 +163,7 @@ func (c *PrereviewController) applyUIPrefs(state *PrereviewState) {
 	state.EditorTemplate = p.EditorTemplate
 	state.EditorSSHHost = p.EditorSSHHost
 	state.TrustedVale = p.TrustedVale
+	state.TrustedSiteRun = p.TrustedSiteRun
 	state.AutoLearnOff = p.AutoLearnOff
 	state.AutoAcceptOff = p.AutoAcceptOff
 	state.AgentPointersOff = p.AgentPointersOff
@@ -187,6 +192,7 @@ func (c *PrereviewController) savePrefs(state PrereviewState) {
 		EditorTemplate: state.EditorTemplate,
 		EditorSSHHost:  state.EditorSSHHost,
 		TrustedVale:    state.TrustedVale,
+		TrustedSiteRun: state.TrustedSiteRun,
 		AutoLearnOff:   state.AutoLearnOff,
 		AutoAcceptOff:  state.AutoAcceptOff,
 

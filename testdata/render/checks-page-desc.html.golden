@@ -92,6 +92,10 @@
     lvt-key="d"
     lvt-mod:skip-when-typing
   ></span><span
+    lvt-on:window:keydown="toggleRawView"
+    lvt-key="v"
+    lvt-mod:skip-when-typing
+  ></span><span
     lvt-on:window:keydown="markUnread"
     lvt-key="u"
     lvt-mod:skip-when-typing
@@ -146,7 +150,32 @@
   </div>
   
   <div class="toolbar-inline">
+    <div class="tb-group tb-annot">
+      <form method="POST" title="No annotations yet">
+        <button
+          type="submit"
+          name="toggleCommentList"
+          class="tb-btn"
+          aria-pressed="false"
+          disabled
+        ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+    d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"
+    stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"
+  /></svg><span class="tb-word">Annotations</span><span class="tb-count">0</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">a</kbd></button>
+      </form>
+    </div>
     <div class="tb-group tb-views">
+      <form method="POST" title="No walkthrough or quiz yet, and no agent to make one">
+        <button
+          type="submit"
+          name="toggleUnderstand"
+          class="tb-btn"
+          aria-pressed="false"
+          disabled
+        ><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span class="tb-word">Understand</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">z</kbd></button>
+      </form>
+    </div>
+    <div class="tb-group tb-nav">
       <form method="POST" title="Focus: hide the side columns">
         <button
           type="submit"
@@ -163,26 +192,35 @@
   fill="none"
 /></svg><span class="tb-word">Focus</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">.</kbd></button>
       </form>
-      <form method="POST" title="No annotations yet">
+      <form method="POST" class="nav-prev">
         <button
           type="submit"
-          name="toggleCommentList"
-          class="tb-btn"
-          aria-pressed="false"
-          disabled
-        ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
-    d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"
-    stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"
-  /></svg><span class="tb-word">Annotations</span><span class="tb-count">0</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">a</kbd></button>
+          name="prevFile"
+          title="Previous file"
+          aria-label="Previous file"
+          class="contrast"
+        ><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
+  d="M15 6l-6 6 6 6"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  fill="none"
+/></svg><kbd class="kbd-hint tb-kbd" aria-hidden="true">k</kbd></button>
       </form>
-      <form method="POST" title="No walkthrough or quiz yet, and no agent to make one">
+      <form method="POST" class="nav-next">
         <button
           type="submit"
-          name="toggleUnderstand"
-          class="tb-btn"
-          aria-pressed="false"
-          disabled
-        ><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span class="tb-word">Understand</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">z</kbd></button>
+          name="nextFile"
+          title="Next file"
+          aria-label="Next file"
+          class="contrast"
+        ><kbd class="kbd-hint tb-kbd" aria-hidden="true">j</kbd><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
+  d="M9 6l6 6-6 6"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  fill="none"
+/></svg></button>
       </form>
     </div>
     <div class="tb-group tb-prefs">
@@ -231,37 +269,6 @@
 
   </div>
   
-  
-  <form method="POST" class="nav-prev">
-    <button
-      type="submit"
-      name="prevFile"
-      title="Previous file"
-      aria-label="Previous file"
-      class="contrast"
-    ><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
-  d="M15 6l-6 6 6 6"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  fill="none"
-/></svg><span class="nav-label">Prev <kbd class="kbd-hint" aria-hidden="true">k</kbd></span></button>
-  </form>
-  <form method="POST" class="nav-next">
-    <button
-      type="submit"
-      name="nextFile"
-      title="Next file"
-      aria-label="Next file"
-      class="contrast"
-    ><span class="nav-label">Next <kbd class="kbd-hint" aria-hidden="true">j</kbd></span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
-  d="M9 6l6 6-6 6"
-  stroke="currentColor"
-  stroke-width="2"
-  stroke-linecap="round"
-  fill="none"
-/></svg></button>
-  </form>
   
   <form method="POST" class="library-form">
     <button
@@ -924,6 +931,7 @@
     <div class="kbd-row"><dt><kbd>r</kbd></dt><dd>Show / hide resolved annotations here</dd></div>
     <div class="kbd-row"><dt><kbd>s</kbd></dt><dd>Show / hide suggestions here</dd></div>
     <div class="kbd-row"><dt><kbd>d</kbd></dt><dd>Diff: mark changes, or show the plain file</dd></div>
+    <div class="kbd-row"><dt><kbd>v</kbd></dt><dd>Switch a Markdown or HTML file between Preview and Raw</dd></div>
     <div class="kbd-row"><dt><kbd>u</kbd></dt><dd>Mark this file unread</dd></div>
     <div class="kbd-row"><dt><kbd>.</kbd></dt><dd>Focus mode (hide side columns)</dd></div>
     <div class="kbd-row"><dt><kbd>?</kbd></dt><dd>Keyboard shortcuts</dd></div>

@@ -66,6 +66,32 @@ on any page, and leave a comment that persists like any other.
 prereview --external http://localhost:5173 --out ./review
 ```
 
+A directory review gets its live site **without** `--external` when prereview can
+find it without guessing:
+
+- **Declared** in a checked-in `.prereview.yml` at the repo root. `url` must be on
+  this machine, and `ready` is a path to poll before the site joins. Each `run`
+  command starts the site, but only after you tap **Run** on the page for that
+  repo and those exact commands. prereview stops them when the review ends, and
+  their output goes to `<STORE>/site.log`.
+
+  ```yaml
+  external:
+    url: http://127.0.0.1:8084
+    ready: /
+    run:
+      - tinkerdown serve --host 127.0.0.1 --port 8084 content/
+  ```
+
+- **Running**: exactly one local site serving HTML from a process whose folder is
+  inside the repo. With more than one, prereview names them and asks you to
+  declare one.
+
+A site that comes up after launch joins the open review: the **Live** toggle
+appears, on the same link, and a `PROXY` line prints. `--no-external` turns this
+off, and `--external <url>` overrides it. prereview never infers commands from a
+Makefile or `package.json`.
+
 To keep the app's own root-relative URLs (`/api/…`, its framework client, its
 websockets) working with **zero rewriting**, external mode boots **two servers**.
 One is the normal prereview UI, the other a reverse proxy on its own port: a
@@ -177,6 +203,7 @@ Full event-schema and comment-field docs: [skill/reference.md](../skill/referenc
 | `--host <ip>` | `127.0.0.1` | Bind address — see [Binding](#binding--remote-access). |
 | `--public-url <url>` | — | The URL a browser outside this machine uses, such as a sandbox proxy's `https://vm.exe.xyz:4799`. Printed as `READY` and allowed as a WebSocket origin; the bind port defaults to the URL's port. Doesn't change the bind address, and can't be combined with `--external`. See [Behind a proxy or in a sandbox](#behind-a-proxy-or-in-a-sandbox). |
 | `--external <url>` | — | Annotate a **live local site**: reverse-proxies `<url>` on a second origin and overlays region annotation. With a directory `[path]` the session reviews it too, one queue for both; without one it's live-only, **requires `--out`** and ignores `--base`. See [External mode](#external-mode---external). |
+| `--no-external` | off | Leave out the live site the repo declares in `.prereview.yml` or has running: review the files only. |
 | `--out <dir>` | the review path | Store root — the directory under which the store holding `comments.csv` + the event log is created. Available in **every** mode (defaults to the review path, so repo mode is unchanged when omitted); **required** with `--external`. The resolved store is printed as the `STORE` stdout line, which is what the [subcommands](#subcommands) take as `--out`. |
 | `--agent` | `false` | Run under a coding agent: stream the review queue as JSON events (consume with `prereview watch`) and show the **Queue** (Pause/Resume) + **End session** UI instead of **Quit**. See [Agent mode](#agent-mode---agent). |
 | `--replace` | `false` | prereview refuses to start a second server for the same store (duplicate servers fight over it). `--replace` stops the running one and takes over. Comments auto-save, so nothing is lost. It stops a server only after that server confirms it is the process named in the store's `server.pid`. A server started by an older prereview can't confirm, so stop that one yourself. |
@@ -209,6 +236,7 @@ prereview watch     [--out <dir>] [--since <seq>]
 prereview comments  [--out <dir>] [--json] [--all]
 prereview done      [--out <dir>] [--file <f>|-] [--all-open] <comment-id>...
 prereview status    [--out <dir>] <working|done> [message]
+prereview links     [--out <dir>] [--json]
 prereview suggest   [--out <dir>] [--file <payload.json>]
 prereview import    [--out <dir>] [--file <payload.json>]
 - `prereview ask` - ask the reviewer to choose from two to four options, one

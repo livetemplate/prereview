@@ -786,12 +786,6 @@ header.bar .title {
 header.bar .title small { color: var(--pico-muted-color); font-weight: normal; }
 header.bar .title { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
 header.bar .title .title-main { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The live page's annotation count opens All comments on the annotations. */
-header.bar .live-count {
-  display: inline-flex; align-items: center; gap: 0.3rem;
-  margin: 0 0 0 0.25rem; padding: 0.1rem 0.5rem; width: auto;
-  font-size: 0.8rem; line-height: 1.4; vertical-align: middle;
-}
 
 /* The toolbar buttons (toolbarbuttons.tmpl) — only shown on desktop where the
    toolbar has room. Mobile users get the same controls in the ⋯ menu. */
@@ -822,7 +816,6 @@ header.bar .tb-action button { width: auto; }
 /* The Prev/Next labels live in a span so we can hide them at smaller
    desktop widths if needed; on mobile the prev/next buttons are SVG-
    only (label has display:none). */
-.nav-label { display: none; }
 header.bar .nav-prev button,
 header.bar .nav-next button { gap: 0.3rem; }
 /* Toolbar button hierarchy (issue #62: the bar was a wall of identical
@@ -842,6 +835,7 @@ header.bar .nav-next button { gap: 0.3rem; }
    chip-label-vanishes-on-hover bug cannot reappear. A toggle that is on
    (aria-pressed) takes the accent; a disabled one dims in place. */
 header.bar .tb-btn,
+header.bar .toolbar-inline .region-toggle button,
 .file-head-view .fh-btn,
 .file-head-view .region-toggle button,
 header.bar button[name="openFileComment"],
@@ -854,6 +848,7 @@ header.bar .nav-next button {
   transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 header.bar .tb-btn:hover:not([disabled]),
+header.bar .toolbar-inline .region-toggle button:hover,
 .file-head-view .fh-btn:hover:not([disabled]),
 header.bar button[name="openFileComment"]:hover,
 header.bar .nav-prev button:hover,
@@ -868,6 +863,7 @@ header.bar .nav-next button:focus-visible {
   border-color: var(--accent);
 }
 header.bar .tb-btn[aria-pressed="true"],
+header.bar .toolbar-inline .region-toggle button[aria-pressed="true"],
 .file-head-view .fh-btn[aria-pressed="true"],
 .file-head-view .region-toggle button[aria-pressed="true"] {
   border-color: var(--accent); color: var(--accent);
@@ -1116,6 +1112,9 @@ header.file-head .file-head-actions {
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: 6px; font-size: 0.85rem;
 }
+.site-run-prompt { background: color-mix(in srgb, var(--mark) 14%, var(--surface)); }
+.site-run-prompt code { overflow-wrap: anywhere; }
+.site-run-prompt .site-run-later { width: auto; margin: 0; padding: 0.2rem 0.7rem; font-size: 0.85rem; }
 .paused-prompt { background: color-mix(in srgb, var(--pr-del) 12%, var(--surface)); }
 .agent-stall-prompt { background: color-mix(in srgb, var(--pr-del) 12%, var(--surface)); }
 /* Pause/resume toggle (#119): the paused state is visually distinct so it's
@@ -2121,10 +2120,13 @@ header.file-head .file-head-comment button svg { display: block; }
 }
 /* "Resume reading" chip — compact, matches the other file-head action chips. */
 .file-head-resume { margin: 0; }
+/* The file header's actions share one height, whichever show a key or a
+   word. */
+header.file-head .file-head-actions button { min-height: 30px; }
 .file-head-resume button {
-  width: auto; margin: 0; padding: 0.08rem 0.5rem;
-  display: inline-flex; align-items: center; gap: 0.2rem;
-  font-size: 0.76rem; white-space: nowrap;
+  width: auto; margin: 0; padding: 0.2rem 0.55rem;
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  font-size: 0.8rem; white-space: nowrap;
 }
 /* Sized here: iconViewedCircle (Mark unread) has no width of its own. */
 .file-head-resume button svg { flex: none; width: 14px; height: 14px; }
@@ -2960,12 +2962,10 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   header.bar .nav-prev,
   header.bar .nav-next,
   header.bar .title-file,
-  header.bar .live-count-word,
   header.bar .annotate-word { display: none; }
   /* With Annotate in the bar too there's no room for the Queue's label: its
-     dot, counts and chevron stay, and the annotation count keeps its width. */
+     dot, counts and chevron stay. */
   header.bar:has(.region-toggle) .queue-trigger .tb-label { display: none; }
-  header.bar .title:has(.live-count) { flex-shrink: 0; }
   /* The external bar has no overflow menu — keep its actions compact so
      💬 + Hand off + End session fit on one row. */
   .bar-external .bar-actions button { padding: 0.25rem 0.5rem; font-size: 0.8rem; }
@@ -3356,11 +3356,13 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   .hamburger { display: none; }
   /* Collapse row: a slim right-aligned header holding the chevron. When the
      drawer is collapsed it becomes the rail — see the .is-open rules below. */
-  .drawer-collapse {
-    display: flex; justify-content: flex-end; align-items: center;
-    flex: 0 0 auto; padding: 0.25rem 0.35rem;
-    border-bottom: 1px solid var(--pico-muted-border-color);
+  /* The collapse chevron sits in the top-right corner of the counts row, so
+     the list starts right under the bar (no band of its own). */
+  dialog#files-drawer > .drawer-collapse {
+    display: flex; position: absolute; top: 0.45rem; right: 0.45rem; left: auto; z-index: 2;
+    width: max-content; padding: 0;
   }
+  dialog#files-drawer:not(.is-open) .drawer-head { padding-right: 2.4rem; }
   /* Collapsed = a thin rail holding just the reopen chevron (NOT display:none,
      so the control stays reachable inside the sidebar itself). Shrink the drawer
      to the rail width and hide every child except the collapse row. */
@@ -3369,7 +3371,7 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   }
   dialog#files-drawer.is-open > *:not(.drawer-collapse) { display: none; }
   dialog#files-drawer.is-open .drawer-collapse {
-    justify-content: center; padding: 0.35rem 0; border-bottom: 0;
+    position: static; width: 100%; justify-content: center; padding: 0.35rem 0; border-bottom: 0;
   }
   .drawer-backdrop { display: none; }
   .layout { flex-direction: row; }
@@ -3377,6 +3379,9 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
     /* relative (not static) so the absolutely-positioned .resize-handle
        anchors to the drawer's right edge; relative keeps it in the flex row. */
     position: relative; transform: none;
+    /* The phone rule's fixed offsets would shift a relative box down by the
+       bar's height, leaving an empty band above the list. */
+    top: auto; bottom: auto;
     width: var(--pr-drawer-w); max-width: var(--pr-drawer-w);
     height: auto; align-self: stretch;
     flex-shrink: 0;
@@ -3468,6 +3473,14 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   .file-head-comment-label { display: inline; }
   .versions-trigger-label { display: inline; }
   .checks-trigger-label { display: inline; }
+  /* One row for the file (#: integrated file toolbar). While the file list
+     shows, its highlighted row names the open file, so the header drops the
+     name; in Focus mode or with the list collapsed to its rail, the name
+     stays. The header is a size container: when the row is narrow, the
+     actions keep their icons, counts and keys and drop their words. */
+  header.file-head { container: filehead / inline-size; }
+  .layout:not(.focus-mode):has(dialog#files-drawer:not(.is-open)) header.file-head .file-head-name { display: none; }
+  .layout:not(.focus-mode):has(dialog#files-drawer:not(.is-open)) header.file-head .file-head-actions { margin-left: auto; }
   /* The filename already headlines the diff (.file-head) and the
      all-comments view (.ac-head). Showing it again in the top bar is
      pure duplication on desktop — drop just the filename, keep the
@@ -3480,13 +3493,17 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   header.bar button { padding: 0.2rem 0.85rem; font-size: 0.95rem; min-height: 33px; }
   header.bar .nav-prev button, header.bar .nav-next button { min-width: 0; min-height: 33px; padding: 0.2rem 0.7rem !important; }
   header.bar .nav-prev button svg, header.bar .nav-next button svg { width: 16px; height: 16px; }
-  /* Desktop has the horizontal room — surface the Prev/Next label so
-     the buttons aren't bare arrows. Aria-label stays as the SR text;
-     the visible label is the explicit affordance per issue #11. */
-  header.bar .nav-label { display: inline; font-weight: 500; font-size: 0.95rem; }
+  /* Prev/Next are arrows and their keys (the words were dropped: the arrows
+     say it, and the bar needs the room). aria-label carries the name. */
+  header.bar .nav-prev button, header.bar .nav-next button { display: inline-flex; align-items: center; gap: 0.3rem; }
   .toolbar-inline { gap: 0.6rem; }
-  /* Desktop has room — render chips inline and hide the overflow menu. */
-  .toolbar-inline { display: inline-flex; }
+  /* Desktop has room — render chips inline and hide the overflow menu. The
+     review controls sit together after Search; the spare width goes before
+     the preferences, so they, the Library and the Queue sit at the right
+     edge. (The title slot is empty here: the filename heads the file.) */
+  .toolbar-inline { display: inline-flex; flex: 1 1 auto; }
+  header.bar .title { flex: 0 1 auto; }
+  header.bar .toolbar-inline .tb-prefs { margin-left: auto; }
   .more-trigger { display: none; }
   .more-menu, .more-menu-backdrop { display: none !important; }
   /* TOC: a permanent right column. The .md-view container is the spy
@@ -4368,13 +4385,23 @@ input.check-path { margin: 0; width: 100%; padding: 0.15rem 0.4rem; height: auto
 .layout.live-showing .live-wrap .ext-stage { flex: 1 1 auto; height: auto; min-height: 20rem; }
 .theme-root:has(.layout.live-showing) .app-footer { display: none; }
 header.bar .live-toggle { margin: 0; }
+header.bar .live-toggle .tb-kbd { margin-left: 0.35rem; }
+/* A phone hides the toolbar's buttons (the ⋯ menu has them) but keeps
+   Annotate on the live site, which has no other place. */
+@media (max-width: 899px) {
+  header.bar .toolbar-inline:has(.region-toggle) { display: inline-flex; flex: 0 0 auto; }
+  header.bar .toolbar-inline .tb-group:not(.tb-annot),
+  header.bar .tb-annot > form:not(.region-toggle) { display: none; }
+}
+@media (max-width: 899px) { header.bar .live-toggle .tb-kbd { display: none; } }
 
 /* Desktop toolbar buttons (toolbarbuttons.tmpl): icon + one word + key, the
    chrome's secondary look. A toggle that is on (aria-pressed) takes the accent;
    a disabled one stays in place, dimmed, with its title saying why. */
 header.bar .tb-group { display: inline-flex; align-items: center; gap: 0.35rem; }
 header.bar .tb-group form { margin: 0; }
-header.bar .tb-btn {
+header.bar .tb-btn,
+header.bar .toolbar-inline .region-toggle button {
   display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap;
   width: auto; margin: 0; text-decoration: none;
   padding: 0.2rem 0.65rem; font-size: 0.9rem; min-height: 33px; line-height: 1.2;
@@ -4388,7 +4415,14 @@ header.bar .tb-kbd { font-size: 0.7rem; }
 /* The search button is icon-only on a phone; desktop adds its word and key. */
 header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none; }
 @media (min-width: 900px) {
-  header.bar .search-btn { display: inline-flex; align-items: center; gap: 0.35rem; width: auto; }
+  /* A search field on the left: wider when the bar has room, its key at the
+     right end; it shrinks back to its content when the bar is tight. */
+  /* Grows into spare width, up to 16rem, from its content size: a 16rem
+     basis would wrap the bar (a wrapping row breaks on the basis, before
+     anything shrinks). */
+  header.bar form:has(> .search-btn) { flex: 1 1 auto; max-width: 16rem; margin: 0; }
+  header.bar .search-btn { display: inline-flex; align-items: center; gap: 0.45rem; width: 100%; justify-content: flex-start; padding: 0.2rem 0.55rem 0.2rem 0.75rem !important; }
+  header.bar .search-btn .tb-kbd { margin-left: auto; }
   header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: inline; }
 }
 /* Narrower desktops drop words, then keys; icons, counts and titles stay. The
@@ -4402,13 +4436,22 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 @media (min-width: 900px) and (max-width: 1359px) {
   header.bar .tb-kbd { display: none; }
 }
-/* The live site's bar also carries Live, Annotate, Boxes and the annotation
-   count, which must stay whole: drop keys and words a step earlier there. */
-@media (min-width: 900px) and (max-width: 1439px) {
-  header.bar:has(.live-count) .tb-kbd, header.bar:has(.live-count) .tb-views .tb-word { display: none; }
+/* The live site's bar also carries Live, Annotate and Boxes, so its words
+   and keys come back later, each with about 40px spare
+   (TestE2E_LiveToolbarFits): the buttons' words at 1280px (they fit from
+   about 1240px), the keys at 1520px (about 1480px), the preference buttons'
+   words at 1780px (about 1740px). */
+@media (min-width: 900px) and (max-width: 1279px) {
+  header.bar:has(.region-toggle) .tb-btn .tb-word { display: none; }
+}
+@media (min-width: 900px) and (max-width: 1779px) {
+  header.bar:has(.region-toggle) .tb-prefs .tb-word { display: none; }
+}
+@media (min-width: 900px) and (max-width: 1519px) {
+  header.bar:has(.region-toggle) .tb-kbd { display: none; }
 }
 @media (min-width: 900px) and (max-width: 1219px) {
-  header.bar .tb-btn .tb-word, header.bar .search-btn .tb-word { display: none; }
+  header.bar .tb-btn .tb-word { display: none; }
 }
 
 /* The file header's view controls (fileheader.tmpl): desktop only; the ⋯ menu
@@ -4434,3 +4477,9 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 /* The stepper's scroll anchor (NavAnchor): out of flow, so it adds no space or
    flex gap to the card it marks. */
 .nav-anchor { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* The file header's actions go icon-only when the header is too narrow for
+   the view controls and the actions with their words on one row. */
+@container filehead (max-width: 1080px) {
+  .file-head-comment-label, .versions-trigger-label, .checks-trigger-label, .file-head-resume .resume-label { display: none; }
+}

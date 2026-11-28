@@ -11,7 +11,7 @@
       class="hamburger outline contrast"
       aria-label="Toggle files"
     >{{template "iconHamburger"}}</button>
-  </form>{{if .LiveAvailable}}{{template "liveToggle" $}}{{end}}
+  </form>
   {{/* Search palette trigger (issue #91). Always visible (outside the
        desktop-only toolbar-inline) so it's reachable on a phone too; the Mod+k
        shortcut (documented in the help overlay) is the desktop path. Repo mode
@@ -26,19 +26,16 @@
       title="Search files (⌘/Ctrl + K)"
     >{{template "iconSearch"}}<span class="tb-word">Search</span>{{with index $.KeyHint "openSearch"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">⌘K</kbd>{{end}}</button>
   </form>
-  {{end}}
+  {{end}}{{if .LiveAvailable}}{{template "liveToggle" $}}{{end}}
   <div class="title">
     <span class="title-main">
       {{- if .ShowAllComments}}{{/* No title in all-comments mode — the "Show all comments (N) ☑" checkbox in the toolbar already conveys the view. */}}
-      {{- else if .LiveShowing}}<button type="button" class="live-count outline" lvt-on:click="openAnnotations" title="List the live site's annotations">{{template "iconChat14"}}{{len .RegionComments}}<span class="live-count-word"> annotation{{if ne (len .RegionComments) 1}}s{{end}}</span></button>
+      {{- else if .LiveShowing}}
       {{- else if .CurrentDiff}}<span class="title-file">{{.CurrentDiff.Path}}</span>
       {{- else}}<small>Pick a file from {{len .Files}} file{{if ne (len .Files) 1}}s{{end}}</small>
       {{- end -}}
     </span>
   </div>
-  {{- /* Annotate on the live site, which has no file header; a file's sits on
-       its header (fileheader.tmpl), and in the ⋯ menu on a phone. */}}
-  {{- if and .CanAnnotate .LiveShowing}}{{template "regionToggle" $}}{{end}}
   {{/* Desktop-only toolbar buttons (hidden below 900px, where the ⋯ menu
        carries the same actions). Only what acts on the whole review lives here,
        each as an icon, one word and its key; the controls for one file sit on
@@ -48,26 +45,7 @@
   </div>
   {{/* "Comment on file" used to live here; it now sits in the file header
        (.file-head) next to the filename, which declutters the toolbar. */}}
-  {{if and (gt (len .Files) 1) (not .LiveShowing)}}
-  <form method="POST" class="nav-prev">
-    <button
-      type="submit"
-      name="prevFile"
-      title="Previous file"
-      aria-label="Previous file"
-      class="contrast"
-    >{{template "iconChevronLeft"}}<span class="nav-label">Prev{{with index $.KeyHint "prevFile"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</span></button>
-  </form>
-  <form method="POST" class="nav-next">
-    <button
-      type="submit"
-      name="nextFile"
-      title="Next file"
-      aria-label="Next file"
-      class="contrast"
-    ><span class="nav-label">Next{{with index $.KeyHint "nextFile"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</span>{{template "iconChevronRight"}}</button>
-  </form>
-  {{end}}{{template "libraryButton" $}}
+  {{template "libraryButton" $}}
   {{/* Work queue (#119) — the hub for a continuous-enqueue session: what's queued
        / worked-on / held as drafts, PLUS Pause/Resume and End session. A direct
        child of the bar (reachable on mobile) placed AFTER the flex:1 .title so it

@@ -54,6 +54,19 @@
   </form>
 </div>
 {{end}}
+{{with .SiteRunAsk}}
+{{/* #299: the repo's .prereview.yml wants to start its site. Nothing runs until
+     you tap Run; the answer is kept for this repo and these commands. */}}
+<div class="reanchor-prompt site-run-prompt" role="alertdialog" aria-label="Start this repo's site?">
+  <span>This repo's <code>.prereview.yml</code> wants to start its site by running {{range $i, $c := .}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}. Run these commands?</span>
+  <form method="POST" class="toast-dismiss-form">
+    <button type="submit" name="trustSiteRun" class="refresh-btn">Run</button>
+  </form>
+  <form method="POST" class="toast-dismiss-form">
+    <button type="submit" name="dismissSiteRun" class="outline secondary site-run-later">Not now</button>
+  </form>
+</div>
+{{end -}}
 {{if .AgentPaused}}
 {{/* Paused = batching (#119): comments are held, not sent one-by-one. Set only
      by the manual Pause toggle — a rollback no longer force-pauses (send-mode is

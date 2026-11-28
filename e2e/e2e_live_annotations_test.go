@@ -43,9 +43,9 @@ func TestE2E_LiveAnnotationsList(t *testing.T) {
 			mustCLI(t, p, "done", "--out", p.store, id)
 			mustCLI(t, p, "reply", "--out", p.store, id, "--body", "Moved the heading down 24px.")
 
-			// The count opens All comments on the annotations: labelled, worked on,
-			// with the agent's reply.
-			run("tap the count", chromedp.Click(`header.bar button.live-count`, chromedp.ByQuery))
+			// Annotations, from the live site, opens on its boxes: labelled, worked
+			// on, with the agent's reply. A phone reaches it through the ⋯ menu.
+			openAnnotationsFromLive(t, p, diag)
 			waitJSDiag(t, p, `!!document.querySelector('`+card+` .processed-badge')`, "the card shows worked on", diag)
 			waitJSDiag(t, p, `((document.querySelector('`+card+` .thread')||{}).textContent||'').includes('Moved the heading down 24px.')`, "the card shows the agent's reply", diag)
 			waitJSDiag(t, p, `!!document.querySelector('`+card+` .anno-label') && document.querySelector('.ac-filter button[aria-pressed="true"]').textContent.startsWith('Live site')`, "the annotation label and the Live site chip", diag)
@@ -74,7 +74,7 @@ func TestE2E_LiveAnnotationsList(t *testing.T) {
 			}
 
 			// Resolve from the card: the box leaves the page.
-			run("tap the count again", chromedp.Click(`header.bar button.live-count`, chromedp.ByQuery))
+			openAnnotationsFromLive(t, p, diag)
 			run("resolve", chromedp.Click(card+` button[name="toggleResolved"]`, chromedp.ByQuery))
 			waitJSDiag(t, p, `!document.querySelector('`+card+`')`, "the resolved card leaves the list", diag)
 			run("back after resolving", chromedp.Click(`.all-comments button[name="toggleCommentList"]`, chromedp.ByQuery))
@@ -156,21 +156,19 @@ func TestE2E_LiveMarkers(t *testing.T) {
 				return pr
 			}
 
-			// Annotate sits in the header, and the header keeps the annotation
-			// count whole (on a phone it has to share the bar with Annotate).
-			var header struct{ AnnotateInHeader, CountWhole bool }
-			if err := chromedp.Run(p.ctx, chromedp.Evaluate(`(() => {
-				const c = document.querySelector('header.bar .live-count');
-				const title = c && c.closest('.title');
-				return {
-					AnnotateInHeader: !!document.querySelector('header.bar button[name="toggleRegionSelect"]'),
-					CountWhole: !!c && title.getBoundingClientRect().right >= c.getBoundingClientRect().right - 1 && c.getBoundingClientRect().width >= 30,
-				};
-			})()`, &header)); err != nil {
+			// Annotate sits in the header, and the header stays one row.
+			var header struct {
+				AnnotateInHeader bool
+				Height           int
+			}
+			if err := chromedp.Run(p.ctx, chromedp.Evaluate(`(() => ({
+				AnnotateInHeader: !!document.querySelector('header.bar button[name="toggleRegionSelect"]'),
+				Height: document.querySelector('header.bar').offsetHeight,
+			}))()`, &header)); err != nil {
 				t.Fatalf("read the header: %v", err)
 			}
-			if !header.AnnotateInHeader || !header.CountWhole {
-				t.Errorf("header: Annotate in it = %v, count shown whole = %v%s", header.AnnotateInHeader, header.CountWhole, diag())
+			if !header.AnnotateInHeader || header.Height > 70 {
+				t.Errorf("header: Annotate in it = %v, height = %dpx (want one row)%s", header.AnnotateInHeader, header.Height, diag())
 			}
 
 			got := look()
@@ -284,5 +282,27 @@ func TestE2E_LiveMarkers(t *testing.T) {
 			}
 			waitJSDiag(t, p, `!document.querySelector('.pin-layer .area-overlay.is-focused') && !document.querySelector('.pin-layer .anno-bar')`, "Hide unfocuses the box", diag)
 		})
+	}
+}
+
+// openAnnotationsFromLive opens Annotations from the live site the way a
+// reviewer does: the toolbar button on a desktop, the ⋯ menu on a phone.
+func openAnnotationsFromLive(t *testing.T, p *runningPrereview, diag func() string) {
+	t.Helper()
+	ctx, cancel := within(p, 20*time.Second)
+	defer cancel()
+	var desktop bool
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`document.querySelector('.toolbar-inline button[name="toggleCommentList"]')?.checkVisibility() || false`, &desktop)); err != nil {
+		t.Fatalf("find Annotations: %v%s", err, diag())
+	}
+	acts := []chromedp.Action{chromedp.Click(`.toolbar-inline button[name="toggleCommentList"]`, chromedp.ByQuery)}
+	if !desktop {
+		acts = []chromedp.Action{
+			chromedp.Click(`header.bar .more-trigger`, chromedp.ByQuery),
+			chromedp.Click(`.more-menu button[name="toggleCommentList"]`, chromedp.ByQuery),
+		}
+	}
+	if err := chromedp.Run(ctx, acts...); err != nil {
+		t.Fatalf("open Annotations: %v%s", err, diag())
 	}
 }

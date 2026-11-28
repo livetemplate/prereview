@@ -74,6 +74,6 @@
     class="live-toggle {{if .LiveShowing}}contrast{{else}}outline contrast{{end}}"
     aria-pressed="{{if .LiveShowing}}true{{else}}false{{end}}"
     title="{{if .LiveShowing}}Back to the files{{else}}Show the live site{{end}}{{with index $.KeyHint "toggleLiveView"}} ({{.}}){{end}}"
-  >Live</button>
+  >Live{{with index $.KeyHint "toggleLiveView"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
 </form>
 {{- end}}
