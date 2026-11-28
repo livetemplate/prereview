@@ -301,6 +301,10 @@ func (c *PrereviewController) CloseTOC(state PrereviewState, ctx *livetemplate.C
 // file-view mode. See PrereviewState.FileView. Closes the overflow
 // menu so the effect on the diff is immediately visible.
 func (c *PrereviewController) ToggleFileView(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if state.DiffOffReason() != "" { // the d key on a new file or the HTML preview
+		state.MoreMenuOpen = false
+		return state, nil
+	}
 	state.FileView = !state.FileView
 	state.MoreMenuOpen = false
 	c.savePrefs(state)
@@ -366,6 +370,22 @@ func (c *PrereviewController) ToggleSuggestions(state PrereviewState, ctx *livet
 // state: the value is the final mode, not a flip.
 func (c *PrereviewController) SetMarkdownView(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	state.RawMarkdown = ctx.GetString("view") == "raw"
+	state.MoreMenuOpen = false
+	c.savePrefs(state)
+	return state, nil
+}
+
+// ToggleRawView switches the open Markdown or HTML file between Preview and
+// Raw (the v key). Any other file has only one view, so it does nothing.
+func (c *PrereviewController) ToggleRawView(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	switch {
+	case state.IsMarkdown():
+		state.RawMarkdown = !state.RawMarkdown
+	case state.IsHTML():
+		state.RawHTML = !state.RawHTML
+	default:
+		return state, nil
+	}
 	state.MoreMenuOpen = false
 	c.savePrefs(state)
 	return state, nil

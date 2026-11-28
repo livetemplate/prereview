@@ -11,7 +11,7 @@
       class="hamburger outline contrast"
       aria-label="Toggle files"
     >{{template "iconHamburger"}}</button>
-  </form>{{if .LiveAvailable}}{{template "liveToggle" $}}{{end}}
+  </form>
   {{/* Search palette trigger (issue #91). Always visible (outside the
        desktop-only toolbar-inline) so it's reachable on a phone too; the Mod+k
        shortcut (documented in the help overlay) is the desktop path. Repo mode
@@ -26,7 +26,7 @@
       title="Search files (⌘/Ctrl + K)"
     >{{template "iconSearch"}}<span class="tb-word">Search</span>{{with index $.KeyHint "openSearch"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">⌘K</kbd>{{end}}</button>
   </form>
-  {{end}}
+  {{end}}{{if .LiveAvailable}}{{template "liveToggle" $}}{{end}}
   <div class="title">
     <span class="title-main">
       {{- if .ShowAllComments}}{{/* No title in all-comments mode — the "Show all comments (N) ☑" checkbox in the toolbar already conveys the view. */}}

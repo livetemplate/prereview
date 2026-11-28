@@ -92,6 +92,10 @@
     lvt-key="d"
     lvt-mod:skip-when-typing
   ></span><span
+    lvt-on:window:keydown="toggleRawView"
+    lvt-key="v"
+    lvt-mod:skip-when-typing
+  ></span><span
     lvt-on:window:keydown="markUnread"
     lvt-key="u"
     lvt-mod:skip-when-typing
@@ -430,14 +434,14 @@
       <span class="menu-label">Raw<small class="menu-why">Only for Markdown and HTML files</small></span>
     </button>
   </form>
-  <form method="POST" title="Mark what changed; off shows the plain file">
+  <form method="POST" title="A new file: every line is an addition">
     <button
       type="submit"
       name="toggleFileView"
       class="menu-item menu-file-view is-on"
       role="menuitemcheckbox"
       aria-checked="true"
-      
+      disabled
     >
       <span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
   d="M5 12l4 4 10-10"
@@ -447,7 +451,7 @@
   stroke-linecap="round"
   stroke-linejoin="round"
 /></svg></span>
-      <span class="menu-label">Diff <kbd class="kbd-hint" aria-hidden="true">d</kbd></span>
+      <span class="menu-label">Diff <kbd class="kbd-hint" aria-hidden="true">d</kbd><small class="menu-why">A new file: every line is an addition</small></span>
     </button>
   </form>
   <form method="POST" title="Only in a diff">
@@ -762,7 +766,7 @@
         <form method="POST" title="Only for Markdown and HTML files"><input type="hidden" name="view" value="rendered"><button type="submit" name="setMarkdownView" class="fh-btn" aria-pressed="false" disabled>Preview</button></form>
         <form method="POST" title="Only for Markdown and HTML files"><input type="hidden" name="view" value="raw"><button type="submit" name="setMarkdownView" class="fh-btn" aria-pressed="false" disabled>Raw</button></form>
       </span>
-      <form method="POST" title="Mark what changed; off shows the plain file"><button type="submit" name="toggleFileView" class="fh-btn" aria-pressed="true"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+      <form method="POST" title="A new file: every line is an addition"><button type="submit" name="toggleFileView" class="fh-btn" aria-pressed="true" disabled><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
     d="M4 4h7v16H4zM13 4h7v16h-7z"
     stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"
   /><path
@@ -900,6 +904,7 @@
     <div class="kbd-row"><dt><kbd>r</kbd></dt><dd>Show / hide resolved annotations here</dd></div>
     <div class="kbd-row"><dt><kbd>s</kbd></dt><dd>Show / hide suggestions here</dd></div>
     <div class="kbd-row"><dt><kbd>d</kbd></dt><dd>Diff: mark changes, or show the plain file</dd></div>
+    <div class="kbd-row"><dt><kbd>v</kbd></dt><dd>Switch a Markdown or HTML file between Preview and Raw</dd></div>
     <div class="kbd-row"><dt><kbd>u</kbd></dt><dd>Mark this file unread</dd></div>
     <div class="kbd-row"><dt><kbd>.</kbd></dt><dd>Focus mode (hide side columns)</dd></div>
     <div class="kbd-row"><dt><kbd>?</kbd></dt><dd>Keyboard shortcuts</dd></div>

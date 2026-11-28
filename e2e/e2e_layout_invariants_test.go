@@ -148,13 +148,17 @@ func TestE2E_LiveToolbarFits(t *testing.T) {
 		}
 	}
 
-	// The review controls sit together after Search (the spare width goes
-	// before the preferences), and Live shows its key, l.
+	// The review controls sit together after Search and Live (the spare width
+	// goes before the preferences), and Live shows its key, l.
 	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(1536, 900), chromedp.Sleep(150*time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
-	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar button[name="toggleRegionSelect"]').getBoundingClientRect().left - document.querySelector('header.bar .search-btn').getBoundingClientRect().right)`); gap > 40 {
-		t.Errorf("Annotate sits %dpx after Search; the review controls should follow it%s", gap, diag())
+	// Search, then Live, then the review controls, with no gap between.
+	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar .live-toggle').getBoundingClientRect().left - document.querySelector('header.bar .search-btn').getBoundingClientRect().right)`); gap < 0 || gap > 40 {
+		t.Errorf("Live sits %dpx after Search; it should follow it%s", gap, diag())
+	}
+	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar button[name="toggleRegionSelect"]').getBoundingClientRect().left - document.querySelector('header.bar .live-toggle').getBoundingClientRect().right)`); gap > 40 {
+		t.Errorf("Annotate sits %dpx after Live; the review controls should follow it%s", gap, diag())
 	}
 	if got := evalStr(t, p, `document.querySelector('header.bar .live-toggle .tb-kbd')?.textContent || ''`); got != "l" {
 		t.Errorf("Live's key hint = %q, want l%s", got, diag())

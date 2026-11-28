@@ -4415,7 +4415,7 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   /* A search field on the left: wider when the bar has room, its key at the
      right end; it shrinks back to its content when the bar is tight. */
   header.bar form:has(> .search-btn) { flex: 0 1 16rem; min-width: max-content; margin: 0; }
-  header.bar .search-btn { display: inline-flex; align-items: center; gap: 0.35rem; width: 100%; justify-content: flex-start; }
+  header.bar .search-btn { display: inline-flex; align-items: center; gap: 0.45rem; width: 100%; justify-content: flex-start; padding: 0.2rem 0.55rem 0.2rem 0.75rem !important; }
   header.bar .search-btn .tb-kbd { margin-left: auto; }
   header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: inline; }
 }

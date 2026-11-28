@@ -111,17 +111,17 @@
       <span class="menu-label">Raw{{if not $previewable}}<small class="menu-why">Only for Markdown and HTML files</small>{{end}}</span>
     </button>
   </form>
-  <form method="POST" title="{{if (not $.ShowRenderedHTML)}}Mark what changed; off shows the plain file{{else}}Not in the HTML preview{{end}}">
+  <form method="POST" title="{{with $.DiffOffReason}}{{.}}{{else}}Mark what changed; off shows the plain file{{end}}">
     <button
       type="submit"
       name="toggleFileView"
       class="menu-item menu-file-view{{if and (not $.ShowRenderedHTML) (not $.FileView)}} is-on{{end}}"
       role="menuitemcheckbox"
       aria-checked="{{if and (not $.ShowRenderedHTML) (not $.FileView)}}true{{else}}false{{end}}"
-      {{if not (not $.ShowRenderedHTML)}}disabled{{end}}
+      {{if $.DiffOffReason}}disabled{{end}}
     >
       <span class="menu-icon">{{if and (not $.ShowRenderedHTML) (not $.FileView)}}{{template "iconCheck"}}{{else}}{{template "iconCircle16"}}{{end}}</span>
-      <span class="menu-label">Diff{{with index $.KeyHint "toggleFileView"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}{{if not (not $.ShowRenderedHTML)}}<small class="menu-why">Not in the HTML preview</small>{{end}}</span>
+      <span class="menu-label">Diff{{with index $.KeyHint "toggleFileView"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}{{with $.DiffOffReason}}<small class="menu-why">{{.}}</small>{{end}}</span>
     </button>
   </form>
   <form method="POST" title="{{if $.ShowsDiffRows}}Show whitespace-only changes as unchanged{{else}}Only in a diff{{end}}">

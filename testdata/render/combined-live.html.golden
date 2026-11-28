@@ -96,6 +96,10 @@
     lvt-key="d"
     lvt-mod:skip-when-typing
   ></span><span
+    lvt-on:window:keydown="toggleRawView"
+    lvt-key="v"
+    lvt-mod:skip-when-typing
+  ></span><span
     lvt-on:window:keydown="markUnread"
     lvt-key="u"
     lvt-mod:skip-when-typing
@@ -130,15 +134,7 @@
   stroke-linecap="round"
   fill="none"
 /></svg></button>
-  </form><form method="POST">
-  <button
-    type="submit"
-    name="toggleLiveView"
-    class="live-toggle contrast"
-    aria-pressed="true"
-    title="Back to the files (l)"
-  >Live <kbd class="kbd-hint tb-kbd" aria-hidden="true">l</kbd></button>
-</form>
+  </form>
   
   
   <form method="POST">
@@ -156,7 +152,15 @@
     stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"
   /></svg><span class="tb-word">Search</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">⌘K</kbd></button>
   </form>
-  
+  <form method="POST">
+  <button
+    type="submit"
+    name="toggleLiveView"
+    class="live-toggle contrast"
+    aria-pressed="true"
+    title="Back to the files (l)"
+  >Live <kbd class="kbd-hint tb-kbd" aria-hidden="true">l</kbd></button>
+</form>
   <div class="title">
     <span class="title-main"></span>
   </div>
@@ -736,6 +740,7 @@
     <div class="kbd-row"><dt><kbd>r</kbd></dt><dd>Show / hide resolved annotations here</dd></div>
     <div class="kbd-row"><dt><kbd>s</kbd></dt><dd>Show / hide suggestions here</dd></div>
     <div class="kbd-row"><dt><kbd>d</kbd></dt><dd>Diff: mark changes, or show the plain file</dd></div>
+    <div class="kbd-row"><dt><kbd>v</kbd></dt><dd>Switch a Markdown or HTML file between Preview and Raw</dd></div>
     <div class="kbd-row"><dt><kbd>u</kbd></dt><dd>Mark this file unread</dd></div>
     <div class="kbd-row"><dt><kbd>q</kbd></dt><dd>Pause / resume the agent queue</dd></div>
     <div class="kbd-row"><dt><kbd>.</kbd></dt><dd>Focus mode (hide side columns)</dd></div>

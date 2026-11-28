@@ -37,10 +37,17 @@ page's YAML front matter shows as a small table above it, one row per key, so yo
 can comment on its `title` or `description` like any other line.
 
 **The file's header holds its view controls.** On a desktop, **Preview | Raw**,
-**Diff**, **Whitespace**, **Fold**, **Annotate** and **Boxes** sit beside the file
-name; on a phone, the ⋯ menu lists the same controls. Turning **Diff** off (<kbd>d</kbd>)
-shows the plain file. They always show. One that doesn't apply to the open file is
-greyed out, and its tooltip says why; on a phone, the reason shows under its name.
+**Diff**, **Whitespace**, **Fold**, **Annotate** and **Boxes** share one row with the
+file's actions. While the file list shows, its highlighted row names the open file,
+and the list scrolls to it when you move with the keys or follow a link. In Focus
+mode, or with the list collapsed, the header names the file. On a phone, the ⋯ menu
+lists the same controls.
+
+<kbd>v</kbd> switches a Markdown or HTML file between **Preview** and **Raw**.
+Turning **Diff** off (<kbd>d</kbd>) shows the plain file; on a new file it's greyed
+out, since every line is an addition. The controls always show. One that doesn't
+apply to the open file is greyed out, and its tooltip says why; on a phone, the
+reason shows under its name.
 
 The toolbar keeps what acts on the whole review: Search, Focus, Annotations,
 Understand, the color scheme and mode, Shortcuts, the Guide, the Library and the

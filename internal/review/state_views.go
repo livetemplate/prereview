@@ -155,6 +155,48 @@ func (s PrereviewState) PastEndHasAccepted() bool {
 // a long/deep path never wraps into a multi-line block that shoves the action
 // chips off-screen. Dir includes a trailing "/"; empty for a top-level file.
 // Zero-arg state methods (safe — a method on the nested *FileDiff wouldn't render).
+// SelectedFileStatus is the open file's git status letter (A, M, D, R…), the
+// badge the file list shows; "" when it has none (an unchanged file).
+func (s PrereviewState) SelectedFileStatus() string {
+	for _, f := range s.Files {
+		if f.Path == s.SelectedFile {
+			return f.Status
+		}
+	}
+	return ""
+}
+
+// DiffOffReason says why the Diff toggle can't act on the open file, or "":
+// the HTML preview shows no diff, and a new file's every line is an addition,
+// so marking what changed shows nothing the plain file doesn't.
+func (s PrereviewState) DiffOffReason() string {
+	switch {
+	case s.ShowRenderedHTML():
+		return "Not in the HTML preview"
+	case s.CurrentDiff != nil && (s.CurrentDiff.Note == "file added" || s.SelectedFileStatus() == "A" || s.SelectedFileStatus() == "?"):
+		return "A new file: every line is an addition"
+	}
+	return ""
+}
+
+// SelectedFileNote is the open file's note when the status badge can't say
+// it (a file too large to review); "" for the ones it does say: added,
+// deleted, binary.
+func (s PrereviewState) SelectedFileNote() string {
+	if s.CurrentDiff == nil {
+		return ""
+	}
+	switch n := s.CurrentDiff.Note; n {
+	case "file added", "file deleted", "binary file":
+		if s.SelectedFileStatus() != "" {
+			return ""
+		}
+		return n
+	default:
+		return n
+	}
+}
+
 func (s PrereviewState) SelectedFileBase() string {
 	return filepath.Base(s.SelectedFile)
 }

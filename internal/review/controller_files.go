@@ -99,7 +99,6 @@ func (c *PrereviewController) enterFile(state *PrereviewState, path string, diff
 	state.URLHashScrollAnchor = ""  // anchor target was for the previous file; let the new file pick its own
 	state.CursorKey = ""            // line cursor was for the previous file's lines
 	state.RevealFile = ""           // a search-jump's full-file reveal was for the previous file
-	state.RevealSelectedFile = true // the file list scrolls to it (SelectFile clears it)
 	state.FileDrawerOpen = false
 	// Going to a file from a full-page view (Annotations, quiz, Library) means
 	// "leave this overview, look at that file"; otherwise the file would load
@@ -115,6 +114,7 @@ func (c *PrereviewController) enterFile(state *PrereviewState, path string, diff
 // of the selected file doesn't: a reconnect must keep the surface it had.
 func (c *PrereviewController) openFile(state *PrereviewState, path string, diff *gitdiff.FileDiff) {
 	state.SelectedFile = path
+	state.RevealSelectedFile = true // the file list scrolls to it (SelectFile clears it)
 	c.showDiff(state, diff)
 	state.LiveView = false
 	c.recordLook(state)

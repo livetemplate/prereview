@@ -626,6 +626,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// Eager-load the diff for the selected file so the right pane is
 	// populated on first paint (no second-roundtrip needed).
 	if state.SelectedFile != "" {
+		state.RevealSelectedFile = true // a fresh page shows the open file's row
 		diff, err := c.loadDiffCached(state.Base, state.SelectedFile)
 		if err != nil {
 			slog.Warn("load diff in mount", "path", state.SelectedFile, "err", err)
