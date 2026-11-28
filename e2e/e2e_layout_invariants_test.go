@@ -135,7 +135,7 @@ func TestE2E_LiveToolbarFits(t *testing.T) {
 	waitJSDiag(t, p, `/\d/.test(document.querySelector('header.bar .queue-trigger').textContent)`, "the Queue shows a count", diag)
 	pickSurface(t, p, true, diag)
 
-	for _, w := range []int64{390, 900, 1000, 1100, 1219, 1220, 1280, 1359, 1360, 1439, 1440, 1600, 1719, 1720, 1920} {
+	for _, w := range []int64{390, 900, 1000, 1100, 1219, 1220, 1280, 1359, 1360, 1519, 1520, 1600, 1719, 1720, 1920} {
 		if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(w, 900), chromedp.Sleep(150*time.Millisecond)); err != nil {
 			t.Fatalf("resize to %d: %v%s", w, err, diag())
 		}
@@ -146,5 +146,17 @@ func TestE2E_LiveToolbarFits(t *testing.T) {
 		if len(problems) > 0 {
 			t.Errorf("the live site's toolbar at %dpx:\n  %s", w, strings.Join(problems, "\n  "))
 		}
+	}
+
+	// The review controls sit together after Search (the spare width goes
+	// before the preferences), and Live shows its key, l.
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(1536, 900), chromedp.Sleep(150*time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar button[name="toggleRegionSelect"]').getBoundingClientRect().left - document.querySelector('header.bar .search-btn').getBoundingClientRect().right)`); gap > 40 {
+		t.Errorf("Annotate sits %dpx after Search; the review controls should follow it%s", gap, diag())
+	}
+	if got := evalStr(t, p, `document.querySelector('header.bar .live-toggle .tb-kbd')?.textContent || ''`); got != "l" {
+		t.Errorf("Live's key hint = %q, want l%s", got, diag())
 	}
 }

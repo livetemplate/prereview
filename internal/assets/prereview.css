@@ -816,7 +816,6 @@ header.bar .tb-action button { width: auto; }
 /* The Prev/Next labels live in a span so we can hide them at smaller
    desktop widths if needed; on mobile the prev/next buttons are SVG-
    only (label has display:none). */
-.nav-label { display: none; }
 header.bar .nav-prev button,
 header.bar .nav-next button { gap: 0.3rem; }
 /* Toolbar button hierarchy (issue #62: the bar was a wall of identical
@@ -836,6 +835,7 @@ header.bar .nav-next button { gap: 0.3rem; }
    chip-label-vanishes-on-hover bug cannot reappear. A toggle that is on
    (aria-pressed) takes the accent; a disabled one dims in place. */
 header.bar .tb-btn,
+header.bar .toolbar-inline .region-toggle button,
 .file-head-view .fh-btn,
 .file-head-view .region-toggle button,
 header.bar button[name="openFileComment"],
@@ -848,6 +848,7 @@ header.bar .nav-next button {
   transition: background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 header.bar .tb-btn:hover:not([disabled]),
+header.bar .toolbar-inline .region-toggle button:hover,
 .file-head-view .fh-btn:hover:not([disabled]),
 header.bar button[name="openFileComment"]:hover,
 header.bar .nav-prev button:hover,
@@ -862,6 +863,7 @@ header.bar .nav-next button:focus-visible {
   border-color: var(--accent);
 }
 header.bar .tb-btn[aria-pressed="true"],
+header.bar .toolbar-inline .region-toggle button[aria-pressed="true"],
 .file-head-view .fh-btn[aria-pressed="true"],
 .file-head-view .region-toggle button[aria-pressed="true"] {
   border-color: var(--accent); color: var(--accent);
@@ -3475,13 +3477,17 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   header.bar button { padding: 0.2rem 0.85rem; font-size: 0.95rem; min-height: 33px; }
   header.bar .nav-prev button, header.bar .nav-next button { min-width: 0; min-height: 33px; padding: 0.2rem 0.7rem !important; }
   header.bar .nav-prev button svg, header.bar .nav-next button svg { width: 16px; height: 16px; }
-  /* Desktop has the horizontal room — surface the Prev/Next label so
-     the buttons aren't bare arrows. Aria-label stays as the SR text;
-     the visible label is the explicit affordance per issue #11. */
-  header.bar .nav-label { display: inline; font-weight: 500; font-size: 0.95rem; }
+  /* Prev/Next are arrows and their keys (the words were dropped: the arrows
+     say it, and the bar needs the room). aria-label carries the name. */
+  header.bar .nav-prev button, header.bar .nav-next button { display: inline-flex; align-items: center; gap: 0.3rem; }
   .toolbar-inline { gap: 0.6rem; }
-  /* Desktop has room — render chips inline and hide the overflow menu. */
-  .toolbar-inline { display: inline-flex; }
+  /* Desktop has room — render chips inline and hide the overflow menu. The
+     review controls sit together after Search; the spare width goes before
+     the preferences, so they, the Library and the Queue sit at the right
+     edge. (The title slot is empty here: the filename heads the file.) */
+  .toolbar-inline { display: inline-flex; flex: 1 1 auto; }
+  header.bar .title { flex: 0 1 auto; }
+  header.bar .toolbar-inline .tb-prefs { margin-left: auto; }
   .more-trigger { display: none; }
   .more-menu, .more-menu-backdrop { display: none !important; }
   /* TOC: a permanent right column. The .md-view container is the spy
@@ -4363,13 +4369,23 @@ input.check-path { margin: 0; width: 100%; padding: 0.15rem 0.4rem; height: auto
 .layout.live-showing .live-wrap .ext-stage { flex: 1 1 auto; height: auto; min-height: 20rem; }
 .theme-root:has(.layout.live-showing) .app-footer { display: none; }
 header.bar .live-toggle { margin: 0; }
+header.bar .live-toggle .tb-kbd { margin-left: 0.35rem; }
+/* A phone hides the toolbar's buttons (the ⋯ menu has them) but keeps
+   Annotate on the live site, which has no other place. */
+@media (max-width: 899px) {
+  header.bar .toolbar-inline:has(.region-toggle) { display: inline-flex; flex: 0 0 auto; }
+  header.bar .toolbar-inline .tb-group:not(.tb-annot),
+  header.bar .tb-annot > form:not(.region-toggle) { display: none; }
+}
+@media (max-width: 899px) { header.bar .live-toggle .tb-kbd { display: none; } }
 
 /* Desktop toolbar buttons (toolbarbuttons.tmpl): icon + one word + key, the
    chrome's secondary look. A toggle that is on (aria-pressed) takes the accent;
    a disabled one stays in place, dimmed, with its title saying why. */
 header.bar .tb-group { display: inline-flex; align-items: center; gap: 0.35rem; }
 header.bar .tb-group form { margin: 0; }
-header.bar .tb-btn {
+header.bar .tb-btn,
+header.bar .toolbar-inline .region-toggle button {
   display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap;
   width: auto; margin: 0; text-decoration: none;
   padding: 0.2rem 0.65rem; font-size: 0.9rem; min-height: 33px; line-height: 1.2;
@@ -4397,13 +4413,14 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 @media (min-width: 900px) and (max-width: 1359px) {
   header.bar .tb-kbd { display: none; }
 }
-/* The live site's bar also carries Live, Annotate and Boxes: drop the keys a
-   step earlier there, and keep the preference buttons icon-only until
-   1720px (their words fit from about 1680px; TestE2E_LiveToolbarFits). */
+/* The live site's bar also carries Live, Annotate and Boxes: drop the keys
+   until 1520px (they fit from about 1480px) and keep the preference buttons
+   icon-only until 1720px (their words fit from about 1680px), each with about
+   40px spare; TestE2E_LiveToolbarFits. */
 @media (min-width: 900px) and (max-width: 1719px) {
   header.bar:has(.region-toggle) .tb-prefs .tb-word { display: none; }
 }
-@media (min-width: 900px) and (max-width: 1439px) {
+@media (min-width: 900px) and (max-width: 1519px) {
   header.bar:has(.region-toggle) .tb-kbd { display: none; }
 }
 @media (min-width: 900px) and (max-width: 1219px) {

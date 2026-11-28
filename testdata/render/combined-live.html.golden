@@ -137,7 +137,7 @@
     class="live-toggle contrast"
     aria-pressed="true"
     title="Back to the files (l)"
-  >Live</button>
+  >Live <kbd class="kbd-hint tb-kbd" aria-hidden="true">l</kbd></button>
 </form>
   
   
@@ -159,7 +159,10 @@
   
   <div class="title">
     <span class="title-main"></span>
-  </div><form method="POST" class="region-toggle">
+  </div>
+  
+  <div class="toolbar-inline">
+    <div class="tb-group tb-annot"><form method="POST" class="region-toggle">
   <button
     type="submit"
     name="toggleRegionSelect"
@@ -168,8 +171,28 @@
     title="Drag a box on the page to comment on that part"
   ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.6 2" fill="none"/><path d="M19 14v7M15.5 17.5h7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg><span class="annotate-word"> Annotate</span></button>
 </form>
-  
-  <div class="toolbar-inline">
+      <form method="POST" title="Every annotation in the review: 1 open, 0 resolved">
+        <button
+          type="submit"
+          name="toggleCommentList"
+          class="tb-btn"
+          aria-pressed="false"
+          
+        ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+    d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"
+    stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"
+  /></svg><span class="tb-word">Annotations</span><span class="tb-count">1</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">a</kbd></button>
+      </form>
+      <form method="POST" title="Outline every annotation's box on the page">
+        <button
+          type="submit"
+          name="toggleBoxes"
+          class="tb-btn"
+          aria-pressed="false"
+          
+        ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.6 2" fill="none"/><path d="M19 14v7M15.5 17.5h7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg><span class="tb-word">Boxes</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">b</kbd></button>
+      </form>
+    </div>
     <div class="tb-group tb-views">
       <form method="POST" title="Open a file to focus on it">
         <button
@@ -187,18 +210,6 @@
   fill="none"
 /></svg><span class="tb-word">Focus</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">.</kbd></button>
       </form>
-      <form method="POST" title="Every annotation in the review: 1 open, 0 resolved">
-        <button
-          type="submit"
-          name="toggleCommentList"
-          class="tb-btn"
-          aria-pressed="false"
-          
-        ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
-    d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"
-    stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"
-  /></svg><span class="tb-word">Annotations</span><span class="tb-count">1</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">a</kbd></button>
-      </form>
       <form method="POST" title="No walkthrough or quiz yet, and no agent to make one">
         <button
           type="submit"
@@ -207,15 +218,6 @@
           aria-pressed="false"
           disabled
         ><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span class="tb-word">Understand</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">z</kbd></button>
-      </form>
-      <form method="POST" title="Outline every annotation's box on the page">
-        <button
-          type="submit"
-          name="toggleBoxes"
-          class="tb-btn"
-          aria-pressed="false"
-          
-        ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.6 2" fill="none"/><path d="M19 14v7M15.5 17.5h7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg><span class="tb-word">Boxes</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">b</kbd></button>
       </form>
     </div>
     <div class="tb-group tb-prefs">

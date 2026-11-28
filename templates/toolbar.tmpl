@@ -36,9 +36,6 @@
       {{- end -}}
     </span>
   </div>
-  {{- /* Annotate on the live site, which has no file header; a file's sits on
-       its header (fileheader.tmpl), and in the ⋯ menu on a phone. */}}
-  {{- if and .CanAnnotate .LiveShowing}}{{template "regionToggle" $}}{{end}}
   {{/* Desktop-only toolbar buttons (hidden below 900px, where the ⋯ menu
        carries the same actions). Only what acts on the whole review lives here,
        each as an icon, one word and its key; the controls for one file sit on
@@ -56,7 +53,7 @@
       title="Previous file"
       aria-label="Previous file"
       class="contrast"
-    >{{template "iconChevronLeft"}}<span class="nav-label">Prev{{with index $.KeyHint "prevFile"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</span></button>
+    >{{template "iconChevronLeft"}}{{with index $.KeyHint "prevFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
   </form>
   <form method="POST" class="nav-next">
     <button
@@ -65,7 +62,7 @@
       title="Next file"
       aria-label="Next file"
       class="contrast"
-    ><span class="nav-label">Next{{with index $.KeyHint "nextFile"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</span>{{template "iconChevronRight"}}</button>
+    >{{with index $.KeyHint "nextFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}{{template "iconChevronRight"}}</button>
   </form>
   {{end}}{{template "libraryButton" $}}
   {{/* Work queue (#119) — the hub for a continuous-enqueue session: what's queued
