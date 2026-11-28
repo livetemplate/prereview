@@ -23,6 +23,8 @@ func TestLoadSiteConfig(t *testing.T) {
 		{"a remote host", "external:\n  url: https://example.com\n", false, "must be on this machine"},
 		{"not http", "external:\n  url: ftp://127.0.0.1\n", false, siteConfigName},
 		{"bad yaml", "external: [\n", false, siteConfigName},
+		{"ready is a URL", "external:\n  url: http://127.0.0.1:8084\n  ready: https://evil.example/\n", false, "must be a path"},
+		{"ready is //host", "external:\n  url: http://127.0.0.1:8084\n  ready: //evil.example/x\n", false, "must be a path"},
 	} {
 		repo := t.TempDir()
 		if tc.file != "" {
