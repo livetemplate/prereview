@@ -1818,15 +1818,15 @@ main.viewer > article > .file-sticky {
 @media (min-width: 900px) {
   .file-sticky > .ann-nav, .file-sticky > .ck-strip:not(.is-idle) { position: static; }
 }
-/* A phone keeps the old stacking: its header holds no view controls (they're in
-   the ⋯ menu), and a stuck header plus the bar would cost too much reading
-   room, so the group dissolves and the bar sticks over the header as before. */
+/* On a phone only the bar sticks: the header (name, then actions) scrolls away
+   with the file. A stuck header plus the bar costs too much reading room, and
+   the one-row bar sliding over the two-row header left its actions half
+   covered. The header stays positioned so its menus can sit above the content. */
 @media (max-width: 899px) {
   main.viewer > article > .file-sticky { display: contents; }
-  main.viewer > article > .file-sticky > header.file-head { position: sticky; top: 0; z-index: 5; }
-  /* The filter bar below sticks above the header (z-index 7), so a menu opened
-     from the header (Checks, Versions) would open under it. Lift the header
-     while one is open. */
+  main.viewer > article > .file-sticky > header.file-head { position: relative; z-index: 5; }
+  /* The bar below sticks at z-index 7, so a menu opened from the header
+     (Checks, Versions) would open under it. Lift the header while one is open. */
   main.viewer > article > .file-sticky > header.file-head:has(.tb-dropdown.open) { z-index: 8; }
 }
 /* Basename: bold, one line, and last to give up space (it identifies the file). */
@@ -2957,8 +2957,8 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   /* Mobile declutter (#119): the continuous-enqueue toolbar had too many chips
      and wrapped to two rows. Keep the bar to ☰ 🔍 Queue ⋮ — pause/resume and
      end-session now live inside the Queue dropdown; prev/next move to the ⋮
-     overflow menu; drop the redundant filename (it's in the sticky .file-head
-     right below). */
+     overflow menu; drop the redundant filename (it's in the .file-head right
+     below). */
   header.bar .nav-prev,
   header.bar .nav-next,
   header.bar .title-file,
