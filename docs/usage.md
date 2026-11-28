@@ -41,7 +41,8 @@ can comment on its `title` or `description` like any other line.
 file's actions. While the file list shows, its highlighted row names the open file,
 and the list scrolls to it when you move with the keys or follow a link. In Focus
 mode, or with the list collapsed, the header names the file. On a phone, the ⋯ menu
-lists the same controls.
+lists the same controls. The header there is one row of icons and leaves the name
+out, so open the file list (☰) to see which file you're on.
 
 <kbd>v</kbd> switches a Markdown or HTML file between **Preview** and **Raw**.
 Turning **Diff** off (<kbd>d</kbd>) shows the plain file; on a new file it's greyed
