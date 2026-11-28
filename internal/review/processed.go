@@ -110,7 +110,7 @@ func (c *PrereviewController) applyProcessed(state *PrereviewState) {
 // == false for every comment — which is why --all-open kept re-marking work already done.
 func applyProcessedMarks(comments []Comment, csvPath string) {
 	// The other id-keyed sidecars every read path needs: where an imported
-	// comment came from, and who made each comment in a shared review.
+	// comment came from, and who made each comment in a team review.
 	applyImportSources(comments, csvPath)
 	authors := commentAuthors(csvPath)
 	done := doneMarks(csvPath)

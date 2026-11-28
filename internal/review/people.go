@@ -12,64 +12,56 @@ import (
 	"github.com/livetemplate/livetemplate"
 )
 
-// People names the person behind each request in a shared session (--shared).
-// A proxy the team already runs (Tailscale Serve, oauth2-proxy, Cloudflare
-// Access) sets Header on every request it forwards, and overwrites any copy the
-// browser sent. prereview only trusts that header because a shared session binds
-// to loopback, so every request reaches it through the proxy.
+// People names the person behind each request in a team review: someone the
+// trust kind names (W1 D2) and, when the team lists members in people.yml, one
+// of them. Without people.yml entries, a team review comes only from --identity,
+// so anyone the kind names gets in under their raw identity.
 type People struct {
 	// AnonymousAuthenticator supplies GetSessionGroup: one session group per
-	// browser, as without --shared, so the lvt:"persist" fields (drafts,
+	// browser, as in a team of 1, so the lvt:"persist" fields (drafts,
 	// selection, toggled rows) stay per device rather than being shared between
 	// one person's phone and laptop. People's own Identify takes precedence.
 	livetemplate.AnonymousAuthenticator
-	// Header is the request header that names the person.
-	Header string
+	// Kind proves who sent a request.
+	Kind IdentityKind
 	// Owner is the host's platform login: whose personal taste profile learns.
 	Owner string
-	// logins maps a lower-cased header value to a platform login
-	// (.prereview-team/people.yml).
+	// logins maps a lower-cased raw identity to a platform login
+	// (.prereview-team/people.yml). Non-empty means members only.
 	logins map[string]string
-	// mapped holds the lower-cased logins people.yml maps to, and the owner's. An
-	// unmapped header value equal to one of them is refused: it would pass as
-	// that person.
-	mapped map[string]bool
 }
 
 // NewPeople builds the identity config. logins comes from people.yml and may be
 // nil; its keys are matched without regard to case.
-func NewPeople(header, owner string, logins map[string]string) *People {
-	p := &People{Header: header, Owner: owner,
-		logins: make(map[string]string, len(logins)), mapped: make(map[string]bool, len(logins))}
+func NewPeople(kind IdentityKind, owner string, logins map[string]string) *People {
+	p := &People{Kind: kind, Owner: owner, logins: make(map[string]string, len(logins))}
 	for k, v := range logins {
 		if login := strings.TrimSpace(v); login != "" {
 			p.logins[strings.ToLower(strings.TrimSpace(k))] = login
-			p.mapped[strings.ToLower(login)] = true
 		}
-	}
-	// The owner's login is reserved too, once people.yml maps anyone: the host's
-	// own proxy identity must then be mapped to it, so a stranger whose proxy
-	// name happens to equal it can't pass as the host.
-	if owner != "" && len(p.logins) > 0 {
-		p.mapped[strings.ToLower(owner)] = true
 	}
 	return p
 }
 
-// errNoPerson is Identify's error for a request without the identity header.
-// People.Require answers such requests with 403 before livetemplate sees them, so
-// this only fires if a route skips Require.
-var errNoPerson = errors.New("prereview: request has no identity header")
+// MembersOnly reports whether people.yml lists the team: then only its
+// identities get in.
+func (p *People) MembersOnly() bool { return len(p.logins) > 0 }
+
+// errNoPerson is Identify's error for a request the kind can't name or the team
+// doesn't admit. People.Require answers such requests with 403 before
+// livetemplate sees them, so this only fires if a route skips Require.
+var errNoPerson = errors.New("prereview: request names no member of this team review")
 
 // wordDecoder decodes RFC 2047 values; it holds no state, so one is shared.
 var wordDecoder mime.WordDecoder
 
-// Login turns a raw header value into the person's id: their platform login when
-// people.yml maps it, else the value itself. Tailscale Q-encodes a non-ASCII
-// login (RFC 2047), so the value is decoded first. "" means no person, including
-// an unmapped value that equals a login people.yml maps to: the proxy's names
-// and the platform's logins are different namespaces, and such a value would
-// otherwise pass as that teammate.
+// Login turns a raw identity into the person's id: their platform login when
+// people.yml maps it, else the identity itself when the team lists no members.
+// Tailscale Serve Q-encodes a non-ASCII login (RFC 2047), so the value is
+// decoded first. "" means no person: an empty identity, one people.yml doesn't
+// list, or, with no list, one equal to the owner's login. The kind's names and
+// the platform's logins are different namespaces, so such an identity would
+// otherwise pass as the host.
 func (p *People) Login(raw string) string {
 	v := strings.TrimSpace(raw)
 	if dec, err := wordDecoder.DecodeHeader(v); err == nil {
@@ -81,14 +73,14 @@ func (p *People) Login(raw string) string {
 	if login, ok := p.logins[strings.ToLower(v)]; ok {
 		return login
 	}
-	if p.mapped[strings.ToLower(v)] {
+	if p.MembersOnly() || p.Owner != "" && strings.EqualFold(v, p.Owner) {
 		return ""
 	}
 	return v
 }
 
 // person is the login a request carries, or "".
-func (p *People) person(r *http.Request) string { return p.Login(r.Header.Get(p.Header)) }
+func (p *People) person(r *http.Request) string { return p.Login(p.Kind.Raw(r)) }
 
 // Identify implements livetemplate.Authenticator: the person becomes the user id
 // every action context carries, fan-out included.
@@ -99,16 +91,20 @@ func (p *People) Identify(r *http.Request) (string, error) {
 	return "", errNoPerson
 }
 
-// Require refuses any request without the identity header with 403, before it
-// reaches next. Behind the proxy every request carries it, so a request without
-// it came around the proxy.
+// Require refuses, with 403 and before next, any request the kind can't name
+// or the team doesn't admit.
 func (p *People) Require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if p.person(r) == "" {
-			http.Error(w, "Forbidden: this shared review is reached through your team's proxy, which names you with the "+p.Header+" header.", http.StatusForbidden)
+		raw := p.Kind.Raw(r)
+		if p.Login(raw) != "" {
+			next.ServeHTTP(w, r)
 			return
 		}
-		next.ServeHTTP(w, r)
+		msg := "Forbidden: this team review names people by " + p.Kind.Describe() + ", and couldn't name you."
+		if strings.TrimSpace(raw) != "" {
+			msg = "Forbidden: " + raw + " isn't a member of this team review. Ask the host to add you to " + PeopleFile + "."
+		}
+		http.Error(w, msg, http.StatusForbidden)
 	})
 }
 

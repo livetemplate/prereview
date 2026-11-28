@@ -100,7 +100,7 @@ func writeLLMStatusFile(t *testing.T, repo, body string) {
 // Two tabs of one browser: one session group, so one cookie jar.
 func TestE2E_LLMStatusMultiTab(t *testing.T) { llmStatusFanOut(t, false) }
 
-// Two separate browsers (two people in a shared review, or one person's phone
+// Two separate browsers (two people in a team review, or one person's phone
 // and laptop): two cookie jars, so two session groups. Both must get the
 // broadcast; before the review topic, only the browser that connected last did.
 func TestE2E_LLMStatusTwoBrowsers(t *testing.T) { llmStatusFanOut(t, true) }

@@ -29,7 +29,7 @@ import (
 
 // externalURL, when set, adds the live site to the review (#114): the session
 // fronts it through the reverse proxy as runExternal does, alongside the files.
-func run(repo, base, host string, explicitHost, explicitBase bool, port int, publicURL string, agentMode bool, skillSyncs []skills.ClientSync, out string, replace bool, externalURL string, noExternal bool, shared sharedOptions) error {
+func run(repo, base, host string, explicitHost, explicitBase bool, port int, publicURL string, agentMode bool, skillSyncs []skills.ClientSync, out string, replace bool, externalURL string, noExternal bool, teamOpts teamOptions) error {
 	var target *url.URL
 	if externalURL != "" {
 		var err error
@@ -57,17 +57,17 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// valid whether the path was a repo, a loose dir, or a single file.
 	absRepo = tgt.RepoPath
 
-	// A shared review names each person by the proxy's header, which is only
-	// trustworthy on loopback (main refused --host already).
-	var people *review.People
-	if shared.on() {
-		var source string
-		if people, source, err = resolvePeople(absRepo, shared); err != nil {
-			return err
-		}
-		reportPeople(os.Stderr, people, source)
-		host, explicitHost = sharedBindHost, true
+	// A review is a team of 1 until its repo lists members or --identity names a
+	// trust kind (W1 D1). A team review binds where its kind is safe (D3).
+	tsIP, magicDNS := netaddr.TailscaleIPv4()
+	tm, err := resolveTeam(netaddr.Whois, absRepo, tgt.NoGit, teamOpts, explicitHost, externalURL, tsIP)
+	if err != nil {
+		return err
 	}
+	if tm.note != "" {
+		fmt.Fprintln(os.Stderr, tm.note)
+	}
+	people := tm.people
 
 	// Clean working tree + no explicit --base: the HEAD diff is empty and there
 	// is nothing to review, so diff against the empty tree instead — every
@@ -152,9 +152,13 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// internet the way --host 0.0.0.0 would. Locally, unchanged: the
 	// historical 127.0.0.1 default. Resolved before the template so a
 	// --public-url origin list (#65) can name the bind URL.
-	tsIP, magicDNS := netaddr.TailscaleIPv4()
-	bindHost, warn := netaddr.ResolveBindHost(explicitHost, host, netaddr.IsRemoteBox(), tsIP)
+	// A team review binds where its trust kind is safe (W1 D3), and nowhere else.
+	bindHost, warn := tm.bind, ""
+	if people == nil {
+		bindHost, warn = netaddr.ResolveBindHost(explicitHost, host, netaddr.IsRemoteBox(), tsIP)
+	}
 	switch {
+	case people != nil:
 	case publicURL != "" && !explicitHost:
 		// The tailnet hint doesn't apply behind a proxy; this one does.
 		fmt.Fprintf(os.Stderr, "prereview: bound %s for --public-url; if the proxy can't reach it there, pass --host (e.g. 0.0.0.0 behind a private proxy)\n", bindHost)

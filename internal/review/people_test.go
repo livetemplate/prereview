@@ -2,6 +2,8 @@ package review
 
 import (
 	"context"
+	"errors"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -10,7 +12,7 @@ import (
 )
 
 // Who made a comment reaches people.jsonl, survives a reload, and is in what the
-// agent reads. A row with no record (made before the review was shared) has no
+// agent reads. A row with no record (made in a team of 1) has no
 // author, and restoring a deleted comment keeps its first author.
 func TestPeople_CommentAuthorRoundTrip(t *testing.T) {
 	c, _, _ := newStreamController(t)
@@ -52,7 +54,7 @@ func TestPeople_CommentAuthorRoundTrip(t *testing.T) {
 	}
 }
 
-// A reply left here in a shared review names its person, and still counts as
+// A reply left here in a team review names its person, and still counts as
 // the reviewer's own: it reopens a resolved comment, which an imported reply
 // (RemoteID set) does not.
 func TestReply_LocalNameNotImported(t *testing.T) {
@@ -124,5 +126,22 @@ func TestPeople_SnapshotNamesPeople(t *testing.T) {
 	}
 	if !eventually(t, func() bool { return strings.Contains(buf.String(), `"author":"sara"`) }) {
 		t.Fatalf("snapshot has no author:\n%s", buf.String())
+	}
+}
+
+// A team of 1 has no authenticator, so every action's user id is empty: a new
+// comment records nobody and no people.jsonl is written.
+func TestTeam_OfOneRecordsNobody(t *testing.T) {
+	c, _, _ := newStreamController(t)
+	st, err := c.Mount(PrereviewState{ExternalMode: true}, livetemplate.NewContext(context.TODO(), "mount", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.SelectionArea = Area{X: 0.1, Y: 0.1, W: 0.2, H: 0.1}
+	if _, err := c.addAreaComment(st, "tighten this"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(PeoplePath(c.CSVPath)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("people.jsonl: %v, want none in a team of 1", err)
 	}
 }

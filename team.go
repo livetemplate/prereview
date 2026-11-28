@@ -1,0 +1,126 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/livetemplate/prereview/internal/review"
+)
+
+// teamOptions are the flags that shape a team review (W1 D1). A review is a
+// team of 1 until its repo lists members in .prereview-team/people.yml, or
+// --identity names a trust kind.
+type teamOptions struct {
+	identity string // --identity <kind>[:<header>]
+	solo     bool   // --solo: a team of 1, whatever the repo says
+	owner    string // --owner: the host's platform login
+}
+
+// check refuses what resolveTeam can't see: --solo against --identity, and
+// --external, whose live-only form never reaches resolveTeam. It also refuses
+// an --identity no kind can honour before anything starts.
+func (o teamOptions) check(external string) error {
+	if o.identity == "" {
+		return nil
+	}
+	switch {
+	case o.solo:
+		return errors.New("--solo and --identity contradict: --solo keeps the review to you")
+	case external != "":
+		return errors.New("--identity can't annotate a live site yet: drop --external")
+	}
+	_, err := review.ParseIdentityFlag(o.identity).Build(false, nil)
+	return err
+}
+
+// team is what resolveTeam decided. people is nil for a team of 1; note, when
+// set, is the line the host reads on stderr either way.
+type team struct {
+	people *review.People
+	bind   string
+	note   string
+}
+
+// resolveTeam decides between a team of 1 and a team review, and how the team
+// review names and admits people. noGit reviews have no team files. tsIP is
+// this host's tailnet IP, or "". whois names a tailnet peer (netaddr.Whois).
+//
+// Anything wrong with a team from --identity stops the launch. Anything wrong
+// with a team from the repo starts a team of 1 and says why: the host didn't
+// ask for a team on the command line, and a bare launch must keep working.
+func resolveTeam(whois func(ip string) (string, error), repo string, noGit bool, o teamOptions, explicitHost bool, external, tsIP string) (team, error) {
+	if o.solo {
+		return team{}, nil
+	}
+	fromFlag := o.identity != ""
+	solo := func(why string) (team, error) {
+		if fromFlag {
+			return team{}, errors.New(why)
+		}
+		return team{note: "prereview: a team of 1: " + why}, nil
+	}
+
+	var t review.Team
+	var logins map[string]string
+	if !noGit {
+		t = review.OpenTeam(repo)
+		var err error
+		if logins, err = t.People(); err != nil {
+			return solo(err.Error())
+		}
+	}
+	if !fromFlag && len(logins) == 0 {
+		return team{}, nil
+	}
+
+	setting, source := review.ParseIdentityFlag(o.identity), "--identity"
+	if !fromFlag {
+		settings, err := t.Settings()
+		if err != nil {
+			return solo(err.Error())
+		}
+		if settings.Identity.Kind == "" {
+			return solo(fmt.Sprintf("%s lists %d members, but %s names no identity kind (%s)", review.PeopleFile, len(logins), review.TeamSettingsFile, strings.Join(review.KnownKinds, " or ")))
+		}
+		setting, source = settings.Identity, review.TeamSettingsFile
+	}
+	kind, err := setting.Build(!fromFlag, whois)
+	if err != nil {
+		return solo(err.Error())
+	}
+	switch {
+	case explicitHost:
+		return solo("a team review binds where its trust kind is safe, so it can't take --host")
+	case external != "":
+		return solo("a team review can't annotate a live site yet, so it can't take --external")
+	}
+
+	// Each kind is safe on exactly one bind (D3).
+	bind := "127.0.0.1"
+	if kind.Bind() == review.BindTailnet {
+		if tsIP == "" {
+			return solo(fmt.Sprintf("identity kind %s needs this host on a tailnet, and it has no tailnet IP", kind.Name()))
+		}
+		bind = tsIP
+	}
+	// Ask about this host once now: a missing CLI or a stopped tailscaled fails
+	// here, not as a 403 on every page load.
+	if kind.Name() == review.KindNetwork {
+		if _, err := whois(tsIP); err != nil {
+			return solo(fmt.Sprintf("identity kind network can't ask tailscaled who people are: %v", err))
+		}
+	}
+
+	who := "anyone it names may join, since no " + review.PeopleFile + " lists members"
+	if len(logins) > 0 {
+		who = fmt.Sprintf("%d members, from %s", len(logins), review.PeopleFile)
+	}
+	owner := o.owner
+	if owner == "" {
+		owner = "not set"
+	}
+	note := fmt.Sprintf("prereview: team review: people are named by %s (%s, from %s); %s; bound to %s; owner %s",
+		kind.Describe(), kind.Name(), source, who, bind, owner)
+	return team{people: review.NewPeople(kind, o.owner, logins), bind: bind, note: note}, nil
+}

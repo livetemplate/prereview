@@ -47,14 +47,14 @@ const (
 
 // SuggestionDecision is the reviewer's recorded verdict on one suggestion.
 type SuggestionDecision struct {
-	SuggestionID string    `json:"suggestion_id"`
-	Verdict      string    `json:"verdict"` // accept | reject
-	Note         string    `json:"note,omitempty"`
+	SuggestionID string `json:"suggestion_id"`
+	Verdict      string `json:"verdict"` // accept | reject
+	Note         string `json:"note,omitempty"`
 	// Auto marks a reject that was a SIDE EFFECT of accepting another alternative
 	// in the same group (#117), as opposed to a reject the reviewer clicked. It
 	// lets ClearSuggestionDecision re-open the whole group when the accept is
 	// undone (radio-button semantics). Invisible to the LLM — a reject is a reject.
-	Auto        bool      `json:"auto,omitempty"`
+	Auto bool `json:"auto,omitempty"`
 	// Revert marks that the reviewer asked to UNDO an already-applied accept (#159
 	// M4.2): the verdict stays "accept" but the agent must restore the original text
 	// on disk. Set by RequestRevert, surfaced to the agent as verdict="revert", and
@@ -64,14 +64,14 @@ type SuggestionDecision struct {
 	Revert      bool      `json:"revert,omitempty"`
 	Fingerprint string    `json:"fingerprint"` // of the suggestion content decided on
 	Created     time.Time `json:"created"`
-	// By is who decided in a shared review (--shared): the person who clicked, or
+	// By is who decided in a team review: the person who clicked, or
 	// for an auto-reject the person whose accept caused it. "" otherwise.
 	By string `json:"by,omitempty"`
 }
 
 // newDecision builds a decision stamped with the suggestion's current content
 // fingerprint (so it auto-invalidates if the suggestion later changes), the time,
-// and who made it (by, "" outside a shared review).
+// and who made it (by, "" in a team of 1).
 func newDecision(sg Suggestion, verdict, note string, auto bool, by string) SuggestionDecision {
 	return SuggestionDecision{
 		SuggestionID: sg.ID,

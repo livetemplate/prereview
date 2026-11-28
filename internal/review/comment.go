@@ -110,9 +110,9 @@ type Comment struct {
 	// import ledger like Processed, never persisted in the CSV. nil for a comment
 	// left in prereview.
 	Source *ImportSource `json:"-"`
-	// Author is who made the comment in a shared review: set from
+	// Author is who made the comment in a team review: set from
 	// PrereviewState.Person when it is made, and read back from people.jsonl like
-	// Source. "" outside a shared review and on rows written before one.
+	// Source. "" in a team of 1.
 	Author string `json:"-"`
 	// base is this comment's row as its tab last saw it on disk: set when it's
 	// loaded (loadCommentsFromDisk) and after each save. persist writes only the

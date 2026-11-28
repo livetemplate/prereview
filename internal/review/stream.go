@@ -160,7 +160,7 @@ type StreamDecision struct {
 	Proposed     string `json:"proposed"`
 	AnchorStatus string `json:"anchor_status"`
 	For          string `json:"for,omitempty"`
-	// By is the login of who decided in a shared review (--shared).
+	// By is the login of who decided in a team review.
 	By string `json:"by,omitempty"`
 	// Thread is the #149 conversation on this suggestion (see StreamComment.Thread).
 	Thread []StreamReply `json:"thread,omitempty"`
@@ -253,7 +253,7 @@ type StreamComment struct {
 	// someone wrote it there, on Quote. A comment whose quote wasn't found in the
 	// file is a file comment, and Quote is where to look.
 	Source *ImportSource `json:"source,omitempty"`
-	// Author is the login of who made the comment in a shared review (--shared).
+	// Author is the login of who made the comment in a team review.
 	// An imported comment has none: its remote author is Source.Author.
 	Author string `json:"author,omitempty"`
 }

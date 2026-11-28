@@ -62,7 +62,7 @@ func (c *PrereviewController) materializeDraft(state PrereviewState) PrereviewSt
 }
 
 // addNewComment adds a comment the reviewer just made: it records who made it
-// (Person, in a shared review), queues it (#129: the Queue button pulses) and
+// (Person, in a team review), queues it (#129: the Queue button pulses) and
 // lands scroll and focus on it once the composer closes, clearing any heading
 // target so the two scroll intents don't fight. The returned func takes it back
 // out if saving fails.
