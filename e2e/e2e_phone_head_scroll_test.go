@@ -10,7 +10,7 @@ import (
 )
 
 // TestE2E_PhoneBarNeverCoversHeader: on a phone the file header is one row
-// (name, then the actions as icons) and only the open-items bar sticks; the
+// of the file's actions as icons, with no name, and only the open-items bar sticks; the
 // header scrolls away with the file. When the two-row header stuck too, the
 // bar slid over it and the two swapped places as you scrolled (v0.38).
 func TestE2E_PhoneBarNeverCoversHeader(t *testing.T) {
@@ -21,19 +21,16 @@ func TestE2E_PhoneBarNeverCoversHeader(t *testing.T) {
 	addLineComment(t, p, 0, 1, "a comment so the bar shows")
 	waitNavLabel(t, p, "1 open", "the bar", diag)
 
-	// One row: the name and the actions share it, and nothing runs off the
-	// screen. A long path makes the name give way, not the actions.
+	// One row of actions, no name (the file list names the open file), and
+	// nothing runs off the screen.
 	var row string
 	rowJS := `(() => {
-	  const base = document.querySelector('header.file-head .fh-base');
-	  base.textContent = 'a-very-long-file-name-that-would-push-everything-off-the-screen.md';
-	  const name = document.querySelector('header.file-head .file-head-name').getBoundingClientRect();
+	  const name = document.querySelector('header.file-head .file-head-name');
 	  const acts = document.querySelector('header.file-head .file-head-actions').getBoundingClientRect();
 	  const head = document.querySelector('header.file-head').getBoundingClientRect();
 	  const out = [];
-	  if (Math.abs((name.top + name.bottom) / 2 - (acts.top + acts.bottom) / 2) > 6) out.push('name at ' + Math.round(name.top) + ', actions at ' + Math.round(acts.top) + ': two rows');
+	  if (name && name.getBoundingClientRect().width > 0) out.push('the header shows the file name');
 	  if (acts.right > innerWidth + 0.5) out.push('actions end at ' + Math.round(acts.right) + ' past the ' + innerWidth + 'px screen');
-	  if (name.right > acts.left + 0.5) out.push('name runs under the actions');
 	  if (head.height > 56) out.push('header is ' + Math.round(head.height) + 'px tall');
 	  return out.join('\n');
 	})()`
@@ -41,7 +38,7 @@ func TestE2E_PhoneBarNeverCoversHeader(t *testing.T) {
 		t.Fatalf("measure row: %v%s", err, diag())
 	}
 	if row != "" {
-		t.Errorf("the phone file header isn't one row:\n%s%s", row, diag())
+		t.Errorf("the phone file header isn't one row of actions:\n%s%s", row, diag())
 	}
 
 	// The fixture file is short; pad the article so the viewer can scroll.
