@@ -91,7 +91,12 @@ func isOwnHost(host string) bool {
 // .prereview.yml declares, once it answers, or else the one site found running
 // from the repo (sitefind.go). With none, it says how to add one, so a missing
 // Live button has an explanation.
-func startDeclaredSite(ctx context.Context, repo, bindHost string, token launchToken, proxy *lateProxy, controller *review.PrereviewController) {
+//
+// `run:` commands start only once this user trusts them for this repo: the page
+// asks, and Run starts them. The returned stop ends them with the review.
+func startDeclaredSite(ctx context.Context, repo, store, bindHost string, token launchToken, proxy *lateProxy, controller *review.PrereviewController) (stop func()) {
+	runner := &siteRunner{}
+	stop = runner.stop
 	cfg, target, ok, err := loadSiteConfig(repo)
 	switch {
 	case err != nil:
@@ -111,7 +116,21 @@ func startDeclaredSite(ctx context.Context, repo, bindHost string, token launchT
 		}()
 		return
 	}
+	if cmds := cfg.External.Run; len(cmds) > 0 {
+		start := func() {
+			if err := runner.start(repo, siteLogPath(store), cmds); err != nil {
+				fmt.Fprintln(os.Stderr, "prereview: starting the site:", err)
+			}
+		}
+		if hash := siteRunHash(cmds); controller.SiteRunTrusted(hash) {
+			start()
+		} else {
+			fmt.Fprintf(os.Stderr, "prereview: %s wants to run %d command(s) to start the site; the review page asks before running them\n", siteConfigName, len(cmds))
+			controller.OfferSiteRun(cmds, hash, start)
+		}
+	}
 	go attachWhenUp(ctx, target, cfg.External.Ready, bindHost, token, proxy, controller)
+	return
 }
 
 // readyPath parses external.ready, which may only be a path on the site (and

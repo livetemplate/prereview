@@ -99,6 +99,10 @@ type PrereviewState struct {
 	EditorTemplate string                         `json:"editor_template"`
 	EditorSSHHost  string                         `json:"editor_ssh_host"`
 	TrustedVale    []string                       `json:"trusted_vale"`
+	TrustedSiteRun map[string]string              `json:"trusted_site_run"`
+	// SiteRunAsk is the .prereview.yml `run:` commands waiting for your trust:
+	// the page asks before prereview starts them (#299). Empty once answered.
+	SiteRunAsk []string `json:"site_run_ask"`
 
 	// The Library's Learnings tab (checks M3). LibraryTab is "" (Learnings, the
 	// first tab) or "checks". Learnings is the folded log, carried only while that

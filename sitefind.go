@@ -68,6 +68,10 @@ func within(root, dir string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
+// probeClient never follows a redirect: the probe judges the first answer,
+// and a local site can't bounce it to another host.
+var probeClient = &http.Client{Timeout: siteFindTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
 // servesHTML reports whether u answers a GET with an HTML page.
 func servesHTML(ctx context.Context, u string) bool {
 	ctx, cancel := context.WithTimeout(ctx, siteFindTimeout)
@@ -76,7 +80,7 @@ func servesHTML(ctx context.Context, u string) bool {
 	if err != nil {
 		return false
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := probeClient.Do(req)
 	if err != nil {
 		return false
 	}

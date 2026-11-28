@@ -351,7 +351,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	siteCtx, stopSite := context.WithCancel(context.Background())
 	defer stopSite()
 	if target == nil && !noExternal && tgt.SingleFile == "" {
-		startDeclaredSite(siteCtx, absRepo, bindHost, token, proxy, controller)
+		defer startDeclaredSite(siteCtx, absRepo, store, bindHost, token, proxy, controller)()
 	}
 	return serveAndWait(srv, ln, proxy, shutdownReq)
 }

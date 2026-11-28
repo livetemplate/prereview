@@ -1110,6 +1110,9 @@ header.file-head .file-head-actions {
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: 6px; font-size: 0.85rem;
 }
+.site-run-prompt { background: color-mix(in srgb, var(--mark) 14%, var(--surface)); }
+.site-run-prompt code { overflow-wrap: anywhere; }
+.site-run-prompt .site-run-later { width: auto; margin: 0; padding: 0.2rem 0.7rem; font-size: 0.85rem; }
 .paused-prompt { background: color-mix(in srgb, var(--pr-del) 12%, var(--surface)); }
 .agent-stall-prompt { background: color-mix(in srgb, var(--pr-del) 12%, var(--surface)); }
 /* Pause/resume toggle (#119): the paused state is visually distinct so it's

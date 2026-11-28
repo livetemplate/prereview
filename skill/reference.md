@@ -69,7 +69,7 @@ On startup, prereview prints these lines to stdout, in order:
 ```
 READY http://<host>:<port>/?token=<token>
 ALT   http://<host>:<port>/?token=<token>     (zero or more; only when on a tailnet)
-PROXY http://<host>:<port>     (external mode only; the proxy origin the UI frames)
+PROXY http://<host>:<port>     (when a live site is in the review; the proxy origin the UI frames)
 REPO  <absolute review-root directory>
 STORE <absolute store directory>
 ```
@@ -79,9 +79,10 @@ STORE <absolute store directory>
 each launch, and a page opened without it answers 403, so pass the URL on whole. It is the only line the skill and
 the e2e harness machine-parse — match the literal prefix `READY ` and take the rest.
 Zero or more `ALT` lines follow with additional reachable forms (chiefly the MagicDNS
-hostname); they are purely additive and parsers may ignore them. In external mode one
-extra `PROXY <url>` line follows the `ALT` lines (before `REPO`) — additive too;
-`READY` remains the canonical UI url.
+hostname); they are purely additive and parsers may ignore them. When a live site is
+in the review, one extra `PROXY <url>` line follows the `ALT` lines (before `REPO`) —
+additive too; `READY` remains the canonical UI url. A site the repo declares or has
+running can join after launch; its `PROXY` line then prints later, among the events.
 
 The last two lines carry the two paths, and they are **not** the same thing:
 

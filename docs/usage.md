@@ -53,7 +53,11 @@ re-encoding and resizing.
 **Annotate a live local site.** Started with `--external <url>` (see below),
 prereview proxies a running dev server, so you can drag a box on any part of the
 live page and comment. Add a directory (`--external <url> .`) to review its files in
-the same session: the **Live** toggle in the header (or <kbd>l</kbd>) switches
+the same session. A directory review also adds the site on its own when the repo
+declares it in `.prereview.yml`, or when one site is already running from the
+repo. A site the repo asks to start waits for you to tap **Run** (see
+[docs/cli.md](https://github.com/livetemplate/prereview/blob/main/docs/cli.md#external-mode---external)).
+In a combined session, the **Live** toggle in the header (or <kbd>l</kbd>) switches
 between them, and both kinds of comment share one queue. Switching back to the
 files opens the file that serves the page you were on, such as `about.html` or
 `content/about.md` for `/about`, when one of the reviewed files does. The annotation re-pins as the page scrolls. Once the agent has

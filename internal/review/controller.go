@@ -56,6 +56,7 @@ type PrereviewController struct {
 	ProxyBaseURL string
 	TargetURL    string
 	liveMu       sync.Mutex
+	siteRun      siteRun
 
 	// Version is the build version (main.version; "dev" for source
 	// builds) surfaced into state for the footer.
@@ -548,6 +549,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	proxyBase, target := c.liveURLs()
 	state.ProxyBaseURL = proxyURLFor(proxyBase, ctx)
 	state.TargetURL = target
+	state.SiteRunAsk = c.pendingSiteRun()
 	if !state.Combined() {
 		state.LiveView = false
 	}

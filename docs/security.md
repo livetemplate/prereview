@@ -60,12 +60,14 @@ No other code opens a connection. git, Vale, the skill sync and the library make
 |---|---|---|
 | `git` | Lists and diffs files: `ls-files`, `diff`, `rev-parse`, `for-each-ref`, `cat-file -e`, `status --porcelain`. Always with `--literal-pathspecs` (`gitdiff/gitdiff.go:402`). A base ref picked in the browser can't start with `-` (`gitdiff/gitdiff.go:224`). | Repo mode |
 | `tailscale status --json` | Finds this machine's MagicDNS name for the printed links (`internal/netaddr/netaddr.go:97`) | Any launch on a machine with a 100.64.0.0/10 address |
-| `vale` | Runs the repo's own Vale config (`internal/checks/vale.go:69`) | Only after you click Trust for that repo (`internal/review/controller_checks.go:757`) |
+| `vale` | Runs the repo's own Vale config (`internal/checks/vale.go:69`) | Only after you click Trust for that repo (`internal/review/controller_checks.go:774`) |
 | Command checks | Runs the `command:` of a check rule on each checked file (`internal/checks/command.go:44`) | Only rules from the built-ins or your own checks folder may run a command (`internal/checks/rule.go:283`). Rules in a reviewed repo are never loaded. |
 | `prereview` (library review) | `prereview --agent --no-update` on the library folder (`library_http.go:154`) | When you click "Review in prereview" in the Library |
 | `prereview` (after an update) | Re-runs the updated binary with the same arguments | Only after an automatic update at launch |
+| The repo's site commands | Each `external.run` command in the repo's `.prereview.yml`, with `sh -c` in the repo. Each gets its own process group, and its output goes to `<STORE>/site.log` (`siterun.go:48`) | Only after you tap Run on the page for that repo and those exact commands (`internal/review/controller_live.go:77`). Ending the review stops them |
+| `lsof` (macOS) | Finds a site already running from the repo: listening sockets and their processes' folders (`sitefind_darwin.go`). On Linux the same comes from `/proc` (`sitefind_linux.go:16`) | Any launch without `--external`, `--no-external` or a declared site |
 
-prereview never opens a browser or runs a shell.
+prereview never opens a browser. It runs a shell only for the site commands above, after you trust them.
 
 ## What prereview writes
 
@@ -136,6 +138,7 @@ Two of them are linked but never used at runtime. `minisign` comes in with `mini
 - **Processes running as you are trusted.** They can read the link from the terminal or the log file it went to, and the review store.
 - **A previewed HTML file can read its files key.** The preview's own scripts can read the key from the page's `<base>` and send it elsewhere. With it, anyone who can reach the server's port can read the repo files prereview would serve (allowlisted types, no dot files) until the server stops. The key doesn't reach the review page, its actions or its socket.
 - **Updates are checked, not signed.** The checksum guards against a corrupt download, not against a compromised release or GitHub account. Updates are off by default.
+- **Site commands you trusted run as you.** Once you tap Run, the repo's `external.run` commands start with your environment on every review of that repo, until they change. Read them before you trust them. A command that starts a daemon outside its process group keeps running after the review.
 - **`--external` forwards everything to its target.** That includes `Authorization` headers and the target's cookies, to any http or https host you name. It also strips the target's framing and CSP headers so the page can render inside the review. Point it only at a site you would open yourself.
 - **Learnings can reach your skills without a click.** With "Accept automatically" on (the default), what the background learner proposes for a learning job is accepted at once and installed in every agent's `learned-*` skills. The learner reads review stores, which also hold text agents wrote, so a misleading record can become an instruction. Only a job's learnings skip the click, and only from the stores the job names; imported learnings always wait. The notice that announces them has Undo, and turning the option off makes each one wait for you.
 - **The hook runs whatever `prereview` is first on your `PATH`.** Claude Code runs it after every Write or Edit, in every project. Something that can put a `prereview` ahead of yours on `PATH` already runs as you.

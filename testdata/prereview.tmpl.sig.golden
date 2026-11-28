@@ -1845,7 +1845,18 @@
   </form>
 </div>
 {{end}}{{end}}
-{{if .AgentPaused}}
+{{with .SiteRunAsk}}
+
+<div class="reanchor-prompt site-run-prompt" role="alertdialog" aria-label="Start this repo's site?">
+  <span>This repo's <code>.prereview.yml</code> wants to start its site by running {{range $i, $c := .}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}. Run these commands?</span>
+  <form method="POST" class="toast-dismiss-form">
+    <button type="submit" name="trustSiteRun" class="refresh-btn">Run</button>
+  </form>
+  <form method="POST" class="toast-dismiss-form">
+    <button type="submit" name="dismissSiteRun" class="outline secondary site-run-later">Not now</button>
+  </form>
+</div>
+{{end}}{{if .AgentPaused}}
 
 <div class="reanchor-prompt paused-prompt" role="status">
   <span>⏸ Batching — comments are held, not sent to the agent yet.</span>
