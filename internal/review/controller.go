@@ -49,10 +49,13 @@ type PrereviewController struct {
 	// a repo. ProxyBaseURL is the second-origin URL the UI iframes; TargetURL
 	// is the upstream shown to the user. A combined session (#114, --external
 	// with a path) sets the proxy fields and leaves ExternalMode false: it has
-	// a repo. Set once by main.go.
+	// a repo. Set by main.go at launch, or later by AttachLive when a site
+	// declared or found for the repo starts answering (#299); read them
+	// through liveURLs.
 	ExternalMode bool
 	ProxyBaseURL string
 	TargetURL    string
+	liveMu       sync.Mutex
 
 	// Version is the build version (main.version; "dev" for source
 	// builds) surfaced into state for the footer.
@@ -542,8 +545,9 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// of truth on every connect, so a persisted copy from another launch (a
 	// live-only session's ExternalMode, an old proxy port) never renders.
 	state.ExternalMode = c.ExternalMode
-	state.ProxyBaseURL = proxyURLFor(c.ProxyBaseURL, ctx)
-	state.TargetURL = c.TargetURL
+	proxyBase, target := c.liveURLs()
+	state.ProxyBaseURL = proxyURLFor(proxyBase, ctx)
+	state.TargetURL = target
 	if !state.Combined() {
 		state.LiveView = false
 	}

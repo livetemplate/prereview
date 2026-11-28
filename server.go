@@ -29,7 +29,7 @@ import (
 
 // externalURL, when set, adds the live site to the review (#114): the session
 // fronts it through the reverse proxy as runExternal does, alongside the files.
-func run(repo, base, host string, explicitHost, explicitBase bool, port int, publicURL string, agentMode bool, skillSyncs []skills.ClientSync, out string, replace bool, externalURL string) error {
+func run(repo, base, host string, explicitHost, explicitBase bool, port int, publicURL string, agentMode bool, skillSyncs []skills.ClientSync, out string, replace bool, externalURL string, noExternal bool) error {
 	var target *url.URL
 	if externalURL != "" {
 		var err error
@@ -168,12 +168,14 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// AFTER the framework has rendered the "stopping…" state back to the client.
 	shutdownReq := make(chan struct{}, 1)
 
-	var proxySrv *http.Server
+	proxy := &lateProxy{}
 	proxyBaseURL := ""
 	if target != nil {
-		if proxySrv, proxyBaseURL, err = startProxy(target, bindHost, token); err != nil {
+		var srv *http.Server
+		if srv, proxyBaseURL, err = startProxy(target, bindHost, token); err != nil {
 			return err
 		}
+		proxy.set(srv)
 	}
 
 	controller := &review.PrereviewController{
@@ -344,7 +346,14 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		}()
 	}
 
-	return serveAndWait(srv, ln, proxySrv, shutdownReq)
+	// Without --external, the site the repo declares joins the session once it
+	// answers (#299).
+	siteCtx, stopSite := context.WithCancel(context.Background())
+	defer stopSite()
+	if target == nil && !noExternal && tgt.SingleFile == "" {
+		startDeclaredSite(siteCtx, absRepo, bindHost, token, proxy, controller)
+	}
+	return serveAndWait(srv, ln, proxy, shutdownReq)
 }
 
 // liveQueueDepth bounds the stdout live channel's queue (#215): worst-case
@@ -438,7 +447,7 @@ func registerUsageRoute(mux *http.ServeMux) {
 // serveAndWait runs the UI server (and an optional secondary server, e.g. the
 // external-mode reverse proxy) until an OS signal, a UI Quit, or a serve error
 // arrives, then shuts both down gracefully. extra may be nil.
-func serveAndWait(srv *http.Server, ln net.Listener, extra *http.Server, shutdownReq <-chan struct{}) error {
+func serveAndWait(srv *http.Server, ln net.Listener, extra interface{ Shutdown(context.Context) error }, shutdownReq <-chan struct{}) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -616,7 +625,7 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 		go controller.WatchLLMStatus(stopWatch, review.LLMStatusPollInterval)
 	}
 
-	return serveAndWait(uiSrv, uiLn, proxySrv, shutdownReq)
+	return serveAndWait(uiSrv, uiLn, &lateProxy{srv: proxySrv}, shutdownReq)
 }
 
 // parseExternalURL validates an --external target: an absolute http(s) URL.

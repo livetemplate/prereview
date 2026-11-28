@@ -307,6 +307,7 @@ func main() {
 		flag.PrintDefaults()
 	}
 	base := flag.String("base", "HEAD", "git base for comparison (default HEAD = working tree vs last commit); ignored for a non-git dir or single file")
+	noExternal := flag.Bool("no-external", false, "don't add the live site the repo declares in .prereview.yml or has running (files only)")
 	external := flag.String("external", "", "annotate a live local website: reverse-proxies this http(s):// URL and overlays the region-annotation UI. With a [path] the session also reviews that path, and the header switches between the files and the live site. Without one it is live-only and requires --out.")
 	out := flag.String("out", "", "directory to create the annotation store under (its .prereview/ holds comments.csv). Defaults to the review path; required with --external and no path. The resolved store is printed as the STORE line.")
 	port := flag.Int("port", 0, "TCP port to listen on (0 = random free port)")
@@ -480,7 +481,7 @@ func main() {
 		return
 	}
 
-	if err := run(reviewPath(flag.Args()), *base, *host, explicitHost, explicitBase, listenPort, pubURL, agentMode, skillSyncs, *out, *replace, *external); err != nil {
+	if err := run(reviewPath(flag.Args()), *base, *host, explicitHost, explicitBase, listenPort, pubURL, agentMode, skillSyncs, *out, *replace, *external, *noExternal); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}
