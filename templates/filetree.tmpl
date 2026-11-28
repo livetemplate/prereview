@@ -52,7 +52,7 @@
      filename in the tree); .Path drives the actions; .Entry carries git status /
      diff stats / comment count. */}}
 {{- define "fileRow" -}}
-<li class="tree-file" data-key="{{.Path}}">
+<li class="tree-file" data-key="{{.Path}}"{{if .Reveal}} lvt-fx:scroll="into-view"{{end}}>
   <div class="file-row{{if .IsViewed}} is-viewed{{end}}" style="{{.DepthStyle}}">
     <form method="POST" class="file-select-form">
       <input type="hidden" name="path" value="{{.Path}}">

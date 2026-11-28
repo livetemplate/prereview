@@ -74,6 +74,7 @@ func (c *PrereviewController) SelectFile(state PrereviewState, ctx *livetemplate
 		return state, fmt.Errorf("load diff %s: %w", path, err)
 	}
 	c.enterFile(&state, path, diff)
+	state.RevealSelectedFile = false // tapped in the list: its row is in view
 	// #128: re-open at the last read location — stamp a one-shot scroll on the
 	// line the reviewer last had at the top of the viewport for this file.
 	state.ScrollToReadKey = state.LastReadTopKey[path]
@@ -98,6 +99,7 @@ func (c *PrereviewController) enterFile(state *PrereviewState, path string, diff
 	state.URLHashScrollAnchor = ""  // anchor target was for the previous file; let the new file pick its own
 	state.CursorKey = ""            // line cursor was for the previous file's lines
 	state.RevealFile = ""           // a search-jump's full-file reveal was for the previous file
+	state.RevealSelectedFile = true // the file list scrolls to it (SelectFile clears it)
 	state.FileDrawerOpen = false
 	// Going to a file from a full-page view (Annotations, quiz, Library) means
 	// "leave this overview, look at that file"; otherwise the file would load

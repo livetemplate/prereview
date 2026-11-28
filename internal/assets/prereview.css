@@ -3353,11 +3353,13 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   .hamburger { display: none; }
   /* Collapse row: a slim right-aligned header holding the chevron. When the
      drawer is collapsed it becomes the rail — see the .is-open rules below. */
-  .drawer-collapse {
-    display: flex; justify-content: flex-end; align-items: center;
-    flex: 0 0 auto; padding: 0.25rem 0.35rem;
-    border-bottom: 1px solid var(--pico-muted-border-color);
+  /* The collapse chevron sits in the top-right corner of the counts row, so
+     the list starts right under the bar (no band of its own). */
+  dialog#files-drawer > .drawer-collapse {
+    display: flex; position: absolute; top: 0.45rem; right: 0.45rem; left: auto; z-index: 2;
+    width: max-content; padding: 0;
   }
+  dialog#files-drawer:not(.is-open) .drawer-head { padding-right: 2.4rem; }
   /* Collapsed = a thin rail holding just the reopen chevron (NOT display:none,
      so the control stays reachable inside the sidebar itself). Shrink the drawer
      to the rail width and hide every child except the collapse row. */
@@ -3366,7 +3368,7 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   }
   dialog#files-drawer.is-open > *:not(.drawer-collapse) { display: none; }
   dialog#files-drawer.is-open .drawer-collapse {
-    justify-content: center; padding: 0.35rem 0; border-bottom: 0;
+    position: static; width: 100%; justify-content: center; padding: 0.35rem 0; border-bottom: 0;
   }
   .drawer-backdrop { display: none; }
   .layout { flex-direction: row; }
@@ -3374,6 +3376,9 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
     /* relative (not static) so the absolutely-positioned .resize-handle
        anchors to the drawer's right edge; relative keeps it in the flex row. */
     position: relative; transform: none;
+    /* The phone rule's fixed offsets would shift a relative box down by the
+       bar's height, leaving an empty band above the list. */
+    top: auto; bottom: auto;
     width: var(--pr-drawer-w); max-width: var(--pr-drawer-w);
     height: auto; align-self: stretch;
     flex-shrink: 0;
@@ -3465,6 +3470,14 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   .file-head-comment-label { display: inline; }
   .versions-trigger-label { display: inline; }
   .checks-trigger-label { display: inline; }
+  /* One row for the file (#: integrated file toolbar). While the file list
+     shows, its highlighted row names the open file, so the header drops the
+     name; in Focus mode or with the list collapsed to its rail, the name
+     stays. The header is a size container: when the row is narrow, the
+     actions keep their icons, counts and keys and drop their words. */
+  header.file-head { container: filehead / inline-size; }
+  .layout:not(.focus-mode):has(dialog#files-drawer:not(.is-open)) header.file-head .file-head-name { display: none; }
+  .layout:not(.focus-mode):has(dialog#files-drawer:not(.is-open)) header.file-head .file-head-actions { margin-left: auto; }
   /* The filename already headlines the diff (.file-head) and the
      all-comments view (.ac-head). Showing it again in the top bar is
      pure duplication on desktop — drop just the filename, keep the
@@ -4401,7 +4414,8 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 @media (min-width: 900px) {
   /* A search field on the left: wider when the bar has room, its key at the
      right end; it shrinks back to its content when the bar is tight. */
-  header.bar .search-btn { display: inline-flex; align-items: center; gap: 0.35rem; width: auto; flex: 0 1 16rem; min-width: max-content; justify-content: flex-start; }
+  header.bar form:has(> .search-btn) { flex: 0 1 16rem; min-width: max-content; margin: 0; }
+  header.bar .search-btn { display: inline-flex; align-items: center; gap: 0.35rem; width: 100%; justify-content: flex-start; }
   header.bar .search-btn .tb-kbd { margin-left: auto; }
   header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: inline; }
 }
@@ -4427,7 +4441,7 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   header.bar:has(.region-toggle) .tb-kbd { display: none; }
 }
 @media (min-width: 900px) and (max-width: 1219px) {
-  header.bar .tb-btn .tb-word, header.bar .search-btn .tb-word { display: none; }
+  header.bar .tb-btn .tb-word { display: none; }
 }
 
 /* The file header's view controls (fileheader.tmpl): desktop only; the ⋯ menu
@@ -4453,3 +4467,9 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 /* The stepper's scroll anchor (NavAnchor): out of flow, so it adds no space or
    flex gap to the card it marks. */
 .nav-anchor { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* The file header's actions go icon-only when the header is too narrow for
+   the view controls and the actions with their words on one row. */
+@container filehead (max-width: 1080px) {
+  .file-head-comment-label, .versions-trigger-label, .checks-trigger-label, .file-head-resume .resume-label { display: none; }
+}

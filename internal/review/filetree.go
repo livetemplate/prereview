@@ -31,6 +31,9 @@ type TreeNode struct {
 
 	// Resolved per-node display state.
 	IsSelected bool // leaf path == SelectedFile
+	// Reveal: the selected file, opened other than by a tap in the list (Prev
+	// or Next, a jump, a link): its row scrolls into view.
+	Reveal bool
 	IsViewed   bool // leaf path is in ViewedFiles
 	// ChangedSinceViewed: the leaf was marked viewed and changed since (#115 B3).
 	ChangedSinceViewed bool
@@ -126,6 +129,7 @@ func (s PrereviewState) FileTree() []*TreeNode {
 			Path:               f.Path,
 			Entry:              &entry,
 			IsSelected:         f.Path == s.SelectedFile,
+			Reveal:             f.Path == s.SelectedFile && s.RevealSelectedFile,
 			IsViewed:           s.ViewedFiles[f.Path],
 			ChangedSinceViewed: s.ChangedSinceViewed[f.Path],
 			HasChanged:         f.Status != "",
@@ -170,6 +174,7 @@ func (s PrereviewState) FilteredFileNodes() []*TreeNode {
 			Path:               f.Path,
 			Entry:              &entry,
 			IsSelected:         f.Path == s.SelectedFile,
+			Reveal:             f.Path == s.SelectedFile && s.RevealSelectedFile,
 			IsViewed:           s.ViewedFiles[f.Path],
 			ChangedSinceViewed: s.ChangedSinceViewed[f.Path],
 		})

@@ -648,6 +648,9 @@ type PrereviewState struct {
 	// deliberately does NOT touch the durable FileView pref. Cleared on SelectFile
 	// so it never leaks onto later navigation. Not persisted.
 	RevealFile string `json:"reveal_file"`
+	// RevealSelectedFile scrolls the open file's row into view in the file
+	// list: set when a file opens, cleared when it was opened from the list.
+	RevealSelectedFile bool `json:"reveal_selected_file"`
 
 	// CursorKey is the data-key ("L<old>-<new>") of the diff line the keyboard
 	// line cursor is on. ArrowUp/ArrowDown move it (CursorUp/CursorDown); the

@@ -89,7 +89,7 @@ func TestE2E_HandlerBundleDeepLinkOnLoad(t *testing.T) {
 	if err := openDeepLink(p); err != nil {
 		t.Fatalf("open deep link: %v%s", err, rec.dump(p))
 	}
-	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(`main.viewer .file-head-name[title="fresh.go"]`, chromedp.ByQuery)); err != nil {
+	if err := chromedp.Run(p.ctx, chromedp.WaitReady(`main.viewer .file-head-name[title="fresh.go"]`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("#fresh.go:L1 did not open fresh.go, so the url-hash handler did not run on connect: %v%s", err, rec.dump(p))
 	}
 	if got := rec.matching(unclaimedWarning); len(got) > 0 {

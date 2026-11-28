@@ -579,8 +579,11 @@ func (p *runningPrereview) clickFile(path string) {
 	// Bounded: an unbounded wait here hung a whole suite run instead of failing.
 	ctx, cancel := context.WithTimeout(p.ctx, 20*time.Second)
 	defer cancel()
+	// WaitReady, not WaitVisible: on a desktop with the file list showing, the
+	// header leaves the name to the list's highlighted row (it's hidden, not
+	// gone).
 	if err := chromedp.Run(ctx,
-		chromedp.WaitVisible(
+		chromedp.WaitReady(
 			fmt.Sprintf(`main.viewer .file-head-name[title=%q]`, path),
 			chromedp.ByQuery),
 	); err != nil {
