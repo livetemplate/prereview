@@ -34,12 +34,14 @@ type FileMark struct {
 	At  time.Time `json:"at,omitempty"`
 }
 
-func (c *PrereviewController) viewedPath() string {
-	return filepath.Join(filepath.Dir(c.CSVPath), ViewedFileName)
+// viewedPath and lastLookPath are person's own marks (W1 D10): what one
+// person has seen says nothing about what a teammate has.
+func (c *PrereviewController) viewedPath(person string) string {
+	return c.storeFile(person, ViewedFileName)
 }
 
-func (c *PrereviewController) lastLookPath() string {
-	return filepath.Join(filepath.Dir(c.CSVPath), LastLookFileName)
+func (c *PrereviewController) lastLookPath(person string) string {
+	return c.storeFile(person, LastLookFileName)
 }
 
 // loadFileMarks reads a marks file; missing or unreadable is empty.
@@ -82,7 +84,7 @@ func (c *PrereviewController) fileSHA(path string) string {
 // Refresh reuses), so the drawer agrees with the diff on screen.
 func (c *PrereviewController) applyViewed(state *PrereviewState) {
 	state.ViewedFiles, state.ChangedSinceViewed = map[string]bool{}, map[string]bool{}
-	for path, m := range loadFileMarks(c.viewedPath()) {
+	for path, m := range loadFileMarks(c.viewedPath(state.Person)) {
 		if c.fileSHA(path) == m.SHA {
 			state.ViewedFiles[path] = true
 		} else {
@@ -109,7 +111,7 @@ func (c *PrereviewController) recordLook(state *PrereviewState) {
 	if err != nil || sha == "" {
 		return
 	}
-	marks := loadFileMarks(c.lastLookPath())
+	marks := loadFileMarks(c.lastLookPath(state.Person))
 	prev := marks[file]
 	switch base, held := state.SinceLook[file]; {
 	case held && base.SHA == sha:
@@ -122,7 +124,7 @@ func (c *PrereviewController) recordLook(state *PrereviewState) {
 	}
 	if prev.SHA != sha {
 		marks[file] = FileMark{SHA: sha, At: time.Now().UTC()}
-		if err := saveFileMarks(c.lastLookPath(), marks); err != nil {
+		if err := saveFileMarks(c.lastLookPath(state.Person), marks); err != nil {
 			slog.Warn("record look", "file", file, "err", err)
 		}
 	}

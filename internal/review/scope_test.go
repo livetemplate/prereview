@@ -345,14 +345,14 @@ func TestScope_QuizResultsAreScopedToTheReviewedFile(t *testing.T) {
 		{ID: "zb", File: "b.md", Questions: []Question{{ID: "q1", Answer: 0}}},
 	}
 
-	got := s.QuizResults()
+	got := s.QuizResults(soloTaker(s))
 	if len(got) != 1 || got[0].QuizID != "zb" {
 		t.Fatalf("QuizResults = %+v, want only b.md's quiz — a.md's is another review's", got)
 	}
 
 	// A directory review narrows nothing: both quizzes belong to it.
 	s.SingleFile = ""
-	if got := s.QuizResults(); len(got) != 2 {
+	if got := s.QuizResults(soloTaker(s)); len(got) != 2 {
 		t.Errorf("directory review reported %d quizzes, want both", len(got))
 	}
 }

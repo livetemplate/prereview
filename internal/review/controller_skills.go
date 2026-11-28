@@ -204,6 +204,9 @@ func (c *PrereviewController) applySkillsTab(state *PrereviewState) {
 // ToggleAgentPointers turns "Tell agents to use these skills" on or off, and
 // syncs at once so the memory blocks and the hook follow the switch.
 func (c *PrereviewController) ToggleAgentPointers(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	state.AgentPointersOff = !state.AgentPointersOff
 	c.savePrefs(state)
 	c.syncSkills("")

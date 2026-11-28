@@ -775,6 +775,9 @@ func (c *PrereviewController) TrustVale(state PrereviewState, ctx *livetemplate.
 	if c.RepoPath == "" || slices.Contains(state.TrustedVale, c.RepoPath) {
 		return state, nil
 	}
+	if err := c.hostOnly(state); err != nil { // Vale runs on the host's machine
+		return state, err
+	}
 	state.TrustedVale = append(slices.Clone(state.TrustedVale), c.RepoPath)
 	c.savePrefs(state)
 	c.reapplyChecks(&state)
@@ -784,6 +787,9 @@ func (c *PrereviewController) TrustVale(state PrereviewState, ctx *livetemplate.
 // ToggleCheckEnabled disables or re-enables a check for this user, in every repo
 // (ui-prefs.json). A disabled check leaves the count and draws nothing.
 func (c *PrereviewController) ToggleCheckEnabled(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	id := ctx.GetString("id")
 	if id == "" {
 		return state, fmt.Errorf("toggle check: missing id")

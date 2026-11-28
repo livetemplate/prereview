@@ -264,6 +264,9 @@ type StreamComment struct {
 type StreamQuiz struct {
 	File   string `json:"file"`
 	QuizID string `json:"quiz_id"`
+	// Person is who took the quiz in a team review: one result per person who
+	// answered. Absent in a team of 1.
+	Person string `json:"person,omitempty"`
 	Taken  bool   `json:"taken"`
 	Score  int    `json:"score"`
 	Total  int    `json:"total"`

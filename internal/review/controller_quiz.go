@@ -2,6 +2,7 @@ package review
 
 import (
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -23,9 +24,11 @@ import (
 // quizPath is the .prereview/quiz.jsonl path for this session's store.
 func (c *PrereviewController) quizPath() string { return QuizPath(c.CSVPath) }
 
-// quizAnswersPath is the .prereview/quiz-answers.jsonl path for this session's
-// store — the server-owned half of the pair.
-func (c *PrereviewController) quizAnswersPath() string { return QuizAnswersPath(c.CSVPath) }
+// quizAnswersPath is person's quiz-answers.jsonl, the server-owned half of the
+// pair. Each person keeps their own answers (W1 D10).
+func (c *PrereviewController) quizAnswersPath(person string) string {
+	return c.storeFile(person, QuizAnswersFileName)
+}
 
 // applyQuiz loads the agent's quizzes plus the reviewer's answers into state and
 // grounds every question. QuizSeen is quiz.jsonl's fingerprint at this load, so
@@ -34,7 +37,7 @@ func (c *PrereviewController) quizAnswersPath() string { return QuizAnswersPath(
 func (c *PrereviewController) applyQuiz(state *PrereviewState) {
 	state.QuizSeen = statusFingerprint(c.quizPath())
 	state.Quizzes = loadQuizzes(c.quizPath())
-	state.QuizAnswers = loadQuizAnswers(c.quizAnswersPath())
+	state.QuizAnswers = loadQuizAnswers(c.quizAnswersPath(state.Person))
 	c.groundQuizzes(state, c.lazyCitable(state))
 }
 
@@ -156,9 +159,9 @@ func (c *PrereviewController) AnswerQuestion(state PrereviewState, ctx *livetemp
 		state.QuizAnswers = map[string]QuizAnswer{}
 	}
 	state.QuizAnswers[answerKey(quizID, questionID)] = QuizAnswer{
-		QuizID: quizID, QuestionID: questionID, Choice: choice, At: time.Now().UnixNano(),
+		QuizID: quizID, QuestionID: questionID, Choice: choice, At: time.Now().UnixNano(), Person: state.Person,
 	}
-	if err := saveQuizAnswers(c.quizAnswersPath(), state.QuizAnswers); err != nil {
+	if err := saveQuizAnswers(c.quizAnswersPath(state.Person), state.QuizAnswers); err != nil {
 		return state, fmt.Errorf("persist quiz answer: %w", err)
 	}
 	// Keep this card open with its explanation for the rest of the visit (#212).
@@ -182,7 +185,7 @@ func (c *PrereviewController) RetakeQuiz(state PrereviewState, ctx *livetemplate
 		delete(state.QuizAnswers, answerKey(it.QuizID, it.ID))
 		delete(state.QuizJustAnswered, answerKey(it.QuizID, it.ID))
 	}
-	if err := saveQuizAnswers(c.quizAnswersPath(), state.QuizAnswers); err != nil {
+	if err := saveQuizAnswers(c.quizAnswersPath(state.Person), state.QuizAnswers); err != nil {
 		return state, fmt.Errorf("persist quiz retake: %w", err)
 	}
 	c.scheduleEmit()
@@ -220,4 +223,34 @@ func findQuestion(quizzes []Quiz, quizID, questionID string) *Question {
 		}
 	}
 	return nil
+}
+
+// QuizTaker is one person's quiz answers.
+type QuizTaker struct {
+	Person  string
+	Answers map[string]QuizAnswer
+}
+
+// quizTakers reads everyone's answers for the agent's snapshot (W1 D9): the
+// owner's (or a team of 1's) in the store, then each teammate's under people/.
+func (c *PrereviewController) quizTakers() []QuizTaker {
+	takers := []QuizTaker{{Person: c.Owner, Answers: loadQuizAnswers(c.quizAnswersPath(""))}}
+	dirs, _ := filepath.Glob(filepath.Join(c.peopleDir(), "*", QuizAnswersFileName))
+	for _, path := range dirs {
+		if answers := loadQuizAnswers(path); len(answers) > 0 {
+			takers = append(takers, QuizTaker{Person: answersPerson(answers), Answers: answers})
+		}
+	}
+	return takers
+}
+
+// answersPerson is who gave a teammate's answers. The directory is named by a
+// hash, so the name comes from the answers.
+func answersPerson(answers map[string]QuizAnswer) string {
+	for _, a := range answers {
+		if a.Person != "" {
+			return a.Person
+		}
+	}
+	return ""
 }

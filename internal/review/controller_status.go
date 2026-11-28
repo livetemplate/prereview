@@ -204,7 +204,7 @@ func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livete
 	if statusFingerprint(c.quizPath()) != state.QuizSeen {
 		c.applyQuiz(&state)
 	} else {
-		state.QuizAnswers = loadQuizAnswers(c.quizAnswersPath())
+		state.QuizAnswers = loadQuizAnswers(c.quizAnswersPath(state.Person))
 	}
 	// ...and on a questions.jsonl change: reload and ground the agent's question
 	// sets, gated like the quiz. The answers and done marks reload every time.

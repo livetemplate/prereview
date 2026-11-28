@@ -248,36 +248,54 @@ func (q Question) Jumpable() bool {
 // to the review (inScope), the same as scopedComments and scopedSuggestions. Without
 // that, a single-file review sharing a pre-#199 store reported the sibling file's
 // quizzes as this file's comprehension record.
-func (s PrereviewState) QuizResults() []StreamQuiz {
+func (s PrereviewState) QuizResults(takers []QuizTaker) []StreamQuiz {
 	var out []StreamQuiz
 	threads := s.Threads()
 	for _, q := range s.Quizzes {
-		// File is "" for a quiz on the whole change; Total and Score count only the
-		// questions in the review's scope.
-		r := StreamQuiz{File: q.File, QuizID: q.ID}
+		// One result per person who answered (W1 D9), or the first taker's untaken
+		// result when nobody did. The threads are shared, so only the first carries them.
+		var results []StreamQuiz
+		for _, t := range takers {
+			if r := s.quizResult(q, t); r.Taken {
+				results = append(results, r)
+			}
+		}
+		if len(results) == 0 {
+			results = []StreamQuiz{s.quizResult(q, takers[0])}
+		}
+		if results[0].Total == 0 {
+			continue // no question in the review's scope
+		}
 		for _, qu := range q.Questions {
-			if !s.inScope(q.fileOf(qu)) {
-				continue
-			}
-			r.Total++
-			if a, ok := s.QuizAnswers[answerKey(q.ID, qu.ID)]; ok {
-				r.Taken = true
-				if a.Choice == qu.Answer {
-					r.Score++
-				}
-				if a.Choice >= 0 && a.Choice < len(qu.Options) {
-					r.Answers = append(r.Answers, StreamQuizAnswer{Question: qu.ID, Picked: qu.Options[a.Choice], Correct: a.Choice == qu.Answer})
-				}
-			}
-			if th := threads[QuizThreadID(q.ID, qu.ID)]; hasUnreadReviewerReply(th) {
-				r.Threads = append(r.Threads, StreamQuizThread{Question: qu.ID, Thread: toStreamThread(th)})
+			if th := threads[QuizThreadID(q.ID, qu.ID)]; s.inScope(q.fileOf(qu)) && hasUnreadReviewerReply(th) {
+				results[0].Threads = append(results[0].Threads, StreamQuizThread{Question: qu.ID, Thread: toStreamThread(th)})
 			}
 		}
-		if r.Total > 0 {
-			out = append(out, r)
-		}
+		out = append(out, results...)
 	}
 	return out
+}
+
+// quizResult is one person's outcome on q. File is "" for a quiz on the whole
+// change; Total and Score count only the questions in the review's scope.
+func (s PrereviewState) quizResult(q Quiz, t QuizTaker) StreamQuiz {
+	r := StreamQuiz{File: q.File, QuizID: q.ID, Person: t.Person}
+	for _, qu := range q.Questions {
+		if !s.inScope(q.fileOf(qu)) {
+			continue
+		}
+		r.Total++
+		if a, ok := t.Answers[answerKey(q.ID, qu.ID)]; ok {
+			r.Taken = true
+			if a.Choice == qu.Answer {
+				r.Score++
+			}
+			if a.Choice >= 0 && a.Choice < len(qu.Options) {
+				r.Answers = append(r.Answers, StreamQuizAnswer{Question: qu.ID, Picked: qu.Options[a.Choice], Correct: a.Choice == qu.Answer})
+			}
+		}
+	}
+	return r
 }
 
 // QuizPending: a quiz request is still open in the queue and no quiz has arrived

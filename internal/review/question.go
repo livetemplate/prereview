@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"slices"
 
@@ -261,6 +262,9 @@ func saveJSONLMap[T any](path string, m map[string]T) error {
 		if err := enc.Encode(m[k]); err != nil {
 			return fmt.Errorf("encode %s: %w", k, err)
 		}
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { // a teammate's people/<id>
+		return err
 	}
 	return writeFileAtomicVersions(path, buf.Bytes())
 }

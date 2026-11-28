@@ -434,6 +434,7 @@ func (c *PrereviewController) CommentsChanged(state PrereviewState, _ *livetempl
 		}
 	}
 	c.applyProcessed(&state)
+	c.dropOthersDrafts(&state)
 	state.ThreadEntries = loadThreads(c.CSVPath)
 	state.Files = annotateCommentCounts(state.Files, state.Comments)
 	return state, nil

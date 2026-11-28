@@ -203,6 +203,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		SingleFile:   tgt.SingleFile,
 		CSVPath:      csvPath,
 		UIPrefsPath:  uiPrefsPath(),
+		Owner:        people.OwnerLogin(),
 		PromptsDir:   userPromptsDir(),
 		QuizzesDir:   userQuizzesDir(),
 		ExplainDir:   userExplainDir(),

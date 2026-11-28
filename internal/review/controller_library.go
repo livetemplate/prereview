@@ -184,6 +184,9 @@ func (c *PrereviewController) autoChangelog() string {
 // ToggleAutoAccept turns "Accept automatically" on or off (a per-user
 // pref, read when a learning job is queued).
 func (c *PrereviewController) ToggleAutoAccept(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	state.AutoAcceptOff = !state.AutoAcceptOff
 	c.savePrefs(state)
 	return state, nil
@@ -505,6 +508,9 @@ func (c *PrereviewController) maybeAutoLearn() {
 
 // ToggleAutoLearn turns "Learn after each review" on or off (a per-user pref).
 func (c *PrereviewController) ToggleAutoLearn(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	state.AutoLearnOff = !state.AutoLearnOff
 	c.savePrefs(state)
 	return state, nil

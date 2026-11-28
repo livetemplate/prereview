@@ -47,6 +47,14 @@ func NewPeople(kind IdentityKind, owner string, logins map[string]string) *Peopl
 // identities get in.
 func (p *People) MembersOnly() bool { return len(p.logins) > 0 }
 
+// OwnerLogin is the host's login, "" in a team of 1 (a nil People).
+func (p *People) OwnerLogin() string {
+	if p == nil {
+		return ""
+	}
+	return p.Owner
+}
+
 // errNoPerson is Identify's error for a request the kind can't name or the team
 // doesn't admit. People.Require answers such requests with 403 before
 // livetemplate sees them, so this only fires if a route skips Require.
@@ -73,7 +81,7 @@ func (p *People) Login(raw string) string {
 	if login, ok := p.logins[strings.ToLower(v)]; ok {
 		return login
 	}
-	if p.MembersOnly() || p.Owner != "" && strings.EqualFold(v, p.Owner) {
+	if p.MembersOnly() || sameLogin(v, p.Owner) {
 		return ""
 	}
 	return v

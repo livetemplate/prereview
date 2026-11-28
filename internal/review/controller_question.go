@@ -81,7 +81,7 @@ func (s PrereviewState) streamQuestions(threads map[string][]ThreadEntry) []Stre
 func (c *PrereviewController) emitSnapshotOf(st *PrereviewState) error {
 	threads := st.Threads()
 	questions := st.streamQuestions(threads)
-	return c.Emitter.EmitSnapshot(st.scopedComments(), st.scopedSuggestions(), st.DecisionsBySuggestion(), threads, st.Applied, st.QuizResults(), questions, c.WriteWith(), c.isPaused(), time.Now())
+	return c.Emitter.EmitSnapshot(st.scopedComments(), st.scopedSuggestions(), st.DecisionsBySuggestion(), threads, st.Applied, st.QuizResults(c.quizTakers()), questions, c.WriteWith(), c.isPaused(), time.Now())
 }
 
 // scopedQuestionSets is QuestionSets limited to the review's scope, like

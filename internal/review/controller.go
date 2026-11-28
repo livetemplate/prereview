@@ -35,6 +35,11 @@ type PrereviewController struct {
 	// prefs mean the same thing in every repo.
 	UIPrefsPath string
 
+	// Owner is the host's login in a team review, "" in a team of 1. The owner
+	// keeps today's prefs and store files; each other person gets their own
+	// (person.go).
+	Owner string
+
 	// NoGit is true when the path was a single file or a directory with no
 	// .git: the file list and per-file diff are synthesized from the
 	// filesystem (gitdiff.ListFilesNoGit / LoadDiffNoGit) instead of git,
@@ -487,6 +492,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// processed.jsonl) onto the just-loaded comments — before the external
 	// short-circuit so region comments get badged too. Cheap by-ID flag flip.
 	c.applyProcessed(&state)
+	c.dropOthersDrafts(&state) // needs the authors applyProcessed loads
 
 	// Load the LLM's proposed edits (.prereview/suggestions.jsonl, #98) so they
 	// render inline as suggestion boxes. Their drift anchors are derived from the
@@ -678,13 +684,15 @@ func (c *PrereviewController) persist(comments []Comment) error {
 	c.persistMu.Lock()
 	rows, mine, added, err := c.mergeRows(comments)
 	if err == nil {
+		// Authors first: a tab that loads the new rows must already see whose
+		// they are, or it would take a teammate's draft for the owner's.
+		recordAuthors(c.CSVPath, comments, added)
 		err = c.CSVWriter.Write(rows)
 	}
 	c.persistMu.Unlock()
 	if err != nil {
 		return err // base stays, so the tab's change is still its own next time
 	}
-	recordAuthors(c.CSVPath, comments, added)
 	for i := range comments { // the tab has now seen each row as it has it
 		comments[i].base = mine[i]
 	}
