@@ -152,7 +152,7 @@ func (s PrereviewState) UnresolvedListed() int {
 }
 
 // AnnotationsListed is the count on the Live site chip: the live site's boxes
-// the page lists. Zero hides the chip.
+// the page lists. Zero hides the chips unless Live site is on (ShowListChips).
 func (s PrereviewState) AnnotationsListed() int {
 	n := 0
 	if s.ShowAllComments {
@@ -163,6 +163,13 @@ func (s PrereviewState) AnnotationsListed() int {
 		}
 	}
 	return n
+}
+
+// ShowListChips shows the Everything / Live site chips: while the live site has
+// boxes listed, and while Live site is on even with none, so resolving the last
+// box never strands the page on an empty list with no way back.
+func (s PrereviewState) ShowListChips() bool {
+	return s.ShowAllComments && (s.AnnotationsListed() > 0 || s.CommentListFilter == CommentFilterAnnotations)
 }
 
 // HasAnyAnnotation tells the page's empty state whether the filter is what

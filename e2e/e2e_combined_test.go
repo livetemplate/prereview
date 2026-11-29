@@ -249,6 +249,31 @@ func TestE2E_CombinedOneQueue(t *testing.T) {
 	if !kinds[":edited.go"] || !kinds["region:/"] { // a line comment has an empty kind
 		t.Errorf("the agent's list lacks one surface: %s", raw)
 	}
+
+	// Resolving the last box under Live site empties the list, but the chips
+	// stay, so Everything is one tap away (they once vanished with the box).
+	if err := chromedp.Run(p.ctx, chromedp.KeyEvent("a")); err != nil {
+		t.Fatal(err)
+	}
+	waitJSDiag(t, p, `[...document.querySelectorAll('.ac-where code')].map(e => e.textContent).join('|') === '/'`, "Live site lists the box", diag)
+	if err := chromedp.Run(p.ctx, chromedp.Click(`.ac-item button[name="toggleResolved"]`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("resolve the box: %v%s", err, diag())
+	}
+	waitJSDiag(t, p, `!document.querySelector('.ac-item') && !!document.querySelector('.ac-filter button[data-filter=""]')`, "no boxes left, and the chips stay", diag)
+	if err := chromedp.Run(p.ctx, chromedp.Click(`.ac-filter button[data-filter=""]`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("tap Everything: %v%s", err, diag())
+	}
+	waitJSDiag(t, p, `[...document.querySelectorAll('.ac-where code')].map(e => e.textContent).join('|') === 'edited.go'`, "Everything lists the open comment", diag)
+
+	// From the live site with no open boxes, Annotations opens on Everything.
+	if err := chromedp.Run(p.ctx, chromedp.KeyEvent("a")); err != nil {
+		t.Fatal(err)
+	}
+	waitJSDiag(t, p, `!document.querySelector('.all-comments') && !!document.querySelector('.live-wrap:not(.live-hidden)')`, "back on the live site", diag)
+	if err := chromedp.Run(p.ctx, chromedp.KeyEvent("a")); err != nil {
+		t.Fatal(err)
+	}
+	waitJSDiag(t, p, `[...document.querySelectorAll('.ac-where code')].map(e => e.textContent).join('|') === 'edited.go' && !document.querySelector('.ac-filter')`, "Annotations from a live site with no open boxes opens on Everything", diag)
 }
 
 // TestE2E_CombinedFrameFollowsPageHost pins that the framed site loads when the

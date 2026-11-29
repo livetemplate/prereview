@@ -3,7 +3,7 @@
   <header class="ac-head">
     <strong>Annotations</strong>
     {{template "annFilter" $}}
-    {{if .AnnotationsListed}}{{$live := eq .CommentListFilter "annotations"}}<div class="ac-filter">
+    {{if .ShowListChips}}{{$live := eq .CommentListFilter "annotations"}}<div class="ac-filter">
       <button type="button" lvt-on:click="setCommentFilter" data-filter=""
         class="lib-chip{{if not $live}} is-on{{end}}" aria-pressed="{{not $live}}">Everything</button>
       <button type="button" lvt-on:click="setCommentFilter" data-filter="annotations"

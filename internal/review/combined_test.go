@@ -212,3 +212,28 @@ func TestOpenFileComment_FromLive(t *testing.T) {
 		t.Errorf("c from Live: err=%v liveView=%v mode=%q", err, st.LiveView, st.CommentMode)
 	}
 }
+
+// TestCommentList_LiveChipNeverStrands: Annotations opened from the live site
+// starts on its boxes only when it has boxes to list, and while Live site is on
+// the chips stay, so resolving the last box can't leave an empty page with no
+// way back to Everything.
+func TestCommentList_LiveChipNeverStrands(t *testing.T) {
+	c := newCombinedController(t)
+	done := liveComment("r1", "/pricing")
+	done.Resolved = true
+	base := PrereviewState{ProxyBaseURL: "http://127.0.0.1:9999/", SelectedFile: "a.md", LiveView: true, CurrentURL: "/pricing",
+		Comments: []Comment{done, {ID: "c1", File: "a.md", ToLine: 1, Body: "open"}}}
+
+	st, err := c.ToggleCommentList(base, regionCtx("toggleCommentList", nil))
+	if err != nil {
+		t.Fatalf("ToggleCommentList: %v", err)
+	}
+	if st.CommentListFilter != "" || len(st.AnnotationList()) != 1 {
+		t.Errorf("no open boxes: filter = %q, listed %d, want Everything with the open comment", st.CommentListFilter, len(st.AnnotationList()))
+	}
+
+	st.CommentListFilter = CommentFilterAnnotations
+	if len(st.AnnotationList()) != 0 || !st.ShowListChips() {
+		t.Errorf("Live site on with no boxes listed: chips shown = %v, want them shown", st.ShowListChips())
+	}
+}
