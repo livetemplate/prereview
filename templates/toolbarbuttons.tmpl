@@ -6,18 +6,19 @@
      so the bar never shifts. Called with the root state. */}}
 {{define "toolbarButtons"}}    <div class="tb-group tb-annot">
       {{- /* Annotate on the live site, which has no file header; a file's sits
-           on its header (fileheader.tmpl). On a phone this group shows only
-           Annotate. */}}
+           on its header (fileheader.tmpl). On a phone this group shows
+           Annotate and the Annotations icon. */}}
       {{- if and .CanAnnotate .LiveShowing}}{{template "regionToggle" $}}{{end}}
-      {{with .AnnotationTotals}}<form method="POST" title="{{if or .Open .Resolved $.ShowAllComments}}Every annotation in the review: {{.Open}} open, {{.Resolved}} resolved{{if .Outdated}}; {{.Outdated}} need re-anchoring{{end}}{{else}}No annotations yet{{end}}">
+      {{$at := .AnnotationTotals}}<form method="POST" title="{{if or $at.Open $at.Resolved $.ShowAllComments}}Every annotation in the review: {{$at.Open}} open, {{$at.Resolved}} resolved{{if $at.Outdated}}; {{$at.Outdated}} need re-anchoring{{end}}{{else}}No annotations yet{{end}}">
         <button
           type="submit"
           name="toggleCommentList"
-          class="tb-btn"
+          class="tb-btn tb-annotations{{if $at.Open}} has-open{{end}}"
+          aria-label="Annotations"
           aria-pressed="{{if $.ShowAllComments}}true{{else}}false{{end}}"
-          {{if not (or .Open .Resolved $.ShowAllComments)}}disabled{{end}}
-        >{{template "iconComments"}}<span class="tb-word">Annotations</span><span class="tb-count">{{.Open}}</span>{{if .Resolved}}<span class="tb-count-sub">+{{.Resolved}}</span>{{end}}{{if .Outdated}}<span class="tb-outdated" aria-label="{{.Outdated}} outdated">⚠{{.Outdated}}</span>{{end}}{{with index $.KeyHint "toggleCommentList"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
-      </form>{{end}}
+          {{if not (or $at.Open $at.Resolved $.ShowAllComments)}}disabled{{end}}
+        >{{template "iconComments"}}<span class="tb-word">Annotations</span><span class="tb-count">{{$at.Open}}</span>{{if $at.Resolved}}<span class="tb-count-sub">+{{$at.Resolved}}</span>{{end}}{{if $at.Outdated}}<span class="tb-outdated" aria-label="{{$at.Outdated}} outdated">⚠{{$at.Outdated}}</span>{{end}}{{with index $.KeyHint "toggleCommentList"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      </form>
       {{- if .LiveShowing}}
       <form method="POST" title="{{if .RegionComments}}Outline every annotation's box on the page{{else}}No annotations on this page{{end}}">
         <button

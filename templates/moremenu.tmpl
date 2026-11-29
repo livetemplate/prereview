@@ -192,23 +192,9 @@
     </button>
   </form>
   {{end}}
-  {{/* Annotations and Understand are always listed, as on the desktop
-       toolbar. One that can't act is disabled, and since a phone has no hover,
-       its reason shows under the label. */}}
-  {{$annOn := or (gt .CommentCount 0) .ShowAllComments}}
-  <form method="POST"{{if not $annOn}} title="No annotations yet"{{end}}>
-    <button
-      type="submit"
-      name="toggleCommentList"
-      class="menu-item"
-      role="menuitem"
-      {{if not $annOn}}disabled{{end}}
-    >
-      <span class="menu-icon">{{template "iconComments"}}</span>
-      <span class="menu-label">{{if .ShowAllComments}}Back{{else}}Annotations{{end}}{{with index $.KeyHint "toggleCommentList"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}{{if not $annOn}}<small class="menu-why">No annotations yet</small>{{end}}</span>
-      {{if gt .CommentCount 0}}<span class="menu-meta">{{.CommentCount}}</span>{{end}}
-    </button>
-  </form>
+  {{/* Understand is always listed, as on the desktop toolbar. When it can't
+       act it is disabled, and since a phone has no hover, its reason shows
+       under the label. Annotations is on the bar itself (toolbarbuttons.tmpl). */}}
   {{$undOn := or .ShowUnderstandEntry .ShowUnderstand}}
   <form method="POST" title="{{if $undOn}}Walk through the whole change, and quiz yourself on it{{else}}No walkthrough or quiz yet, and no agent to make one{{end}}">
     <button

@@ -286,23 +286,12 @@ func TestE2E_LiveMarkers(t *testing.T) {
 }
 
 // openAnnotationsFromLive opens Annotations from the live site the way a
-// reviewer does: the toolbar button on a desktop, the ⋯ menu on a phone.
+// reviewer does: the toolbar button, an icon on a phone.
 func openAnnotationsFromLive(t *testing.T, p *runningPrereview, diag func() string) {
 	t.Helper()
 	ctx, cancel := within(p, 20*time.Second)
 	defer cancel()
-	var desktop bool
-	if err := chromedp.Run(ctx, chromedp.Evaluate(`document.querySelector('.toolbar-inline button[name="toggleCommentList"]')?.checkVisibility() || false`, &desktop)); err != nil {
-		t.Fatalf("find Annotations: %v%s", err, diag())
-	}
-	acts := []chromedp.Action{chromedp.Click(`.toolbar-inline button[name="toggleCommentList"]`, chromedp.ByQuery)}
-	if !desktop {
-		acts = []chromedp.Action{
-			chromedp.Click(`header.bar .more-trigger`, chromedp.ByQuery),
-			chromedp.Click(`.more-menu button[name="toggleCommentList"]`, chromedp.ByQuery),
-		}
-	}
-	if err := chromedp.Run(ctx, acts...); err != nil {
+	if err := chromedp.Run(ctx, chromedp.Click(`.toolbar-inline button[name="toggleCommentList"]`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("open Annotations: %v%s", err, diag())
 	}
 }

@@ -3211,19 +3211,21 @@ func TestE2E_MobileOverflowMenu(t *testing.T) {
 		t.Fatalf("mobile boot: %v\nstderr: %s", err, p.stderr.String())
 	}
 
-	// 3-dots trigger must be visible on mobile; inline chip group must be hidden.
-	var triggerVisible, inlineVisible bool
+	// 3-dots trigger must be visible on mobile; of the inline toolbar buttons
+	// only Annotations shows (an icon), the rest are in the menu.
+	var triggerVisible bool
+	var inlineShown string
 	if err := chromedp.Run(p.ctx,
 		chromedp.Evaluate(`getComputedStyle(document.querySelector('.more-trigger')).display !== 'none'`, &triggerVisible),
-		chromedp.Evaluate(`getComputedStyle(document.querySelector('.toolbar-inline')).display === 'none'`, &inlineVisible),
+		chromedp.Evaluate(`[...document.querySelectorAll('.toolbar-inline button')].filter(b => b.checkVisibility()).map(b => b.name).join(',')`, &inlineShown),
 	); err != nil {
 		t.Fatalf("chrome visibility query: %v", err)
 	}
 	if !triggerVisible {
 		t.Error("3-dots overflow trigger should be visible on mobile (375px)")
 	}
-	if !inlineVisible {
-		t.Error("inline chip group should be hidden on mobile (only visible at >=900px)")
+	if inlineShown != "toggleCommentList" {
+		t.Errorf("on mobile the inline toolbar should show only Annotations, got %q", inlineShown)
 	}
 
 	// Open the overflow menu — the menu always contains an info row even

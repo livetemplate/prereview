@@ -547,10 +547,10 @@ type PrereviewState struct {
 	// must be possible to put away while reading.
 	NavDismissed bool `json:"nav_dismissed"`
 
-	// NavSeen records that the stepper had open items this visit, so the bar stays
-	// (at "0 open") after the last one is decided instead of vanishing under the
-	// reviewer and shifting the page. Session-only: a later visit with nothing open
-	// shows no bar. Set by noteNav.
+	// NavSeen records that the open file has had open items since it was opened,
+	// so the bar stays (at "0 open") after the last one is decided instead of
+	// vanishing under the reviewer and shifting the page. Session-only, and reset
+	// when another file opens (resetNav). Set by noteNav.
 	NavSeen bool `json:"nav_seen"`
 
 	// AnnFilters is each surface's Annotations filter (annfilter.go), keyed by

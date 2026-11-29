@@ -590,7 +590,7 @@ func TestE2E_FileHeadAnnotationsCollapse(t *testing.T) {
 
 
 // TestE2E_QuizWholeChange (#115 A′5): one quiz on the whole change. Each file's
-// diff shows only its own questions; the stepper walks them file by file; the
+// diff shows only its own questions, and the stepper counts them; the
 // Quiz tab groups them by file; and an answer given on the tab shows on the
 // question's card in its own file.
 func TestE2E_QuizWholeChange(t *testing.T) {
@@ -602,17 +602,19 @@ func TestE2E_QuizWholeChange(t *testing.T) {
   {"id": "e1", "file": "edited.go", "probe": "consequence", "prompt": "PROMPT-EDITED", "options": ["a", "b"], "answer": 1, "why": "WHY-EDITED", "from_line": 4},
   {"id": "f1", "file": "fresh.go", "probe": "consequence", "prompt": "PROMPT-FRESH", "options": ["x", "y"], "answer": 0, "why": "WHY-FRESH", "from_line": 1}
 ]}`)
-	waitNavLabel(t, p, "2 open", "both files' questions are open", diag)
+	waitNavLabel(t, p, "1 open", "the bar counts edited.go's question only", diag)
 	if got := evalStr(t, p, `[...document.querySelectorAll('.quiz-card')].map(c => c.dataset.key).join(',')`); got != "quiz-e1" {
 		t.Errorf("edited.go must show only its own question inline, got %q%s", got, diag())
 	}
 
 	navStep(t, p, "navNext", diag)
-	waitNavLabel(t, p, "1 / 2 open", "the first file's question", diag)
-	expectInView(t, p, `.quiz-card[data-key="quiz-e1"] .quiz-card-head`, "edited.go's question first", diag)
+	waitNavLabel(t, p, "1 / 1 open", "edited.go's question", diag)
+	expectInView(t, p, `.quiz-card[data-key="quiz-e1"] .quiz-card-head`, "edited.go's question", diag)
+	p.clickFile("fresh.go")
+	waitNavLabel(t, p, "1 open", "fresh.go counts its own question", diag)
 	navStep(t, p, "navNext", diag)
-	waitNavLabel(t, p, "2 / 2 open", "the next file's question", diag)
-	expectInView(t, p, `.quiz-card[data-key="quiz-f1"] .quiz-card-head`, "the stepper opens fresh.go at its question", diag)
+	waitNavLabel(t, p, "1 / 1 open", "fresh.go's question", diag)
+	expectInView(t, p, `.quiz-card[data-key="quiz-f1"] .quiz-card-head`, "the stepper lands on fresh.go's question", diag)
 
 	p.openUnderstandTab("quiz")
 	if got := evalStr(t, p, `[...document.querySelectorAll('.quiz .quiz-file')].map(h => h.textContent).join(' ')`); got != "edited.go fresh.go" {
@@ -629,5 +631,7 @@ func TestE2E_QuizWholeChange(t *testing.T) {
 	p.clickFile("fresh.go")
 	waitJSTrueDiag(t, p.ctx, `(document.querySelector(".quiz-card[data-key='quiz-f1']") || {innerText: ''}).innerText.includes('WHY-FRESH')`, 5*time.Second,
 		"the answer given on the tab shows on the card in its file", diag)
-	waitNavLabel(t, p, "1 open", "one question left", diag)
+	waitNavLabel(t, p, "0 open", "fresh.go's only question is answered", diag)
+	p.clickFile("edited.go")
+	waitNavLabel(t, p, "1 open", "edited.go's question is still open", diag)
 }

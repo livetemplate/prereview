@@ -43,13 +43,13 @@ func TestE2E_AnnFilterPerFile(t *testing.T) {
 	  {"id":"near","file":"app.go","from_line":4,"to_line":4,"original":"return \"hello world\"","proposed":"return \"hi\""},
 	  {"id":"far","file":"folded.go","from_line":11,"to_line":11,"original":"func keepMe() {}","proposed":"func keepMe() { _ = 1 }"}
 	]`)
-	waitNavLabel(t, p, "3 open", "three open items across two files", diag)
+	waitNavLabel(t, p, "2 open", "app.go's two open items", diag)
 	waitAnnFilterLabel(t, p, "Annotations: Open", "a file nobody has touched starts at Open", diag)
 
-	// None on app.go: its badges and cards go, and only folded.go's stop is left.
+	// None on app.go: its badges and cards go, and so do its stops.
 	p.clickFilterRow("setAnnShow", "none")
 	waitAnnFilterLabel(t, p, "Annotations: None", "app.go set to None", diag)
-	waitNavLabel(t, p, "1 open", "app.go's items stop being stops", diag)
+	waitNavLabel(t, p, "0 open", "app.go's items stop being stops", diag)
 	if evalInt(t, p, `document.querySelectorAll(".layout.marks-hidden").length`) == 0 {
 		t.Errorf("None should hide app.go's badges and cards (marks-hidden)%s", diag())
 	}
@@ -57,6 +57,7 @@ func TestE2E_AnnFilterPerFile(t *testing.T) {
 	// folded.go keeps its own default.
 	p.clickFile("folded.go")
 	waitAnnFilterLabel(t, p, "Annotations: Open", "folded.go keeps its own setting", diag)
+	waitNavLabel(t, p, "1 open", "folded.go's suggestion is still a stop", diag)
 	if evalInt(t, p, `document.querySelectorAll(".layout.marks-hidden").length`) != 0 {
 		t.Errorf("app.go's None leaked onto folded.go%s", diag())
 	}
@@ -68,7 +69,7 @@ func TestE2E_AnnFilterPerFile(t *testing.T) {
 	// the chip still carries the filter.
 	p.clickFile("folded.go")
 	p.clickFilterRow("setAnnShow", "none")
-	waitNavLabel(t, p, "0 open", "nothing open anywhere", diag)
+	waitNavLabel(t, p, "0 open", "nothing open in folded.go either", diag)
 	// waitReadyAt reloads and waits for the client to connect: a click before
 	// it does is lost, which made the clickFile below time out now and then.
 	p.waitReadyAt(1280, 900)

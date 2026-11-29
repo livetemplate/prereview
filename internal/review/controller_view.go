@@ -22,12 +22,16 @@ func (c *PrereviewController) ToggleCommentList(state PrereviewState, ctx *livet
 		state.LastResolvedIDs = nil // Resolve all's Undo belongs to the screen (a deleted comment's stays)
 		return state, nil
 	}
-	// From the live site, the list opens on its boxes (the Live site chip).
+	// From the live site, the list opens on its boxes (the Live site chip),
+	// when it has boxes to list: otherwise the page would open empty.
 	filter := ""
 	if state.LiveShowing() {
 		filter = CommentFilterAnnotations
 	}
 	c.openCommentList(&state, filter)
+	if filter != "" && state.AnnotationsListed() == 0 {
+		state.CommentListFilter = ""
+	}
 	return state, nil
 }
 

@@ -151,9 +151,9 @@ func TestQueue_RegionBypassesThisFile(t *testing.T) {
 	}
 }
 
-// TestJump_RegionShowsLive pins decision 7's jumps: All comments / the Queue and
-// the n/p stepper land a region item on the live site, focused, with the file
-// still selected for the way back.
+// TestJump_RegionShowsLive pins decision 7's jumps: All comments / the Queue land
+// a region item on the live site, focused, with the file still selected for the
+// way back; the n/p stepper does so only while that page is showing.
 func TestJump_RegionShowsLive(t *testing.T) {
 	c := newCombinedController(t)
 	base := PrereviewState{ProxyBaseURL: "http://127.0.0.1:9999/", SelectedFile: "a.md", ShowAllComments: true,
@@ -167,7 +167,13 @@ func TestJump_RegionShowsLive(t *testing.T) {
 		t.Errorf("jump: showing=%v focused=%q seq=%d file=%q", st.LiveShowing(), st.FocusedCommentID, st.FocusSeq, st.SelectedFile)
 	}
 
+	// The stepper walks the surface on screen: from a.md it has nothing to step
+	// to, and on the live page it steps that page's boxes.
 	base.ShowAllComments = false
+	if st, _ = c.NavNext(base, regionCtx("navNext", nil)); st.LiveShowing() || st.NavAt != nil {
+		t.Errorf("n on a.md stepped to another page's box: showing=%v", st.LiveShowing())
+	}
+	base.LiveView, base.CurrentURL = true, "/pricing"
 	st, err = c.NavNext(base, regionCtx("navNext", nil))
 	if err != nil {
 		t.Fatalf("NavNext: %v", err)
@@ -204,5 +210,30 @@ func TestOpenFileComment_FromLive(t *testing.T) {
 	st, err := c.OpenFileComment(st, regionCtx("openFileComment", nil))
 	if err != nil || st.LiveView || st.CommentMode != commentKindFile {
 		t.Errorf("c from Live: err=%v liveView=%v mode=%q", err, st.LiveView, st.CommentMode)
+	}
+}
+
+// TestCommentList_LiveChipNeverStrands: Annotations opened from the live site
+// starts on its boxes only when it has boxes to list, and while Live site is on
+// the chips stay, so resolving the last box can't leave an empty page with no
+// way back to Everything.
+func TestCommentList_LiveChipNeverStrands(t *testing.T) {
+	c := newCombinedController(t)
+	done := liveComment("r1", "/pricing")
+	done.Resolved = true
+	base := PrereviewState{ProxyBaseURL: "http://127.0.0.1:9999/", SelectedFile: "a.md", LiveView: true, CurrentURL: "/pricing",
+		Comments: []Comment{done, {ID: "c1", File: "a.md", ToLine: 1, Body: "open"}}}
+
+	st, err := c.ToggleCommentList(base, regionCtx("toggleCommentList", nil))
+	if err != nil {
+		t.Fatalf("ToggleCommentList: %v", err)
+	}
+	if st.CommentListFilter != "" || len(st.AnnotationList()) != 1 {
+		t.Errorf("no open boxes: filter = %q, listed %d, want Everything with the open comment", st.CommentListFilter, len(st.AnnotationList()))
+	}
+
+	st.CommentListFilter = CommentFilterAnnotations
+	if len(st.AnnotationList()) != 0 || !st.ShowListChips() {
+		t.Errorf("Live site on with no boxes listed: chips shown = %v, want them shown", st.ShowListChips())
 	}
 }

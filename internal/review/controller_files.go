@@ -113,7 +113,11 @@ func (c *PrereviewController) enterFile(state *PrereviewState, path string, diff
 // (#114) the file never loads hidden behind the live site. Mount's own reload
 // of the selected file doesn't: a reconnect must keep the surface it had.
 func (c *PrereviewController) openFile(state *PrereviewState, path string, diff *gitdiff.FileDiff) {
+	switched := path != state.SelectedFile
 	state.SelectedFile = path
+	if switched {
+		state.resetNav() // the stepper counts the open file only
+	}
 	state.RevealSelectedFile = true // the file list scrolls to it (SelectFile clears it)
 	c.showDiff(state, diff)
 	state.LiveView = false

@@ -7,9 +7,11 @@ import (
 )
 
 // state_nav.go is the open-items stepper (#193): one ‹ N / M open › bar that walks
-// every annotation still waiting on the reviewer, in document order across files —
-// unresolved comments, undecided suggestions, unanswered quiz questions, and the
-// agent's questions not yet submitted. n/p step the same list.
+// every annotation in the open file still waiting on the reviewer, in document
+// order — unresolved comments, undecided suggestions, unanswered quiz questions,
+// and the agent's questions not yet submitted. n/p step the same list. It counts
+// the open file only: a review-wide "2 / 8" read as a miscount on a file showing
+// two cards. The file list and the Queue reach the other files.
 
 // Nav kinds: NavPos.Kind, and the kinds of the Annotations filter (annfilter.go).
 const (
@@ -65,13 +67,24 @@ type NavItem struct {
 	Region bool // a live-site annotation (#114): a step shows the live site, not a file
 }
 
-// NavItems is the stepper's stops in document order: every open item whose own
-// surface's filter shows it.
+// navSurface is what the stepper walks: the live page while it shows, else the
+// open file, also from a full-page view over it, so n there steps that file.
+func (s PrereviewState) navSurface() string {
+	if s.LiveShowing() {
+		return liveKeyPrefix + s.CurrentURL
+	}
+	return s.SelectedFile
+}
+
+// NavItems is the stepper's stops in document order: every open item on the
+// surface it walks (navSurface) that the surface's filter shows.
 func (s PrereviewState) NavItems() []NavItem {
 	var out []NavItem
+	here := s.navSurface()
+	filter := s.annFilter(here)
 	for _, e := range s.annotations() {
 		// A request (Run judges, Quiz me) is the agent's work, not a reviewer's note.
-		if !e.Settled && !e.Request && s.annFilter(e.Surface).stops(e.Pos.Kind) {
+		if e.Surface == here && !e.Settled && !e.Request && filter.stops(e.Pos.Kind) {
 			out = append(out, e.NavItem)
 		}
 	}
@@ -131,9 +144,9 @@ func (s PrereviewState) navSlot() bool {
 }
 
 // ShowNav gates the open-items row: the reviewer hasn't collapsed it, and the
-// review has open items, or had some this visit (NavSeen), so deciding the last
-// one leaves "0 open" rather than pulling the row out from under the reviewer
-// (#212's rule). It counts after each file's filter.
+// open file has open items, or had some since it was opened (NavSeen), so deciding
+// the last one leaves "0 open" rather than pulling the row out from under the
+// reviewer (#212's rule). It counts after the file's filter.
 func (s PrereviewState) ShowNav() bool {
 	return !s.NavDismissed && s.navSlot() && (s.NavSeen || len(s.NavItems()) > 0)
 }
@@ -158,12 +171,20 @@ func (s PrereviewState) fileCovered() bool {
 	return s.ShowAllComments || s.ShowUnderstand || s.ShowLibrary || s.LiveShowing()
 }
 
-// noteNav sets NavSeen once the review has open items. Called wherever items
+// noteNav sets NavSeen once the open file has open items. Called wherever items
 // arrive: Mount, the watcher's reload (LLMStatusChanged), a new comment, a step.
 func (s *PrereviewState) noteNav() {
 	if !s.NavSeen && len(s.NavItems()) > 0 {
 		s.NavSeen = true
 	}
+}
+
+// resetNav starts the stepper over for a newly opened file: no cursor, and the
+// row stays up for the visit only if this file has open items.
+func (s *PrereviewState) resetNav() {
+	s.NavAt = nil
+	s.NavSeen = false
+	s.noteNav()
 }
 
 // fileRank is each file's place in the drawer, for ordering across files: files
