@@ -13,7 +13,7 @@
         <button
           type="submit"
           name="toggleCommentList"
-          class="tb-btn tb-annotations"
+          class="tb-btn tb-annotations{{if $at.Open}} has-open{{end}}"
           aria-label="Annotations"
           aria-pressed="{{if $.ShowAllComments}}true{{else}}false{{end}}"
           {{if not (or $at.Open $at.Resolved $.ShowAllComments)}}disabled{{end}}

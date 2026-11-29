@@ -4403,12 +4403,16 @@ header.bar .live-toggle { margin: 0; }
 header.bar .live-toggle .tb-kbd { margin-left: 0.35rem; }
 /* A phone hides the toolbar's buttons (the ⋯ menu has them) but keeps
    Annotate on the live site, which has no other place, and Annotations as an
-   icon: the open-items bar counts one file, so this is the way to the rest. */
+   icon with the review's open count: the open-items bar counts one file, so
+   this is the way to the rest. */
 @media (max-width: 899px) {
   header.bar .toolbar-inline { display: inline-flex; flex: 0 0 auto; gap: 0.35rem; }
   header.bar .toolbar-inline .tb-group:not(.tb-annot),
   header.bar .tb-annot > form:not(.region-toggle):not(:has(.tb-annotations)) { display: none; }
-  header.bar .tb-annotations > :not(svg) { display: none; }
+  /* The icon and, while anything is open, the open count, in the accent. */
+  header.bar .tb-annotations > :not(svg):not(.tb-count),
+  header.bar .tb-annotations:not(.has-open) > .tb-count { display: none; }
+  header.bar .tb-annotations.has-open { color: var(--accent); border-color: var(--accent); gap: 0.25rem; }
 }
 @media (max-width: 899px) { header.bar .live-toggle .tb-kbd { display: none; } }
 

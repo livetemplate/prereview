@@ -167,7 +167,7 @@
         <button
           type="submit"
           name="toggleCommentList"
-          class="tb-btn tb-annotations"
+          class="tb-btn tb-annotations has-open"
           aria-label="Annotations"
           aria-pressed="false"
           

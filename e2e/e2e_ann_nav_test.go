@@ -77,6 +77,11 @@ func TestE2E_AnnotationNav(t *testing.T) {
 	submitQuiz(t, p, `{"id":"zn","file":"folded.go","questions":[
 	  {"id":"qn","kind":"line","probe":"consequence","prompt":"QN","options":["x","y"],"answer":0,"why":"w","from_line":3,"to_line":3,"side":"new"}]}`)
 	waitNavLabel(t, p, "2 open", "the bar counts the open file only", diag)
+	// The toolbar's Annotations icon carries the whole review's open count,
+	// in the accent colour while anything is open.
+	if got := evalStr(t, p, `(()=>{const b=document.querySelector('header.bar button[name="toggleCommentList"]');return [...b.children].filter(c=>c.tagName!=='svg'&&c.checkVisibility()).map(c=>c.textContent).join('|')+(b.classList.contains('has-open')&&getComputedStyle(b).color===getComputedStyle(b.querySelector('.tb-count')).color?' accent':'')})()`); got != "4 accent" {
+		t.Errorf("phone Annotations icon = %q, want the review's 4 open, in the accent%s", got, diag())
+	}
 
 	navStep(t, p, "navNext", diag)
 	waitNavLabel(t, p, "1 / 2 open", "first step", diag)
