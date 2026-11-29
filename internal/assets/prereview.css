@@ -1159,13 +1159,15 @@ header.file-head .file-head-actions {
    the chevron to a second row on a narrow bar. */
 .queue-trigger { display: inline-flex; align-items: center; white-space: nowrap; flex: 0 0 auto; }
 /* The Queue says its name on a desktop; a phone shows an icon in its place,
-   with the dot, counts and chevron kept. So does the narrowest desktop bar on
+   with the dot and counts kept. So does the narrowest desktop bar on
    the live site, where Live, Annotate and Boxes leave no room for the word. */
 .queue-trigger .queue-icon { display: none; }
 .queue-trigger .queue-icon svg { display: block; }
 @media (max-width: 899px) {
   header.bar .queue-trigger .tb-label { display: none; }
   header.bar .queue-trigger .queue-icon { display: inline-flex; }
+  /* No ▾ on a phone either: the bar needs the room on the live site. */
+  header.bar .queue-trigger > svg { display: none; }
 }
 @media (max-width: 900px) {
   header.bar:has(.region-toggle) .queue-trigger .tb-label { display: none; }
@@ -4423,6 +4425,11 @@ header.bar .live-toggle .tb-kbd { margin-left: 0.35rem; }
   header.bar .tb-annotations > :not(svg):not(.tb-count),
   header.bar .tb-annotations:not(.has-open) > .tb-count { display: none; }
   header.bar .tb-annotations.has-open { color: var(--accent); border-color: var(--accent); gap: 0.25rem; }
+  /* Tighter buttons and gaps, so the live site's bar (Live, Annotate and
+     Annotations on top of the rest) still fits one row on a 390px phone. */
+  header.bar { gap: 0.3rem; }
+  header.bar .tb-btn,
+  header.bar .toolbar-inline .region-toggle button { padding-inline: 0.45rem; }
 }
 @media (max-width: 899px) { header.bar .live-toggle .tb-kbd { display: none; } }
 

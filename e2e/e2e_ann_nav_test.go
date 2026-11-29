@@ -82,9 +82,9 @@ func TestE2E_AnnotationNav(t *testing.T) {
 	if got := evalStr(t, p, `(()=>{const b=document.querySelector('header.bar button[name="toggleCommentList"]');return [...b.children].filter(c=>c.tagName!=='svg'&&c.checkVisibility()).map(c=>c.textContent).join('|')+(b.classList.contains('has-open')&&getComputedStyle(b).color===getComputedStyle(b.querySelector('.tb-count')).color?' accent':'')})()`); got != "4 accent" {
 		t.Errorf("phone Annotations icon = %q, want the review's 4 open, in the accent%s", got, diag())
 	}
-	// The Queue shows an icon in place of its word on a phone.
-	if got := evalStr(t, p, `(()=>{const q=document.querySelector('header.bar .queue-trigger');return (q.querySelector('.queue-icon svg')?.checkVisibility()?'icon':'no icon')+' '+(q.querySelector('.tb-label').checkVisibility()?'word':'no word')})()`); got != "icon no word" {
-		t.Errorf("phone Queue = %q, want icon no word%s", got, diag())
+	// The Queue shows an icon in place of its word on a phone, and no ▾.
+	if got := evalStr(t, p, `(()=>{const q=document.querySelector('header.bar .queue-trigger');return (q.querySelector('.queue-icon svg')?.checkVisibility()?'icon':'no icon')+' '+(q.querySelector('.tb-label').checkVisibility()?'word':'no word')+' '+(q.querySelector(':scope > svg')?.checkVisibility()?'chevron':'no chevron')})()`); got != "icon no word no chevron" {
+		t.Errorf("phone Queue = %q, want icon no word no chevron%s", got, diag())
 	}
 
 	navStep(t, p, "navNext", diag)
