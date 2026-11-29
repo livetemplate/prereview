@@ -1158,6 +1158,19 @@ header.file-head .file-head-actions {
 /* Keep the whole chip (label · counts · chevron) on one line — it was wrapping
    the chevron to a second row on a narrow bar. */
 .queue-trigger { display: inline-flex; align-items: center; white-space: nowrap; flex: 0 0 auto; }
+/* The Queue says its name on a desktop; a phone shows an icon in its place,
+   with the dot, counts and chevron kept. So does the narrowest desktop bar on
+   the live site, where Live, Annotate and Boxes leave no room for the word. */
+.queue-trigger .queue-icon { display: none; }
+.queue-trigger .queue-icon svg { display: block; }
+@media (max-width: 899px) {
+  header.bar .queue-trigger .tb-label { display: none; }
+  header.bar .queue-trigger .queue-icon { display: inline-flex; }
+}
+@media (max-width: 900px) {
+  header.bar:has(.region-toggle) .queue-trigger .tb-label { display: none; }
+  header.bar:has(.region-toggle) .queue-trigger .queue-icon { display: inline-flex; }
+}
 .queue-trigger.is-working { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 /* #129: one-shot "just queued" pulse. The button's id embeds EnqueueTick, so a
    genuine enqueue recreates the node and this animation replays from 0 (a
@@ -2966,9 +2979,6 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   header.bar .nav-next,
   header.bar .title-file,
   header.bar .annotate-word { display: none; }
-  /* With Annotate in the bar too there's no room for the Queue's label: its
-     dot, counts and chevron stay. */
-  header.bar:has(.region-toggle) .queue-trigger .tb-label { display: none; }
   /* The external bar has no overflow menu — keep its actions compact so
      💬 + Hand off + End session fit on one row. */
   .bar-external .bar-actions button { padding: 0.25rem 0.5rem; font-size: 0.8rem; }
