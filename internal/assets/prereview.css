@@ -4402,11 +4402,13 @@ input.check-path { margin: 0; width: 100%; padding: 0.15rem 0.4rem; height: auto
 header.bar .live-toggle { margin: 0; }
 header.bar .live-toggle .tb-kbd { margin-left: 0.35rem; }
 /* A phone hides the toolbar's buttons (the ⋯ menu has them) but keeps
-   Annotate on the live site, which has no other place. */
+   Annotate on the live site, which has no other place, and Annotations as an
+   icon: the open-items bar counts one file, so this is the way to the rest. */
 @media (max-width: 899px) {
-  header.bar .toolbar-inline:has(.region-toggle) { display: inline-flex; flex: 0 0 auto; }
+  header.bar .toolbar-inline { display: inline-flex; flex: 0 0 auto; gap: 0.35rem; }
   header.bar .toolbar-inline .tb-group:not(.tb-annot),
-  header.bar .tb-annot > form:not(.region-toggle) { display: none; }
+  header.bar .tb-annot > form:not(.region-toggle):not(:has(.tb-annotations)) { display: none; }
+  header.bar .tb-annotations > :not(svg) { display: none; }
 }
 @media (max-width: 899px) { header.bar .live-toggle .tb-kbd { display: none; } }
 

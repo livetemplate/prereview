@@ -52,9 +52,13 @@ func TestE2E_UnderstandPhoneMenu(t *testing.T) {
 				if why := evalStr(t, p, `(document.querySelector('.more-menu button[name="toggleUnderstand"] .menu-why')||{}).textContent||''`); why != "No walkthrough or quiz yet, and no agent to make one" {
 					t.Errorf("disabled reason = %q%s", why, diag())
 				}
-				// Annotations is listed too, disabled with its reason.
-				if why := evalStr(t, p, `(()=>{const b=document.querySelector('.more-menu button[name="toggleCommentList"]');return b&&b.disabled?(b.querySelector('.menu-why')||{}).textContent||'':''})()`); why != "No annotations yet" {
-					t.Errorf("Annotations in the menu: reason = %q, want disabled with No annotations yet%s", why, diag())
+				// Annotations is on the bar, not in the menu: an icon, disabled
+				// with nothing to list (it stays in place, so the bar never shifts).
+				if evalInt(t, p, `document.querySelector('.more-menu button[name="toggleCommentList"]') ? 1 : 0`) == 1 {
+					t.Errorf("Annotations should be on the bar, not in the ⋯ menu%s", diag())
+				}
+				if got := evalStr(t, p, `(()=>{const b=document.querySelector('header.bar button[name="toggleCommentList"]');if(!b)return 'missing';if(!b.checkVisibility())return 'hidden';const w=[...b.children].filter(c=>c.tagName!=='svg'&&c.checkVisibility()).map(c=>c.textContent);return (b.disabled?'disabled':'enabled')+(w.length?' with '+w.join('|'):'')})()`); got != "disabled" {
+					t.Errorf("phone bar Annotations = %q, want a disabled icon with no words%s", got, diag())
 				}
 				return
 			}

@@ -129,11 +129,12 @@ are Markdown files in `~/.config/prereview/shortcuts/`, and whole-file ones go i
 `~/.config/prereview/prompts/` (the format is under `PREREVIEW_SHORTCUTS_DIR` in
 [`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.md#environment)).
 
-**Step through what's open.** While anything is waiting on you (an unresolved
-comment, an undecided suggestion, an unanswered quiz question), a bar at the top
-of the file reads "N open". **‹** and **›** (or <kbd>p</kbd> and <kbd>n</kbd>)
-step through those items in document order across files, opening each one's file
-and scrolling it into view.
+**Step through what's open.** While anything in the open file is waiting on you
+(an unresolved comment, an undecided suggestion, an unanswered quiz question), a
+bar at the top of the file reads "N open". **‹** and **›** (or <kbd>p</kbd> and
+<kbd>n</kbd>) step through those items in document order and scroll each one into
+view. The count is for this file only. To reach the other files, use the file list
+or the Queue.
 
 **Choose what each file shows.** The **Annotations** filter on that bar sets what
 the open file shows: **Open** (the default), **All**, which adds resolved ones

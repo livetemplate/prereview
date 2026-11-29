@@ -1,8 +1,8 @@
 //go:build browser
 
-// End-to-end for #193: one sticky ‹ N / M open › bar steps through every open item
-// (unresolved comment, undecided suggestion, unanswered quiz question) in document
-// order across files, at phone size. Every item arrives after the page has loaded,
+// End-to-end for #193: one sticky ‹ N / M open › bar steps through the open file's
+// open items (unresolved comment, undecided suggestion, unanswered quiz question)
+// in document order, at phone size. It counts that file only. Every item arrives after the page has loaded,
 // so each render is a live update.
 //
 // Run with: go test -tags=browser -run 'TestE2E_AnnotationNav|TestE2E_QuizStepper' ./e2e/...
@@ -76,43 +76,52 @@ func TestE2E_AnnotationNav(t *testing.T) {
 	]`)
 	submitQuiz(t, p, `{"id":"zn","file":"folded.go","questions":[
 	  {"id":"qn","kind":"line","probe":"consequence","prompt":"QN","options":["x","y"],"answer":0,"why":"w","from_line":3,"to_line":3,"side":"new"}]}`)
-	waitNavLabel(t, p, "4 open", "the bar counts the whole review", diag)
+	waitNavLabel(t, p, "2 open", "the bar counts the open file only", diag)
 
 	navStep(t, p, "navNext", diag)
-	waitNavLabel(t, p, "1 / 4 open", "first step", diag)
+	waitNavLabel(t, p, "1 / 2 open", "first step", diag)
 	expectInView(t, p, `.inline-comment`, "the comment", diag)
 	navStep(t, p, "navNext", diag)
-	waitNavLabel(t, p, "2 / 4 open", "second step", diag)
+	waitNavLabel(t, p, "2 / 2 open", "second step", diag)
 	expectInView(t, p, `.inline-suggestion[data-key="sg-near"]`, "the suggestion on line 4", diag)
 
-	// Deciding the current item drops it; next continues from here, not item 1.
+	// Deciding the current item drops it from the count; › stays in app.go.
 	if err := chromedp.Run(p.ctx, chromedp.Click(`.inline-suggestion[data-key="sg-near"] button[name="rejectSuggestion"]`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("reject: %v%s", err, diag())
 	}
-	waitNavLabel(t, p, "3 open", "the decided suggestion leaves the count", diag)
+	waitNavLabel(t, p, "1 open", "the decided suggestion leaves the count", diag)
 	navStep(t, p, "navNext", diag)
-	waitNavLabel(t, p, "2 / 3 open", "next after deciding crosses into folded.go", diag)
-	expectInView(t, p, `.quiz-card[data-key="quiz-qn"] .quiz-card-head`, "the folded.go question", diag)
+	waitNavLabel(t, p, "1 / 1 open", "› wraps within app.go", diag)
+	if got := evalStr(t, p, `document.querySelector('main.viewer .file-head-name')?.title || ''`); got != "app.go" {
+		t.Errorf("› left the open file for %q%s", got, diag())
+	}
 
+	// Another file starts the count over with its own items.
+	p.clickFile("folded.go")
+	waitNavLabel(t, p, "2 open", "folded.go counts its own two items", diag)
 	// n is the keyboard twin of ›.
 	if err := chromedp.Run(p.ctx, chromedp.KeyEvent("n")); err != nil {
 		t.Fatalf("press n: %v", err)
 	}
-	waitNavLabel(t, p, "3 / 3 open", "n steps like ›", diag)
-	expectInView(t, p, `.inline-suggestion[data-key="sg-far"]`, "the folded.go suggestion, inside a fold", diag)
+	waitNavLabel(t, p, "1 / 2 open", "n steps like ›", diag)
+	expectInView(t, p, `.quiz-card[data-key="quiz-qn"] .quiz-card-head`, "the folded.go question", diag)
 	navStep(t, p, "navNext", diag)
-	waitNavLabel(t, p, "1 / 3 open", "› wraps to the first item", diag)
+	waitNavLabel(t, p, "2 / 2 open", "second folded.go step", diag)
+	expectInView(t, p, `.inline-suggestion[data-key="sg-far"]`, "the folded.go suggestion, inside a fold", diag)
+	navStep(t, p, "navPrev", diag)
+	waitNavLabel(t, p, "1 / 2 open", "‹ steps back", diag)
 
 	// The Annotations filter is per file: Comments off on app.go hides its
 	// comment card and drops it as a stop; folded.go's items stay stops.
+	p.clickFile("app.go")
+	waitNavLabel(t, p, "1 open", "back on app.go", diag)
 	p.clickFilterRow("toggleAnnKind", "comment")
-	waitNavLabel(t, p, "2 open", "app.go's comment is no longer a stop", diag)
+	waitNavLabel(t, p, "0 open", "app.go's comment is no longer a stop", diag)
 	if n := evalInt(t, p, `document.querySelectorAll('.inline-comment').length`); n != 0 {
 		t.Errorf("Comments off should hide app.go's comment card, got %d%s", n, diag())
 	}
-	navStep(t, p, "navPrev", diag)
-	waitNavLabel(t, p, "2 / 2 open", "‹ wraps to folded.go's suggestion", diag)
-	expectInView(t, p, `.inline-suggestion[data-key="sg-far"]`, "folded.go's suggestion, its file filter untouched", diag)
+	p.clickFile("folded.go")
+	waitNavLabel(t, p, "2 open", "folded.go's filter is untouched", diag)
 
 	// None on folded.go drops its stops; the bar stays at 0 (#212).
 	p.clickFilterRow("setAnnShow", "none")

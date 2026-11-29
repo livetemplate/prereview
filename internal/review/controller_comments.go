@@ -519,9 +519,10 @@ func (c *PrereviewController) EditComment(state PrereviewState, ctx *livetemplat
 	// Region comments (--external) have no file: skip the git call, and keep
 	// the selected file, which a combined session (#114) returns to.
 	if cm.File != "" {
-		state.SelectedFile = cm.File
 		if diff, err := c.loadDiffCached(state.Base, cm.File); err == nil {
 			c.openFile(&state, cm.File, diff)
+		} else {
+			state.SelectedFile = cm.File
 		}
 	}
 	// Route the composer into the right mode based on the comment's
