@@ -21,6 +21,7 @@ Line references are to v0.29.1.
 | Other web pages in your browser | No | The origin check on WebSocket and HTTP actions (livetemplate v0.25.8 and later, set up at `server.go:138`), and a `SameSite=Strict` cookie (`token.go:93`). |
 | Other users on the machine, and tailnet peers | No | The launch token (`token.go:81`). prereview binds to `127.0.0.1` unless you're on an SSH session with a tailnet (`internal/netaddr/netaddr.go:165`). |
 | The files under review | No | Repo files are served with `Content-Security-Policy: sandbox` and `nosniff` (`server.go:666`). Dot files and file types off the allowlist are refused, by both the requested name and the file it resolves to (`server.go:676`, `server.go:683`). Reads stay inside the review root (`gitdiff/pathguard.go:20`). git treats every path as a literal name (`gitdiff/gitdiff.go:402`). The HTML preview runs in a sandboxed iframe with no access to prereview's origin. |
+| Teammates in a team review | Partly | They need the link, as everyone does. They see and comment on the review, but can't change your Library, skills, checks or session, restore a version, or edit anyone else's comment; the server refuses those actions (`internal/review/person.go`). Their comments don't teach your taste profile. See [Team reviews](#team-reviews). |
 | The site behind `--external` | No | The proxy drops prereview's cookies before forwarding (`internal/proxy/proxy.go:70`), and the proxy port needs the token (`server.go:512`). |
 | GitHub, for updates | Partly | The download is checked against the release's `checksums.txt` (`internal/update/update.go:468`). It is not signed. |
 
@@ -39,6 +40,7 @@ The link prereview prints carries a token: 32 random bytes, new for each launch,
 ## Where it listens
 
 - **Bind address.** `127.0.0.1` by default (`main.go:259`). On an SSH session with a Tailscale address, prereview binds to that address instead (`internal/netaddr/netaddr.go:165`). An explicit `--host` is used as given, including `0.0.0.0`.
+- **Team reviews.** A team review listens where its trust kind is safe, and ignores `--host`: the Tailscale IP for `network`, `127.0.0.1` for `proxy-header` (`team.go`).
 - **Port.** A random free port unless you pass `--port`, or `--public-url` carries one (`main.go:257`).
 - **Allowed origins.** Without `--public-url`, a request must come from the page's own origin. `--public-url` replaces that check with a list: the public URL, the bind address, the tailnet addresses, and on a loopback bind `localhost` and `127.0.0.1` (`internal/netaddr/netaddr.go:216`).
 - **Extra listeners.** `--external` opens a second listener for the proxy (`server.go:504`). The library review is a separate prereview process on its own random port.
@@ -52,13 +54,15 @@ The link prereview prints carries a token: 32 random bytes, new for each launch,
 | The `--external` target | Every request to the proxy port, after the token check | The whole request, including `Authorization` and every cookie except prereview's own | `internal/proxy/proxy.go:70` |
 | `http://<recorded address>/_server-pid` | `--replace`, when the pid in `server.pid` is alive | A GET with a 2-second timeout | `server_pid.go:118` |
 
-No other code opens a connection. git, Vale, the skill sync and the library make no network calls.
+No other code opens a connection. Vale, the skill sync and the library make no network calls. git makes one only for a repo team, as [What prereview runs](#what-prereview-runs) says.
 
 ## What prereview runs
 
 | Program | Purpose | When |
 |---|---|---|
 | `git` | Lists and diffs files: `ls-files`, `diff`, `rev-parse`, `for-each-ref`, `cat-file -e`, `status --porcelain`. Always with `--literal-pathspecs` (`gitdiff/gitdiff.go:402`). A base ref picked in the browser can't start with `-` (`gitdiff/gitdiff.go:224`). | Repo mode |
+| `tailscale whois --json <ip>` | Names the person behind a request in a `network` team review (`internal/netaddr/whois.go`). Answers are cached for a minute per address. | `--identity network`, or a repo team whose kind is `network` |
+| `git ls-remote --symref origin HEAD` | Finds the default branch to read `.prereview-team/` from, when the checkout doesn't know it (`internal/review/teamfiles.go`). This is a network call to your `origin`. | Only when the checkout has a `.prereview-team/` folder and no `origin/HEAD` |
 | `tailscale status --json` | Finds this machine's MagicDNS name for the printed links (`internal/netaddr/netaddr.go:97`) | Any launch on a machine with a 100.64.0.0/10 address |
 | `vale` | Runs the repo's own Vale config (`internal/checks/vale.go:69`) | Only after you click Trust for that repo (`internal/review/controller_checks.go:774`) |
 | Command checks | Runs the `command:` of a check rule on each checked file (`internal/checks/command.go:44`) | Only rules from the built-ins or your own checks folder may run a command (`internal/checks/rule.go:283`). Rules in a reviewed repo are never loaded. |
@@ -73,10 +77,11 @@ prereview never opens a browser. It runs a shell only for the site commands abov
 
 | Location | What | When |
 |---|---|---|
-| `<review folder>/.prereview/`, or `--out` | The review store: `comments.csv`, `server.pid` and `versions/` (snapshots of the files under review). Beside them: the agent's reply, suggestion, question, walkthrough and done files; your decisions and answers; the import inbox and its ledger; your viewed marks and last looks. A single-file review uses `.prereview/files/<name>-<hash>/` beside the file (`store.go:273`). | At launch, and as you and the agent work |
+| `<review folder>/.prereview/`, or `--out` | The review store: `comments.csv`, `server.pid` and `versions/` (snapshots of the files under review). Beside them: the agent's reply, suggestion, question, walkthrough and done files; your decisions and answers; the import inbox and its ledger; your viewed marks and last looks. A single-file review uses `.prereview/files/<name>-<hash>/` beside the file (`store.go:273`). In a team review also: who made each comment (`people.jsonl`), the review's owner (`team.json`), and each teammate's viewed files, last look and quiz answers under `people/<id>/`. | At launch, and as you and the agent work |
 | The reviewed files | Restore version writes the restored contents, or deletes the file if it didn't exist in that version (`internal/review/controller_versions.go:380`). The path must be a file from the review's own list, its folder must be inside the review root, and it must not be a link (`gitdiff/pathguard.go:48`). | Only when you click Restore |
 | The library: `$PREREVIEW_LIBRARY_DIR`, else your config folder's `prereview/` (`internal/library/library.go:37`) | Learnings, sessions, shortcuts, benchmarks, generated skills, your copies of check rules, and the library's own review store. Learning jobs (`learn-jobs.jsonl`), the background learner's heartbeat (`learner.json`), and when you last saw the learnings added for you (`learn-seen.json`). Each running review's printed links, token included, for `prereview links` (`running/*.json`, mode 0600 in a 0700 folder, `links.go`). | As you use the Library, and at launch to record the session. When a review queues a learning job, while a learner waits for one, and when you close the notice. A review's links from its launch until it ends. |
-| `ui-prefs.json` in the same config folder, or `$PREREVIEW_UI_PREFS_PATH` (`store.go:194`) | View settings, and the repos whose Vale config you trusted | When you change a view setting |
+| `ui-prefs.json` in the same config folder, or `$PREREVIEW_UI_PREFS_PATH` (`store.go:194`) | View settings, and the repos whose Vale config you trusted. Each teammate's view settings go to `people/<id>.json` beside it. | When you change a view setting |
+| `settings.yml` beside `ui-prefs.json` | Your login and the names you sign in as (`internal/review/settings.go`) | When you answer or skip the welcome card |
 | Agent folders under `$PREREVIEW_HOME`, else your home folder (`internal/skills/owned.go:22`) | prereview's own skill or command for each agent you installed: `.claude/skills/prereview/`, `.codex/skills/prereview/`, `.agents/skills/prereview/`, `.gemini/commands/`, `.config/opencode/commands/`, `.cursor/rules/`, `.config/prereview/aider/`. Generated `learned-*` skills go into the same agents' skill folders. | `--install-skill`. At every launch, files already installed are refreshed to match the binary (`main.go:408`), unless you've edited them. |
 | Agent memory files under the same home: `.claude/CLAUDE.md`, `.codex/AGENTS.md`, `.gemini/GEMINI.md`, and `.config/opencode/AGENTS.md` when it exists | A block between `<!-- prereview:learned-skills -->` markers telling the agent to use the `learned-*` skills. Text outside the markers is never changed, and a block you edited is left alone. Only where the agent's folder exists. | While you have a learned skill and "Tell agents to use these skills" is on; removed otherwise |
 | `.claude/settings.json` under the same home | One `PostToolUse` hook that runs `prereview check --hook`. The rest of the file keeps its values and order; the previous bytes go to `settings.json.prereview-bak`. Only when `.claude/` exists. | Same as the memory files |
@@ -132,9 +137,19 @@ gopkg.in/yaml.v3 v3.0.1
 
 Two of them are linked but never used at runtime. `minisign` comes in with `minio/selfupdate`; prereview passes no signature verifier. `go-redis` comes in with livetemplate, which only connects to Redis when an app hands it a client, and prereview never does.
 
+## Team reviews
+
+In a team review a trust kind names each person, and prereview believes it (`internal/review/identity.go`):
+
+- **`network` believes tailscaled.** The person is whoever owns the tailnet device the request came from. Anything on this machine that forwards connections to the review breaks that: a reverse proxy, an `ssh -L` tunnel, `--public-url`. Every request it forwards comes from this machine, so it gets in as you. prereview refuses `network` with `--public-url`; it can't see other forwarders.
+- **`proxy-header` believes the header.** The review listens on `127.0.0.1` only, so the header comes from a process on this machine. Your proxy must overwrite the header on every request. Any other local process that has the link can send any name.
+- **The repo can't widen trust.** `.prereview-team/` names the kind and the members, read from the default branch. Who you are comes from your own `settings.yml`; trusted addresses and the bind come from flags and the kind. A repo can name only a header that a known proxy overwrites.
+- **A listed member still needs the link.** `people.yml` decides who may join; the launch token still decides who can reach the review.
+
 ## What is not protected
 
-- **Anyone with the link can drive the review.** The token is the access check. Treat the link like a password: it works until the server stops.
+- **Anyone with the link can drive the review.** The token is the access check. Treat the link like a password: it works until the server stops. In a team review, the trust kind also has to name them.
+- **A forwarder on this machine turns everyone into you** in a `network` team review. See [Team reviews](#team-reviews).
 - **Processes running as you are trusted.** They can read the link from the terminal or the log file it went to, and the review store.
 - **A previewed HTML file can read its files key.** The preview's own scripts can read the key from the page's `<base>` and send it elsewhere. With it, anyone who can reach the server's port can read the repo files prereview would serve (allowlisted types, no dot files) until the server stops. The key doesn't reach the review page, its actions or its socket.
 - **Updates are checked, not signed.** The checksum guards against a corrupt download, not against a compromised release or GitHub account. Updates are off by default.

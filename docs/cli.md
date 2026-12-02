@@ -207,6 +207,9 @@ Full event-schema and comment-field docs: [skill/reference.md](../skill/referenc
 | `--out <dir>` | the review path | Store root — the directory under which the store holding `comments.csv` + the event log is created. Available in **every** mode (defaults to the review path, so repo mode is unchanged when omitted); **required** with `--external`. The resolved store is printed as the `STORE` stdout line, which is what the [subcommands](#subcommands) take as `--out`. |
 | `--agent` | `false` | Run under a coding agent: stream the review queue as JSON events (consume with `prereview watch`) and show the **Queue** (Pause/Resume) + **End session** UI instead of **Quit**. See [Agent mode](#agent-mode---agent). |
 | `--replace` | `false` | prereview refuses to start a second server for the same store (duplicate servers fight over it). `--replace` stops the running one and takes over. Comments auto-save, so nothing is lost. It stops a server only after that server confirms it is the process named in the store's `server.pid`. A server started by an older prereview can't confirm, so stop that one yourself. |
+| `--identity <kind>[:<header>]` | — | Share the review: a team review, where several people comment in one session. The kind says who names each person: `network` or `proxy-header:<header>`. See [Several reviewers in one session](#several-reviewers-in-one-session). |
+| `--solo` | `false` | Keep the review yours alone, even when the repo lists a team. |
+| `--owner <login>` | your login | In a team review, whose taste profile learns from it. Overrides the `login` in your `settings.yml` for this launch. |
 | `--skill` / `--stream` | `false` | **Deprecated aliases of `--agent`** — still enable agent mode, print a deprecation warning. Use `--agent`. |
 
 ### Run-and-exit actions
@@ -448,6 +451,101 @@ Per sandbox:
 
 `--external` can't run behind a one-port proxy: it serves the live site from a
 second, random port. prereview refuses `--external` with `--public-url`.
+
+## Several reviewers in one session
+
+A team review lets several people comment in one session. Each person sees the
+others' comments as they are made, with a login on every card. Your drafts, view
+settings, viewed files and quiz answers stay yours.
+
+A review is yours alone until you share it, so a bare `prereview` works as it
+always has.
+
+### Who you are
+
+The first time you open a review in a browser, a card asks for your GitHub or
+GitLab login and, if you like, the names you sign in as: an email, a tailnet
+login. prereview saves them in `settings.yml` beside your UI prefs file, never in
+a repo. Skip saves a file with no login, so the card doesn't come back.
+
+```yaml
+login: ravi
+identities:
+  - ravi@acme.dev
+```
+
+In a team review you host, a request named with one of your identities is you.
+Only your own comments, replies and decisions teach your taste profile;
+teammates' stay in the review, marked with their login. With no login, nothing in
+a team review teaches a profile, and startup says so. `--owner <login>` overrides
+the login for one launch.
+
+### Start a team review
+
+prereview doesn't take a name from the browser. A trust kind names each person,
+and each kind listens only where that name can't be faked:
+
+| Kind | Who names a person | Listens on |
+|---|---|---|
+| `network` | tailscaled, from the address a request comes from (`tailscale whois`) | this machine's Tailscale IP only |
+| `proxy-header` | a proxy on this machine, in a header it overwrites on every request | `127.0.0.1` only |
+
+On a tailnet, where each teammate's login is their tailnet login:
+
+```bash
+prereview --identity network
+```
+
+Behind a proxy on this machine that signs people in:
+
+```bash
+prereview --identity proxy-header:X-Forwarded-User                     # oauth2-proxy
+prereview --identity proxy-header:Tailscale-User-Login                 # Tailscale Serve
+prereview --identity proxy-header:Cf-Access-Authenticated-User-Email   # Cloudflare Access
+```
+
+Everyone still needs the printed link, which carries the launch token.
+
+`network` can't run with `--public-url`: behind a proxy every request comes from
+the proxy's address. A team review takes no `--host` or `--external`.
+
+### A team in the repo
+
+Commit `.prereview-team/` to the default branch to make every review of a repo a
+team review, with no flag:
+
+```yaml
+# .prereview-team/settings.yml
+identity:
+  kind: network
+```
+
+```yaml
+# .prereview-team/people.yml: each name a kind gives, and the login it means
+people:
+  sara@acme.dev: sara
+  ravi@acme.dev: ravi
+```
+
+With `people.yml`, only the listed people get in, each as their login; anyone
+else gets 403. Without it, anyone the kind names gets in under that name. A repo
+can name only one of the three headers above; `--identity` can name any header.
+
+When the repo's team can't start (no kind, a file that doesn't parse, `--host`,
+`--external`, no tailnet), the review starts as yours alone and stderr says why.
+The same problems with `--identity` stop the launch. `--solo` keeps a review
+yours alone, whatever the repo says.
+
+### What only the host can do
+
+The host is whoever started prereview. Only the host can change the Library,
+skills or checks, end or quit the session, restore a version, or label a judge's
+verdict, and a teammate's page doesn't show those controls. Only a comment's
+author can edit, move or delete it. Your initials in the toolbar open "Who you
+are", which shows your login, how prereview named you, and who hosts.
+
+Startup warns when your own browser wouldn't come in as you: add the name it
+gives to `identities` in your `settings.yml`.
 
 ## Environment
 
