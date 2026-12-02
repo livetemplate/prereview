@@ -173,3 +173,20 @@
 </div>
 {{- end}}
 {{- end -}}
+
+{{define "welcomeCard" -}}
+{{- /* W1 D16: the first time a review opens, ask who you are and save it in
+     your own settings.yml. Only in a team of 1, where whoever is here is the
+     host. Skip saves a file with no login, so the card doesn't come back. */ -}}
+{{- if .ShowWelcome}}
+<div class="skill-notice welcome-card" role="region" aria-labelledby="welcome-title" data-key="welcome">
+  <form method="POST" class="welcome-form">
+    <strong id="welcome-title">Who are you?</strong>
+    <p>When you share a review, only your own comments teach your taste profile. prereview saves this in your settings, not in the repo.</p>
+    <label>Your GitHub or GitLab login <input type="text" name="login" autocomplete="username" placeholder="ravi"></label>
+    <label>Names you sign in as, one per line (optional) <textarea name="identities" rows="2" placeholder="ravi@acme.dev"></textarea></label>
+    <div class="welcome-actions"><button type="submit" name="saveWelcome">Save</button><button type="submit" name="skipWelcome" class="secondary outline">Skip</button></div>
+  </form>
+</div>
+{{- end}}
+{{- end -}}

@@ -1025,7 +1025,7 @@
 {{template "moreMenu" $}}
 
 
-<div class="banner-slot" data-key="banners">{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
+<div class="banner-slot" data-key="banners">{{template "statusBanners" $}}{{template "skillNotice" $}}{{template "welcomeCard" $}}</div>
 
 
 <div class="drawer-backdrop{{if .FileDrawerOpen}} open{{end}}" data-key="drawer-backdrop" lvt-on:click="closeFiles" aria-label="Close file list"></div>
@@ -1888,6 +1888,17 @@
     {{if $.CanExplain}}{{template "explainButton" $}}{{else}}<p><small>Run prereview with <code>--agent</code> to ask an agent for one.</small></p>{{end}}
   </div>
 {{end}}
+=== welcomeCard ===
+{{if .ShowWelcome}}
+<div class="skill-notice welcome-card" role="region" aria-labelledby="welcome-title" data-key="welcome">
+  <form method="POST" class="welcome-form">
+    <strong id="welcome-title">Who are you?</strong>
+    <p>When you share a review, only your own comments teach your taste profile. prereview saves this in your settings, not in the repo.</p>
+    <label>Your GitHub or GitLab login <input type="text" name="login" autocomplete="username" placeholder="ravi"></label>
+    <label>Names you sign in as, one per line (optional) <textarea name="identities" rows="2" placeholder="ravi@acme.dev"></textarea></label>
+    <div class="welcome-actions"><button type="submit" name="saveWelcome">Save</button><button type="submit" name="skipWelcome" class="secondary outline">Skip</button></div>
+  </form>
+</div>{{end}}
 === workQueue ===
   <div class="tb-dropdown queue-dropdown{{if .AgentPaused}} is-paused{{end}}" lvt-el:toggleClass:on:click="open" lvt-el:removeClass:on:click-away="open">
     <button type="button" id="queue-trigger-{{.EnqueueTick}}" class="contrast tb-dropdown-trigger queue-trigger{{if .AgentWorking}} is-working{{end}}{{if .AgentPaused}} is-paused{{end}}" aria-haspopup="menu" aria-label="Queue" title="{{if .AgentPaused}}Batching — comments held, not sent. {{end}}Work queue: queued, blocked, worked-on, drafts; Pause/Resume + End session inside">{{if .AgentPaused}}<span class="queue-paused-dot" aria-hidden="true">⏸</span>{{else}}{{if .AgentPhase}}<span class="agent-dot is-{{.AgentPhase}}" aria-hidden="true"></span>{{end}}{{end}}<span class="queue-icon">{{template "iconQueue"}}</span><span class="tb-label">Queue</span>{{if .AwaitingReplyCount}}<span class="q-num q-awaiting-reply" title="your replies still awaiting the agent (whole review)">{{.AwaitingReplyCount}}</span>{{end}}{{if .HasQueue}}<span class="queue-counts">{{if .AwaitingApplyCount}}<span class="q-num q-awaiting" title="accepted, not yet applied to the file">{{.AwaitingApplyCount}}</span> · {{end}}<span class="q-num q-queued">{{.QueuedCount}}</span>{{if .BlockedCount}} · <span class="q-num q-blocked" title="anchor gone — needs re-anchoring before the agent can act">{{.BlockedCount}}</span>{{end}}{{if .AnsweredCount}} · <span class="q-num q-answered" title="the agent replied with no edit — read its answer, then resolve or reply">{{.AnsweredCount}}</span>{{end}}{{if .DoneCount}} · <span class="q-num q-done">{{.DoneCount}}</span>{{end}}{{if .DraftCount}} · <span class="q-num q-draft">{{.DraftCount}}</span>{{end}}</span>{{end}}{{template "iconChevronDown"}}</button>

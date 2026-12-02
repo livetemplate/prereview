@@ -15,7 +15,28 @@ import (
 type teamOptions struct {
 	identity string // --identity <kind>[:<header>]
 	solo     bool   // --solo: a team of 1, whatever the repo says
-	owner    string // --owner: the host's platform login
+	owner    string // --owner, else the login in your settings.yml (D16)
+	// mine are your identities from settings.yml: in a team review a request
+	// named with one is you, the owner.
+	mine []string
+	// settingsPath is your settings.yml, named in the startup notes.
+	settingsPath string
+}
+
+// withOwnSettings fills the owner and your identities from your settings.yml.
+// --owner overrides the login for one launch. A malformed file is reported and
+// read as empty: a missing login costs learning, never the launch.
+func (o teamOptions) withOwnSettings(path string) (teamOptions, string) {
+	o.settingsPath = path
+	s, _, err := review.LoadOwnSettings(path)
+	if o.owner == "" {
+		o.owner = s.Login
+	}
+	o.mine = s.Identities
+	if err != nil {
+		return o, "prereview: your settings can't be read, so no login or identities apply: " + err.Error()
+	}
+	return o, ""
 }
 
 // check refuses what resolveTeam can't see: --solo against --identity, and
@@ -98,6 +119,10 @@ func resolveTeam(whois func(ip string) (string, error), repo string, noGit bool,
 		return solo("a team review can't annotate a live site yet, so it can't take --external")
 	}
 
+	// hostRaw is how the kind names this host, when it can know: the network
+	// kind asks tailscaled about this host's own address.
+	var hostRaw string
+
 	// Each kind is safe on exactly one bind (D3).
 	bind := "127.0.0.1"
 	if kind.Bind() == review.BindTailnet {
@@ -115,7 +140,8 @@ func resolveTeam(whois func(ip string) (string, error), repo string, noGit bool,
 		// Ask about this host once now: a missing CLI or a stopped tailscaled
 		// fails here, not as a 403 on every page load. A tagged host has no
 		// user, and that answer is fine.
-		if _, err := whois(tsIP); err != nil && !errors.Is(err, netaddr.ErrNoUser) {
+		var err error
+		if hostRaw, err = whois(tsIP); err != nil && !errors.Is(err, netaddr.ErrNoUser) {
 			return solo(fmt.Sprintf("identity kind network can't ask tailscaled who people are: %v", err))
 		}
 	}
@@ -124,11 +150,45 @@ func resolveTeam(whois func(ip string) (string, error), repo string, noGit bool,
 	if len(logins) > 0 {
 		who = fmt.Sprintf("%d members, from %s", len(logins), review.PeopleFile)
 	}
+	people := review.NewPeople(kind, o.owner, logins, o.mine)
 	owner := o.owner
 	if owner == "" {
-		owner = "not set"
+		owner = "not set, so no comment here teaches your personal profile (set login in " + o.settingsPath + ")"
 	}
 	note := fmt.Sprintf("prereview: team review: people are named by %s (%s, from %s); %s; bound to %s; owner %s",
 		kind.Describe(), kind.Name(), source, who, bind, owner)
-	return team{people: review.NewPeople(kind, o.owner, logins), bind: bind, note: note}, nil
+	if warn := hostWarning(people, logins, hostRaw, o); warn != "" {
+		note += "\nprereview: warning: " + warn
+	}
+	return team{people: people, bind: bind, note: note}, nil
+}
+
+// hostWarning says when the host won't come in as the owner (P4 audit): the
+// host is named like everyone else, so an identity nothing maps to the owner
+// gets in as a teammate or gets 403. hostRaw is this host's name when the kind
+// can know it; otherwise the check is that something maps to the owner at all.
+func hostWarning(people *review.People, logins map[string]string, hostRaw string, o teamOptions) string {
+	if o.owner == "" {
+		return ""
+	}
+	fix := "add it to identities in " + o.settingsPath
+	if hostRaw != "" {
+		switch got := people.Login(hostRaw); {
+		case got == o.owner:
+			return ""
+		case got == "":
+			return fmt.Sprintf("this host is named %s, which gets 403 here: %s", hostRaw, fix)
+		default:
+			return fmt.Sprintf("this host is named %s, which comes in as %s, not as the owner %s: %s", hostRaw, got, o.owner, fix)
+		}
+	}
+	if len(o.mine) > 0 {
+		return ""
+	}
+	for _, login := range logins {
+		if strings.EqualFold(login, o.owner) {
+			return ""
+		}
+	}
+	return fmt.Sprintf("nothing names you as the owner %s, so your browser comes in as a teammate or gets 403: add the name you sign in as to identities in %s", o.owner, o.settingsPath)
 }

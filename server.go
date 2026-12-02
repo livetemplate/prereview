@@ -60,6 +60,11 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// A review is a team of 1 until its repo lists members or --identity names a
 	// trust kind (W1 D1). A team review binds where its kind is safe (D3).
 	tsIP, magicDNS := netaddr.TailscaleIPv4()
+	settingsPath := review.OwnSettingsPath(uiPrefsPath())
+	teamOpts, settingsWarn := teamOpts.withOwnSettings(settingsPath)
+	if settingsWarn != "" {
+		fmt.Fprintln(os.Stderr, settingsWarn)
+	}
 	tm, err := resolveTeam(netaddr.Whois, absRepo, tgt.NoGit, teamOpts, explicitHost, externalURL, publicURL, tsIP)
 	if err != nil {
 		return err
@@ -204,6 +209,8 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		CSVPath:      csvPath,
 		UIPrefsPath:  uiPrefsPath(),
 		Owner:        people.OwnerLogin(),
+		TeamReview:   people != nil,
+		SettingsPath: settingsPath,
 		PromptsDir:   userPromptsDir(),
 		QuizzesDir:   userQuizzesDir(),
 		ExplainDir:   userExplainDir(),

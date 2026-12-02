@@ -17,6 +17,7 @@ import (
 // benchmarks, the checks folder, host settings and reviewed files, or end the
 // session. Each starts with c.hostOnly.
 var hostOnlyActions = strings.Fields(`
+	SaveWelcome SkipWelcome
 	AddBenchmarkCase ApproveAndEnd CopyCheckToUserFolder CreateBenchmark CreateSkill
 	DismissLearned DismissPastReviews DismissSkillNotice DismissSkillScope EndSession
 	ForgetImport HideShortcut ImportSkill LabelJudgment LearningAction Quit ReadPastReviews

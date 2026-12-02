@@ -40,6 +40,14 @@ type PrereviewController struct {
 	// (person.go).
 	Owner string
 
+	// TeamReview is true when the review is shared (people are named by a
+	// trust kind), false for a team of 1.
+	TeamReview bool
+
+	// SettingsPath is your own settings.yml (settings.go), "" when durable
+	// prefs are off. With no file yet, a team of 1 shows the welcome card.
+	SettingsPath string
+
 	// NoGit is true when the path was a single file or a directory with no
 	// .git: the file list and per-file diff are synthesized from the
 	// filesystem (gitdiff.ListFilesNoGit / LoadDiffNoGit) instead of git,
@@ -487,6 +495,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// external short-circuit so themed external-mode sessions pick up the scheme.
 	c.applyUIPrefs(&state)
 	c.applyViewed(&state)
+	state.ShowWelcome = c.welcomeDue()
 
 	// Overlay the agent's per-comment "worked on" markers (.prereview/
 	// processed.jsonl) onto the just-loaded comments — before the external

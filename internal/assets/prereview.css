@@ -3172,6 +3172,13 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
 .skill-notice li { margin: 0; list-style: disc; }
 .skill-notice p { margin: 0.2rem 0 0; }
 .skill-notice code { font-size: 0.75rem; overflow-wrap: anywhere; }
+/* W1 D16: the welcome card reuses the skill-notice box. */
+.welcome-form { display: flex; flex-direction: column; gap: 0.4rem; margin: 0; flex: 1; }
+.welcome-form p { margin: 0; }
+.welcome-form label { display: flex; flex-direction: column; gap: 0.2rem; margin: 0; font-size: 0.8rem; }
+.welcome-form input, .welcome-form textarea { margin: 0; font-size: 0.85rem; }
+.welcome-actions { display: flex; gap: 0.5rem; }
+.welcome-actions button { margin: 0; padding: 0.3rem 0.9rem; font-size: 0.85rem; width: auto; }
 /* #198 "edits settling" notice: the refresh slot's look, muted (dashed, no
    button) — a status line, not something to act on yet. */
 .edits-settling-prompt {

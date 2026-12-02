@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -235,5 +236,82 @@ func TestProxyHeader_MissingHeader403(t *testing.T) {
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("with the header and token: %d, want the token guard's 303", rec.Code)
+	}
+}
+
+// The host's own identities (settings.yml, D16) name the owner: such a request
+// gets in with no people.yml entry, and beats an entry that maps it elsewhere.
+// They count only when there is an owner.
+func TestTeam_HostIdentities(t *testing.T) {
+	logins := map[string]string{"sara@acme.dev": "sara", "ravi@work.dev": "sara"}
+	p := review.NewPeople(review.ProxyHeader{Header: "X-Forwarded-User"}, "ravi", logins, []string{"ravi@work.dev", "Ravi@Gmail.com"})
+	for raw, want := range map[string]string{"ravi@work.dev": "ravi", "ravi@gmail.com": "ravi", "sara@acme.dev": "sara", "eve@acme.dev": ""} {
+		if got := p.Login(raw); got != want {
+			t.Errorf("Login(%q) = %q, want %q", raw, got, want)
+		}
+	}
+	if got := review.NewPeople(review.ProxyHeader{Header: "X-Forwarded-User"}, "", logins, []string{"ravi@gmail.com"}).Login("ravi@gmail.com"); got != "" {
+		t.Errorf("no owner: Login = %q, want identities ignored", got)
+	}
+}
+
+// Startup warns when the host won't come in as the owner, and says when no
+// login is set (P4 audit).
+func TestTeam_HostWarning(t *testing.T) {
+	network := func(o teamOptions) string {
+		t.Helper()
+		o.identity, o.settingsPath = "network", "/home/ravi/.config/prereview/settings.yml"
+		tm, err := resolveTeam(stubWhois("ravi@tailnet", nil), t.TempDir(), true, o, false, "", "", tailnetIP)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tm.note
+	}
+	if note := network(teamOptions{owner: "ravi"}); !strings.Contains(note, "this host is named ravi@tailnet, which comes in as ravi@tailnet, not as the owner ravi") {
+		t.Errorf("host not mapped: %s", note)
+	}
+	if note := network(teamOptions{owner: "ravi", mine: []string{"ravi@tailnet"}}); strings.Contains(note, "warning") {
+		t.Errorf("host is one of your identities: %s", note)
+	}
+	if note := network(teamOptions{}); !strings.Contains(note, "owner not set, so no comment here teaches your personal profile") || strings.Contains(note, "warning") {
+		t.Errorf("no login: %s", note)
+	}
+
+	proxy := func(files map[string]string, o teamOptions) string {
+		t.Helper()
+		tm, err := resolveTeam(stubWhois("", nil), teamRepo(t, files), false, o, false, "", "", tailnetIP)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tm.note
+	}
+	strangers := map[string]string{"settings.yml": proxySetting, "people.yml": "people:\n  sara@acme.dev: sara\n"}
+	if note := proxy(strangers, teamOptions{owner: "ravi"}); !strings.Contains(note, "nothing names you as the owner ravi") {
+		t.Errorf("proxy, nobody maps to the owner: %s", note)
+	}
+	if note := proxy(fullTeam, teamOptions{owner: "ravi"}); strings.Contains(note, "warning") {
+		t.Errorf("people.yml maps ravi: %s", note)
+	}
+}
+
+// Your settings give the owner and identities; --owner overrides the login, and
+// a file that can't be read is reported, not fatal.
+func TestTeam_OwnSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.yml")
+	if err := os.WriteFile(path, []byte("login: ravi\nidentities: [ravi@acme.dev]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	o, warn := teamOptions{}.withOwnSettings(path)
+	if o.owner != "ravi" || len(o.mine) != 1 || warn != "" {
+		t.Fatalf("from settings: %+v, %q", o, warn)
+	}
+	if o, _ := (teamOptions{owner: "boss"}).withOwnSettings(path); o.owner != "boss" || len(o.mine) != 1 {
+		t.Fatalf("--owner: %+v, want it to override the login only", o)
+	}
+	if err := os.WriteFile(path, []byte("login: [unclosed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if o, warn := (teamOptions{}).withOwnSettings(path); o.owner != "" || !strings.Contains(warn, "can't be read") {
+		t.Fatalf("malformed: %+v, %q", o, warn)
 	}
 }

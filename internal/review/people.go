@@ -29,15 +29,26 @@ type People struct {
 	// logins maps a lower-cased raw identity to a platform login
 	// (.prereview-team/people.yml). Non-empty means members only.
 	logins map[string]string
+	// mine are the host's own identities (settings.yml, D16), lower-cased: a
+	// request named with one is the owner, whatever people.yml says.
+	mine map[string]bool
 }
 
 // NewPeople builds the identity config. logins comes from people.yml and may be
-// nil; its keys are matched without regard to case.
-func NewPeople(kind IdentityKind, owner string, logins map[string]string) *People {
-	p := &People{Kind: kind, Owner: owner, logins: make(map[string]string, len(logins))}
+// nil; mine are the host's own identities, which name the owner. Both match
+// without regard to case, and mine count only when there is an owner.
+func NewPeople(kind IdentityKind, owner string, logins map[string]string, mine []string) *People {
+	p := &People{Kind: kind, Owner: owner, logins: make(map[string]string, len(logins)), mine: map[string]bool{}}
 	for k, v := range logins {
 		if login := strings.TrimSpace(v); login != "" {
 			p.logins[strings.ToLower(strings.TrimSpace(k))] = login
+		}
+	}
+	if owner != "" {
+		for _, id := range mine {
+			if id = strings.TrimSpace(id); id != "" {
+				p.mine[strings.ToLower(id)] = true
+			}
 		}
 	}
 	return p
@@ -63,8 +74,8 @@ var errNoPerson = errors.New("prereview: request names no member of this team re
 // wordDecoder decodes RFC 2047 values; it holds no state, so one is shared.
 var wordDecoder mime.WordDecoder
 
-// Login turns a raw identity into the person's id: their platform login when
-// people.yml maps it, else the identity itself when the team lists no members.
+// Login turns a raw identity into the person's id: the owner's login when it is
+// one of the host's identities, their platform login when people.yml maps it, else the identity itself when the team lists no members.
 // Tailscale Serve Q-encodes a non-ASCII login (RFC 2047), so the value is
 // decoded first. "" means no person: an empty identity, one people.yml doesn't
 // list, or, with no list, one equal to the owner's login. The kind's names and
@@ -77,6 +88,9 @@ func (p *People) Login(raw string) string {
 	}
 	if v == "" {
 		return ""
+	}
+	if p.mine[strings.ToLower(v)] {
+		return p.Owner // the host's own settings win over people.yml
 	}
 	if login, ok := p.logins[strings.ToLower(v)]; ok {
 		return login

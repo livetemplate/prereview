@@ -82,7 +82,7 @@ func TestPeopleMap_ProxyToLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := NewPeople(ProxyHeader{Header: "Tailscale-User-Login"}, "owner", logins)
+	p := NewPeople(ProxyHeader{Header: "Tailscale-User-Login"}, "owner", logins, nil)
 	if !p.MembersOnly() {
 		t.Fatal("people.yml lists members, so only they may join")
 	}
@@ -105,7 +105,7 @@ func TestPeopleMap_ProxyToLogin(t *testing.T) {
 // under their raw identity, except one equal to the host's login: the kind's
 // names and the platform's logins are different namespaces.
 func TestPeople_NoMemberList(t *testing.T) {
-	p := NewPeople(ProxyHeader{Header: "Tailscale-User-Login"}, "ravi", nil)
+	p := NewPeople(ProxyHeader{Header: "Tailscale-User-Login"}, "ravi", nil, nil)
 	for raw, want := range map[string]string{
 		"kim@acme.dev":                   "kim@acme.dev",
 		"=?utf-8?q?j=C3=B6rg@acme.dev?=": "jörg@acme.dev", // Tailscale Serve's RFC 2047 encoding
@@ -119,7 +119,7 @@ func TestPeople_NoMemberList(t *testing.T) {
 }
 
 func TestPeople_RequireAndIdentify(t *testing.T) {
-	p := NewPeople(ProxyHeader{Header: "Tailscale-User-Login"}, "ravi", nil)
+	p := NewPeople(ProxyHeader{Header: "Tailscale-User-Login"}, "ravi", nil, nil)
 	reached := ""
 	h := p.Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reached, _ = p.Identify(r)

@@ -61,7 +61,7 @@ func TestNetworkIdentity(t *testing.T) {
 		t.Fatalf("after a failure: %q in %d lookups, want the failure not cached", got, calls["100.64.0.5"])
 	}
 
-	p := NewPeople(k, "", nil)
+	p := NewPeople(k, "", nil, nil)
 	h := p.Require(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, fromAddr("100.64.0.9:1"))

@@ -492,6 +492,10 @@ type PrereviewState struct {
 	Quizzes     []Quiz                `json:"quizzes"`
 	QuizAnswers map[string]QuizAnswer `json:"quiz_answers"`
 
+	// ShowWelcome shows the welcome card that asks who you are (W1 D16): set on
+	// Mount for a team of 1 with no settings file.
+	ShowWelcome bool `json:"show_welcome"`
+
 	// QuestionSets are the agent's questions (.prereview/questions.jsonl) and
 	// QuestionAnswers the reviewer's picks keyed questionAnswerKey; QuestionsDone
 	// holds the sets the agent marked done (processed.jsonl). Re-read like
