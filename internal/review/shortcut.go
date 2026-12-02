@@ -248,8 +248,8 @@ func (c *PrereviewController) UseShortcut(state PrereviewState, ctx *livetemplat
 		state.DraftBody = typed + "\n\n" + state.Shortcuts[i].Body
 	}
 	state.ComposerNonce++
-	if c.LibraryDir != "" && c.ownsFiles(state.Person) { // ranks the host's own chips
-		if err := library.RecordShortcutUse(c.LibraryDir, slug); err != nil {
+	if dir := c.libraryDir(state.Person); dir != "" {
+		if err := library.RecordShortcutUse(dir, slug); err != nil {
 			slog.Warn("record shortcut use", "err", err)
 		}
 	}

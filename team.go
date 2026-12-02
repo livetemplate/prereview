@@ -157,7 +157,7 @@ func resolveTeam(whois func(ip string) (string, error), repo string, noGit bool,
 	}
 	note := fmt.Sprintf("prereview: team review: people are named by %s (%s, from %s); %s; bound to %s; owner %s",
 		kind.Describe(), kind.Name(), source, who, bind, owner)
-	if warn := hostWarning(people, logins, hostRaw, o); warn != "" {
+	if warn := hostWarning(people, hostRaw, o); warn != "" {
 		note += "\nprereview: warning: " + warn
 	}
 	return team{people: people, bind: bind, note: note}, nil
@@ -167,7 +167,7 @@ func resolveTeam(whois func(ip string) (string, error), repo string, noGit bool,
 // host is named like everyone else, so an identity nothing maps to the owner
 // gets in as a teammate or gets 403. hostRaw is this host's name when the kind
 // can know it; otherwise the check is that something maps to the owner at all.
-func hostWarning(people *review.People, logins map[string]string, hostRaw string, o teamOptions) string {
+func hostWarning(people *review.People, hostRaw string, o teamOptions) string {
 	if o.owner == "" {
 		return ""
 	}
@@ -182,13 +182,8 @@ func hostWarning(people *review.People, logins map[string]string, hostRaw string
 			return fmt.Sprintf("this host is named %s, which comes in as %s, not as the owner %s: %s", hostRaw, got, o.owner, fix)
 		}
 	}
-	if len(o.mine) > 0 {
+	if people.NamesOwner() {
 		return ""
-	}
-	for _, login := range logins {
-		if strings.EqualFold(login, o.owner) {
-			return ""
-		}
 	}
 	return fmt.Sprintf("nothing names you as the owner %s, so your browser comes in as a teammate or gets 403: add the name you sign in as to identities in %s", o.owner, o.settingsPath)
 }

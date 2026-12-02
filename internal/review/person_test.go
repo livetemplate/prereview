@@ -19,7 +19,7 @@ import (
 // runs: their trusted Vale configs are ignored and they can't trust one.
 func TestPrefs_PerPerson(t *testing.T) {
 	dir := t.TempDir()
-	c := &PrereviewController{UIPrefsPath: filepath.Join(dir, "ui-prefs.json"), Owner: "ravi", RepoPath: "/repo"}
+	c := &PrereviewController{UIPrefsPath: filepath.Join(dir, "ui-prefs.json"), People: hostedBy("ravi"), RepoPath: "/repo"}
 	c.savePrefs(PrereviewState{Person: "Ravi", SchemeName: "gruvbox", DisabledChecks: []string{"passive"}})
 	c.savePrefs(PrereviewState{Person: "sara", SchemeName: "catppuccin", TrustedVale: []string{"/repo"}})
 
@@ -54,7 +54,7 @@ func TestPrefs_PerPerson(t *testing.T) {
 // tab never loaded.
 func TestDrafts_OnlyAuthorSees(t *testing.T) {
 	c, _, _ := newStreamController(t)
-	c.Owner = "ravi"
+	c.People = hostedBy("ravi")
 	draft := func(id, author string) Comment {
 		cm := regionComment(id, "draft "+id)
 		cm.Draft, cm.Author = true, author
@@ -110,7 +110,7 @@ func TestDrafts_OnlyAuthorSees(t *testing.T) {
 // team of 1 share today's file.
 func TestViewed_PerPerson(t *testing.T) {
 	c, state := explainFixture(t)
-	c.Owner = "ravi"
+	c.People = hostedBy("ravi")
 	state.Person = "sara"
 	state, err := c.ToggleViewed(state, checksCtx("toggleViewed", map[string]interface{}{"path": "b.go"}))
 	if err != nil {
@@ -134,7 +134,7 @@ func TestViewed_PerPerson(t *testing.T) {
 // Each person answers for themselves, and the agent's snapshot has one result
 // per person who took the quiz, naming them. Nobody taking it is one result.
 func TestQuiz_PerPerson(t *testing.T) {
-	c := &PrereviewController{CSVPath: filepath.Join(t.TempDir(), "comments.csv"), Owner: "ravi"}
+	c := &PrereviewController{CSVPath: filepath.Join(t.TempDir(), "comments.csv"), People: hostedBy("ravi")}
 	answer := func(person, choice string) {
 		t.Helper()
 		st := headQuizState()
@@ -181,7 +181,7 @@ func soloTaker(s PrereviewState) []QuizTaker { return []QuizTaker{{Answers: s.Qu
 // no author is the owner's, and the cards hide Edit and Delete on the rest.
 func TestComments_OnlyAuthorChanges(t *testing.T) {
 	c, _, _ := newStreamController(t)
-	c.Owner = "ravi"
+	c.People = hostedBy("ravi")
 	by := func(id, author string) Comment { cm := regionComment(id, "note "+id); cm.Author = author; return cm }
 	if err := c.persist([]Comment{by("s", "sara"), by("r", "ravi"), by("old", "")}); err != nil {
 		t.Fatal(err)
@@ -237,7 +237,7 @@ func TestComments_OnlyAuthorChanges(t *testing.T) {
 // controls and notices; the host's tab sees them.
 func TestTeammate_HostControls(t *testing.T) {
 	c, _, _ := newStreamController(t)
-	c.Owner, c.TeamReview, c.TeamKind = "ravi", true, "your tailnet login"
+	c.People = hostedBy("ravi")
 	c.SkillSyncs = []skills.ClientSync{{Name: "claude"}}
 	mount := func(person string) PrereviewState {
 		t.Helper()
@@ -248,7 +248,7 @@ func TestTeammate_HostControls(t *testing.T) {
 		return st
 	}
 	sara, ravi := mount("sara.lee@acme.dev"), mount("Ravi")
-	if !sara.Teammate() || sara.IsHost || sara.SkillNotice != nil || sara.TeamOwner != "ravi" || sara.TeamKind != "your tailnet login" {
+	if !sara.Teammate() || sara.IsHost || sara.SkillNotice != nil || sara.TeamOwner != "ravi" || sara.TeamKind != "the X-Forwarded-User header your proxy sets" {
 		t.Errorf("sara: teammate %v host %v notice %v owner %q kind %q", sara.Teammate(), sara.IsHost, sara.SkillNotice, sara.TeamOwner, sara.TeamKind)
 	}
 	if ravi.Teammate() || !ravi.IsHost || ravi.SkillNotice == nil {
@@ -260,4 +260,9 @@ func TestTeammate_HostControls(t *testing.T) {
 	if v := sara.verdictView("a.md", checks.Result{ID: "j"}); v.CanLabel {
 		t.Error("a teammate can label the host's judges")
 	}
+}
+
+// hostedBy is a team review that owner hosts, behind a proxy-header kind.
+func hostedBy(owner string) *People {
+	return NewPeople(ProxyHeader{Header: "X-Forwarded-User"}, owner, nil, nil)
 }

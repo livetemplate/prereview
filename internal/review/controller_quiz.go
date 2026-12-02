@@ -234,7 +234,7 @@ type QuizTaker struct {
 // quizTakers reads everyone's answers for the agent's snapshot (W1 D9): the
 // owner's (or a team of 1's) in the store, then each teammate's under people/.
 func (c *PrereviewController) quizTakers() []QuizTaker {
-	takers := []QuizTaker{{Person: c.Owner, Answers: loadQuizAnswers(c.quizAnswersPath(""))}}
+	takers := []QuizTaker{{Person: c.owner(), Answers: loadQuizAnswers(c.quizAnswersPath(""))}}
 	dirs, _ := filepath.Glob(filepath.Join(c.peopleDir(), "*", QuizAnswersFileName))
 	for _, path := range dirs {
 		if answers := loadQuizAnswers(path); len(answers) > 0 {

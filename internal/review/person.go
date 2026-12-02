@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,11 +32,25 @@ func personID(login string) string {
 // ownsFiles reports whether person reads and writes today's files: nobody is
 // named in a team of 1, and the owner of a team review is the host.
 func (c *PrereviewController) ownsFiles(person string) bool {
-	return person == "" || sameLogin(person, c.Owner)
+	return person == "" || sameLogin(person, c.owner())
 }
 
-// errHostOnly refuses a teammate an action that belongs to the host (see
-// hostOnlyActions in actions_test.go).
+// HostOnlyActions are the actions that write what belongs to the host (the
+// Library, skills, benchmarks, the checks folder, host settings and reviewed
+// files) or end the session. Each starts with hostOnly, a teammate's page shows
+// none of them, and TestActions_HostOnly holds every other action to a list.
+var HostOnlyActions = []string{
+	"AddBenchmarkCase", "ApproveAndEnd", "CopyCheckToUserFolder", "CreateBenchmark",
+	"CreateSkill", "DismissLearned", "DismissPastReviews", "DismissSkillNotice",
+	"DismissSkillScope", "EndSession", "ForgetImport", "HideShortcut", "ImportSkill",
+	"LabelJudgment", "LearningAction", "Quit", "ReadPastReviews", "RegenerateSkill",
+	"RestoreRuleVersion", "RestoreSkillVersion", "RestoreVersion", "RunBenchmark",
+	"SaveLearning", "SaveWelcome", "ShowShortcut", "SkipWelcome", "ToggleAgentPointers",
+	"ToggleAutoAccept", "ToggleAutoLearn", "ToggleCheckEnabled", "TrustVale", "UndoLearned",
+}
+
+// errHostOnly refuses a teammate an action that belongs to the host
+// (HostOnlyActions).
 var errHostOnly = errors.New("only the host can do this")
 
 // hostOnly is the one gate on every host-only action.
@@ -44,6 +59,20 @@ func (c *PrereviewController) hostOnly(state PrereviewState) error {
 		return errHostOnly
 	}
 	return nil
+}
+
+// owner is the host's login in a team review, "" in a team of 1 or with no
+// login.
+func (c *PrereviewController) owner() string { return c.People.OwnerLogin() }
+
+// libraryDir is the library person's actions may write to: the host's, and
+// none for a teammate, whose clicks mustn't change the host's learnings or
+// shortcut ranks.
+func (c *PrereviewController) libraryDir(person string) string {
+	if c.ownsFiles(person) {
+		return c.LibraryDir
+	}
+	return ""
 }
 
 // storeFile is the path of one of person's files in the store.
@@ -79,12 +108,29 @@ func (c *PrereviewController) applyPerson(state *PrereviewState) {
 	if state.Person == "" {
 		return // a team of 1: every comment is yours
 	}
-	state.Comments = slices.DeleteFunc(state.Comments, func(cm Comment) bool {
-		return cm.Draft && !state.mine(cm)
-	})
-	for i := range state.Comments {
-		state.Comments[i].NotMine = !state.mine(state.Comments[i])
+	kept := state.Comments[:0]
+	for _, cm := range state.Comments {
+		if cm.NotMine = !state.mine(cm); !cm.NotMine || !cm.Draft {
+			kept = append(kept, cm)
+		}
 	}
+	state.Comments = kept
+}
+
+// ownComment finds comment id for an action that changes it, refusing one this
+// tab's person didn't make.
+func ownComment(state PrereviewState, action, id string) (int, error) {
+	if id == "" {
+		return -1, fmt.Errorf("%s: missing id", action)
+	}
+	idx := slices.IndexFunc(state.Comments, func(cm Comment) bool { return cm.ID == id })
+	if idx < 0 {
+		return -1, fmt.Errorf("%s: id %s not found", action, id)
+	}
+	if !state.mine(state.Comments[idx]) {
+		return -1, errNotYours
+	}
+	return idx, nil
 }
 
 // Teammate reports whether this tab is a teammate's in a team review: then the

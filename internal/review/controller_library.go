@@ -45,7 +45,7 @@ func (c *PrereviewController) applyLibrary(state *PrereviewState) {
 	ls := c.learnings()
 	onLearnings := state.ShowLibrary && state.libraryTab() == libTabLearnings
 	state.LearnAdded = nil
-	if !onLearnings && c.LibraryDir != "" && !state.Teammate() { // hidden while Learnings shows, back after; the host's
+	if !onLearnings && c.libraryDir(state.Person) != "" { // hidden while Learnings shows, back after
 		state.LearnAdded = addedSince(ls, library.LearnSeenAt(c.LibraryDir))
 	}
 	state.LearnNew = len(state.LearnAdded)
@@ -119,9 +119,8 @@ func pinLearnStatus(state *PrereviewState, ls []library.Learning) {
 // seeIfShown marks the added learnings seen when the Learnings tab now shows
 // them: the Accepted chip, every scope. It lands there when nothing is
 // proposed; while something is, it opens on Proposed and the notice stays.
-// Only the host marks them: the learnings are the host's.
 func (c *PrereviewController) seeIfShown(state PrereviewState) {
-	if c.ownsFiles(state.Person) && state.ShowLibrary && state.libraryTab() == libTabLearnings && state.LearnScope == "" &&
+	if c.libraryDir(state.Person) != "" && state.ShowLibrary && state.libraryTab() == libTabLearnings && state.LearnScope == "" &&
 		learnStatusFor(state.LearnStatus, c.learnings()) == library.StatusAccepted {
 		c.seeLearnings()
 	}

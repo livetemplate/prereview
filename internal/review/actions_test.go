@@ -13,19 +13,6 @@ import (
 	"github.com/livetemplate/livetemplate"
 )
 
-// hostOnlyActions write what belongs to the host: the Library, skills,
-// benchmarks, the checks folder, host settings and reviewed files, or end the
-// session. Each starts with c.hostOnly.
-var hostOnlyActions = strings.Fields(`
-	SaveWelcome SkipWelcome
-	AddBenchmarkCase ApproveAndEnd CopyCheckToUserFolder CreateBenchmark CreateSkill
-	DismissLearned DismissPastReviews DismissSkillNotice DismissSkillScope EndSession
-	ForgetImport HideShortcut ImportSkill LabelJudgment LearningAction Quit ReadPastReviews
-	RegenerateSkill RestoreRuleVersion RestoreSkillVersion RestoreVersion RunBenchmark
-	SaveLearning ShowShortcut ToggleAgentPointers ToggleAutoAccept ToggleAutoLearn
-	ToggleCheckEnabled TrustVale UndoLearned
-`)
-
 // teammateActions are every other action: they change this tab, the shared
 // review, or the person's own files (person.go).
 var teammateActions = strings.Fields(`
@@ -69,11 +56,11 @@ var teammateActions = strings.Fields(`
 func TestActions_HostOnly(t *testing.T) {
 	sig := reflect.TypeOf((*PrereviewController)(nil).Mount)
 	listed := map[string]int{}
-	for _, n := range append(slices.Clone(hostOnlyActions), teammateActions...) {
+	for _, n := range append(slices.Clone(HostOnlyActions), teammateActions...) {
 		listed[n]++
 	}
 	dir := t.TempDir()
-	c := &PrereviewController{Owner: "ravi", CSVPath: filepath.Join(dir, "comments.csv"), RepoPath: dir,
+	c := &PrereviewController{People: hostedBy("ravi"), CSVPath: filepath.Join(dir, "comments.csv"), RepoPath: dir,
 		LibraryDir: filepath.Join(dir, "library"), ChecksDir: filepath.Join(dir, "checks")}
 	v := reflect.ValueOf(c)
 	seen := map[string]bool{}
@@ -85,7 +72,7 @@ func TestActions_HostOnly(t *testing.T) {
 		seen[name] = true
 		switch listed[name] {
 		case 0:
-			t.Errorf("%s isn't listed: add it to hostOnlyActions or teammateActions", name)
+			t.Errorf("%s isn't listed: add it to HostOnlyActions or teammateActions", name)
 		case 1:
 		default:
 			t.Errorf("%s is listed twice", name)
@@ -96,7 +83,7 @@ func TestActions_HostOnly(t *testing.T) {
 			t.Errorf("%s is listed but isn't an action", n)
 		}
 	}
-	for _, name := range hostOnlyActions {
+	for _, name := range HostOnlyActions {
 		t.Run(name, func(t *testing.T) {
 			if err := callAsTeammate(v.MethodByName(name)); !errors.Is(err, errHostOnly) {
 				t.Errorf("a teammate's %s: %v, want errHostOnly", name, err)

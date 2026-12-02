@@ -489,17 +489,11 @@ func newTextComment(file string, from, to, fromCol, toCol int, side, body string
 // if the user opens Edit and changes their mind, the original survives.
 func (c *PrereviewController) EditComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	id := ctx.GetString("id")
-	if id == "" {
-		return state, fmt.Errorf("editComment: missing id")
-	}
-	idx := slices.IndexFunc(state.Comments, func(cm Comment) bool { return cm.ID == id })
-	if idx < 0 {
-		return state, fmt.Errorf("editComment: id %s not found", id)
+	idx, err := ownComment(state, "editComment", id)
+	if err != nil {
+		return state, err
 	}
 	cm := state.Comments[idx]
-	if !state.mine(cm) {
-		return state, errNotYours
-	}
 	// Reload diff for the comment's file in case we're on a different one.
 	// Region comments (--external) have no file: skip the git call, and keep
 	// the selected file, which a combined session (#114) returns to.
@@ -565,17 +559,11 @@ func (c *PrereviewController) EditComment(state PrereviewState, ctx *livetemplat
 // precisely so it can't silently re-anchor against stale content.
 func (c *PrereviewController) ReanchorComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	id := ctx.GetString("id")
-	if id == "" {
-		return state, fmt.Errorf("reanchorComment: missing id")
-	}
-	idx := slices.IndexFunc(state.Comments, func(cm Comment) bool { return cm.ID == id })
-	if idx < 0 {
-		return state, fmt.Errorf("reanchorComment: id %s not found", id)
+	idx, err := ownComment(state, "reanchorComment", id)
+	if err != nil {
+		return state, err
 	}
 	cm := state.Comments[idx]
-	if !state.mine(cm) {
-		return state, errNotYours
-	}
 	if diff, err := c.loadDiffCached(state.Base, cm.File); err == nil {
 		c.openFile(&state, cm.File, diff)
 	} else {
@@ -598,15 +586,9 @@ func (c *PrereviewController) ReanchorComment(state PrereviewState, ctx *livetem
 // for the remainder of the session (or until another mutation).
 func (c *PrereviewController) DeleteComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	id := ctx.GetString("id")
-	if id == "" {
-		return state, fmt.Errorf("deleteComment: missing id")
-	}
-	idx := slices.IndexFunc(state.Comments, func(cm Comment) bool { return cm.ID == id })
-	if idx < 0 {
-		return state, fmt.Errorf("deleteComment: id %s not found", id)
-	}
-	if !state.mine(state.Comments[idx]) {
-		return state, errNotYours
+	idx, err := ownComment(state, "deleteComment", id)
+	if err != nil {
+		return state, err
 	}
 	deleted := state.Comments[idx]
 	state.Comments = slices.Delete(state.Comments, idx, idx+1)

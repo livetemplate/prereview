@@ -27,11 +27,11 @@ func TestSettings_Welcome(t *testing.T) {
 	if !mount().ShowWelcome {
 		t.Fatal("a team of 1 with no settings: no welcome card")
 	}
-	c.TeamReview = true
+	c.People = hostedBy("ravi")
 	if mount().ShowWelcome {
 		t.Fatal("a team review showed the welcome card; it would write the host's settings")
 	}
-	c.TeamReview = false
+	c.People = nil
 
 	st, err := c.SaveWelcome(mount(), livetemplate.NewContext(context.TODO(), "saveWelcome",
 		map[string]interface{}{"login": " ravi ", "identities": "ravi@acme.dev\nRavi@acme.dev, ravi@gmail.com\n"}))

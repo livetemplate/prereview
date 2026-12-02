@@ -425,11 +425,11 @@ func applyImportSources(comments []Comment, csvPath string) {
 }
 
 // CommentsChanged brings this tab's copy up to date after a change made outside
-// it: another person's save in a team review, another tab's, or an import. A
-// row this tab hasn't changed takes disk's version whole; one it has changed
-// keeps its own and takes only Resolved (a tab's relocated anchors reach disk
-// on its own schedule, persistAnchors). A row the tab loaded that is gone from
-// disk was deleted elsewhere, and new rows are added.
+// it: another person's save in a team review, another tab's, or an import.
+// Each row merges with disk as persist merges it (mergeRow): fields this tab
+// changed stay its own, such as anchors it relocated, and the rest come from
+// disk. A row the tab loaded that is gone from disk was deleted elsewhere, and
+// new rows are added.
 func (c *PrereviewController) CommentsChanged(state PrereviewState, _ *livetemplate.Context) (PrereviewState, error) {
 	disk := c.loadCommentsFromDisk()
 	at := make(map[string]int, len(disk))
@@ -437,24 +437,20 @@ func (c *PrereviewController) CommentsChanged(state PrereviewState, _ *livetempl
 		at[cm.ID] = i
 	}
 	kept := make([]Comment, 0, len(disk))
-	have := make(map[string]bool, len(state.Comments))
 	for _, cm := range state.Comments {
-		have[cm.ID] = true
 		i, onDisk := at[cm.ID]
 		switch {
-		case !onDisk && cm.base.ID != "": // deleted elsewhere
-		case !onDisk: // made here, not saved yet
+		case onDisk:
+			delete(at, cm.ID)
+			merged := CommentsFromRows([]csv.Row{mergeRow(cm.base, commentRow(cm), disk[i].base)})[0]
+			merged.base = disk[i].base // seen now: what differs from it is this tab's
+			kept = append(kept, merged)
+		case cm.base.ID == "": // made here, not saved yet
 			kept = append(kept, cm)
-		case commentRow(cm) == cm.base: // untouched here
-			kept = append(kept, disk[i])
-		default:
-			cm.Resolved = disk[i].Resolved
-			cm.base.Resolved = disk[i].Resolved // seen now: a later change to it is this tab's
-			kept = append(kept, cm)
-		}
+		} // else deleted elsewhere
 	}
 	for _, cm := range disk {
-		if !have[cm.ID] {
+		if _, left := at[cm.ID]; left {
 			kept = append(kept, cm)
 		}
 	}

@@ -1,7 +1,6 @@
 package review
 
 import (
-	"encoding/json"
 	"errors"
 	"github.com/livetemplate/prereview/internal/library"
 	"log/slog"
@@ -58,6 +57,32 @@ func NewPeople(kind IdentityKind, owner string, logins map[string]string, mine [
 // MembersOnly reports whether people.yml lists the team: then only its
 // identities get in.
 func (p *People) MembersOnly() bool { return len(p.logins) > 0 }
+
+// Describe says how people are named, for "Who you are"; "" in a team of 1.
+func (p *People) Describe() string {
+	if p == nil {
+		return ""
+	}
+	return p.Kind.Describe()
+}
+
+// NamesOwner reports whether anything names the owner: their own identities,
+// or a people.yml entry for their login. Without it the host's browser comes in
+// as a teammate or gets 403.
+func (p *People) NamesOwner() bool {
+	if p == nil || p.Owner == "" {
+		return false
+	}
+	if len(p.mine) > 0 {
+		return true
+	}
+	for _, login := range p.logins {
+		if strings.EqualFold(login, p.Owner) {
+			return true
+		}
+	}
+	return false
+}
 
 // OwnerLogin is the host's login, "" in a team of 1 (a nil People).
 func (p *People) OwnerLogin() string {
@@ -142,21 +167,10 @@ func PeoplePath(csvPath string) string {
 	return filepath.Join(filepath.Dir(csvPath), PeopleFileName)
 }
 
-// commentAuthors reads people.jsonl as comment id → person. The first record of
-// an id wins: who made a comment never changes, and restoring a deleted comment
-// appends its record again.
+// commentAuthors reads people.jsonl as comment id → person.
 func commentAuthors(csvPath string) map[string]string {
-	out := map[string]string{}
-	readJSONL(PeoplePath(csvPath), func(line []byte) {
-		var r library.PeopleRecord
-		if json.Unmarshal(line, &r) != nil || r.ID == "" || r.Person == "" {
-			return
-		}
-		if _, seen := out[r.ID]; !seen {
-			out[r.ID] = r.Person
-		}
-	})
-	return out
+	authors, _ := library.CommentAuthors(filepath.Dir(csvPath))
+	return authors
 }
 
 // recordAuthors appends the author of each comment at the added indexes that

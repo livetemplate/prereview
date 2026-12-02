@@ -1162,8 +1162,8 @@
 {{end}}
 
 
-{{if .AgentMode}}{{template "endSessionDialog" .}}{{end}}
-{{if not .AgentMode}}{{template "quitDialog" .}}{{end}}
+{{if and .AgentMode (not .Teammate)}}{{template "endSessionDialog" .}}{{end}}
+{{if and (not .AgentMode) (not .Teammate)}}{{template "quitDialog" .}}{{end}}
 
 </div>
 <script defer src="/livetemplate-client.js"></script>

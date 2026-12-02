@@ -55,7 +55,7 @@ func WriteStoreOwner(store, owner string) error {
 	if err := os.MkdirAll(store, 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(store, TeamFile), append(b, '\n'), 0o644)
+	return WriteFileAtomic(filepath.Join(store, TeamFile), append(b, '\n'), 0o644)
 }
 
 // StoreOwner is the owner of the store's last team review, "" for none.
@@ -75,20 +75,29 @@ type provenance struct {
 	sources map[string]string
 }
 
-func readProvenance(store string) provenance {
-	p := provenance{owner: StoreOwner(store), authors: map[string]string{}, sources: map[string]string{}}
+// CommentAuthors reads a store's people.jsonl: each comment's author and,
+// for an imported one, its source. The first record of an id stands: who made a
+// comment never changes, and restoring a deleted one appends its record again.
+func CommentAuthors(store string) (authors, sources map[string]string) {
+	authors, sources = map[string]string{}, map[string]string{}
 	eachLine(filepath.Join(store, PeopleFile), func(b []byte) {
 		var r PeopleRecord
 		if json.Unmarshal(b, &r) != nil || r.ID == "" {
 			return
 		}
-		if _, seen := p.authors[r.ID]; !seen && r.Person != "" {
-			p.authors[r.ID] = r.Person // the first author stands
+		if _, seen := authors[r.ID]; !seen && r.Person != "" {
+			authors[r.ID] = r.Person
 		}
-		if _, seen := p.sources[r.ID]; !seen && r.Source != "" {
-			p.sources[r.ID] = r.Source
+		if _, seen := sources[r.ID]; !seen && r.Source != "" {
+			sources[r.ID] = r.Source
 		}
 	})
+	return authors, sources
+}
+
+func readProvenance(store string) provenance {
+	p := provenance{owner: StoreOwner(store)}
+	p.authors, p.sources = CommentAuthors(store)
 	// A store from before sources: the import ledger is what said a comment
 	// came from a remote doc.
 	for id := range Imports(store) {

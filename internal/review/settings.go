@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/livetemplate/livetemplate"
+	"github.com/livetemplate/prereview/internal/library"
 	"gopkg.in/yaml.v3"
 )
 
@@ -68,7 +69,7 @@ func SaveOwnSettings(path string, s OwnSettings) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	return writeFileAtomicVersions(path, data)
+	return library.WriteFileAtomic(path, data, 0o644)
 }
 
 // cleanIdentities trims each name, drops blanks and repeats (without regard to
@@ -87,7 +88,7 @@ func cleanIdentities(in []string) []string {
 // welcomeDue reports whether this tab shows the welcome card: a team of 1 (so
 // whoever reaches the page is the host) with no settings file yet.
 func (c *PrereviewController) welcomeDue() bool {
-	if c.TeamReview || c.SettingsPath == "" {
+	if c.People != nil || c.SettingsPath == "" {
 		return false
 	}
 	_, err := os.Stat(c.SettingsPath)

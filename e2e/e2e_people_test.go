@@ -74,18 +74,7 @@ func TestE2E_TwoPeople(t *testing.T) {
 	}
 	waitFor := func(p *runningPrereview, js, what string) {
 		t.Helper()
-		deadline := time.Now().Add(10 * time.Second)
-		for {
-			var ok bool
-			eval(p, js, &ok)
-			if ok {
-				return
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("%s%s", what, diag())
-			}
-			time.Sleep(150 * time.Millisecond)
-		}
+		waitJSTrueDiag(t, p.ctx, js, 10*time.Second, what, diag)
 	}
 	for _, p := range []*runningPrereview{ravi, sara} {
 		p.waitReady()

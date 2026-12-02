@@ -35,17 +35,10 @@ type PrereviewController struct {
 	// prefs mean the same thing in every repo.
 	UIPrefsPath string
 
-	// Owner is the host's login in a team review, "" in a team of 1. The owner
-	// keeps today's prefs and store files; each other person gets their own
-	// (person.go).
-	Owner string
-
-	// TeamReview is true when the review is shared (people are named by a
-	// trust kind), false for a team of 1.
-	TeamReview bool
-
-	// TeamKind describes how a team review names people, for "Who you are".
-	TeamKind string
+	// People names each person in a team review; nil for a team of 1. Its
+	// owner keeps today's prefs and store files, and each other person gets
+	// their own (person.go).
+	People *People
 
 	// SettingsPath is your own settings.yml (settings.go), "" when durable
 	// prefs are off. With no file yet, a team of 1 shows the welcome card.
@@ -475,7 +468,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	}
 
 	state.IsHost = c.ownsFiles(state.Person)
-	state.TeamKind, state.TeamOwner = c.TeamKind, c.Owner
+	state.TeamKind, state.TeamOwner = c.People.Describe(), c.owner()
 
 	// Reload comments from CSV every Mount. The framework doesn't persist
 	// state.Comments across WebSocket reconnects (it's not lvt:"persist"
@@ -697,7 +690,7 @@ func (c *PrereviewController) persist(comments []Comment) error {
 		return fmt.Errorf("csv writer not configured")
 	}
 	c.persistMu.Lock()
-	rows, mine, added, err := c.mergeRows(comments)
+	rows, mine, added, changed, err := c.mergeRows(comments)
 	if err == nil {
 		// Authors first: a tab that loads the new rows must already see whose
 		// they are, or it would take a teammate's draft for the owner's.
@@ -708,9 +701,12 @@ func (c *PrereviewController) persist(comments []Comment) error {
 	if err != nil {
 		return err // base stays, so the tab's change is still its own next time
 	}
-	// Every open tab, this person's and everyone else's, catches up (W1 D6).
-	// In a goroutine: Publish runs each tab's handler, and this one is mid-action.
-	go c.broadcast("CommentsChanged")
+	// Every open tab, this person's and everyone else's, catches up (W1 D6),
+	// when the save changed something: opening a file saves too. In a
+	// goroutine: Publish runs each tab's handler, and this one is mid-action.
+	if changed {
+		go c.broadcast("CommentsChanged")
+	}
 	for i := range comments { // the tab has now seen each row as it has it
 		comments[i].base = mine[i]
 	}
@@ -726,10 +722,10 @@ func (c *PrereviewController) persist(comments []Comment) error {
 // indexes the comments the file didn't have. It fails
 // rather than write from the tab alone when the file can't be read: that would
 // drop every row the tab never loaded.
-func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Row, added []int, err error) {
+func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Row, added []int, changed bool, err error) {
 	disk, err := csv.Read(c.CSVPath)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("read before saving: %w", err)
+		return nil, nil, nil, false, fmt.Errorf("read before saving: %w", err)
 	}
 	mine = make([]csv.Row, len(comments))
 	at := make(map[string]int, len(comments))
@@ -740,6 +736,7 @@ func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Ro
 	rows = make([]csv.Row, 0, len(comments)+len(disk))
 	for _, r := range disk {
 		if c.deletedIDs[r.ID] {
+			changed = true
 			continue
 		}
 		if i, ok := at[r.ID]; ok {
@@ -748,6 +745,7 @@ func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Ro
 				row = mergeRow(b, row, r)
 			}
 			rows = append(rows, row)
+			changed = changed || row != r
 			delete(at, r.ID) // written
 			continue
 		}
@@ -757,9 +755,10 @@ func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Ro
 		if _, left := at[cm.ID]; left && !c.deletedIDs[cm.ID] {
 			rows = append(rows, mine[i])
 			added = append(added, i)
+			changed = true
 		}
 	}
-	return rows, mine, added, nil
+	return rows, mine, added, changed, nil
 }
 
 // mergeRow is a three-way merge of one row: each field mine changed since base
