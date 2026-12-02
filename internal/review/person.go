@@ -33,11 +33,11 @@ func (c *PrereviewController) ownsFiles(person string) bool {
 	return person == "" || sameLogin(person, c.Owner)
 }
 
-// errHostOnly refuses a teammate's change to a host setting: the settings that
-// decide what the host's machine runs or learns (withHostSettings).
-var errHostOnly = errors.New("only the host can change this setting")
+// errHostOnly refuses a teammate an action that belongs to the host (see
+// hostOnlyActions in actions_test.go).
+var errHostOnly = errors.New("only the host can do this")
 
-// hostOnly is the one gate on every action that changes a host setting.
+// hostOnly is the one gate on every host-only action.
 func (c *PrereviewController) hostOnly(state PrereviewState) error {
 	if !c.ownsFiles(state.Person) {
 		return errHostOnly

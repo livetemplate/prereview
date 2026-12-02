@@ -942,6 +942,9 @@ func findingSnippet(d *gitdiff.FileDiff, f checks.Finding) string {
 // CopyCheckToUserFolder copies a built-in rule into the user's checks folder so it
 // can be edited (the copy replaces the built-in by ID). The watcher picks it up.
 func (c *PrereviewController) CopyCheckToUserFolder(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	id := ctx.GetString("id")
 	data, ok := checks.Builtin(id)
 	if !ok || c.ChecksDir == "" {
@@ -1051,6 +1054,9 @@ func (c *PrereviewController) RunJudges(state PrereviewState, ctx *livetemplate.
 // a file (path; "" = the open file) — the judge's calibration label. Choosing
 // the same answer again takes it back.
 func (c *PrereviewController) LabelJudgment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	path, id, label := ctx.GetString("path"), ctx.GetString("id"), ctx.GetString("label")
 	if path == "" {
 		path = state.SelectedFile

@@ -45,6 +45,9 @@ func (c *PrereviewController) flushSnapshot(state *PrereviewState) error {
 // "session ended" banner before the WebSocket is torn down. The LLM's
 // background job completing is the second, redundant terminator.
 func (c *PrereviewController) EndSession(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	return c.endSession(state, false)
 }
 
@@ -52,6 +55,9 @@ func (c *PrereviewController) EndSession(state PrereviewState, ctx *livetemplate
 // reviewer approved the plan or change (#278): the `end` event carries
 // approved:true.
 func (c *PrereviewController) ApproveAndEnd(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	return c.endSession(state, true)
 }
 
@@ -82,6 +88,9 @@ func (c *PrereviewController) endSession(state PrereviewState, approved bool) (P
 // back to the client before the WebSocket is torn down — otherwise the
 // browser sees a sudden disconnect with no UI feedback.
 func (c *PrereviewController) Quit(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	// Stop emitting on the way out (same terminal reasoning as EndSession).
 	c.emitDisabled.Store(true)
 	c.stopPendingEmit()
