@@ -2,6 +2,7 @@ package review
 
 import (
 	"fmt"
+	"github.com/livetemplate/prereview/internal/library"
 	"log/slog"
 	"slices"
 	"strings"
@@ -773,7 +774,7 @@ func (c *PrereviewController) enqueueForAgent(state PrereviewState, id string) (
 
 // reenqueueNote is the reviewer thread entry a ↺ posts on a comment whose thread
 // ended with the agent, so the comment re-enters the snapshot with the reason.
-const reenqueueNote = "Re-enqueued — please redo this."
+const reenqueueNote = library.ReenqueueNote
 
 // noteEnqueue bumps the monotonic tick that drives the Queue button's one-shot
 // "just queued" pulse (#129). Call it ONLY where a comment genuinely enters the

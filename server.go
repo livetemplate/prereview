@@ -113,6 +113,11 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	if err != nil {
 		return err
 	}
+	if people != nil { // whose profile this team review may teach (W1 D11)
+		if err := library.WriteStoreOwner(store, people.OwnerLogin()); err != nil {
+			fmt.Fprintln(os.Stderr, "prereview: can't record the review's owner:", err)
+		}
+	}
 	defer release()
 
 	startedAt := time.Now()

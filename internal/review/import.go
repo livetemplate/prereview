@@ -340,6 +340,15 @@ func (c *PrereviewController) DrainImports() (int, error) {
 		return 0, nil
 	}
 	if len(add) > 0 { // persist keeps every row on disk the slice doesn't name: an append
+		// Sources first, as persist writes authors first: a reader that sees the
+		// row must already see that someone else wrote it (D12).
+		sources := make([]any, len(add))
+		for i, cm := range add {
+			sources[i] = library.PeopleRecord{ID: cm.ID, Source: library.SourceRemoteDoc}
+		}
+		if err := AppendJSONL(PeoplePath(c.CSVPath), sources...); err != nil {
+			return 0, fmt.Errorf("import: sources: %w", err)
+		}
 		if err := c.persist(add); err != nil {
 			return 0, fmt.Errorf("import: %w", err)
 		}

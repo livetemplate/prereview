@@ -3,6 +3,7 @@ package review
 import (
 	"context"
 	"errors"
+	"github.com/livetemplate/prereview/internal/library"
 	"os"
 	"slices"
 	"strings"
@@ -37,7 +38,7 @@ func TestPeople_CommentAuthorRoundTrip(t *testing.T) {
 	made := st.Comments[len(st.Comments)-1]
 
 	// Restoring a deleted comment appends its record again; the first one stands.
-	if err := AppendJSONL(PeoplePath(c.CSVPath), authorRecord{ID: made.ID, Person: "ravi"}); err != nil {
+	if err := AppendJSONL(PeoplePath(c.CSVPath), library.PeopleRecord{ID: made.ID, Person: "ravi"}); err != nil {
 		t.Fatal(err)
 	}
 

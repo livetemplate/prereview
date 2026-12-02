@@ -3,6 +3,7 @@ package review
 import (
 	"encoding/json"
 	"errors"
+	"github.com/livetemplate/prereview/internal/library"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -134,17 +135,11 @@ func (p *People) Require(next http.Handler) http.Handler {
 // {"id","person"} line per comment, appended when the comment first reaches
 // comments.csv. It is a sidecar, not a CSV column, because an older binary
 // rewrites comments.csv without the columns it doesn't know.
-const PeopleFileName = "people.jsonl"
+const PeopleFileName = library.PeopleFile
 
 // PeoplePath is the people file of the store whose CSV is at csvPath.
 func PeoplePath(csvPath string) string {
 	return filepath.Join(filepath.Dir(csvPath), PeopleFileName)
-}
-
-// authorRecord is one line of people.jsonl.
-type authorRecord struct {
-	ID     string `json:"id"`
-	Person string `json:"person"`
 }
 
 // commentAuthors reads people.jsonl as comment id → person. The first record of
@@ -153,7 +148,7 @@ type authorRecord struct {
 func commentAuthors(csvPath string) map[string]string {
 	out := map[string]string{}
 	readJSONL(PeoplePath(csvPath), func(line []byte) {
-		var r authorRecord
+		var r library.PeopleRecord
 		if json.Unmarshal(line, &r) != nil || r.ID == "" || r.Person == "" {
 			return
 		}
@@ -170,7 +165,7 @@ func recordAuthors(csvPath string, comments []Comment, added []int) {
 	var recs []any
 	for _, i := range added {
 		if a := comments[i].Author; a != "" {
-			recs = append(recs, authorRecord{ID: comments[i].ID, Person: a})
+			recs = append(recs, library.PeopleRecord{ID: comments[i].ID, Person: a})
 		}
 	}
 	if err := AppendJSONL(PeoplePath(csvPath), recs...); err != nil {
