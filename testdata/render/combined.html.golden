@@ -162,7 +162,15 @@
   </div>
   
   <div class="toolbar-inline">
-    <div class="tb-group tb-annot">
+    <div class="tb-group tb-annot"><span class="tb-file-annotate"><form method="POST" class="region-toggle">
+  <button
+    type="submit"
+    name="toggleRegionSelect"
+    class="contrast"
+    aria-pressed="true"
+    title="Drag a box on the page to comment on that part"
+  ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.6 2" fill="none"/><path d="M19 14v7M15.5 17.5h7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg><span class="annotate-word"> Annotating — tap to cancel</span></button>
+</form></span>
       <form method="POST" title="Every annotation in the review: 1 open, 0 resolved">
         <button
           type="submit"
@@ -505,26 +513,6 @@
   fill="none"
 /></svg></span>
       <span class="menu-label">Fold<small class="menu-why">No mechanical changes to fold</small></span>
-    </button>
-  </form>
-  <form method="POST" title="Drag a box on the page to comment on that part">
-    <button
-      type="submit"
-      name="toggleRegionSelect"
-      class="menu-item menu-file-view is-on"
-      role="menuitemcheckbox"
-      aria-checked="true"
-      
-    >
-      <span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
-  d="M5 12l4 4 10-10"
-  stroke="currentColor"
-  stroke-width="2.2"
-  fill="none"
-  stroke-linecap="round"
-  stroke-linejoin="round"
-/></svg></span>
-      <span class="menu-label">Annotating — tap to stop</span>
     </button>
   </form>
   <form method="POST" title="Only on the HTML preview, once it has annotations">

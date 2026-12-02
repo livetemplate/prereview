@@ -938,12 +938,6 @@
       <span class="menu-label">Fold{{if not $.HasMechanical}}<small class="menu-why">No mechanical changes to fold</small>{{end}}</span>
     </button>
   </form>
-  <form method="POST" title="{{if $.CanAnnotate}}Drag a box on the page to comment on that part{{else}}Only on an image or the HTML preview{{end}}">
-    <button type="submit" name="toggleRegionSelect" class="menu-item menu-file-view{{if and $.CanAnnotate $.RegionSelectArmed}} is-on{{end}}" role="menuitemcheckbox" aria-checked="{{if and $.CanAnnotate $.RegionSelectArmed}}true{{else}}false{{end}}" {{if not $.CanAnnotate}}disabled{{end}}>
-      <span class="menu-icon">{{if and $.CanAnnotate $.RegionSelectArmed}}{{template "iconCheck"}}{{else}}{{template "iconCircle16"}}{{end}}</span>
-      <span class="menu-label">{{if $.RegionSelectArmed}}Annotating — tap to stop{{else}}Annotate{{end}}{{if not $.CanAnnotate}}<small class="menu-why">Only on an image or the HTML preview</small>{{end}}</span>
-    </button>
-  </form>
   <form method="POST" title="{{if (gt (len $.HTMLMarkers) 0)}}Outline every annotation's box{{else}}Only on the HTML preview, once it has annotations{{end}}">
     <button type="submit" name="toggleBoxes" class="menu-item menu-file-view{{if and (gt (len $.HTMLMarkers) 0) $.ShowBoxes}} is-on{{end}}" role="menuitemcheckbox" aria-checked="{{if and (gt (len $.HTMLMarkers) 0) $.ShowBoxes}}true{{else}}false{{end}}" {{if not (gt (len $.HTMLMarkers) 0)}}disabled{{end}}>
       <span class="menu-icon">{{if and (gt (len $.HTMLMarkers) 0) $.ShowBoxes}}{{template "iconCheck"}}{{else}}{{template "iconCircle16"}}{{end}}</span>
@@ -1727,7 +1721,7 @@
   </form>
 </header>
 === toolbarButtons ===
-    <div class="tb-group tb-annot">{{if and .CanAnnotate .LiveShowing}}{{template "regionToggle" $}}{{end}}
+    <div class="tb-group tb-annot">{{if .LiveShowing}}{{if .CanAnnotate}}{{template "regionToggle" $}}{{end}}{{else}}{{if .CurrentDiff}}<span class="tb-file-annotate">{{if .CanAnnotate}}{{template "regionToggle" $}}{{else}}<form method="POST" class="region-toggle" title="Only on an image or the HTML preview"><button type="button" class="outline secondary" aria-label="Annotate" disabled>{{template "iconAnnotate"}}<span class="annotate-word"> Annotate</span></button></form>{{end}}</span>{{end}}{{end}}
       {{$at := .AnnotationTotals}}<form method="POST" title="{{if or $at.Open $at.Resolved $.ShowAllComments}}Every annotation in the review: {{$at.Open}} open, {{$at.Resolved}} resolved{{if $at.Outdated}}; {{$at.Outdated}} need re-anchoring{{end}}{{else}}No annotations yet{{end}}">
         <button type="submit" name="toggleCommentList" class="tb-btn tb-annotations{{if $at.Open}} has-open{{end}}" aria-label="Annotations" aria-pressed="{{if $.ShowAllComments}}true{{else}}false{{end}}" {{if not (or $at.Open $at.Resolved $.ShowAllComments)}}disabled{{end}}>{{template "iconComments"}}<span class="tb-word">Annotations</span><span class="tb-count">{{$at.Open}}</span>{{if $at.Resolved}}<span class="tb-count-sub">+{{$at.Resolved}}</span>{{end}}{{if $at.Outdated}}<span class="tb-outdated" aria-label="{{$at.Outdated}} outdated">⚠{{$at.Outdated}}</span>{{end}}{{with index $.KeyHint "toggleCommentList"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
       </form>{{if .LiveShowing}}

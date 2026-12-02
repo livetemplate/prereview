@@ -5,10 +5,12 @@
      that can't act right now stays in place, disabled, with a title saying why,
      so the bar never shifts. Called with the root state. */}}
 {{define "toolbarButtons"}}    <div class="tb-group tb-annot">
-      {{- /* Annotate on the live site, which has no file header; a file's sits
-           on its header (fileheader.tmpl). On a phone this group shows
-           Annotate and the Annotations icon. */}}
-      {{- if and .CanAnnotate .LiveShowing}}{{template "regionToggle" $}}{{end}}
+      {{- /* Annotate on the live site, which has no file header. A file's sits
+           on its header (fileheader.tmpl) on a desktop; a phone hides that
+           header's controls, so .tb-file-annotate puts Annotate here, in place
+           and disabled where it can't act, like Annotations. On a phone this
+           group shows Annotate and the Annotations icon. */}}
+      {{- if .LiveShowing}}{{if .CanAnnotate}}{{template "regionToggle" $}}{{end}}{{else if .CurrentDiff}}<span class="tb-file-annotate">{{if .CanAnnotate}}{{template "regionToggle" $}}{{else}}<form method="POST" class="region-toggle" title="Only on an image or the HTML preview"><button type="button" class="outline secondary" aria-label="Annotate" disabled>{{template "iconAnnotate"}}<span class="annotate-word"> Annotate</span></button></form>{{end}}</span>{{end}}
       {{$at := .AnnotationTotals}}<form method="POST" title="{{if or $at.Open $at.Resolved $.ShowAllComments}}Every annotation in the review: {{$at.Open}} open, {{$at.Resolved}} resolved{{if $at.Outdated}}; {{$at.Outdated}} need re-anchoring{{end}}{{else}}No annotations yet{{end}}">
         <button
           type="submit"

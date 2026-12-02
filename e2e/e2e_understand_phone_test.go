@@ -14,7 +14,7 @@ import (
 // enabled before any walkthrough or quiz exists; without one it is disabled and
 // shows why under its label, since a phone has no hover.
 func TestE2E_UnderstandPhoneMenu(t *testing.T) {
-	const fileViewWant = "Preview(off: Only for Markdown and HTML files) | Raw(off: Only for Markdown and HTML files) | Diff | Whitespace | Fold(off: No mechanical changes to fold) | Annotate(off: Only on an image or the HTML preview) | Boxes(off: Only on the HTML preview, once it has annotations)"
+	const fileViewWant = "Preview(off: Only for Markdown and HTML files) | Raw(off: Only for Markdown and HTML files) | Diff | Whitespace | Fold(off: No mechanical changes to fold) | Boxes(off: Only on the HTML preview, once it has annotations)"
 	for _, tc := range []struct {
 		name    string
 		args    []string
@@ -38,9 +38,10 @@ func TestE2E_UnderstandPhoneMenu(t *testing.T) {
 			); err != nil {
 				t.Fatalf("Understand in the ⋯ menu: %v%s", err, diag())
 			}
-			// The file's view controls match the desktop file header: all seven
-			// listed by the same names, and on a Go file the ones that don't
-			// apply are disabled with their reason.
+			// The file's view controls match the desktop file header (less
+			// Annotate, which a phone keeps on the bar), listed by the same
+			// names, and on a Go file the ones that don't apply are disabled
+			// with their reason.
 			if got := evalStr(t, p, `[...document.querySelectorAll('.more-menu .menu-file-view')].map(b=>b.querySelector('.menu-label').firstChild.textContent.trim()+(b.disabled?'(off: '+b.querySelector('.menu-why').textContent+')':'')).join(' | ')`); got != fileViewWant {
 				t.Errorf("menu file controls =\n  %s\nwant\n  %s%s", got, fileViewWant, diag())
 			}

@@ -4417,7 +4417,10 @@ header.bar .live-toggle .tb-kbd { margin-left: 0.35rem; }
    Annotate on the live site, which has no other place, and Annotations as an
    icon with the review's open count: the open-items bar counts one file, so
    this is the way to the rest. */
+/* A file's Annotate in the bar is the phone's; a desktop has it on the file header. */
+.tb-file-annotate { display: none; }
 @media (max-width: 899px) {
+  header.bar .tb-file-annotate { display: contents; }
   header.bar .toolbar-inline { display: inline-flex; flex: 0 0 auto; gap: 0.35rem; }
   header.bar .toolbar-inline .tb-group:not(.tb-annot),
   header.bar .tb-annot > form:not(.region-toggle):not(:has(.tb-annotations)) { display: none; }
