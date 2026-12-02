@@ -539,10 +539,10 @@ yours alone, whatever the repo says.
 ### What only the host can do
 
 The host is whoever started prereview. Only the host can change the Library,
-skills or checks, end or quit the session, restore a version, or label a judge's
-verdict, and a teammate's page doesn't show those controls. Only a comment's
-author can edit, move or delete it. Your initials in the toolbar open "Who you
-are", which shows your login, how prereview named you, and who hosts.
+skills or checks, end or quit the session, restore a version, start the live site, or label a
+judge's verdict, and a teammate's page doesn't show those controls. Only a comment's
+author can edit, move or delete it. Your initials at the right of the toolbar (in the ⋮ menu on a phone) open
+"Who you are", which shows your login, how prereview named you, and who hosts.
 
 Startup warns when your own browser wouldn't come in as you: add the name it
 gives to `identities` in your `settings.yml`.
