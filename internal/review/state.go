@@ -492,6 +492,13 @@ type PrereviewState struct {
 	Quizzes     []Quiz                `json:"quizzes"`
 	QuizAnswers map[string]QuizAnswer `json:"quiz_answers"`
 
+	// IsHost is true when this tab is the host's: a team of 1, or the owner of
+	// a team review. TeamKind describes how people are named and TeamOwner is
+	// who hosts; both are empty in a team of 1. Set on Mount (W1 D15).
+	IsHost    bool   `json:"is_host"`
+	TeamKind  string `json:"team_kind"`
+	TeamOwner string `json:"team_owner"`
+
 	// ShowWelcome shows the welcome card that asks who you are (W1 D16): set on
 	// Mount for a team of 1 with no settings file.
 	ShowWelcome bool `json:"show_welcome"`

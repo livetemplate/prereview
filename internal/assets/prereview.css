@@ -3179,6 +3179,22 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
 .welcome-form input, .welcome-form textarea { margin: 0; font-size: 0.85rem; }
 .welcome-actions { display: flex; gap: 0.5rem; }
 .welcome-actions button { margin: 0; padding: 0.3rem 0.9rem; font-size: 0.85rem; width: auto; }
+/* W1 D15: the person on a card, and "Who you are" behind your initials. */
+.comment-author { font-weight: 600; }
+.whoami { position: relative; flex: none; }
+.whoami-trigger {
+  list-style: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  width: 2rem; height: 2rem; border-radius: 50%; font-size: 0.75rem; font-weight: 600;
+  background: var(--accent); color: var(--surface);
+}
+.whoami-trigger::-webkit-details-marker { display: none; }
+.whoami-panel {
+  position: absolute; right: 0; top: calc(100% + 0.3rem); z-index: 30; width: min(20rem, calc(100vw - 2rem));
+  padding: 0.6rem 0.8rem; background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); font-size: 0.8rem;
+}
+.whoami-panel p { margin: 0 0 0.4rem; }
+.whoami-panel p:last-child { margin: 0; }
 /* #198 "edits settling" notice: the refresh slot's look, muted (dashed, no
    button) — a status line, not something to act on yet. */
 .edits-settling-prompt {

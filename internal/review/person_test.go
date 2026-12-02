@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/livetemplate/livetemplate"
+	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/prereview/internal/skills"
 )
 
 // Two people's theme changes don't overwrite each other. The owner keeps
@@ -173,3 +175,89 @@ func TestQuiz_PerPerson(t *testing.T) {
 
 // soloTaker is a team of 1's answers, as quizTakers reads them.
 func soloTaker(s PrereviewState) []QuizTaker { return []QuizTaker{{Answers: s.QuizAnswers}} }
+
+// Only a comment's author may edit, move or delete it: an edited body would
+// otherwise teach the author's profile words they never wrote. A comment with
+// no author is the owner's, and the cards hide Edit and Delete on the rest.
+func TestComments_OnlyAuthorChanges(t *testing.T) {
+	c, _, _ := newStreamController(t)
+	c.Owner = "ravi"
+	by := func(id, author string) Comment { cm := regionComment(id, "note "+id); cm.Author = author; return cm }
+	if err := c.persist([]Comment{by("s", "sara"), by("r", "ravi"), by("old", "")}); err != nil {
+		t.Fatal(err)
+	}
+	mount := func(person string) PrereviewState {
+		t.Helper()
+		st, err := c.Mount(PrereviewState{ExternalMode: true}, livetemplate.NewContext(context.TODO(), "mount", nil).WithUserID(person))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	notMine := func(st PrereviewState) string {
+		var out []string
+		for _, cm := range st.Comments {
+			if cm.NotMine {
+				out = append(out, cm.ID)
+			}
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	if got := notMine(mount("sara")); got != "old r" {
+		t.Errorf("sara's NotMine = %q, want old r", got)
+	}
+	if got := notMine(mount("ravi")); got != "s" {
+		t.Errorf("ravi's NotMine = %q, want s", got)
+	}
+
+	idCtx := func(id string) *livetemplate.Context {
+		return livetemplate.NewContext(context.TODO(), "x", map[string]interface{}{"id": id})
+	}
+	sara := mount("sara")
+	for name, act := range map[string]func(PrereviewState, *livetemplate.Context) (PrereviewState, error){
+		"EditComment": c.EditComment, "DeleteComment": c.DeleteComment, "ReanchorComment": c.ReanchorComment,
+	} {
+		for _, id := range []string{"r", "old"} {
+			if _, err := act(sara, idCtx(id)); !errors.Is(err, errNotYours) {
+				t.Errorf("sara's %s on %s: %v, want errNotYours", name, id, err)
+			}
+		}
+	}
+	sara.EditingCommentID = "r"
+	if _, err := c.addCommentBody(sara, "rewritten"); !errors.Is(err, errNotYours) {
+		t.Errorf("saving an edit to ravi's comment: %v, want errNotYours", err)
+	}
+	if _, err := c.DeleteComment(mount("sara"), idCtx("s")); err != nil {
+		t.Errorf("sara deleting her own: %v", err)
+	}
+}
+
+// A teammate's tab knows it isn't the host's, so the page hides the host's
+// controls and notices; the host's tab sees them.
+func TestTeammate_HostControls(t *testing.T) {
+	c, _, _ := newStreamController(t)
+	c.Owner, c.TeamReview, c.TeamKind = "ravi", true, "your tailnet login"
+	c.SkillSyncs = []skills.ClientSync{{Name: "claude"}}
+	mount := func(person string) PrereviewState {
+		t.Helper()
+		st, err := c.Mount(PrereviewState{ExternalMode: true}, livetemplate.NewContext(context.TODO(), "mount", nil).WithUserID(person))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	sara, ravi := mount("sara.lee@acme.dev"), mount("Ravi")
+	if !sara.Teammate() || sara.IsHost || sara.SkillNotice != nil || sara.TeamOwner != "ravi" || sara.TeamKind != "your tailnet login" {
+		t.Errorf("sara: teammate %v host %v notice %v owner %q kind %q", sara.Teammate(), sara.IsHost, sara.SkillNotice, sara.TeamOwner, sara.TeamKind)
+	}
+	if ravi.Teammate() || !ravi.IsHost || ravi.SkillNotice == nil {
+		t.Errorf("ravi: teammate %v host %v notice %v", ravi.Teammate(), ravi.IsHost, ravi.SkillNotice)
+	}
+	if got := sara.PersonInitials(); got != "SL" {
+		t.Errorf("initials %q, want SL", got)
+	}
+	if v := sara.verdictView("a.md", checks.Result{ID: "j"}); v.CanLabel {
+		t.Error("a teammate can label the host's judges")
+	}
+}

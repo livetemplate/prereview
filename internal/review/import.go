@@ -425,25 +425,42 @@ func applyImportSources(comments []Comment, csvPath string) {
 }
 
 // CommentsChanged brings this tab's copy up to date after a change made outside
-// it, such as an import: it adds the comments on disk the copy lacks, takes each
-// row's resolved state from disk (every tab saves as it acts, so disk is the
-// latest), and reloads the threads. Only Resolved is taken: a tab's relocated
-// anchors reach disk on its own schedule (persistAnchors).
+// it: another person's save in a team review, another tab's, or an import. A
+// row this tab hasn't changed takes disk's version whole; one it has changed
+// keeps its own and takes only Resolved (a tab's relocated anchors reach disk
+// on its own schedule, persistAnchors). A row the tab loaded that is gone from
+// disk was deleted elsewhere, and new rows are added.
 func (c *PrereviewController) CommentsChanged(state PrereviewState, _ *livetemplate.Context) (PrereviewState, error) {
-	at := make(map[string]int, len(state.Comments))
-	for i, cm := range state.Comments {
+	disk := c.loadCommentsFromDisk()
+	at := make(map[string]int, len(disk))
+	for i, cm := range disk {
 		at[cm.ID] = i
 	}
-	for _, cm := range c.loadCommentsFromDisk() {
-		if i, ok := at[cm.ID]; ok {
-			state.Comments[i].Resolved = cm.Resolved
-			state.Comments[i].base.Resolved = cm.Resolved // seen now: a later change to it is this tab's
-		} else {
-			state.Comments = append(state.Comments, cm)
+	kept := make([]Comment, 0, len(disk))
+	have := make(map[string]bool, len(state.Comments))
+	for _, cm := range state.Comments {
+		have[cm.ID] = true
+		i, onDisk := at[cm.ID]
+		switch {
+		case !onDisk && cm.base.ID != "": // deleted elsewhere
+		case !onDisk: // made here, not saved yet
+			kept = append(kept, cm)
+		case commentRow(cm) == cm.base: // untouched here
+			kept = append(kept, disk[i])
+		default:
+			cm.Resolved = disk[i].Resolved
+			cm.base.Resolved = disk[i].Resolved // seen now: a later change to it is this tab's
+			kept = append(kept, cm)
 		}
 	}
+	for _, cm := range disk {
+		if !have[cm.ID] {
+			kept = append(kept, cm)
+		}
+	}
+	state.Comments = kept
 	c.applyProcessed(&state)
-	c.dropOthersDrafts(&state)
+	c.applyPerson(&state)
 	state.ThreadEntries = loadThreads(c.CSVPath)
 	state.Files = annotateCommentCounts(state.Files, state.Comments)
 	return state, nil

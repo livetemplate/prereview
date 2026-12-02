@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"unicode"
 )
 
 // person.go places the state that belongs to one viewer (W1 D10): UI prefs,
@@ -69,14 +70,47 @@ func (c *PrereviewController) prefsFile(person string) string {
 	return filepath.Join(filepath.Dir(c.UIPrefsPath), PeopleDirName, personID(person)+".json")
 }
 
-// dropOthersDrafts removes the drafts someone else is writing from this tab's
-// copy (W1 D10). A draft with no author predates the team review and belongs to
-// the owner. Saving stays safe: persist keeps every row a tab never loaded.
-func (c *PrereviewController) dropOthersDrafts(state *PrereviewState) {
+// applyPerson fits this tab's copy of the comments to its person (W1 D10):
+// it drops the drafts someone else is writing, and marks the comments this
+// person didn't make, whose cards then offer no Edit or Delete. Saving stays
+// safe: persist keeps every row a tab never loaded. Needs the authors
+// applyProcessed loads.
+func (c *PrereviewController) applyPerson(state *PrereviewState) {
 	if state.Person == "" {
-		return // a team of 1: every draft is yours
+		return // a team of 1: every comment is yours
 	}
 	state.Comments = slices.DeleteFunc(state.Comments, func(cm Comment) bool {
-		return cm.Draft && !sameLogin(cmp.Or(cm.Author, c.Owner), state.Person)
+		return cm.Draft && !state.mine(cm)
 	})
+	for i := range state.Comments {
+		state.Comments[i].NotMine = !state.mine(state.Comments[i])
+	}
+}
+
+// Teammate reports whether this tab is a teammate's in a team review: then the
+// page hides what only the host may change (hostOnly).
+func (s PrereviewState) Teammate() bool { return s.Person != "" && !s.IsHost }
+
+// PersonInitials is the toolbar's "Who you are" button: up to two letters from
+// the login's parts ("sara.lee@acme.dev" is "SL").
+func (s PrereviewState) PersonInitials() string {
+	name, _, _ := strings.Cut(s.Person, "@")
+	var out []rune
+	for _, part := range strings.FieldsFunc(name, func(r rune) bool { return r == '.' || r == '-' || r == '_' || r == ' ' }) {
+		if r := []rune(part); len(r) > 0 && len(out) < 2 {
+			out = append(out, unicode.ToUpper(r[0]))
+		}
+	}
+	return string(out)
+}
+
+// errNotYours refuses a change to someone else's comment in a team review.
+var errNotYours = errors.New("only its author can change this comment")
+
+// mine reports whether this tab's person made cm. Everyone's comment is theirs
+// in a team of 1; one with no author predates the team review and is the
+// owner's. Only the author may edit, move or delete a comment: an edited body
+// would otherwise teach the author's profile words they never wrote.
+func (s PrereviewState) mine(cm Comment) bool {
+	return s.Person == "" || sameLogin(cmp.Or(cm.Author, s.TeamOwner), s.Person)
 }

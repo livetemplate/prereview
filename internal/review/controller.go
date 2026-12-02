@@ -44,6 +44,9 @@ type PrereviewController struct {
 	// trust kind), false for a team of 1.
 	TeamReview bool
 
+	// TeamKind describes how a team review names people, for "Who you are".
+	TeamKind string
+
 	// SettingsPath is your own settings.yml (settings.go), "" when durable
 	// prefs are off. With no file yet, a team of 1 shows the welcome card.
 	SettingsPath string
@@ -471,6 +474,9 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 		}
 	}
 
+	state.IsHost = c.ownsFiles(state.Person)
+	state.TeamKind, state.TeamOwner = c.TeamKind, c.Owner
+
 	// Reload comments from CSV every Mount. The framework doesn't persist
 	// state.Comments across WebSocket reconnects (it's not lvt:"persist"
 	// tagged, and we don't want it to be — comments can be large).
@@ -501,7 +507,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// processed.jsonl) onto the just-loaded comments — before the external
 	// short-circuit so region comments get badged too. Cheap by-ID flag flip.
 	c.applyProcessed(&state)
-	c.dropOthersDrafts(&state) // needs the authors applyProcessed loads
+	c.applyPerson(&state) // needs the authors applyProcessed loads
 
 	// Load the LLM's proposed edits (.prereview/suggestions.jsonl, #98) so they
 	// render inline as suggestion boxes. Their drift anchors are derived from the
@@ -547,7 +553,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// agent sessions.
 	state.AgentMode = c.AgentMode
 	state.SkillNotice = nil
-	if !c.skillNoticeOff.Load() {
+	if !c.skillNoticeOff.Load() && state.IsHost { // the host's own agent integrations
 		state.SkillNotice = c.SkillSyncs
 	}
 
@@ -702,6 +708,9 @@ func (c *PrereviewController) persist(comments []Comment) error {
 	if err != nil {
 		return err // base stays, so the tab's change is still its own next time
 	}
+	// Every open tab, this person's and everyone else's, catches up (W1 D6).
+	// In a goroutine: Publish runs each tab's handler, and this one is mid-action.
+	go c.broadcast("CommentsChanged")
 	for i := range comments { // the tab has now seen each row as it has it
 		comments[i].base = mine[i]
 	}

@@ -87,7 +87,7 @@
           >Hide</button>
         </form>
         {{- end}}
-        {{if and (not .Resolved) .AnchorOutdated -}}
+        {{if not .NotMine}}{{if and (not .Resolved) .AnchorOutdated -}}
         <form method="POST">
           <input type="hidden" name="id" value="{{.ID}}">
           <button
@@ -113,7 +113,7 @@
       command="show-modal"
       commandfor="confirm-delete-{{.ID}}"
     >Delete</button>
-        {{template "deleteDialog" .}}
+        {{template "deleteDialog" .}}{{end}}
       </div>
     </li>
     {{else}}

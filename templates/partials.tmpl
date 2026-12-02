@@ -99,7 +99,7 @@
   >
     {{- /* #204 shortcut chips: submit WITH this form, so the tap carries what's typed
            (formnovalidate: the textarea is required, and a chip may start it). */ -}}
-    {{- if $.ShowShortcuts}}<div class="sc-chips" role="group" aria-label="Shortcuts">{{range $.ComposerShortcuts}}<button type="submit" name="useShortcut" value="{{.Slug}}" class="sc-chip" formnovalidate title="{{.Body}}">{{.Label}}</button>{{end}}{{if $.HasMoreShortcuts}}<button type="submit" name="showMoreShortcutChips" class="sc-chip sc-more" formnovalidate>More…</button>{{end}}<button type="submit" name="openShortcutLibrary" class="sc-add" formnovalidate>Add your own</button></div>{{end}}
+    {{- if $.ShowShortcuts}}<div class="sc-chips" role="group" aria-label="Shortcuts">{{range $.ComposerShortcuts}}<button type="submit" name="useShortcut" value="{{.Slug}}" class="sc-chip" formnovalidate title="{{.Body}}">{{.Label}}</button>{{end}}{{if $.HasMoreShortcuts}}<button type="submit" name="showMoreShortcutChips" class="sc-chip sc-more" formnovalidate>More…</button>{{end}}{{if not $.Teammate}}<button type="submit" name="openShortcutLibrary" class="sc-add" formnovalidate>Add your own</button>{{end}}</div>{{end}}
     <textarea
       name="body"
       placeholder="
@@ -343,6 +343,7 @@
   {{if eq $.NavAnchor (printf "c:%s" .ID)}}<span class="nav-anchor" data-key="nav-{{$.NavSteps}}" lvt-fx:scroll="into-view" aria-hidden="true"></span>{{end}}
   {{- /* line span · side · status badges */ -}}
   <header><span>{{.LineSpan}} · <small>{{.Side}}</small>
+    {{- with .Author}} · <small class="comment-author">{{.}}</small>{{end}}
     {{- if .Resolved}} · <small class="resolved-badge">resolved</small>{{end}}
     {{- if .AnchorMoved}} · <small class="moved-badge">moved</small>{{end}}
     {{- if and .AnchorEdited (not .Resolved) (not .Processed)}} · <small class="edited-badge" title="exactly these lines were edited — likely addressed; confirm and resolve">likely addressed</small>{{end}}
@@ -406,6 +407,7 @@
       >Hide</button>
     </form>
     {{- end -}}
+    {{- if not .NotMine -}}
     {{- if and (not .Resolved) .AnchorOutdated -}}
     <form method="POST">
       <input type="hidden" name="id" value="{{.ID}}">
@@ -433,6 +435,7 @@
       commandfor="confirm-delete-{{.ID}}"
     >Delete</button>
     {{- template "deleteDialog" . -}}
+    {{- end -}}
   </div></div>
 {{- end}}
 
@@ -572,7 +575,7 @@
   lvt-fx:scroll="into-view" tabindex="-1" lvt-autofocus{{end}}
 >
   {{- /* line span · resolved badge */ -}}
-  <header><span>{{.LineSpan}}{{if .Resolved}} · <small class="resolved-badge">resolved</small>{{end}}{{if .Draft}} · <small class="draft-badge">draft</small>{{end}}{{if .Processed}} · {{template "processedBadge"}}{{end}}{{if eq (index $.CommentQueueStates .ID) "answered"}} · {{template "answeredBadge"}}{{end}}{{if eq .QueueState "queued"}} · {{template "queuedBadge"}}{{end}}{{if index $.AwaitingAgent .ID}} · {{template "awaitingBadge"}}{{end}}{{with .Source}} · {{template "sourceBadge" .}}{{end}}</span></header>
+  <header><span>{{.LineSpan}}{{with .Author}} · <small class="comment-author">{{.}}</small>{{end}}{{if .Resolved}} · <small class="resolved-badge">resolved</small>{{end}}{{if .Draft}} · <small class="draft-badge">draft</small>{{end}}{{if .Processed}} · {{template "processedBadge"}}{{end}}{{if eq (index $.CommentQueueStates .ID) "answered"}} · {{template "answeredBadge"}}{{end}}{{if eq .QueueState "queued"}} · {{template "queuedBadge"}}{{end}}{{if index $.AwaitingAgent .ID}} · {{template "awaitingBadge"}}{{end}}{{with .Source}} · {{template "sourceBadge" .}}{{end}}</span></header>
   {{- /* an imported comment whose quote wasn't found in the file (#209): the text
          it was on, so the reader can find it */ -}}
   {{- if .Snippet}}<div class="ic-snippet">{{.Snippet}}</div>{{end -}}
@@ -611,6 +614,7 @@
       >Hide</button>
     </form>
     {{- end -}}
+    {{- if not .NotMine -}}
     {{- if not .Resolved -}}
     <form method="POST">
       <input type="hidden" name="id" value="{{.ID}}">
@@ -628,6 +632,7 @@
       commandfor="confirm-delete-{{.ID}}"
     >Delete</button>
     {{- template "deleteDialogTagged" . -}}
+    {{- end -}}
   </div></div>
 {{- end}}
 

@@ -87,6 +87,6 @@
       {{end}}
       {{/* End session — the terminator, grouped at the bottom of the hub. Opens
            the confirm dialog (endSession fires from there). */}}
-      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>
+      {{if not $.Teammate}}<button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>{{end}}
     </div>
   </div>{{end}}

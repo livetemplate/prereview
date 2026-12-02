@@ -100,6 +100,9 @@ func (c *PrereviewController) addCommentBody(state PrereviewState, body string) 
 	// dispatch below so it covers every comment kind (Comments is a shared slice).
 	if state.EditingCommentID != "" {
 		if idx := slices.IndexFunc(state.Comments, func(cm Comment) bool { return cm.ID == state.EditingCommentID }); idx >= 0 {
+			if !state.mine(state.Comments[idx]) {
+				return state, errNotYours
+			}
 			state.Comments[idx].Draft = false
 		}
 	}
@@ -494,6 +497,9 @@ func (c *PrereviewController) EditComment(state PrereviewState, ctx *livetemplat
 		return state, fmt.Errorf("editComment: id %s not found", id)
 	}
 	cm := state.Comments[idx]
+	if !state.mine(cm) {
+		return state, errNotYours
+	}
 	// Reload diff for the comment's file in case we're on a different one.
 	// Region comments (--external) have no file: skip the git call, and keep
 	// the selected file, which a combined session (#114) returns to.
@@ -567,6 +573,9 @@ func (c *PrereviewController) ReanchorComment(state PrereviewState, ctx *livetem
 		return state, fmt.Errorf("reanchorComment: id %s not found", id)
 	}
 	cm := state.Comments[idx]
+	if !state.mine(cm) {
+		return state, errNotYours
+	}
 	if diff, err := c.loadDiffCached(state.Base, cm.File); err == nil {
 		c.openFile(&state, cm.File, diff)
 	} else {
@@ -595,6 +604,9 @@ func (c *PrereviewController) DeleteComment(state PrereviewState, ctx *livetempl
 	idx := slices.IndexFunc(state.Comments, func(cm Comment) bool { return cm.ID == id })
 	if idx < 0 {
 		return state, fmt.Errorf("deleteComment: id %s not found", id)
+	}
+	if !state.mine(state.Comments[idx]) {
+		return state, errNotYours
 	}
 	deleted := state.Comments[idx]
 	state.Comments = slices.Delete(state.Comments, idx, idx+1)

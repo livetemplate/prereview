@@ -45,7 +45,7 @@ func (c *PrereviewController) applyLibrary(state *PrereviewState) {
 	ls := c.learnings()
 	onLearnings := state.ShowLibrary && state.libraryTab() == libTabLearnings
 	state.LearnAdded = nil
-	if !onLearnings && c.LibraryDir != "" { // hidden while Learnings shows, back after
+	if !onLearnings && c.LibraryDir != "" && !state.Teammate() { // hidden while Learnings shows, back after; the host's
 		state.LearnAdded = addedSince(ls, library.LearnSeenAt(c.LibraryDir))
 	}
 	state.LearnNew = len(state.LearnAdded)
