@@ -45,7 +45,7 @@
   </div>
   {{/* "Comment on file" used to live here; it now sits in the file header
        (.file-head) next to the filename, which declutters the toolbar. */}}
-  {{template "libraryButton" $}}{{template "whoami" $}}
+  {{template "libraryButton" $}}
   {{/* Work queue (#119) — the hub for a continuous-enqueue session: what's queued
        / worked-on / held as drafts, PLUS Pause/Resume and End session. A direct
        child of the bar (reachable on mobile) placed AFTER the flex:1 .title so it
@@ -64,7 +64,7 @@
       title="Stop the prereview server"
     >Quit</button>
   </form>
-  {{end}}
+  {{end}}{{template "whoami" $}}
   {{/* 3-dots trigger — mobile only (hidden on desktop via CSS). Placed
        last so it visually anchors the right edge of the toolbar; the
        menu opens directly below it (also right-edge aligned). Uses an
@@ -96,11 +96,14 @@
      across live updates. */ -}}
 {{- if .Person}}<details class="whoami" data-key="whoami" lvt-ignore-attrs>
   <summary class="whoami-trigger" title="Who you are: {{.Person}}" aria-label="Who you are: {{.Person}}">{{.PersonInitials}}</summary>
-  <div class="whoami-panel">
-    <p><b>{{.Person}}</b>{{if .IsHost}} · you host this review{{end}}</p>
+  <div class="whoami-panel">{{template "whoamiInfo" $}}</div>
+</details>{{end}}
+{{- end}}
+
+{{define "whoamiInfo" -}}
+{{- /* The "Who you are" text, shared by the desktop bar and the phone's ⋮ menu. */ -}}
+<p><b>{{.Person}}</b>{{if .IsHost}} · you host this review{{end}}</p>
     <p>prereview named you by {{.TeamKind}}.</p>
     <p>Only you see your drafts, your view settings, the files you marked viewed and your quiz answers. Everyone sees comments, replies and decisions.</p>
     <p>{{if .TeamOwner}}{{if not .IsHost}}{{.TeamOwner}} hosts this review. {{end}}Only the host's comments teach the host's taste profile.{{else}}The host hasn't set a login, so no comment here teaches a taste profile.{{end}}</p>
-  </div>
-</details>{{end}}
 {{- end}}

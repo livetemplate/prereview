@@ -84,10 +84,23 @@ func TestE2E_TwoPeople(t *testing.T) {
 	// Who you are, and the host's controls.
 	var raviWho, saraWho string
 	var raviLib, saraLib bool
-	var chevron string
-	eval(ravi, `getComputedStyle(document.querySelector('.whoami-trigger'), '::after').display`, &chevron)
-	if chevron != "none" {
-		t.Errorf("the initials button shows Pico's summary chevron (::after display %q)", chevron)
+	// On a desktop bar the initials are the right-most control, a round button
+	// as tall as the Library button and centred on it, with no Pico chevron.
+	var geo struct {
+		Chevron        string
+		Last           bool
+		W, H, LibH, DY float64
+	}
+	eval(ravi, `(() => {
+		const t = document.querySelector('.whoami-trigger').getBoundingClientRect();
+		const l = document.querySelector('.library-trigger').getBoundingClientRect();
+		const shown = [...document.querySelector('header.bar').children].filter(e => e.getBoundingClientRect().width > 0);
+		return {Chevron: getComputedStyle(document.querySelector('.whoami-trigger'), '::after').display,
+			Last: shown[shown.length-1].classList.contains('whoami'),
+			W: t.width, H: t.height, LibH: l.height, DY: (t.top + t.height/2) - (l.top + l.height/2)};
+	})()`, &geo)
+	if geo.Chevron != "none" || !geo.Last || geo.W != geo.H || geo.H < geo.LibH-2 || geo.H > geo.LibH+2 || geo.DY < -1 || geo.DY > 1 {
+		t.Errorf("initials button: %+v; want the last control, round, as tall as the Library button and centred on it%s", geo, diag())
 	}
 	eval(ravi, `document.querySelector('.whoami-trigger').title + ' | ' + document.querySelector('.whoami-panel').textContent`, &raviWho)
 	eval(sara, `document.querySelector('.whoami-trigger').title + ' | ' + document.querySelector('.whoami-panel').textContent`, &saraWho)
@@ -157,6 +170,27 @@ func TestE2E_TwoPeople(t *testing.T) {
 	eval(ravi, `document.body.textContent.includes("private draft")`, &raviSeesDraft)
 	if raviSeesDraft {
 		t.Errorf("ravi sees sara's draft%s", diag())
+	}
+
+	// On a phone the initials leave the bar for the ⋮ menu.
+	var phone struct {
+		BarShown bool
+		Panel    string
+	}
+	if err := chromedp.Run(sara.ctx, chromedp.EmulateViewport(390, 844),
+		chromedp.Click(`button.more-trigger`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.more-menu .menu-whoami summary`, chromedp.ByQuery),
+		chromedp.Click(`.more-menu .menu-whoami summary`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.menu-whoami-panel`, chromedp.ByQuery),
+		chromedp.Evaluate(`({BarShown: document.querySelector('header.bar .whoami').getBoundingClientRect().width > 0,
+			Panel: document.querySelector('.menu-whoami').textContent})`, &phone),
+		chromedp.Click(`button.more-trigger`, chromedp.ByQuery),
+		chromedp.EmulateViewport(1200, 800),
+	); err != nil {
+		t.Fatalf("phone menu: %v%s", err, diag())
+	}
+	if phone.BarShown || !strings.Contains(phone.Panel, "Who you are: sara@acme.dev") || !strings.Contains(phone.Panel, "ravi hosts this review") {
+		t.Errorf("phone: bar button shown %v, menu %q; want it only in the menu, naming sara", phone.BarShown, phone.Panel)
 	}
 
 	// Prefs stay separate: sara switches the mode; ravi's page doesn't follow.
