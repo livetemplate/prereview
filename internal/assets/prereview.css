@@ -3188,6 +3188,8 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   background: var(--accent); color: var(--surface);
 }
 .whoami-trigger::-webkit-details-marker { display: none; }
+/* Pico draws a chevron after every summary; the initials are the whole button. */
+.whoami-trigger::after { display: none; }
 .whoami-panel {
   position: absolute; right: 0; top: calc(100% + 0.3rem); z-index: 30; width: min(20rem, calc(100vw - 2rem));
   padding: 0.6rem 0.8rem; background: var(--surface); color: var(--text); border: 1px solid var(--border);

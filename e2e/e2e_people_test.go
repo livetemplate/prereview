@@ -84,6 +84,11 @@ func TestE2E_TwoPeople(t *testing.T) {
 	// Who you are, and the host's controls.
 	var raviWho, saraWho string
 	var raviLib, saraLib bool
+	var chevron string
+	eval(ravi, `getComputedStyle(document.querySelector('.whoami-trigger'), '::after').display`, &chevron)
+	if chevron != "none" {
+		t.Errorf("the initials button shows Pico's summary chevron (::after display %q)", chevron)
+	}
 	eval(ravi, `document.querySelector('.whoami-trigger').title + ' | ' + document.querySelector('.whoami-panel').textContent`, &raviWho)
 	eval(sara, `document.querySelector('.whoami-trigger').title + ' | ' + document.querySelector('.whoami-panel').textContent`, &saraWho)
 	eval(ravi, `!!document.querySelector('.library-trigger')`, &raviLib)
