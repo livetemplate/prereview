@@ -1170,8 +1170,8 @@ header.file-head .file-head-actions {
   header.bar .queue-trigger > svg { display: none; }
 }
 @media (max-width: 900px) {
-  header.bar:has(.region-toggle) .queue-trigger .tb-label { display: none; }
-  header.bar:has(.region-toggle) .queue-trigger .queue-icon { display: inline-flex; }
+  header.bar:has(.tb-annot > .region-toggle) .queue-trigger .tb-label { display: none; }
+  header.bar:has(.tb-annot > .region-toggle) .queue-trigger .queue-icon { display: inline-flex; }
 }
 .queue-trigger.is-working { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 /* #129: one-shot "just queued" pulse. The button's id embeds EnqueueTick, so a
@@ -4483,13 +4483,13 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
    about 1240px), the keys at 1520px (about 1480px), the preference buttons'
    words at 1780px (about 1740px). */
 @media (min-width: 900px) and (max-width: 1279px) {
-  header.bar:has(.region-toggle) .tb-btn .tb-word { display: none; }
+  header.bar:has(.tb-annot > .region-toggle) .tb-btn .tb-word { display: none; }
 }
 @media (min-width: 900px) and (max-width: 1779px) {
-  header.bar:has(.region-toggle) .tb-prefs .tb-word { display: none; }
+  header.bar:has(.tb-annot > .region-toggle) .tb-prefs .tb-word { display: none; }
 }
 @media (min-width: 900px) and (max-width: 1519px) {
-  header.bar:has(.region-toggle) .tb-kbd { display: none; }
+  header.bar:has(.tb-annot > .region-toggle) .tb-kbd { display: none; }
 }
 @media (min-width: 900px) and (max-width: 1219px) {
   header.bar .tb-btn .tb-word { display: none; }
