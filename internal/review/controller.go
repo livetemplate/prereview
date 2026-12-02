@@ -562,7 +562,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// live-only session's ExternalMode, an old proxy port) never renders.
 	state.ExternalMode = c.ExternalMode
 	c.applyLive(&state, ctx)
-	state.SiteRunAsk = c.pendingSiteRun()
+	state.SiteRunAsk = c.pendingSiteRun(state)
 	if !state.Combined() {
 		state.LiveView = false
 	}

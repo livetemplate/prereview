@@ -266,3 +266,24 @@ func TestTeammate_HostControls(t *testing.T) {
 func hostedBy(owner string) *People {
 	return NewPeople(ProxyHeader{Header: "X-Forwarded-User"}, owner, nil, nil)
 }
+
+// Run starts commands on the host's machine, so only the host is asked.
+func TestSiteRun_OnlyTheHostIsAsked(t *testing.T) {
+	c := &PrereviewController{People: hostedBy("ravi")}
+	c.OfferSiteRun([]string{"npm run dev"}, "h1", func() {})
+	for _, tc := range []struct {
+		state PrereviewState
+		asked bool
+	}{
+		{PrereviewState{Person: "ravi", IsHost: true}, true},
+		{PrereviewState{Person: "sara"}, false},
+	} {
+		got, err := c.SiteRunOffered(tc.state, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if asked := got.SiteRunAsk != nil; asked != tc.asked {
+			t.Errorf("%s asked = %v, want %v", tc.state.Person, asked, tc.asked)
+		}
+	}
+}

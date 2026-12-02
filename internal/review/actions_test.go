@@ -36,17 +36,19 @@ var teammateActions = strings.Fields(`
 	SelectBlock SelectCheck SelectFile SelectImageArea SelectLine SelectRegion SelectText
 	SendQuestionAnswers SetBase SetChecksFilter SetChecksKind SetChecksQuery SetChecksSource
 	SetCommentFilter SetEditor SetFileFilter SetFileViewMode SetHTMLView SetLearnFilter
-	SetLibraryTab SetMarkdownView SetNavKind SetProxyURL SetSearchQuery SetUnderstandTab
+	SetLibraryTab SetMarkdownView  SetProxyURL SetSearchQuery SetUnderstandTab
 	SetURLHash ShowHiddenFindings ShowHiddenSuggestions ShowMoreShortcutChips ShowQuestion
 	StartWalkthrough StepFinding ToggleAgentPause ToggleAnnotations ToggleBootStore
 	ToggleBoxes ToggleCheckStrip ToggleCommentList ToggleDrawerOrder ToggleFiles
 	ToggleFileScope ToggleFileView ToggleFocusMode ToggleFoldMechanical ToggleHideWhitespace
-	ToggleIgnoreVerdict ToggleKeyboardHelp ToggleLibrary ToggleLiveView ToggleMarks
-	ToggleMoreMenu TogglePassingGroups ToggleQuestionResolved ToggleQueueScope ToggleRawHTML
-	ToggleRawMarkdown ToggleRegionSelect ToggleResolved ToggleRow ToggleSearchScope
+	ToggleIgnoreVerdict ToggleKeyboardHelp ToggleLibrary ToggleLiveView
+	ToggleMoreMenu TogglePassingGroups ToggleQuestionResolved ToggleQueueScope
+	ToggleRawView ToggleRegionSelect ToggleResolved ToggleRow ToggleSearchScope
 	ToggleShowResolved ToggleSuggestions ToggleTOC ToggleUnderstand ToggleViewed
 	UndoDelete UndoResolveAll UnfocusAnnotation UnhideAllResolved UnhideSuggestions
 	UseShortcut ViewVersion WalkNext WalkPrev
+	DismissSiteRun ExpandNav JumpToAnnotation LiveAttached MarkUnread SetAnnShow
+	SiteRunOffered ToggleAnnKind
 `)
 
 // Every action the page can call is listed once, and each host-only one

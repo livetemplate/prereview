@@ -46,7 +46,7 @@ var HostOnlyActions = []string{
 	"LabelJudgment", "LearningAction", "Quit", "ReadPastReviews", "RegenerateSkill",
 	"RestoreRuleVersion", "RestoreSkillVersion", "RestoreVersion", "RunBenchmark",
 	"SaveLearning", "SaveWelcome", "ShowShortcut", "SkipWelcome", "ToggleAgentPointers",
-	"ToggleAutoAccept", "ToggleAutoLearn", "ToggleCheckEnabled", "TrustVale", "UndoLearned",
+	"ToggleAutoAccept", "ToggleAutoLearn", "ToggleCheckEnabled", "TrustSiteRun", "TrustVale", "UndoLearned",
 }
 
 // errHostOnly refuses a teammate an action that belongs to the host
