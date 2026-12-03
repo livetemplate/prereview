@@ -531,6 +531,26 @@
       <span class="menu-label">Raw<small class="menu-why">Only for Markdown and HTML files</small></span>
     </button>
   </form>
+  <form method="POST" title="Editing is off for a binary file">
+    <button
+      type="submit"
+      name="toggleEditing"
+      class="menu-item menu-edit"
+      role="menuitemcheckbox"
+      aria-checked="false"
+      disabled
+    >
+      <span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle
+  cx="12"
+  cy="12"
+  r="8"
+  stroke="currentColor"
+  stroke-width="1.8"
+  fill="none"
+/></svg></span>
+      <span class="menu-label">Edit<small class="menu-why">Editing is off for a binary file</small></span>
+    </button>
+  </form>
   <form method="POST" title="A new file: every line is an addition">
     <button
       type="submit"

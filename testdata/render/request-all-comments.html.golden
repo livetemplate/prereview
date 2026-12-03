@@ -435,6 +435,26 @@
       <span class="menu-label">Raw<small class="menu-why">Only for Markdown and HTML files</small></span>
     </button>
   </form>
+  <form method="POST" title="Edit this file here">
+    <button
+      type="submit"
+      name="toggleEditing"
+      class="menu-item menu-edit"
+      role="menuitemcheckbox"
+      aria-checked="false"
+      
+    >
+      <span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle
+  cx="12"
+  cy="12"
+  r="8"
+  stroke="currentColor"
+  stroke-width="1.8"
+  fill="none"
+/></svg></span>
+      <span class="menu-label">Edit</span>
+    </button>
+  </form>
   <form method="POST" title="Mark what changed; off shows the plain file">
     <button
       type="submit"

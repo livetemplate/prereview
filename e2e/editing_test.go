@@ -145,3 +145,34 @@ func TestE2E_EditEnterBackspace(t *testing.T) {
 		t.Fatalf("want 5 lines after the join, got %d%s", n, s.diag())
 	}
 }
+
+// On a phone the file header's view controls live in the ⋯ menu, so Edit must
+// be there too, and the editor text must be 16px or iOS zooms the page on focus.
+func TestE2E_EditPhoneMenu(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 390, 844)
+	diag := captureDiag(t, p)
+	p.waitReadyAt(390, 844)
+	p.clickFile("edited.go")
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
+	var headerShown bool
+	s.run("open the editor from the menu",
+		chromedp.Evaluate(`(() => { const b = document.querySelector('.file-head-view button[name="toggleEditing"]'); return !!b && b.getClientRects().length > 0; })()`, &headerShown),
+		chromedp.Evaluate(`document.querySelector('button.menu-edit').click()`, nil),
+		chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery),
+	)
+	if headerShown {
+		t.Logf("the header Edit button also shows at 390px")
+	}
+	var overflow bool
+	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"),
+		chromedp.Evaluate(`document.documentElement.scrollWidth > innerWidth`, &overflow))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
+	if overflow {
+		t.Fatalf("the page scrolls sideways in Editing mode at 390px%s", diag())
+	}
+	var checked string
+	s.run("menu item state", chromedp.Evaluate(`document.querySelector('button.menu-edit').getAttribute('aria-checked')`, &checked))
+	if checked != "true" {
+		t.Fatalf("menu Edit item aria-checked=%q in Editing mode%s", checked, diag())
+	}
+}
