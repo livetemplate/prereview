@@ -796,6 +796,7 @@
   <header class="file-head"><span class="file-head-name" title="app.go"><strong class="fh-base">app.go</strong> <span class="status-badge M" title="M">M</span></span>
     
     <span class="file-head-view" role="toolbar" aria-label="How this file shows">
+      <form method="POST" title="Edit this file here"><button type="submit" name="toggleEditing" class="fh-btn fh-edit" aria-pressed="false"><span>Edit</span></button></form>
       <span class="fh-seg">
         <form method="POST" title="Only for Markdown and HTML files"><input type="hidden" name="view" value="rendered"><button type="submit" name="setMarkdownView" class="fh-btn" aria-pressed="false" disabled>Preview</button></form>
         <form method="POST" title="Only for Markdown and HTML files"><input type="hidden" name="view" value="raw"><button type="submit" name="setMarkdownView" class="fh-btn" aria-pressed="false" disabled>Raw</button></form>

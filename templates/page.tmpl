@@ -252,6 +252,8 @@
   {{end}}
   {{if .IsBinary}}
 {{template "binaryView" $}}
+  {{else if $.ShowEdit}}
+{{template "editView" $}}
   {{else if $.ShowRenderedHTML}}
 {{template "htmlView" $}}
   {{else if $.ShowRenderedMarkdown}}

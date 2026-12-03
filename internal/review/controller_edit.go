@@ -26,7 +26,7 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	if err := ctx.Bind(&req); err != nil {
 		return state, fmt.Errorf("edit: %w", err)
 	}
-	if c.ExternalMode || state.ViewingVersion || req.Path == "" || req.Path != state.SelectedFile {
+	if !state.Editing || c.ExternalMode || state.ViewingVersion || req.Path == "" || req.Path != state.SelectedFile {
 		return state, fmt.Errorf("edit %q: not the open live file", req.Path)
 	}
 	if len(req.Ops) == 0 {
@@ -42,6 +42,42 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	state.EditAck = req.Ops[len(req.Ops)-1].Seq
 	c.reloadLiveDiff(&state)
 	return state, nil
+}
+
+// ToggleEditing switches the open file between Reviewing and Editing mode.
+func (c *PrereviewController) ToggleEditing(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	state.Editing = !state.Editing
+	state.EditAck = 0
+	c.syncEditing(&state)
+	return state, nil
+}
+
+// syncEditing brings the edit view's line ids in step with the file on screen.
+// showDiff calls it, so every change of the live diff (a file switch, a
+// refresh after another writer, the reviewer's own edit) lands here. Editing
+// mode stays on across files; a file it can't open only shows its reason.
+func (c *PrereviewController) syncEditing(state *PrereviewState) {
+	state.EditIDs, state.EditOffReason = nil, ""
+	if !state.Editing || state.CurrentDiff == nil || state.ViewingVersion || c.ExternalMode ||
+		state.CurrentDiff.IsBinary || state.CurrentDiff.Note == "file deleted" {
+		return
+	}
+	full, err := gitdiff.WritableWithin(c.RepoPath, state.CurrentDiff.Path)
+	if err != nil {
+		state.EditOffReason = "Editing is off for a file outside the review"
+		return
+	}
+	c.editMu.Lock()
+	defer c.editMu.Unlock()
+	buf, err := c.bufferLocked(full)
+	if err != nil {
+		state.EditOffReason = "Editing is off for a file over 1 MB or one that is not text"
+		return
+	}
+	state.EditIDs = make([]string, len(buf.Lines()))
+	for i, l := range buf.Lines() {
+		state.EditIDs[i] = l.ID
+	}
 }
 
 // applyEdit runs ops on the buffer for full and writes it. editMu covers the

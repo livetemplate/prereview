@@ -1,0 +1,20 @@
+{{define "editView"}}{{with $.CurrentDiff}}  {{/* #304 Editing mode: the open file as an editor (lvt-fx:editor). One row per
+       line, keyed by the line's stable id, so Enter above a line changes neither
+       its key nor its markup; the gutter number is a CSS counter for the same
+       reason. Rows touch with no whitespace between them: the host is
+       contenteditable, and a text node between rows would be editable text.
+       lvt-guard on the host and on each row lets the editor keep typed text
+       through a render (see handlers/src/editor.ts). data-ack is the last edit
+       op the server applied for this tab. */}}
+  <div class="code editing"
+       data-key="edit-{{.Path}}"
+       data-path="{{.Path}}"
+       data-ack="{{$.EditAck}}"
+       contenteditable="plaintext-only"
+       spellcheck="true"
+       lvt-guard
+       lvt-fx:editor="edit">
+    {{- range $.EditLines -}}
+    <div class="line-row" data-key="{{.ID}}" lvt-guard><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span></div>
+    {{- end -}}
+  </div>{{end}}{{end}}

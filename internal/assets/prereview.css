@@ -4527,3 +4527,15 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 @container filehead (max-width: 1080px) {
   .file-head-comment-label, .versions-trigger-label, .checks-trigger-label, .file-head-resume .resume-label { display: none; }
 }
+
+/* #304 Editing mode: the open file as an editor (templates/editview.tmpl).
+   A row is the flex line itself here (no inner .line), and its number comes
+   from a counter, so adding a line above changes no markup below it. */
+.code.editing { counter-reset: edit-line; outline: none; cursor: text; }
+.code.editing .line-row { display: flex; counter-increment: edit-line; }
+.code.editing .gutter::before { content: counter(edit-line); }
+.code.editing .content { caret-color: var(--accent); }
+/* iOS zooms the page when focus enters editable text under 16px. */
+@media (pointer: coarse) {
+  .code.editing { font-size: 16px; }
+}

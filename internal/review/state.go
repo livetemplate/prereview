@@ -312,6 +312,14 @@ type PrereviewState struct {
 	// persisted; Mount resets it.
 	SeenReviewedGen int64 `json:"-"`
 
+	// Editing is Editing mode (#304): the open file shows as an editor, and a
+	// click puts the caret instead of selecting a line. EditIDs are the line ids
+	// of the open file's buffer, in order; the controller refreshes them whenever
+	// the live diff changes. EditOffReason is set when the file's content can't
+	// be edited (too large, not text).
+	Editing       bool     `json:"editing" lvt:"persist"`
+	EditIDs       []string `json:"-"`
+	EditOffReason string   `json:"-"`
 	// EditAck is the seq of the last edit op the server applied for this tab
 	// (#304). The editor keeps a row it typed in until the ack reaches its op.
 	EditAck int `json:"edit_ack"`

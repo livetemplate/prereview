@@ -734,6 +734,7 @@
   <header class="file-head"><span class="file-head-name" title="index.html"><strong class="fh-base">index.html</strong></span>
     
     <span class="file-head-view" role="toolbar" aria-label="How this file shows">
+      <form method="POST" title="Edit this file here"><button type="submit" name="toggleEditing" class="fh-btn fh-edit" aria-pressed="false"><span>Edit</span></button></form>
       <span class="fh-seg">
         <form method="POST" title="Show the rendered file"><input type="hidden" name="view" value="rendered"><button type="submit" name="setHTMLView" class="fh-btn" aria-pressed="true">Preview</button></form>
         <form method="POST" title="Show the raw source"><input type="hidden" name="view" value="raw"><button type="submit" name="setHTMLView" class="fh-btn" aria-pressed="false">Raw <kbd class="kbd-hint" aria-hidden="true">v</kbd></button></form>

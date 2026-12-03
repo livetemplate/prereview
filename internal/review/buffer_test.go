@@ -139,7 +139,7 @@ func editCtx(path string, ops ...map[string]any) *livetemplate.Context {
 // raises no refresh notice (#304, D13). A write by anything else still does.
 func TestWatch_OwnWriteNoRefresh(t *testing.T) {
 	h := newSettleHarness(t, 150*time.Millisecond)
-	state := PrereviewState{SelectedFile: "doc.md"}
+	state := PrereviewState{SelectedFile: "doc.md", Editing: true}
 	state, err := h.c.Edit(state, editCtx("doc.md", map[string]any{"seq": 7, "set": "b1-1", "text": "typed"}))
 	if err != nil {
 		t.Fatal(err)
@@ -173,14 +173,15 @@ func TestEdit_RefusesOtherFiles(t *testing.T) {
 	h := newSettleHarness(t, time.Hour)
 	op := map[string]any{"seq": 1, "set": "b1-1", "text": "x"}
 	for name, st := range map[string]PrereviewState{
-		"not the open file": {SelectedFile: "other.md"},
-		"a past version":    {SelectedFile: "doc.md", ViewingVersion: true},
+		"not the open file": {SelectedFile: "other.md", Editing: true},
+		"a past version":    {SelectedFile: "doc.md", Editing: true, ViewingVersion: true},
+		"reviewing mode":    {SelectedFile: "doc.md"},
 	} {
 		if _, err := h.c.Edit(st, editCtx("doc.md", op)); err == nil {
 			t.Errorf("%s: edit accepted", name)
 		}
 	}
-	if _, err := h.c.Edit(PrereviewState{SelectedFile: "../x.md"}, editCtx("../x.md", op)); err == nil {
+	if _, err := h.c.Edit(PrereviewState{SelectedFile: "../x.md", Editing: true}, editCtx("../x.md", op)); err == nil {
 		t.Error("path outside the review accepted")
 	}
 	if data, _ := os.ReadFile(h.doc); string(data) != "v0" {
