@@ -2,6 +2,12 @@ package review
 
 import "html/template"
 
+// viewMid is the source line at the middle of the viewport of one file.
+type viewMid struct {
+	File string
+	Line int
+}
+
 // EditLine is one row of the edit view (#304): a line of the open file under
 // the stable id its buffer gave it, with the same highlighted content the
 // other views show.

@@ -50,7 +50,25 @@ func (c *PrereviewController) ToggleEditing(state PrereviewState, ctx *livetempl
 	state.Editing = !state.Editing
 	state.EditAck, state.EditEscArmed = 0, false
 	c.syncEditing(&state)
+	c.keepPlace(&state)
 	return state, nil
+}
+
+// keepPlace centers, in the view a mode switch just opened, the source line
+// that was at the middle of the view it left (D17).
+func (c *PrereviewController) keepPlace(state *PrereviewState) {
+	state.EditScrollID, state.ScrollToReadKey = "", ""
+	line := state.ViewMid.Line
+	if state.ViewMid.File != state.SelectedFile || line <= 0 {
+		return
+	}
+	if state.ShowEdit() {
+		if line <= len(state.EditIDs) {
+			state.EditScrollID = state.EditIDs[line-1]
+		}
+		return
+	}
+	state.ScrollToReadKey = state.viewKeyOfLine(line)
 }
 
 // syncEditing brings the edit view's line ids in step with the file on screen.

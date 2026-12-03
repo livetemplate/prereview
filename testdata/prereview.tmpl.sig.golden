@@ -375,7 +375,7 @@
 {{end}}{{end}}<div class="code-sentinel" aria-hidden="true"></div></div>{{end}}
 === editView ===
 {{with $.CurrentDiff}}  
-  <div class="code editing" data-key="edit-{{.Path}}" data-path="{{.Path}}" data-ack="{{$.EditAck}}" contenteditable="plaintext-only" spellcheck="true" lvt-guard lvt-fx:editor="edit">{{range $.EditLines}}<div class="line-row" data-key="{{.ID}}" lvt-guard><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span></div>{{end}}</div>{{end}}
+  <div class="code editing" data-key="edit-{{.Path}}" data-path="{{.Path}}" data-ack="{{$.EditAck}}" contenteditable="plaintext-only" spellcheck="true" lvt-guard lvt-fx:editor="edit">{{range $.EditLines}}<div class="line-row" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span></div>{{end}}</div>{{end}}
 === endSessionDialog ===
 <dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops. <strong>Approve and end</strong> tells your agent the plan or change is approved; <strong>End session</strong> makes it ask you. This can't be undone.</small></p>{{if .AwaitingApplyCount}}
   <p class="end-warn" role="alert"><small><strong>{{.AwaitingApplyCount}} accepted edit{{if ne .AwaitingApplyCount 1}}s{{end}} not yet applied.</strong> The agent still has to write {{if eq .AwaitingApplyCount 1}}it{{else}}them{{end}} to the file (<code>prereview applied</code>). Ending now leaves the document without {{if eq .AwaitingApplyCount 1}}that change{{else}}those changes{{end}}.</small></p>{{end}}{{if .AwaitingPickCount}}
@@ -1042,7 +1042,7 @@
 <div class="layout{{if .FocusMode}} focus-mode{{end}}{{if .LiveShowing}} live-showing{{end}}{{if .TocCollapsed}} toc-collapsed{{end}}{{if .HideMarks}} marks-hidden{{end}}{{if .ShowResolved}} show-resolved{{end}}" data-key="layout">
 {{template "fileDrawer" $}}
 
-<main class="viewer" lvt-fx:viewport-report="reportViewport" data-lvt-viewport-items=".line, .md-block">{{if .LiveAvailable}}<div class="live-wrap{{if not .LiveShowing}} live-hidden{{end}}" data-key="live-wrap">{{template "liveStage" $}}</div>{{end}}
+<main class="viewer" lvt-fx:viewport-report="reportViewport" data-lvt-viewport-items=".line, .md-block, .code.editing > .line-row">{{if .LiveAvailable}}<div class="live-wrap{{if not .LiveShowing}} live-hidden{{end}}" data-key="live-wrap">{{template "liveStage" $}}</div>{{end}}
 {{if .ShowUnderstand}}
 {{template "understandView" $}}
 {{else}}{{if .ShowAllComments}}

@@ -15,6 +15,6 @@
        lvt-guard
        lvt-fx:editor="edit">
     {{- range $.EditLines -}}
-    <div class="line-row" data-key="{{.ID}}" lvt-guard><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span></div>
+    <div class="line-row" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span></div>
     {{- end -}}
   </div>{{end}}{{end}}

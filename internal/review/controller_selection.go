@@ -302,6 +302,7 @@ func (c *PrereviewController) ClearSelection(state PrereviewState, ctx *livetemp
 		case idle && state.EditEscArmed:
 			state.Editing, state.EditEscArmed = false, false
 			c.syncEditing(&state)
+			c.keepPlace(&state)
 		case idle:
 			state.EditEscArmed = true
 		}

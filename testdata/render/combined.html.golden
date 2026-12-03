@@ -737,7 +737,7 @@
 
 <main class="viewer"
       lvt-fx:viewport-report="reportViewport"
-      data-lvt-viewport-items=".line, .md-block"><div class="live-wrap live-hidden" data-key="live-wrap">    <div class="preview-stage ext-stage"
+      data-lvt-viewport-items=".line, .md-block, .code.editing > .line-row"><div class="live-wrap live-hidden" data-key="live-wrap">    <div class="preview-stage ext-stage"
          lvt-fx:proxy-bridge="setProxyURL"
          data-page="/"
          data-key="ext-stage">

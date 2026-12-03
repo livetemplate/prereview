@@ -763,7 +763,7 @@
 
 <main class="viewer"
       lvt-fx:viewport-report="reportViewport"
-      data-lvt-viewport-items=".line, .md-block">
+      data-lvt-viewport-items=".line, .md-block, .code.editing > .line-row">
 
 <section class="quiz understand">
   <header class="quiz-head">

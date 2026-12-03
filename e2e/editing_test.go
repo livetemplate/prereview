@@ -500,3 +500,56 @@ func TestE2E_EditOffReasons(t *testing.T) {
 		t.Fatalf("a file over 1 MB: editor shown=%v title=%q%s", shown, title, diag())
 	}
 }
+
+// A switch between Reviewing and Editing keeps the reviewer's place (D17): the
+// source line at the middle of one view is on screen in the other.
+func TestE2E_EditModeSwitchKeepsPlace(t *testing.T) {
+	repo := setupFixtureRepo(t)
+	var doc strings.Builder
+	for i := 1; i <= 200; i++ {
+		fmt.Fprintf(&doc, "Paragraph %d of the plan.\n\n", i) // paragraph i is source line 2i-1
+	}
+	mustWrite(t, repo, "plan.md", doc.String())
+	p := bootChromeAgainstRepo(t, repo, 1200, 800)
+	diag := captureDiag(t, p)
+	p.waitReady()
+	p.clickFile("plan.md")
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(repo, "plan.md")}
+
+	// onScreen reports whether the element is inside the viewport.
+	const onScreen = `(el) => { if (!el) return false; const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }`
+	centre := func(sel string) chromedp.Action {
+		return chromedp.Evaluate(fmt.Sprintf(`document.querySelector(%q).scrollIntoView({block: 'center'})`, sel), nil)
+	}
+	var ok bool
+	// Reviewing (rendered Markdown): bring paragraph 100 (line 199) to the middle.
+	s.run("scroll the rendered view",
+		chromedp.WaitVisible(`.md-block[data-key^="MB-199-"]`, chromedp.ByQuery),
+		centre(`.md-block[data-key^="MB-199-"]`),
+		chromedp.Sleep(700*time.Millisecond), // the viewport report is debounced
+	)
+	p.viewAction("toggleEditing")
+	s.run("the same line is on screen in the editor",
+		chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery),
+		chromedp.Sleep(400*time.Millisecond),
+		chromedp.Evaluate(fmt.Sprintf(`(%s)(document.querySelectorAll('.code.editing > .line-row')[198])`, onScreen), &ok),
+	)
+	if !ok {
+		t.Fatalf("line 199 is not on screen after the switch to Editing%s", diag())
+	}
+
+	// Editing: bring line 321 (paragraph 161) to the middle, then switch back.
+	s.run("scroll the editor",
+		chromedp.Evaluate(`document.querySelectorAll('.code.editing > .line-row')[320].scrollIntoView({block: 'center'})`, nil),
+		chromedp.Sleep(700*time.Millisecond),
+	)
+	p.viewAction("toggleEditing")
+	s.run("the same paragraph is on screen in the rendered view",
+		chromedp.WaitNotPresent(`.code.editing`, chromedp.ByQuery),
+		chromedp.Sleep(400*time.Millisecond),
+		chromedp.Evaluate(fmt.Sprintf(`(%s)(document.querySelector('.md-block[data-key^="MB-321-"]'))`, onScreen), &ok),
+	)
+	if !ok {
+		t.Fatalf("paragraph 161 (line 321) is not on screen after the switch back%s", diag())
+	}
+}
