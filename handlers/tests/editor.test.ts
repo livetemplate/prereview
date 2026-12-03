@@ -178,6 +178,13 @@ describe("lvt-fx:editor", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("sends at once on Escape, before the page acts on the key", () => {
+    const { host, sent } = mount(["ab"]);
+    type(host, 0, 2, "x");
+    host.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(sent).toHaveLength(1);
+  });
+
   it("removes a new line that the server already knows of", () => {
     const { host, sent } = mount(["ab"]);
     select(host, 0, 1);

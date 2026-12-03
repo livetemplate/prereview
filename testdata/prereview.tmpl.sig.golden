@@ -497,7 +497,7 @@
 {{with $.CurrentDiff}}  <header class="file-head">{{if gt $.ReadPercent 0}}<div class="read-progress-fill" style="width: {{$.ReadPercent}}%" aria-hidden="true"></div>{{end}}<span class="file-head-name" title="{{.Path}}">{{if $.SelectedFileDir}}<span class="fh-dir">{{$.SelectedFileDir}}</span>{{end}}<strong class="fh-base">{{$.SelectedFileBase}}</strong>{{with $.SelectedFileStatus}} <span class="status-badge {{.}}" title="{{with $.CurrentDiff.Note}}{{.}}{{else}}{{.}}{{end}}">{{.}}</span>{{end}}{{with $.SelectedFileNote}} <small>{{.}}</small>{{end}}</span>
     {{$previewable := or $.IsMarkdown $.IsHTML}}{{$raw := or (and $.IsMarkdown $.RawMarkdown) (and $.IsHTML $.RawHTML)}}
     <span class="file-head-view" role="toolbar" aria-label="How this file shows">
-      <form method="POST" title="{{if $.Editing}}Stop editing and go back to the review{{else}}{{with $.EditOff}}{{.}}{{else}}Edit this file here{{end}}{{end}}"><button type="submit" name="toggleEditing" class="fh-btn fh-edit" aria-pressed="{{if $.Editing}}true{{else}}false{{end}}"{{if and $.EditOff (not $.Editing)}} disabled{{end}}><span>{{if $.Editing}}Done{{else}}Edit{{end}}</span></button></form>
+      <form method="POST" title="{{with $.EditOff}}{{.}}{{else}}{{if $.Editing}}Stop editing and go back to the review{{else}}Edit this file here{{end}}{{end}}"><button type="submit" name="toggleEditing" class="fh-btn fh-edit" aria-pressed="{{if $.Editing}}true{{else}}false{{end}}"{{if and $.EditOff (not $.Editing)}} disabled{{end}}><span>{{if $.Editing}}Done{{else}}Edit{{end}}</span></button></form>
       <span class="fh-seg">
         <form method="POST" title="{{if $previewable}}Show the rendered file{{else}}Only for Markdown and HTML files{{end}}"><input type="hidden" name="view" value="rendered"><button type="submit" name="{{if $.IsHTML}}setHTMLView{{else}}setMarkdownView{{end}}" class="fh-btn" aria-pressed="{{if and $previewable (not $raw)}}true{{else}}false{{end}}"{{if not $previewable}} disabled{{end}}>Preview</button></form>
         <form method="POST" title="{{if $previewable}}Show the raw source{{else}}Only for Markdown and HTML files{{end}}"><input type="hidden" name="view" value="raw"><button type="submit" name="{{if $.IsHTML}}setHTMLView{{else}}setMarkdownView{{end}}" class="fh-btn" aria-pressed="{{if $raw}}true{{else}}false{{end}}"{{if not $previewable}} disabled{{end}}>Raw{{if $previewable}}{{with index $.KeyHint "toggleRawView"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}{{end}}</button></form>
@@ -924,10 +924,10 @@
       <span class="menu-label">Raw{{if not $previewable}}<small class="menu-why">Only for Markdown and HTML files</small>{{end}}</span>
     </button>
   </form>
-  <form method="POST" title="{{if $.Editing}}Stop editing and go back to the review{{else}}{{with $.EditOff}}{{.}}{{else}}Edit this file here{{end}}{{end}}">
+  <form method="POST" title="{{with $.EditOff}}{{.}}{{else}}{{if $.Editing}}Stop editing and go back to the review{{else}}Edit this file here{{end}}{{end}}">
     <button type="submit" name="toggleEditing" class="menu-item menu-edit{{if $.Editing}} is-on{{end}}" role="menuitemcheckbox" aria-checked="{{if $.Editing}}true{{else}}false{{end}}" {{if and $.EditOff (not $.Editing)}}disabled{{end}}>
       <span class="menu-icon">{{if $.Editing}}{{template "iconCheck"}}{{else}}{{template "iconCircle16"}}{{end}}</span>
-      <span class="menu-label">Edit{{if not $.Editing}}{{with $.EditOff}}<small class="menu-why">{{.}}</small>{{end}}{{end}}</span>
+      <span class="menu-label">Edit{{with $.EditOff}}<small class="menu-why">{{.}}</small>{{end}}</span>
     </button>
   </form>
   <form method="POST" title="{{with $.DiffOffReason}}{{.}}{{else}}Mark what changed; off shows the plain file{{end}}">

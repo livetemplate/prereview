@@ -40,6 +40,7 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 		return state, fmt.Errorf("edit %s: %w", req.Path, err)
 	}
 	state.EditAck = req.Ops[len(req.Ops)-1].Seq
+	state.EditEscArmed = false
 	c.reloadLiveDiff(&state)
 	return state, nil
 }
@@ -47,7 +48,7 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 // ToggleEditing switches the open file between Reviewing and Editing mode.
 func (c *PrereviewController) ToggleEditing(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	state.Editing = !state.Editing
-	state.EditAck = 0
+	state.EditAck, state.EditEscArmed = 0, false
 	c.syncEditing(&state)
 	return state, nil
 }

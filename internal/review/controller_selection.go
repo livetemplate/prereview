@@ -293,6 +293,19 @@ func focusRegion(state *PrereviewState, id string) {
 // ClearSelection wipes the line selection and any draft. Bound to a
 // "Cancel" button next to the composer and to ESC keydown on the body.
 func (c *PrereviewController) ClearSelection(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	// #304: Esc twice leaves Editing mode. One Esc already closes a comment box
+	// or a dialog, so only an Esc with nothing to close counts toward leaving.
+	if state.Editing {
+		idle := state.CommentMode == "" && state.SelectionAnchor == 0 && state.EditingCommentID == "" &&
+			state.ReanchorCommentID == "" && !state.KeyHelpOpen && !state.SearchOpen && !state.RegionSelectArmed
+		switch {
+		case idle && state.EditEscArmed:
+			state.Editing, state.EditEscArmed = false, false
+			c.syncEditing(&state)
+		case idle:
+			state.EditEscArmed = true
+		}
+	}
 	state.SelectionAnchor = 0
 	state.SelectionEnd = 0
 	state.SelectionSide = ""

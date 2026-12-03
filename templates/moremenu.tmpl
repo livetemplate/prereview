@@ -112,7 +112,7 @@
       <span class="menu-label">Raw{{if not $previewable}}<small class="menu-why">Only for Markdown and HTML files</small>{{end}}</span>
     </button>
   </form>
-  <form method="POST" title="{{if $.Editing}}Stop editing and go back to the review{{else}}{{with $.EditOff}}{{.}}{{else}}Edit this file here{{end}}{{end}}">
+  <form method="POST" title="{{with $.EditOff}}{{.}}{{else}}{{if $.Editing}}Stop editing and go back to the review{{else}}Edit this file here{{end}}{{end}}">
     <button
       type="submit"
       name="toggleEditing"
@@ -122,7 +122,7 @@
       {{if and $.EditOff (not $.Editing)}}disabled{{end}}
     >
       <span class="menu-icon">{{if $.Editing}}{{template "iconCheck"}}{{else}}{{template "iconCircle16"}}{{end}}</span>
-      <span class="menu-label">Edit{{if not $.Editing}}{{with $.EditOff}}<small class="menu-why">{{.}}</small>{{end}}{{end}}</span>
+      <span class="menu-label">Edit{{with $.EditOff}}<small class="menu-why">{{.}}</small>{{end}}</span>
     </button>
   </form>
   <form method="POST" title="{{with $.DiffOffReason}}{{.}}{{else}}Mark what changed; off shows the plain file{{end}}">

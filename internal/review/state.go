@@ -320,6 +320,9 @@ type PrereviewState struct {
 	Editing       bool     `json:"editing" lvt:"persist"`
 	EditIDs       []string `json:"-"`
 	EditOffReason string   `json:"-"`
+	// EditEscArmed is set by one Esc in Editing mode with nothing else to
+	// close; a second Esc then leaves the mode. An edit in between disarms it.
+	EditEscArmed bool `json:"-"`
 	// EditAck is the seq of the last edit op the server applied for this tab
 	// (#304). The editor keeps a row it typed in until the ack reaches its op.
 	EditAck int `json:"edit_ack"`

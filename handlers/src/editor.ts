@@ -398,6 +398,9 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   }
 
   function onKeyDown(e: KeyboardEvent): void {
+    // Esc may close the editor (twice leaves Editing mode). Send what is typed
+    // first: this listener runs before the page's Esc binding sends its action.
+    if (e.key === "Escape") return flush();
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "z") return;
     e.preventDefault();
     if (e.shiftKey) undo(redoStack, undoStack);

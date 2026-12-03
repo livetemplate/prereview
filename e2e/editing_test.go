@@ -369,3 +369,113 @@ func TestE2E_EditWireBudget(t *testing.T) {
 		t.Fatalf("want 2001 rows after the Enter, got %d%s", rows, diag())
 	}
 }
+
+// In Editing mode a click puts the caret and opens no comment box, and a
+// single-letter shortcut types its letter (D18). The e key enters the mode and
+// Esc twice leaves it (D16).
+func TestE2E_EditClickDoesNotOpenComposer(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 1200, 800)
+	diag := captureDiag(t, p)
+	p.waitReady()
+	p.clickFile("edited.go")
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
+	key := func(k string) chromedp.Action {
+		return chromedp.Evaluate(fmt.Sprintf(`(document.activeElement && document.activeElement !== document.body ? document.activeElement : document).dispatchEvent(
+			new KeyboardEvent('keydown', {key: %q, bubbles: true, cancelable: true}))`, k), new(bool))
+	}
+	s.run("e opens the editor", chromedp.Evaluate(`document.activeElement.blur()`, nil), key("e"),
+		chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery))
+
+	var composers int
+	var file string
+	var focused bool
+	s.run("click a line",
+		chromedp.Sleep(300*time.Millisecond), // let the renders that follow the mode switch land
+		chromedp.Click(`.code.editing > .line-row:nth-child(3) > .content`, chromedp.ByQuery),
+		chromedp.Sleep(300*time.Millisecond),
+		chromedp.Evaluate(`document.querySelectorAll('.composer, textarea[name="body"]').length`, &composers),
+		chromedp.Evaluate(`document.activeElement === document.querySelector('.code.editing')`, &focused),
+	)
+	// Told apart on purpose: without focus the j below would be a shortcut, and
+	// its failure would say nothing about the editor.
+	if !focused {
+		t.Fatalf("the click did not put focus in the editor%s", diag())
+	}
+	s.run("type j", chromedp.KeyEvent("j"))
+	if composers != 0 {
+		t.Fatalf("a click in Editing mode opened a comment box%s", diag())
+	}
+	var got []byte
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(25 * time.Millisecond) {
+		if got, _ = os.ReadFile(s.file); strings.Count(string(got), "j") == 1 {
+			break
+		}
+	}
+	if !strings.Contains(string(got), "j") || strings.Count(string(got), "\n") != 5 {
+		t.Fatalf("j did not type into the file: %q%s", got, diag())
+	}
+	s.run("still on the same file", chromedp.Evaluate(`document.querySelector('.code.editing').getAttribute('data-path')`, &file))
+	if file != "edited.go" {
+		t.Fatalf("j switched files while the caret was in the editor: %q%s", file, diag())
+	}
+
+	// One Esc keeps the editor; text typed just before it is not lost.
+	var editing bool
+	s.run("type, then Esc once", chromedp.KeyEvent("Q"), key("Escape"), chromedp.Sleep(400*time.Millisecond),
+		chromedp.Evaluate(`!!document.querySelector('.code.editing')`, &editing))
+	if !editing {
+		t.Fatalf("one Esc left Editing mode%s", diag())
+	}
+	s.run("Esc again", key("Escape"), chromedp.WaitNotPresent(`.code.editing`, chromedp.ByQuery))
+	if data, _ := os.ReadFile(s.file); !strings.Contains(string(data), "Q") {
+		t.Fatalf("text typed before Esc was lost: %q%s", data, diag())
+	}
+}
+
+// The Edit button says why it is off (D19).
+func TestE2E_EditOffReasons(t *testing.T) {
+	repo := setupFixtureRepo(t)
+	if err := os.WriteFile(filepath.Join(repo, "pic.png"), []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, repo, "huge.txt", strings.Repeat("a line of text that repeats\n", 40000)) // over 1 MB
+	p := bootChromeAgainstRepo(t, repo, 1200, 800)
+	diag := captureDiag(t, p)
+	p.waitReady()
+	button := func(file string) (title string, disabled bool) {
+		t.Helper()
+		p.clickFile(file)
+		var out struct {
+			Title    string
+			Disabled bool
+		}
+		ctx, cancel := context.WithTimeout(p.ctx, 10*time.Second)
+		defer cancel()
+		if err := chromedp.Run(ctx, chromedp.Sleep(300*time.Millisecond), chromedp.Evaluate(`(() => {
+			const b = document.querySelector('.file-head-view button[name="toggleEditing"]');
+			return {Title: b.closest('form').title, Disabled: b.disabled};
+		})()`, &out)); err != nil {
+			t.Fatalf("read the Edit button for %s: %v%s", file, err, diag())
+		}
+		return out.Title, out.Disabled
+	}
+	if title, off := button("edited.go"); off || title != "Edit this file here" {
+		t.Fatalf("a text file: disabled=%v title=%q%s", off, title, diag())
+	}
+	if title, off := button("pic.png"); !off || title != "Editing is off for a binary file" {
+		t.Fatalf("a binary file: disabled=%v title=%q%s", off, title, diag())
+	}
+	// Size is only read once Editing is asked for: turn it on from a text file,
+	// then open the large one. The mode stays on, the editor does not open, and
+	// the button says why.
+	p.clickFile("edited.go")
+	p.viewAction("toggleEditing")
+	title, _ := button("huge.txt")
+	var shown bool
+	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`!!document.querySelector('.code.editing')`, &shown)); err != nil {
+		t.Fatal(err)
+	}
+	if shown || !strings.Contains(title, "over 1 MB") {
+		t.Fatalf("a file over 1 MB: editor shown=%v title=%q%s", shown, title, diag())
+	}
+}
