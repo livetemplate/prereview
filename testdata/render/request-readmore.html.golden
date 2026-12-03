@@ -509,26 +509,6 @@
       <span class="menu-label">Raw<small class="menu-why">Only for Markdown and HTML files</small></span>
     </button>
   </form>
-  <form method="POST" title="Edit this file here">
-    <button
-      type="submit"
-      name="toggleEditing"
-      class="menu-item menu-edit"
-      role="menuitemcheckbox"
-      aria-checked="false"
-      
-    >
-      <span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle
-  cx="12"
-  cy="12"
-  r="8"
-  stroke="currentColor"
-  stroke-width="1.8"
-  fill="none"
-/></svg></span>
-      <span class="menu-label">Edit</span>
-    </button>
-  </form>
   <form method="POST" title="Mark what changed; off shows the plain file">
     <button
       type="submit"
@@ -815,7 +795,6 @@
   <header class="file-head"><span class="file-head-name" title="app.go"><strong class="fh-base">app.go</strong> <span class="status-badge M" title="M">M</span></span>
     
     <span class="file-head-view" role="toolbar" aria-label="How this file shows">
-      <form method="POST" title="Edit this file here"><button type="submit" name="toggleEditing" class="fh-btn fh-edit" aria-pressed="false"><span>Edit</span></button></form>
       <span class="fh-seg">
         <form method="POST" title="Only for Markdown and HTML files"><input type="hidden" name="view" value="rendered"><button type="submit" name="setMarkdownView" class="fh-btn" aria-pressed="false" disabled>Preview</button></form>
         <form method="POST" title="Only for Markdown and HTML files"><input type="hidden" name="view" value="raw"><button type="submit" name="setMarkdownView" class="fh-btn" aria-pressed="false" disabled>Raw</button></form>
@@ -834,6 +813,16 @@
     </span>
     
     <span class="file-head-actions">
+    
+    <form method="POST" class="file-head-edit" title="Edit this file here">
+      <button
+        type="submit"
+        name="toggleEditing"
+        class="outline"
+        aria-pressed="false"
+        
+      >Edit <kbd class="kbd-hint" aria-hidden="true">e</kbd></button>
+    </form>
     
     
     

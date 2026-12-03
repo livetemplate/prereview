@@ -149,23 +149,31 @@ func TestE2E_EditEnterBackspace(t *testing.T) {
 	}
 }
 
-// On a phone the file header's view controls live in the ⋯ menu, so Edit must
-// be there too, and the editor text must be 16px or iOS zooms the page on focus.
-func TestE2E_EditPhoneMenu(t *testing.T) {
+// On a phone the Edit button sits in the file header, not in the ⋯ menu, and
+// the page must not scroll sideways with the editor open.
+func TestE2E_EditPhoneHeader(t *testing.T) {
 	p := bootChromeAgainstPrereview(t, 390, 844)
 	diag := captureDiag(t, p)
 	p.waitReadyAt(390, 844)
 	p.clickFile("edited.go")
 	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
-	var headerShown bool
-	s.run("open the editor from the menu",
-		chromedp.Evaluate(`(() => { const b = document.querySelector('.file-head-view button[name="toggleEditing"]'); return !!b && b.getClientRects().length > 0; })()`, &headerShown),
-		chromedp.Evaluate(`document.querySelector('button.menu-edit').click()`, nil),
+	var btn struct {
+		Shown, InMenu bool
+		Right, Width  float64
+	}
+	s.run("find the Edit button", chromedp.Evaluate(`(() => {
+		const b = document.querySelector('.file-head-actions button[name="toggleEditing"]');
+		const r = b.getBoundingClientRect();
+		return {Shown: r.width > 0 && r.height > 0 && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b,
+			InMenu: !!document.querySelector('.menu-item[name="toggleEditing"]'), Right: r.right, Width: innerWidth};
+	})()`, &btn))
+	if !btn.Shown || btn.InMenu || btn.Right > btn.Width {
+		t.Fatalf("Edit on a phone: shown in the header=%v, in the menu=%v, right edge %.0f of %.0f%s", btn.Shown, btn.InMenu, btn.Right, btn.Width, diag())
+	}
+	s.run("tap Edit",
+		chromedp.Click(`.file-head-actions button[name="toggleEditing"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery),
 	)
-	if headerShown {
-		t.Logf("the header Edit button also shows at 390px")
-	}
 	var overflow bool
 	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"),
 		chromedp.Evaluate(`document.documentElement.scrollWidth > innerWidth`, &overflow))
@@ -173,10 +181,15 @@ func TestE2E_EditPhoneMenu(t *testing.T) {
 	if overflow {
 		t.Fatalf("the page scrolls sideways in Editing mode at 390px%s", diag())
 	}
-	var checked string
-	s.run("menu item state", chromedp.Evaluate(`document.querySelector('button.menu-edit').getAttribute('aria-checked')`, &checked))
-	if checked != "true" {
-		t.Fatalf("menu Edit item aria-checked=%q in Editing mode%s", checked, diag())
+	if shot := os.Getenv("EDIT_SHOT"); shot != "" {
+		var png []byte
+		s.run("screenshot", chromedp.CaptureScreenshot(&png))
+		_ = os.WriteFile(shot, png, 0o644)
+	}
+	var label string
+	s.run("button label", chromedp.Evaluate(`document.querySelector('.file-head-actions button[name="toggleEditing"]').textContent.trim()`, &label))
+	if !strings.HasPrefix(label, "Done") {
+		t.Fatalf("the header button reads %q in Editing mode, want Done%s", label, diag())
 	}
 }
 
@@ -452,7 +465,7 @@ func TestE2E_EditOffReasons(t *testing.T) {
 		ctx, cancel := context.WithTimeout(p.ctx, 10*time.Second)
 		defer cancel()
 		if err := chromedp.Run(ctx, chromedp.Sleep(300*time.Millisecond), chromedp.Evaluate(`(() => {
-			const b = document.querySelector('.file-head-view button[name="toggleEditing"]');
+			const b = document.querySelector('.file-head-actions button[name="toggleEditing"]');
 			return {Title: b.closest('form').title, Disabled: b.disabled};
 		})()`, &out)); err != nil {
 			t.Fatalf("read the Edit button for %s: %v%s", file, err, diag())

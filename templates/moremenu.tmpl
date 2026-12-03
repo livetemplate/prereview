@@ -112,19 +112,6 @@
       <span class="menu-label">Raw{{if not $previewable}}<small class="menu-why">Only for Markdown and HTML files</small>{{end}}</span>
     </button>
   </form>
-  <form method="POST" title="{{with $.EditOff}}{{.}}{{else}}{{if $.Editing}}Stop editing and go back to the review{{else}}Edit this file here{{end}}{{end}}">
-    <button
-      type="submit"
-      name="toggleEditing"
-      class="menu-item menu-edit{{if $.Editing}} is-on{{end}}"
-      role="menuitemcheckbox"
-      aria-checked="{{if $.Editing}}true{{else}}false{{end}}"
-      {{if and $.EditOff (not $.Editing)}}disabled{{end}}
-    >
-      <span class="menu-icon">{{if $.Editing}}{{template "iconCheck"}}{{else}}{{template "iconCircle16"}}{{end}}</span>
-      <span class="menu-label">Edit{{with $.EditOff}}<small class="menu-why">{{.}}</small>{{end}}</span>
-    </button>
-  </form>
   <form method="POST" title="{{with $.DiffOffReason}}{{.}}{{else}}Mark what changed; off shows the plain file{{end}}">
     <button
       type="submit"

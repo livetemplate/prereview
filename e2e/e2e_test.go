@@ -615,7 +615,7 @@ func (p *runningPrereview) viewAction(name string) {
 	default:
 		ctx, cancel := context.WithTimeout(p.ctx, 10*time.Second)
 		defer cancel()
-		sel := fmt.Sprintf(`header.bar button[name=%q], .file-head-view button[name=%q]`, name, name)
+		sel := fmt.Sprintf(`header.bar button[name=%q], .file-head-view button[name=%q], .file-head-actions button[name=%q]`, name, name, name)
 		if err := chromedp.Run(ctx,
 			chromedp.WaitVisible(sel, chromedp.ByQuery),
 			chromedp.Evaluate(fmt.Sprintf(`document.querySelector(%q).click()`, sel), nil),
