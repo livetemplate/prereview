@@ -16,15 +16,12 @@ package netaddr
 // reachable from the phone, never exposed to the public internet.
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
 	"os"
-	"os/exec"
 	"strings"
-	"time"
 )
 
 // tailscaleCGNAT is the 100.64.0.0/10 carrier-grade-NAT block Tailscale
@@ -86,15 +83,9 @@ func TailscaleIPv4() (ip string, magicDNS string) {
 // tailscale CLI. Returns "" on any error (CLI absent, not logged in,
 // JSON shape changed) — the caller already has a usable IP.
 func magicDNSName() string {
-	// Hard runtime bound: this runs in the server startup path, so a
-	// wedged tailscaled must never hang prereview booting. Only
-	// exec.CommandContext actually cancels (SIGKILLs) the child on
-	// timeout — Cmd.WaitDelay does NOT bound runtime (it's merely the
-	// post-cancel grace before the pipes are force-closed), which is the
-	// trap this deliberately avoids.
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "tailscale", "status", "--json").Output()
+	// This runs in the server startup path, so tailscaleOutput's bound keeps a
+	// wedged tailscaled from hanging prereview booting.
+	out, err := tailscaleOutput("status", "--json")
 	if err != nil {
 		return ""
 	}

@@ -35,6 +35,15 @@ type PrereviewController struct {
 	// prefs mean the same thing in every repo.
 	UIPrefsPath string
 
+	// People names each person in a team review; nil for a team of 1. Its
+	// owner keeps today's prefs and store files, and each other person gets
+	// their own (person.go).
+	People *People
+
+	// SettingsPath is your own settings.yml (settings.go), "" when durable
+	// prefs are off. With no file yet, a team of 1 shows the welcome card.
+	SettingsPath string
+
 	// NoGit is true when the path was a single file or a directory with no
 	// .git: the file list and per-file diff are synthesized from the
 	// filesystem (gitdiff.ListFilesNoGit / LoadDiffNoGit) instead of git,
@@ -127,23 +136,11 @@ type PrereviewController struct {
 	// at once may each stamp a new explanation.
 	firstSeenMu sync.Mutex
 
-	// sessionMu guards session. The controller is a singleton shared by all
-	// sessions, so OnConnect (any connection) writes it while the llm-status
-	// watcher goroutine reads it.
-	sessionMu sync.Mutex
-	// session is the most recent connected group's Session handle, captured in
-	// OnConnect. The watcher uses it to fan llm-status changes out to every open
-	// tab. This deliberately bends the "never store per-user data on the
-	// controller" rule above: a Session is group-scoped, and #78 targets multi-tab
-	// of ONE browser (= one groupID), so a single latest-wins handle is correct
-	// for the whole session — the handle re-resolves live connections at
-	// TriggerAction time, so within one browser latest-wins is a no-op. The only
-	// consequence is multi-*browser* (two groupIDs): the earlier browser stops
-	// getting live fan-out until it reconnects — acceptable for a single-user
-	// local tool, out of scope for #78. There is no OnDisconnect: the watcher
-	// treats ErrSessionDisconnected (no tabs) as a skip, so nothing needs
-	// clearing.
-	session livetemplate.Session
+	// live fans broadcasts out to every open tab of every browser: each
+	// connection subscribes to ReviewTopic in Mount, and livetemplate drops a
+	// closed connection's subscription itself. Set once by SetLive before the
+	// server serves; nil (no broadcasts) until then and in unit tests.
+	live Publisher
 
 	// reviewedGen is bumped by checkpointVersions whenever a new non-baseline
 	// version lands — a settled run of reviewed-file edits (#198: quiet for
@@ -457,6 +454,22 @@ func fileMtime(full string) time.Time {
 // list from `git diff` so the user sees current state without restarting
 // the binary.
 func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	// Subscribe here, not in OnConnect: Mount re-runs on a WebSocket reconnect,
+	// so the subscription survives one. On an HTTP GET it only checks the ACL.
+	// A failure is logged, never returned, so it can't blank the page. Unit
+	// tests mount with no context and no publisher: nothing broadcasts there.
+	if ctx != nil {
+		state.Person = ctx.UserID() // "" unless the review is shared
+		if c.live != nil {
+			if err := ctx.Subscribe(ReviewTopic); err != nil {
+				slog.Warn("live updates: subscribe failed", "topic", ReviewTopic, "err", err)
+			}
+		}
+	}
+
+	state.IsHost = c.ownsFiles(state.Person)
+	state.TeamKind, state.TeamOwner = c.People.Describe(), c.owner()
+
 	// Reload comments from CSV every Mount. The framework doesn't persist
 	// state.Comments across WebSocket reconnects (it's not lvt:"persist"
 	// tagged, and we don't want it to be — comments can be large).
@@ -481,11 +494,13 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// external short-circuit so themed external-mode sessions pick up the scheme.
 	c.applyUIPrefs(&state)
 	c.applyViewed(&state)
+	state.ShowWelcome = c.welcomeDue()
 
 	// Overlay the agent's per-comment "worked on" markers (.prereview/
 	// processed.jsonl) onto the just-loaded comments — before the external
 	// short-circuit so region comments get badged too. Cheap by-ID flag flip.
 	c.applyProcessed(&state)
+	c.applyPerson(&state) // needs the authors applyProcessed loads
 
 	// Load the LLM's proposed edits (.prereview/suggestions.jsonl, #98) so they
 	// render inline as suggestion boxes. Their drift anchors are derived from the
@@ -531,7 +546,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// agent sessions.
 	state.AgentMode = c.AgentMode
 	state.SkillNotice = nil
-	if !c.skillNoticeOff.Load() {
+	if !c.skillNoticeOff.Load() && state.IsHost { // the host's own agent integrations
 		state.SkillNotice = c.SkillSyncs
 	}
 
@@ -547,7 +562,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// live-only session's ExternalMode, an old proxy port) never renders.
 	state.ExternalMode = c.ExternalMode
 	c.applyLive(&state, ctx)
-	state.SiteRunAsk = c.pendingSiteRun()
+	state.SiteRunAsk = c.pendingSiteRun(state)
 	if !state.Combined() {
 		state.LiveView = false
 	}
@@ -675,13 +690,22 @@ func (c *PrereviewController) persist(comments []Comment) error {
 		return fmt.Errorf("csv writer not configured")
 	}
 	c.persistMu.Lock()
-	rows, mine, err := c.mergeRows(comments)
+	rows, mine, added, changed, err := c.mergeRows(comments)
 	if err == nil {
+		// Authors first: a tab that loads the new rows must already see whose
+		// they are, or it would take a teammate's draft for the owner's.
+		recordAuthors(c.CSVPath, comments, added)
 		err = c.CSVWriter.Write(rows)
 	}
 	c.persistMu.Unlock()
 	if err != nil {
 		return err // base stays, so the tab's change is still its own next time
+	}
+	// Every open tab, this person's and everyone else's, catches up (W1 D6),
+	// when the save changed something: opening a file saves too. In a
+	// goroutine: Publish runs each tab's handler, and this one is mid-action.
+	if changed {
+		go c.broadcast("CommentsChanged")
 	}
 	for i := range comments { // the tab has now seen each row as it has it
 		comments[i].base = mine[i]
@@ -694,13 +718,14 @@ func (c *PrereviewController) persist(comments []Comment) error {
 
 // mergeRows is persist's merge (persistMu held): the file's order, each row
 // merged per field with the tab's version when it has one (mergeRow), then the
-// tab's new rows. mine is each comment's own row, for its next base. It fails
+// tab's new rows. mine is each comment's own row, for its next base; added
+// indexes the comments the file didn't have. It fails
 // rather than write from the tab alone when the file can't be read: that would
 // drop every row the tab never loaded.
-func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Row, err error) {
+func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Row, added []int, changed bool, err error) {
 	disk, err := csv.Read(c.CSVPath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read before saving: %w", err)
+		return nil, nil, nil, false, fmt.Errorf("read before saving: %w", err)
 	}
 	mine = make([]csv.Row, len(comments))
 	at := make(map[string]int, len(comments))
@@ -711,6 +736,7 @@ func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Ro
 	rows = make([]csv.Row, 0, len(comments)+len(disk))
 	for _, r := range disk {
 		if c.deletedIDs[r.ID] {
+			changed = true
 			continue
 		}
 		if i, ok := at[r.ID]; ok {
@@ -719,6 +745,7 @@ func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Ro
 				row = mergeRow(b, row, r)
 			}
 			rows = append(rows, row)
+			changed = changed || row != r
 			delete(at, r.ID) // written
 			continue
 		}
@@ -727,9 +754,11 @@ func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Ro
 	for i, cm := range comments {
 		if _, left := at[cm.ID]; left && !c.deletedIDs[cm.ID] {
 			rows = append(rows, mine[i])
+			added = append(added, i)
+			changed = true
 		}
 	}
-	return rows, mine, nil
+	return rows, mine, added, changed, nil
 }
 
 // mergeRow is a three-way merge of one row: each field mine changed since base

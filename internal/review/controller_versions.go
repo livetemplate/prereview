@@ -350,6 +350,9 @@ func (c *PrereviewController) ExitVersionView(state PrereviewState, ctx *livetem
 // (4) return to the live diff + nudge a refresh. The rollback is itself a new
 // version, so it too is undoable.
 func (c *PrereviewController) RestoreVersion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	if c.Versions == nil || state.SelectedFile == "" {
 		return state, nil
 	}

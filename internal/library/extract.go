@@ -58,23 +58,31 @@ type storeCount struct{ comments, replies, decisions, suggestions int }
 // suggestions aren't (its decisions on them are).
 func (c storeCount) signals() int { return c.comments + c.replies + c.decisions }
 
+// Only what teaches the owner's profile counts (provenance.go), so a team
+// review full of teammates' comments doesn't start a learning job on its own.
 func countStore(store string) storeCount {
 	var c storeCount
+	prov := readProvenance(store)
 	if rows, err := csv.Read(filepath.Join(store, CommentsFile)); err == nil {
-		imported := Imports(store)
 		for _, r := range rows {
-			if _, ok := imported[r.ID]; !ok && !r.IsRequest() {
+			if !r.IsRequest() && prov.source(r.ID) == SourceLocal && prov.teaches(prov.authors[r.ID]) {
 				c.comments++
 			}
 		}
 	}
 	eachLine(filepath.Join(store, ReviewerRepliesFile), func(b []byte) {
 		var rp storeReply
-		if json.Unmarshal(b, &rp) == nil && rp.RemoteID == "" { // an imported reply isn't the reviewer's
+		// An imported reply isn't the reviewer's, and the re-enqueue note is prereview's.
+		if json.Unmarshal(b, &rp) == nil && rp.RemoteID == "" && rp.Body != ReenqueueNote && prov.teaches(rp.Name) {
 			c.replies++
 		}
 	})
-	eachLine(filepath.Join(store, DecisionsFile), func([]byte) { c.decisions++ })
+	eachLine(filepath.Join(store, DecisionsFile), func(b []byte) {
+		var d storeDecision
+		if json.Unmarshal(b, &d) == nil && prov.teaches(d.By) {
+			c.decisions++
+		}
+	})
 	eachLine(filepath.Join(store, SuggestionsFile), func([]byte) { c.suggestions++ })
 	return c
 }
@@ -105,6 +113,7 @@ func ExtractionPrompt(j Job, existing []Learning) string {
 		"- `comments.csv`: the reviewer's comments (`body`); the id is the `id` column. Skip rows whose `request` column is set: those are prereview's requests to you, not the reviewer.\n" +
 		"- `reviewer-replies.jsonl`: the reviewer's thread replies; the id is `<target_id>@<at>`. A target shaped `<quizID>:<questionID>` is a quiz question.\n" +
 		"- `suggestion-decisions.jsonl`: the reviewer's accept or reject (and note) on a suggested edit; the id is its `suggestion_id`. A suggestion with no decision is not a signal.\n" +
+		"- A store from a team review has `team.json` naming its `owner`. Cite only the owner's signals: skip a comment `people.jsonl` gives another `person` or a `source`, and a reply (`name`) or decision (`by`) made by someone else. Citing a teammate's is refused.\n" +
 		"\nContext, to see what the reviewer reacted to. Read it, but never cite it: it's the agent's text, not the reviewer's taste.\n" +
 		"- `agent-replies.jsonl`: the agent's thread replies (same `target_id` as the reviewer's).\n" +
 		"- `suggestions.jsonl`: the edits the agent suggested.\n" +

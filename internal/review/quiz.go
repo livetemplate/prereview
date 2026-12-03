@@ -237,6 +237,9 @@ type QuizAnswer struct {
 	QuestionID string `json:"question_id"`
 	Choice     int    `json:"choice"`
 	At         int64  `json:"at"` // UnixNano, matching ThreadEntry
+	// Person is who answered in a team review, "" in a team of 1. It names the
+	// person whose files hold the answer, for the agent's snapshot.
+	Person string `json:"person,omitempty"`
 }
 
 //go:embed builtin_quizzes/*.md
@@ -275,11 +278,6 @@ func QuizPath(csvPath string) string {
 	return filepath.Join(filepath.Dir(csvPath), QuizFileName)
 }
 
-// QuizAnswersPath returns <csv dir>/quiz-answers.jsonl.
-func QuizAnswersPath(csvPath string) string {
-	return filepath.Join(filepath.Dir(csvPath), QuizAnswersFileName)
-}
-
 // LoadQuizzes reads the agent-owned quizzes for the store whose CSV lives at
 // csvPath.
 func LoadQuizzes(csvPath string) []Quiz { return loadQuizzes(QuizPath(csvPath)) }
@@ -311,13 +309,6 @@ func loadQuizzes(path string) []Quiz {
 		all = append(all, q)
 	})
 	return keepLastWrite(all, func(q Quiz) string { return q.ID })
-}
-
-// LoadQuizAnswers reads the reviewer's answers for the store whose CSV lives at
-// csvPath, keyed "<quizID>\x00<questionID>". A Choice of -1 (a cleared answer
-// from a retake) is dropped at load, so callers see only live answers.
-func LoadQuizAnswers(csvPath string) map[string]QuizAnswer {
-	return loadQuizAnswers(QuizAnswersPath(csvPath))
 }
 
 // answerKey is the composite key for an answer: question ids are only unique

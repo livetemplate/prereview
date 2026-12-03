@@ -204,6 +204,9 @@ func checkPin(rule *checks.Rule) string {
 // CreateBenchmark starts a benchmark from the open file: it becomes the first
 // case, scored by every enabled check that applies to it.
 func (c *PrereviewController) CreateBenchmark(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	name := strings.TrimSpace(ctx.GetString("name"))
 	if c.LibraryDir == "" || state.SelectedFile == "" || name == "" {
 		return state, errors.New("new benchmark: name it, with a file open")
@@ -229,6 +232,9 @@ func (c *PrereviewController) CreateBenchmark(state PrereviewState, ctx *livetem
 
 // AddBenchmarkCase snapshots the open file into a benchmark.
 func (c *PrereviewController) AddBenchmarkCase(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	if err := c.addOpenFileCase(state, ctx.GetString("id")); err != nil {
 		return state, err
 	}
@@ -253,6 +259,9 @@ func (c *PrereviewController) addOpenFileCase(state PrereviewState, id string) e
 // checkers run now (command checks in the background), and the judges asked of
 // your agent in one request (queued on the open file).
 func (c *PrereviewController) RunBenchmark(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	bm, err := bench.Load(c.LibraryDir, ctx.GetString("id"))
 	if err != nil {
 		return state, err

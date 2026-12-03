@@ -30,6 +30,11 @@ type Evidence struct {
 	Line  int    `json:"line,omitempty"`
 	Quote string `json:"quote,omitempty"` // the signal's text, for the card
 	At    string `json:"at,omitempty"`    // when it was made (RFC 3339)
+	// Author is who made it in a team review, "" in a team of 1 (HLD H6).
+	Author string `json:"author,omitempty"`
+	// Source is where it was made: local (in prereview) for every signal that
+	// resolves, since only local signals teach.
+	Source string `json:"source,omitempty"`
 }
 
 // Store layout: the review store's directory and sidecar names. The library
@@ -86,14 +91,25 @@ func Resolve(ref string) (Evidence, error) {
 	}
 	r := storeReader{abs}
 	refuse := func(why string) (Evidence, error) { return Evidence{}, fmt.Errorf("evidence %q: %s", ref, why) }
+	prov := readProvenance(abs)
+	notOwners := func(author string) (Evidence, error) {
+		return refuse(author + " made that in a team review, and only the owner's signals teach this profile; cite the owner's")
+	}
 	if target, atStr, ok := strings.Cut(id, "@"); ok {
 		at, err := strconv.ParseInt(atStr, 10, 64)
 		if err != nil {
 			return refuse("a reply is cited as <target_id>@<at>, with <at> a number")
 		}
-		if body, ok := r.reply(ReviewerRepliesFile, target, at); ok {
+		if rp, ok := r.reply(ReviewerRepliesFile, target, at); ok {
+			if rp.Body == ReenqueueNote {
+				return refuse("prereview wrote that reply when the comment was re-queued; cite the comment")
+			}
+			if !prov.teaches(rp.Name) {
+				return notOwners(rp.Name)
+			}
 			file, line := r.where(target)
-			return Evidence{Store: abs, ID: id, Kind: EvidenceReply, File: file, Line: line, Quote: body, At: unixAt(at)}, nil
+			return Evidence{Store: abs, ID: id, Kind: EvidenceReply, File: file, Line: line, Quote: rp.Body, At: unixAt(at),
+				Author: rp.Name, Source: SourceLocal}, nil
 		}
 		if _, ok := r.reply(AgentRepliesFile, target, at); ok {
 			return refuse("that's the agent's reply, not a reviewer signal; cite the reviewer's reply or comment on it")
@@ -104,23 +120,30 @@ func Resolve(ref string) (Evidence, error) {
 		if c.IsRequest() {
 			return refuse("that comment is a request to the agent, not a reviewer signal")
 		}
-		if imp, ok := Imports(r.dir)[id]; ok {
-			return refuse("that comment was imported from " + imp.Source + ", so someone else wrote it; cite a comment the reviewer left in prereview")
+		if src := prov.source(id); src != SourceLocal {
+			return refuse("that comment was imported (" + src + "), so someone else wrote it; cite a comment the reviewer left in prereview")
+		}
+		author := prov.authors[id]
+		if !prov.teaches(author) {
+			return notOwners(author)
 		}
 		return Evidence{Store: abs, ID: id, Kind: EvidenceComment, File: c.File, Line: c.FromLine,
-			Quote: c.Body, At: c.CreatedAt.UTC().Format(time.RFC3339)}, nil
+			Quote: c.Body, At: c.CreatedAt.UTC().Format(time.RFC3339), Author: author, Source: SourceLocal}, nil
 	}
 	if sg, ok := r.suggestion(id); ok {
 		d, ok := r.decision(id)
 		if !ok {
 			return refuse("that suggestion has no decision yet; cite it once the reviewer accepts or rejects it")
 		}
+		if !prov.teaches(d.By) {
+			return notOwners(d.By)
+		}
 		q := d.Verdict + "ed: " + sg.Proposed // accepted: / rejected:
 		if d.Note != "" {
 			q += " (" + d.Note + ")"
 		}
 		return Evidence{Store: abs, ID: id, Kind: EvidenceSuggestion, File: sg.File, Line: sg.FromLine, Quote: q,
-			At: d.Created.UTC().Format(time.RFC3339)}, nil
+			At: d.Created.UTC().Format(time.RFC3339), Author: d.By, Source: SourceLocal}, nil
 	}
 	if _, _, ok := r.question(id); ok {
 		return refuse("that's the agent's quiz question, not a reviewer signal; cite the reviewer's reply on it")
@@ -182,6 +205,7 @@ type storeDecision struct {
 	Verdict      string    `json:"verdict"` // accept | reject
 	Note         string    `json:"note"`
 	Created      time.Time `json:"created"`
+	By           string    `json:"by,omitempty"` // who decided, in a team review
 }
 
 // decision is the reviewer's accept or reject on suggestion id (last line wins;
@@ -199,14 +223,14 @@ func (r storeReader) decision(id string) (storeDecision, bool) {
 }
 
 // reply finds the reply on target at at in a replies file.
-func (r storeReader) reply(name, target string, at int64) (body string, ok bool) {
+func (r storeReader) reply(name, target string, at int64) (found storeReply, ok bool) {
 	eachLine(filepath.Join(r.dir, name), func(b []byte) {
 		var rp storeReply
 		if json.Unmarshal(b, &rp) == nil && rp.TargetID == target && rp.At == at && rp.RemoteID == "" {
-			body, ok = rp.Body, true
+			found, ok = rp, true
 		}
 	})
-	return body, ok
+	return found, ok
 }
 
 // storeReply is a thread entry in a replies file. RemoteID marks a reply
@@ -216,6 +240,7 @@ type storeReply struct {
 	Body     string `json:"body"`
 	At       int64  `json:"at"`
 	RemoteID string `json:"remote_id,omitempty"`
+	Name     string `json:"name,omitempty"` // who replied, in a team review
 }
 
 // question finds a quiz question by its thread id ("<quizID>:<questionID>").

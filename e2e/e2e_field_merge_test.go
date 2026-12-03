@@ -1,8 +1,9 @@
 //go:build browser
 
-// End-to-end for persist's per-field merge: a tab that hasn't seen another
-// tab's change can't undo it by saving. Two tabs on one review; the second
-// still shows a comment open after the first resolved it, then saves.
+// End-to-end for two tabs on one review: a tab can't undo another tab's change
+// by saving. The second tab sees the first's resolve live, then saves its whole
+// copy; persist's per-field merge (TestPersist_FieldMerge) covers a copy that is
+// still stale when it saves.
 //
 // Run: go test -tags=browser -run 'TestE2E_StaleTabKeepsOthersResolve' ./e2e/...
 
@@ -42,11 +43,11 @@ func TestE2E_StaleTabKeepsOthersResolve(t *testing.T) {
 	}
 	waitRows(t, p, func(rows []csv.Row) bool { return len(rows) == 2 && rows[0].Resolved }, "tab A's resolve of x wasn't saved", diag)
 
-	// Tab B still shows x open; it resolves y, saving its whole copy.
-	var xOpenInB bool
-	if err := chromedp.Run(tabB, chromedp.Evaluate(`!document.querySelector('`+card("x")+`').classList.contains('is-resolved')`, &xOpenInB)); err != nil || !xOpenInB {
-		t.Fatalf("tab B isn't stale (x open there: %v, %v)%s", xOpenInB, err, diag())
-	}
+	// Tab B catches up with A's save without a reload (W1 D6: a save reaches
+	// every tab), then resolves y, saving its whole copy. A copy that is still
+	// stale when it saves is persist's per-field merge, covered by its unit tests.
+	waitJSTrueDiag(t, tabB, `document.querySelector('`+card("x")+`').classList.contains('is-resolved')`, 10*time.Second,
+		"tab B never showed tab A's resolve of x", diag)
 	if err := chromedp.Run(tabB, chromedp.Click(card("y")+` button[name="toggleResolved"]`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("resolve y in tab B: %v%s", err, diag())
 	}

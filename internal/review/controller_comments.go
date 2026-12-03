@@ -2,6 +2,7 @@ package review
 
 import (
 	"fmt"
+	"github.com/livetemplate/prereview/internal/library"
 	"log/slog"
 	"slices"
 	"strings"
@@ -61,6 +62,20 @@ func (c *PrereviewController) materializeDraft(state PrereviewState) PrereviewSt
 	return st
 }
 
+// addNewComment adds a comment the reviewer just made: it records who made it
+// (Person, in a team review), queues it (#129: the Queue button pulses) and
+// lands scroll and focus on it once the composer closes, clearing any heading
+// target so the two scroll intents don't fight. The returned func takes it back
+// out if saving fails.
+func (s *PrereviewState) addNewComment(cm Comment) (rollback func()) {
+	cm.Author = s.Person
+	s.Comments = append(s.Comments, cm)
+	noteEnqueue(s)
+	s.ScrollToCommentID = cm.ID
+	s.ScrollToHeadingID = ""
+	return func() { s.Comments = s.Comments[:len(s.Comments)-1] }
+}
+
 // AddComment validates body+selection, appends a Comment, writes the CSV
 // atomically, and clears selection + draft for the next round. Save enqueues
 // (the comment is actionable); the draft path is materializeDraft.
@@ -85,6 +100,9 @@ func (c *PrereviewController) addCommentBody(state PrereviewState, body string) 
 	// dispatch below so it covers every comment kind (Comments is a shared slice).
 	if state.EditingCommentID != "" {
 		if idx := slices.IndexFunc(state.Comments, func(cm Comment) bool { return cm.ID == state.EditingCommentID }); idx >= 0 {
+			if !state.mine(state.Comments[idx]) {
+				return state, errNotYours
+			}
 			state.Comments[idx].Draft = false
 		}
 	}
@@ -210,15 +228,7 @@ func (c *PrereviewController) addCommentBody(state PrereviewState, body string) 
 			Anchor:       anchor,
 			AnchorStatus: anchorOK,
 		}
-		state.Comments = append(state.Comments, cm)
-		noteEnqueue(&state) // #129: a new saved comment enters the queue → pulse
-		// Land scroll + focus on the just-saved comment so a keyboard user
-		// lands on it after the composer closes (see commentCardFull/Simple).
-		// Clear any pending heading target — the two scroll intents are
-		// mutually exclusive (else the comment scroll fights a stale heading).
-		state.ScrollToCommentID = cm.ID
-		state.ScrollToHeadingID = ""
-		rollback = func() { state.Comments = state.Comments[:len(state.Comments)-1] }
+		rollback = state.addNewComment(cm)
 	}
 
 	if err := c.persist(state.Comments); err != nil {
@@ -280,15 +290,7 @@ func (c *PrereviewController) addFileLevelComment(state PrereviewState, body str
 			// "no anchor to relocate" contract is what IsFileLevel()
 			// keys off of in relocate() and the UI ranges.
 		}
-		state.Comments = append(state.Comments, cm)
-		noteEnqueue(&state) // #129: a new saved comment enters the queue → pulse
-		// Land scroll + focus on the just-saved comment so a keyboard user
-		// lands on it after the composer closes (see commentCardFull/Simple).
-		// Clear any pending heading target — the two scroll intents are
-		// mutually exclusive (else the comment scroll fights a stale heading).
-		state.ScrollToCommentID = cm.ID
-		state.ScrollToHeadingID = ""
-		rollback = func() { state.Comments = state.Comments[:len(state.Comments)-1] }
+		rollback = state.addNewComment(cm)
 	}
 
 	if err := c.persist(state.Comments); err != nil {
@@ -336,15 +338,7 @@ func (c *PrereviewController) addAreaComment(state PrereviewState, body string) 
 			// "no anchor to relocate" contract is what IsAreaLevel()
 			// keys off of in relocate() and the UI ranges.
 		}
-		state.Comments = append(state.Comments, cm)
-		noteEnqueue(&state) // #129: a new saved comment enters the queue → pulse
-		// Land scroll + focus on the just-saved comment so a keyboard user
-		// lands on it after the composer closes (see commentCardFull/Simple).
-		// Clear any pending heading target — the two scroll intents are
-		// mutually exclusive (else the comment scroll fights a stale heading).
-		state.ScrollToCommentID = cm.ID
-		state.ScrollToHeadingID = ""
-		rollback = func() { state.Comments = state.Comments[:len(state.Comments)-1] }
+		rollback = state.addNewComment(cm)
 	}
 
 	if err := c.persist(state.Comments); err != nil {
@@ -395,15 +389,7 @@ func (c *PrereviewController) addRegionComment(state PrereviewState, body string
 			// File/FromLine/ToLine/Side/Anchor stay zero — IsRegionLevel()
 			// keys off the "no anchor to relocate" contract.
 		}
-		state.Comments = append(state.Comments, cm)
-		noteEnqueue(&state) // #129: a new saved comment enters the queue → pulse
-		// Land scroll + focus on the just-saved comment so a keyboard user
-		// lands on it after the composer closes (see commentCardFull/Simple).
-		// Clear any pending heading target — the two scroll intents are
-		// mutually exclusive (else the comment scroll fights a stale heading).
-		state.ScrollToCommentID = cm.ID
-		state.ScrollToHeadingID = ""
-		rollback = func() { state.Comments = state.Comments[:len(state.Comments)-1] }
+		rollback = state.addNewComment(cm)
 	}
 
 	if err := c.persist(state.Comments); err != nil {
@@ -454,11 +440,7 @@ func (c *PrereviewController) addTextComment(state PrereviewState, body string) 
 	}
 	if rollback == nil {
 		cm := newTextComment(state.SelectedFile, from, to, state.SelectionFromCol, state.SelectionToCol, side, body, anchor)
-		state.Comments = append(state.Comments, cm)
-		noteEnqueue(&state) // #129: a new saved comment enters the queue → pulse
-		state.ScrollToCommentID = cm.ID
-		state.ScrollToHeadingID = ""
-		rollback = func() { state.Comments = state.Comments[:len(state.Comments)-1] }
+		rollback = state.addNewComment(cm)
 	}
 
 	if err := c.persist(state.Comments); err != nil {
@@ -507,12 +489,9 @@ func newTextComment(file string, from, to, fromCol, toCol int, side, body string
 // if the user opens Edit and changes their mind, the original survives.
 func (c *PrereviewController) EditComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	id := ctx.GetString("id")
-	if id == "" {
-		return state, fmt.Errorf("editComment: missing id")
-	}
-	idx := slices.IndexFunc(state.Comments, func(cm Comment) bool { return cm.ID == id })
-	if idx < 0 {
-		return state, fmt.Errorf("editComment: id %s not found", id)
+	idx, err := ownComment(state, "editComment", id)
+	if err != nil {
+		return state, err
 	}
 	cm := state.Comments[idx]
 	// Reload diff for the comment's file in case we're on a different one.
@@ -580,12 +559,9 @@ func (c *PrereviewController) EditComment(state PrereviewState, ctx *livetemplat
 // precisely so it can't silently re-anchor against stale content.
 func (c *PrereviewController) ReanchorComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	id := ctx.GetString("id")
-	if id == "" {
-		return state, fmt.Errorf("reanchorComment: missing id")
-	}
-	idx := slices.IndexFunc(state.Comments, func(cm Comment) bool { return cm.ID == id })
-	if idx < 0 {
-		return state, fmt.Errorf("reanchorComment: id %s not found", id)
+	idx, err := ownComment(state, "reanchorComment", id)
+	if err != nil {
+		return state, err
 	}
 	cm := state.Comments[idx]
 	if diff, err := c.loadDiffCached(state.Base, cm.File); err == nil {
@@ -610,12 +586,9 @@ func (c *PrereviewController) ReanchorComment(state PrereviewState, ctx *livetem
 // for the remainder of the session (or until another mutation).
 func (c *PrereviewController) DeleteComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	id := ctx.GetString("id")
-	if id == "" {
-		return state, fmt.Errorf("deleteComment: missing id")
-	}
-	idx := slices.IndexFunc(state.Comments, func(cm Comment) bool { return cm.ID == id })
-	if idx < 0 {
-		return state, fmt.Errorf("deleteComment: id %s not found", id)
+	idx, err := ownComment(state, "deleteComment", id)
+	if err != nil {
+		return state, err
 	}
 	deleted := state.Comments[idx]
 	state.Comments = slices.Delete(state.Comments, idx, idx+1)
@@ -779,7 +752,7 @@ func (c *PrereviewController) enqueueForAgent(state PrereviewState, id string) (
 		// and tells the agent why it came back; with no thread the tombstone suffices.
 		// Written BEFORE the tombstone, whose scheduleEmit must see it.
 		if agentRepliedLast(groupThreads(loadThreads(c.CSVPath))[id]) {
-			if err := appendReviewerReply(c.CSVPath, id, reenqueueNote, time.Now().UnixNano()); err != nil {
+			if err := appendReviewerReply(c.CSVPath, id, state.Person, reenqueueNote, time.Now().UnixNano()); err != nil {
 				return state, err
 			}
 			state.ThreadEntries = loadThreads(c.CSVPath)
@@ -795,7 +768,7 @@ func (c *PrereviewController) enqueueForAgent(state PrereviewState, id string) (
 
 // reenqueueNote is the reviewer thread entry a ↺ posts on a comment whose thread
 // ended with the agent, so the comment re-enters the snapshot with the reason.
-const reenqueueNote = "Re-enqueued — please redo this."
+const reenqueueNote = library.ReenqueueNote
 
 // noteEnqueue bumps the monotonic tick that drives the Queue button's one-shot
 // "just queued" pulse (#129). Call it ONLY where a comment genuinely enters the

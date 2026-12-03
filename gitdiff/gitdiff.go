@@ -409,3 +409,8 @@ func runGit(repo string, args ...string) ([]byte, error) {
 	}
 	return stdout.Bytes(), nil
 }
+
+// ShowFile returns path (relative to the repo root) as committed at ref.
+func ShowFile(repo, ref, path string) ([]byte, error) {
+	return runGit(repo, "show", ref+":"+path)
+}

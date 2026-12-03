@@ -151,9 +151,9 @@ func (c *PrereviewController) unmarkViewed(state *PrereviewState, path string) e
 	if !state.ViewedFiles[path] && !state.ChangedSinceViewed[path] {
 		return nil
 	}
-	marks := loadFileMarks(c.viewedPath())
+	marks := loadFileMarks(c.viewedPath(state.Person))
 	delete(marks, path)
-	if err := saveFileMarks(c.viewedPath(), marks); err != nil {
+	if err := saveFileMarks(c.viewedPath(state.Person), marks); err != nil {
 		return err
 	}
 	c.applyViewed(state)

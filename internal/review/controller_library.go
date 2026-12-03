@@ -45,7 +45,7 @@ func (c *PrereviewController) applyLibrary(state *PrereviewState) {
 	ls := c.learnings()
 	onLearnings := state.ShowLibrary && state.libraryTab() == libTabLearnings
 	state.LearnAdded = nil
-	if !onLearnings && c.LibraryDir != "" { // hidden while Learnings shows, back after
+	if !onLearnings && c.libraryDir(state.Person) != "" { // hidden while Learnings shows, back after
 		state.LearnAdded = addedSince(ls, library.LearnSeenAt(c.LibraryDir))
 	}
 	state.LearnNew = len(state.LearnAdded)
@@ -120,7 +120,7 @@ func pinLearnStatus(state *PrereviewState, ls []library.Learning) {
 // them: the Accepted chip, every scope. It lands there when nothing is
 // proposed; while something is, it opens on Proposed and the notice stays.
 func (c *PrereviewController) seeIfShown(state PrereviewState) {
-	if state.ShowLibrary && state.libraryTab() == libTabLearnings && state.LearnScope == "" &&
+	if c.libraryDir(state.Person) != "" && state.ShowLibrary && state.libraryTab() == libTabLearnings && state.LearnScope == "" &&
 		learnStatusFor(state.LearnStatus, c.learnings()) == library.StatusAccepted {
 		c.seeLearnings()
 	}
@@ -128,6 +128,9 @@ func (c *PrereviewController) seeIfShown(state PrereviewState) {
 
 // DismissLearned closes the added-learnings notice (in every tab).
 func (c *PrereviewController) DismissLearned(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	c.seeLearnings()
 	c.applyLibrary(&state)
 	return state, nil
@@ -146,6 +149,9 @@ func (c *PrereviewController) ReviewLearned(state PrereviewState, ctx *livetempl
 // leaves your skills (anything one replaced comes back), and a learning job
 // won't propose it again (the prompt lists rejected ones).
 func (c *PrereviewController) UndoLearned(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	if c.LibraryDir == "" {
 		return state, fmt.Errorf("no library folder")
 	}
@@ -184,6 +190,9 @@ func (c *PrereviewController) autoChangelog() string {
 // ToggleAutoAccept turns "Accept automatically" on or off (a per-user
 // pref, read when a learning job is queued).
 func (c *PrereviewController) ToggleAutoAccept(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	state.AutoAcceptOff = !state.AutoAcceptOff
 	c.savePrefs(state)
 	return state, nil
@@ -285,6 +294,9 @@ func (c *PrereviewController) ToggleBootStore(state PrereviewState, ctx *livetem
 // records that they were read (with their signal counts, for the auto-learn
 // gate) and answers the first-launch offer.
 func (c *PrereviewController) ReadPastReviews(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	if c.LibraryDir == "" {
 		return state, fmt.Errorf("read past reviews: no library folder")
 	}
@@ -348,6 +360,9 @@ func (c *PrereviewController) learnJob() (open, stalled bool) {
 // DismissPastReviews answers the offer with "Not now" (on every review of this
 // machine; the Learnings tab can reopen it).
 func (c *PrereviewController) DismissPastReviews(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	if !state.Bootstrapped {
 		if err := library.MarkBootstrapped(c.LibraryDir, "dismissed"); err != nil {
 			return state, err
@@ -412,6 +427,9 @@ func (c *PrereviewController) SetLearnFilter(state PrereviewState, ctx *livetemp
 
 // LearningAction is a card's Accept / Reject / Delete / Restore.
 func (c *PrereviewController) LearningAction(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	if c.LibraryDir == "" {
 		return state, fmt.Errorf("no library folder")
 	}
@@ -447,6 +465,9 @@ func (c *PrereviewController) EditLearning(state PrereviewState, ctx *livetempla
 
 // SaveLearning saves a card's edited text and scope.
 func (c *PrereviewController) SaveLearning(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	if c.LibraryDir == "" {
 		return state, fmt.Errorf("no library folder")
 	}
@@ -505,6 +526,9 @@ func (c *PrereviewController) maybeAutoLearn() {
 
 // ToggleAutoLearn turns "Learn after each review" on or off (a per-user pref).
 func (c *PrereviewController) ToggleAutoLearn(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	state.AutoLearnOff = !state.AutoLearnOff
 	c.savePrefs(state)
 	return state, nil

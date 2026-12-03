@@ -24,7 +24,7 @@ func TestLearner_SkipsImported(t *testing.T) {
 	if got := ReviewerSignals(store); got != before-1 {
 		t.Errorf("signals with i1 imported = %d, want %d", got, before-1)
 	}
-	if _, err := Resolve(store + ":i1"); err == nil || !strings.Contains(err.Error(), "imported from Google Docs") {
+	if _, err := Resolve(store + ":i1"); err == nil || !strings.Contains(err.Error(), "was imported (remote-doc)") {
 		t.Errorf("citing an imported comment: %v", err)
 	}
 	if _, err := Resolve(store + ":c1"); err != nil {

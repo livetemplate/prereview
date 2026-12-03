@@ -3172,6 +3172,47 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
 .skill-notice li { margin: 0; list-style: disc; }
 .skill-notice p { margin: 0.2rem 0 0; }
 .skill-notice code { font-size: 0.75rem; overflow-wrap: anywhere; }
+/* W1 D16: the welcome card reuses the skill-notice box. */
+.welcome-form { display: flex; flex-direction: column; gap: 0.4rem; margin: 0; flex: 1; }
+.welcome-form p { margin: 0; }
+.welcome-form label { display: flex; flex-direction: column; gap: 0.2rem; margin: 0; font-size: 0.8rem; }
+.welcome-form input, .welcome-form textarea { margin: 0; font-size: 0.85rem; }
+.welcome-actions { display: flex; gap: 0.5rem; }
+.welcome-actions button { margin: 0; padding: 0.3rem 0.9rem; font-size: 0.85rem; width: auto; }
+/* W1 D15: the person on a card, and "Who you are" behind your initials. */
+.comment-author { font-weight: 600; }
+/* W1 D15 "Who you are": the right-most control on a desktop bar; on a phone
+   it moves into the ⋮ menu (.menu-whoami). Pico gives <details> a bottom
+   margin and every <summary> a chevron, both off here. */
+.whoami { position: relative; flex: none; margin: 0 0 0 0.4rem; }
+.whoami-trigger, .whoami-initials {
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; font-weight: 600; line-height: 1;
+  background: var(--accent); color: var(--surface);
+}
+.whoami-trigger {
+  list-style: none; cursor: pointer; width: 33px; height: 33px; font-size: 0.8rem; /* the bar buttons' height */
+}
+.whoami-initials { width: 1.3rem; height: 1.3rem; font-size: 0.6rem; }
+.whoami-trigger::-webkit-details-marker, .menu-whoami > summary::-webkit-details-marker { display: none; }
+.whoami-trigger::after, .menu-whoami > summary::after { display: none; }
+.menu-whoami { margin: 0; }
+.more-menu .menu-whoami > summary.menu-item {
+  display: flex; align-items: center; gap: 0.6rem; list-style: none;
+  padding: 0.55rem 0.65rem; border-radius: 4px; cursor: pointer;
+  font-size: 0.9rem; font-weight: 500; line-height: 1.3; color: var(--pico-h1-color);
+}
+.more-menu .menu-whoami > summary.menu-item .menu-icon { flex: 0 0 1.3rem; display: inline-flex; }
+.menu-whoami-panel { padding: 0 0.65rem 0.4rem 2.55rem; font-size: 0.8rem; color: var(--text); max-width: 18rem; }
+.menu-whoami-panel p { margin: 0 0 0.4rem; }
+@media (max-width: 899px) { header.bar .whoami { display: none; } }
+.whoami-panel {
+  position: absolute; right: 0; top: calc(100% + 0.3rem); z-index: 30; width: min(20rem, calc(100vw - 2rem));
+  padding: 0.6rem 0.8rem; background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15); font-size: 0.8rem;
+}
+.whoami-panel p { margin: 0 0 0.4rem; }
+.whoami-panel p:last-child { margin: 0; }
 /* #198 "edits settling" notice: the refresh slot's look, muted (dashed, no
    button) — a status line, not something to act on yet. */
 .edits-settling-prompt {

@@ -160,6 +160,8 @@ type StreamDecision struct {
 	Proposed     string `json:"proposed"`
 	AnchorStatus string `json:"anchor_status"`
 	For          string `json:"for,omitempty"`
+	// By is the login of who decided in a team review.
+	By string `json:"by,omitempty"`
 	// Thread is the #149 conversation on this suggestion (see StreamComment.Thread).
 	Thread []StreamReply `json:"thread,omitempty"`
 }
@@ -204,6 +206,7 @@ func actionableDecisions(suggestions []Suggestion, decided map[string]Suggestion
 			Side:         sg.Side,
 			Verdict:      verdict,
 			Note:         d.Note,
+			By:           d.By,
 			Original:     sg.OriginalText,
 			Proposed:     sg.ProposedText,
 			AnchorStatus: sg.AnchorStatus,
@@ -250,6 +253,9 @@ type StreamComment struct {
 	// someone wrote it there, on Quote. A comment whose quote wasn't found in the
 	// file is a file comment, and Quote is where to look.
 	Source *ImportSource `json:"source,omitempty"`
+	// Author is the login of who made the comment in a team review.
+	// An imported comment has none: its remote author is Source.Author.
+	Author string `json:"author,omitempty"`
 }
 
 // StreamQuiz is one quiz's outcome as the agent sees it. Taken is false when the
@@ -258,6 +264,9 @@ type StreamComment struct {
 type StreamQuiz struct {
 	File   string `json:"file"`
 	QuizID string `json:"quiz_id"`
+	// Person is who took the quiz in a team review: one result per person who
+	// answered. Absent in a team of 1.
+	Person string `json:"person,omitempty"`
 	Taken  bool   `json:"taken"`
 	Score  int    `json:"score"`
 	Total  int    `json:"total"`
@@ -328,6 +337,7 @@ func toStreamComment(c Comment) StreamComment {
 		CreatedAt:    c.Created.UTC().Format(time.RFC3339),
 		AnchorStatus: c.AnchorStatus,
 		Request:      c.Request,
+		Author:       c.Author,
 	}
 	if !c.Area.Empty() {
 		a := c.Area

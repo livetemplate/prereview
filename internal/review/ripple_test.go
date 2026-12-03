@@ -65,7 +65,7 @@ func TestRippleFor_SurvivesRevisionAndReachesTheAgent(t *testing.T) {
 	if len(sgs) != 1 || sgs[0].For != "c1" || sgs[0].ProposedText != "2" {
 		t.Fatalf("loaded %+v", sgs)
 	}
-	decided := map[string]SuggestionDecision{"r1": newDecision(sgs[0], verdictAccept, "", false)}
+	decided := map[string]SuggestionDecision{"r1": newDecision(sgs[0], verdictAccept, "", false, "")}
 	out := actionableDecisions(sgs, decided, nil, nil)
 	if len(out) != 1 || out[0].For != "c1" {
 		t.Errorf("snapshot decision = %+v, want for=c1", out)

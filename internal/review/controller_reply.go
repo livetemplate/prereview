@@ -53,7 +53,7 @@ func (c *PrereviewController) PostReply(state PrereviewState, ctx *livetemplate.
 		state.ReplyDraft = ctx.GetString("body")
 		return state, nil
 	}
-	if err := appendReviewerReply(c.CSVPath, id, body, time.Now().UnixNano()); err != nil {
+	if err := appendReviewerReply(c.CSVPath, id, state.Person, body, time.Now().UnixNano()); err != nil {
 		return state, err
 	}
 	state.ThreadEntries = loadThreads(c.CSVPath)

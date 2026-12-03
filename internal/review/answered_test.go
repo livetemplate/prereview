@@ -109,7 +109,7 @@ func TestAnsweredLifecycle(t *testing.T) {
 		t.Fatalf("an answered comment is not handed to the agent, got %v", ids)
 	}
 
-	if err := appendReviewerReply(c.CSVPath, "c1", "no — please change it", 200); err != nil {
+	if err := appendReviewerReply(c.CSVPath, "c1", "", "no — please change it", 200); err != nil {
 		t.Fatal(err)
 	}
 	if got := queueStateOf(t, c, comments, "c1"); got != queueQueued {

@@ -119,11 +119,11 @@ func TestLLMStatusPath(t *testing.T) {
 	}
 }
 
-// fakeSession records the actions TriggerAction is called with, over a channel
+// fakeSession is a Publisher that records the actions it is sent, over a channel
 // so the watcher test can await fan-out without sleeping on a fixed budget.
 type fakeSession struct{ actions chan string }
 
-func (f *fakeSession) TriggerAction(action string, _ map[string]interface{}) error {
+func (f *fakeSession) Publish(_, action string, _ map[string]interface{}) error {
 	f.actions <- action
 	return nil
 }
@@ -232,9 +232,7 @@ func TestReviewedFilesFingerprint(t *testing.T) {
 func TestWatchLLMStatusFiresOnChangeOnly(t *testing.T) {
 	c, sp := newStatusController(t)
 	fs := &fakeSession{actions: make(chan string, 8)}
-	c.sessionMu.Lock()
-	c.session = fs
-	c.sessionMu.Unlock()
+	c.SetLive(fs)
 
 	stop := make(chan struct{})
 	defer close(stop)

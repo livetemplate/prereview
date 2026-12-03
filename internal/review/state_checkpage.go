@@ -133,6 +133,7 @@ type JudgeVerdictView struct {
 	Label           string // your answer: agree | disagree | ""
 	CanShow         bool   // its quote was found: Show in file / Queue work
 	Queued          bool   // already queued as a comment (only the file's card offers Queue)
+	CanLabel        bool   // Agree / Disagree calibrate the host's judges, so not a teammate's
 }
 
 // CheckFileError is one file a check errored on.
@@ -764,7 +765,7 @@ func (s PrereviewState) verdictView(path string, r checks.Result) JudgeVerdictVi
 	return JudgeVerdictView{Path: path, CheckID: r.ID, Open: path == s.SelectedFile,
 		Status: verdictStatus(r), Critique: r.Critique, Model: r.Model, At: r.JudgedAt,
 		Label: s.JudgeLabels[labelKey(path, r.ID, r.JudgedAt)], CanShow: len(r.Findings) > 0,
-		Queued: s.judgmentQueued(path, r)}
+		Queued: s.judgmentQueued(path, r), CanLabel: !s.Teammate()}
 }
 
 // judgedAt is when a judge's verdict was given; false when it has none.

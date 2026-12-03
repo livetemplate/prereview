@@ -333,7 +333,7 @@ func TestQuizResults_ReportsScoreAndWhetherTaken(t *testing.T) {
 			answerKey("z1", "q2"): {QuizID: "z1", QuestionID: "q2", Choice: 1}, // wrong
 		},
 	}
-	got := st.QuizResults()
+	got := st.QuizResults(soloTaker(st))
 	if len(got) != 2 {
 		t.Fatalf("every quiz must be reported, got %d", len(got))
 	}
@@ -349,7 +349,7 @@ func TestQuizResults_ReportsScoreAndWhetherTaken(t *testing.T) {
 // No quizzes ⇒ nil, so the `quizzes` key is omitted entirely and the snapshot
 // shape is byte-identical for every review that doesn't use the feature.
 func TestQuizResults_NilWhenNoQuizzes(t *testing.T) {
-	if got := (PrereviewState{}).QuizResults(); got != nil {
+	if got := (PrereviewState{}).QuizResults(soloTaker((PrereviewState{}))); got != nil {
 		t.Errorf("no quizzes must yield nil so the wire format is unchanged, got %v", got)
 	}
 }
@@ -483,12 +483,12 @@ func TestQuizResultsWholeChange(t *testing.T) {
 		QuizAnswers: map[string]QuizAnswer{answerKey("w", "q2"): {QuizID: "w", QuestionID: "q2", Choice: 1}},
 	}
 	// Answers and Threads are empty here: the questions have no options, and no thread.
-	if got := fmt.Sprint(s.QuizResults()); got != "[{ w true 1 2 [] []}]" {
-		t.Errorf("results = %s, want [{ w true 1 2 [] []}]", got)
+	if got := fmt.Sprint(s.QuizResults(soloTaker(s))); got != "[{ w  true 1 2 [] []}]" {
+		t.Errorf("results = %s, want [{ w  true 1 2 [] []}]", got)
 	}
 	s.SingleFile = "a.go"
-	if got := fmt.Sprint(s.QuizResults()); got != "[{ w false 0 1 [] []}]" {
-		t.Errorf("single-file results = %s, want [{ w false 0 1 [] []}]", got)
+	if got := fmt.Sprint(s.QuizResults(soloTaker(s))); got != "[{ w  false 0 1 [] []}]" {
+		t.Errorf("single-file results = %s, want [{ w  false 0 1 [] []}]", got)
 	}
 }
 
@@ -529,7 +529,7 @@ func TestQuizResults_AnswersAndThreads(t *testing.T) {
 		},
 		ThreadEntries: []ThreadEntry{{TargetID: QuizThreadID("z", "q2"), Author: AuthorReviewer, Body: "option 2 is ambiguous", At: 1}},
 	}
-	r := s.QuizResults()
+	r := s.QuizResults(soloTaker(s))
 	if len(r) != 1 {
 		t.Fatalf("results = %+v", r)
 	}

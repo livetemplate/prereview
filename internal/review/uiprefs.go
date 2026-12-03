@@ -147,6 +147,9 @@ func saveUIPrefs(path string, p UIPrefs) error {
 // zeroed on a reconnect.
 func (c *PrereviewController) applyUIPrefs(state *PrereviewState) {
 	p := loadUIPrefs(c.UIPrefsPath)
+	if own := c.prefsFile(state.Person); own != c.UIPrefsPath {
+		p = loadUIPrefs(own).withHostSettings(p)
+	}
 	state.SchemeName = p.SchemeName
 	state.ThemeMode = p.ThemeMode
 	state.FocusMode = p.FocusMode
@@ -169,12 +172,25 @@ func (c *PrereviewController) applyUIPrefs(state *PrereviewState) {
 	state.AgentPointersOff = p.AgentPointersOff
 }
 
+// withHostSettings is a teammate's prefs with the host's settings in place of
+// their own: the settings that decide what the host's machine runs or learns
+// (turned-off checks, trusted Vale configs, learning, agent pointers). A
+// teammate's file still saves them, and they are ignored here.
+func (p UIPrefs) withHostSettings(host UIPrefs) UIPrefs {
+	p.DisabledChecks = host.DisabledChecks
+	p.TrustedVale = host.TrustedVale
+	p.AutoLearnOff = host.AutoLearnOff
+	p.AutoAcceptOff = host.AutoAcceptOff
+	p.AgentPointersOff = host.AgentPointersOff
+	return p
+}
+
 // savePrefs persists the current view-style preferences to the per-user prefs
 // file. Every view-toggle action calls it so the choice survives reload and
 // relaunch. Best-effort: a write error is logged, not surfaced — a failed prefs
 // write must not fail the toggle the user just made.
 func (c *PrereviewController) savePrefs(state PrereviewState) {
-	if err := saveUIPrefs(c.UIPrefsPath, UIPrefs{
+	if err := saveUIPrefs(c.prefsFile(state.Person), UIPrefs{
 		SchemeName:       state.SchemeName,
 		ThemeMode:        state.ThemeMode,
 		FocusMode:        state.FocusMode,

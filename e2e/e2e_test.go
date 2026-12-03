@@ -147,11 +147,24 @@ func mustWrite(t *testing.T, dir, path, content string) {
 // The suggestion- and quiz-prompt overlays live inside the library folder, so the
 // isolated PREREVIEW_LIBRARY_DIR also keeps a developer's own prompts out of every
 // test.
+//
+// The welcome card (W1 D16) shows while the settings file beside the prefs is
+// missing, so this writes a skipped one: no test sees the card unless it removes
+// the file (TestE2E_Welcome).
 func prefsIsolatedEnv(repo string) []string {
 	prefs := filepath.Join(filepath.Dir(repo), "prereview-ui-prefs.json")
+	if settings := filepath.Join(filepath.Dir(prefs), "settings.yml"); !fileExists(settings) {
+		_ = os.WriteFile(settings, []byte("{}\n"), 0o644)
+	}
 	return append(os.Environ(), "PREREVIEW_UI_PREFS_PATH="+prefs, "PREREVIEW_CHECKS_DIR="+checksDirFor(repo),
 		"PREREVIEW_LIBRARY_DIR="+libraryDirFor(repo), "PREREVIEW_SCAN_HOME="+scanHomeFor(repo),
 		"PREREVIEW_HOME="+agentHomeFor(repo))
+}
+
+// fileExists reports whether path exists.
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 // agentHomeFor is the fake $HOME a test server writes agent integrations into
@@ -210,7 +223,14 @@ func startPrereviewStdout(t *testing.T, binary, repo string, afterPreamble func(
 	// flag (Go's flag package stops parsing at the first non-flag). extraArgs
 	// are flags (e.g. --agent), so append the path last.
 	args := append([]string{"--base", "HEAD", "--port", "0", "--host", "127.0.0.1"}, extraArgs...)
-	args = append(args, repo)
+	return launchPrereview(t, binary, repo, afterPreamble, append(args, repo))
+}
+
+// launchPrereview starts binary with exactly args (the review path included)
+// and reads its preamble, as startPrereviewStdout does. Use it when a test
+// must choose the bind itself, as a team review does.
+func launchPrereview(t *testing.T, binary, repo string, afterPreamble func(io.ReadCloser), args []string) (string, string, *exec.Cmd, *bytesBuf) {
+	t.Helper()
 	cmd := exec.Command(binary, args...)
 	cmd.Env = prefsIsolatedEnv(repo)
 	stdout, err := cmd.StdoutPipe()
@@ -561,11 +581,28 @@ func (p *runningPrereview) clickFile(path string) {
 	// button can hang in headless even though the button is visible — the same
 	// stacking-context flakiness the mobile-drawer test works around. A direct
 	// .click() fires the same form submit a real click does.
+	//
+	// The click arms a one-shot listener for the selectFile reply first: when
+	// the file is already open, the header wait below passes at once, and the
+	// late reply (which scrolls to the reading point) would land on whatever
+	// the test does next.
 	clickJS := fmt.Sprintf(
-		`(()=>{const b=document.querySelector('button[name="selectFile"][title=%q]');if(!b)return false;b.click();return true})()`,
+		`(()=>{const b=document.querySelector('button[name="selectFile"][title=%q]');if(!b)return false;
+		window.__selectFileDone=false;const w=document.querySelector('[data-lvt-id]');
+		const on=e=>{if(e.detail&&e.detail.action==='selectFile'){window.__selectFileDone=true;w.removeEventListener('lvt:updated',on)}};
+		w.addEventListener('lvt:updated',on);b.click();return true})()`,
 		path)
+	// Bounded: an unbounded wait here hung a whole suite run instead of failing.
+	ctx, cancel := context.WithTimeout(p.ctx, 20*time.Second)
+	defer cancel()
+	// Right after a load or reload the client isn't connected, and a click
+	// would post the form as a plain page load.
+	if err := chromedp.Run(ctx, chromedp.Poll(`!!(window.liveTemplateClient&&window.liveTemplateClient.isInitialized)`,
+		nil, chromedp.WithPollingInterval(20*time.Millisecond))); err != nil {
+		p.t.Fatalf("clickFile %s: the page never connected: %v\nstderr: %s", path, err, p.stderr.String())
+	}
 	var clicked bool
-	if err := chromedp.Run(p.ctx, chromedp.Evaluate(clickJS, &clicked)); err != nil {
+	if err := chromedp.Run(ctx, chromedp.Evaluate(clickJS, &clicked)); err != nil {
 		p.t.Fatalf("clickFile %s eval: %v\nstderr: %s", path, err, p.stderr.String())
 	}
 	if !clicked {
@@ -576,9 +613,6 @@ func (p *runningPrereview) clickFile(path string) {
 	// plus a <strong class="fh-base"> holding only the BASENAME, so any nested path
 	// ("docs/logo.png") never matched and the helper blocked forever. Root-level files
 	// happened to work because there basename == path, which is why this hid for so long.
-	// Bounded: an unbounded wait here hung a whole suite run instead of failing.
-	ctx, cancel := context.WithTimeout(p.ctx, 20*time.Second)
-	defer cancel()
 	// WaitReady, not WaitVisible: on a desktop with the file list showing, the
 	// header leaves the name to the list's highlighted row (it's hidden, not
 	// gone).
@@ -586,6 +620,10 @@ func (p *runningPrereview) clickFile(path string) {
 		chromedp.WaitReady(
 			fmt.Sprintf(`main.viewer .file-head-name[title=%q]`, path),
 			chromedp.ByQuery),
+		chromedp.Poll(`window.__selectFileDone`, nil, chromedp.WithPollingInterval(20*time.Millisecond)),
+		// The reply's effects (scroll to the reading point) run on the next frames.
+		chromedp.Evaluate(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))`, nil,
+			func(p *cdpruntime.EvaluateParams) *cdpruntime.EvaluateParams { return p.WithAwaitPromise(true) }),
 	); err != nil {
 		p.t.Fatalf("clickFile %s: %v\nstderr: %s", path, err, p.stderr.String())
 	}

@@ -322,6 +322,9 @@ func main() {
 	doUpdate := flag.Bool("update", false, "download and install the latest prereview release from GitHub, then exit")
 	doUninstall := flag.Bool("uninstall", false, "remove the prereview binary from disk, then exit (your review comments in each repo's .prereview/ are left untouched)")
 	noUpdate := flag.Bool("no-update", false, "never run the on-launch update check, even with PREREVIEW_AUTO_UPDATE=1 (also PREREVIEW_NO_UPDATE=1). The check is off unless PREREVIEW_AUTO_UPDATE=1 is set")
+	identity := flag.String("identity", "", "make this a team review whose people are named by a trust kind: network (your tailnet login; binds the tailnet IP) or proxy-header:<Header> (a header a proxy on this machine sets, e.g. proxy-header:X-Forwarded-User; binds 127.0.0.1). Overrides identity in .prereview-team/settings.yml. Without a member list in .prereview-team/people.yml, anyone the kind names may join")
+	solo := flag.Bool("solo", false, "keep the review to you (a team of 1), even in a repo whose .prereview-team/people.yml lists members")
+	owner := flag.String("owner", "", "in a team review, your platform login, so only your own comments teach your personal taste profile")
 	replace := flag.Bool("replace", false, "if a prereview server is already running for THIS review's store, stop it and take over (otherwise launch errors). Reviews of different single files are different stores and never disturb each other.")
 	_ = parseInterspersed(flag.CommandLine, os.Args[1:]) // ExitOnError: a bad flag exits inside
 
@@ -360,6 +363,12 @@ func main() {
 	if *showVersion {
 		fmt.Println(version)
 		return
+	}
+
+	teamOpts := teamOptions{identity: *identity, solo: *solo, owner: *owner}
+	if err := teamOpts.check(*external); err != nil {
+		fmt.Fprintf(os.Stderr, "prereview: %v\n", err)
+		os.Exit(2)
 	}
 
 	if *doUpdate {
@@ -481,7 +490,7 @@ func main() {
 		return
 	}
 
-	if err := run(reviewPath(flag.Args()), *base, *host, explicitHost, explicitBase, listenPort, pubURL, agentMode, skillSyncs, *out, *replace, *external, *noExternal); err != nil {
+	if err := run(reviewPath(flag.Args()), *base, *host, explicitHost, explicitBase, listenPort, pubURL, agentMode, skillSyncs, *out, *replace, *external, *noExternal, teamOpts); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
 	}

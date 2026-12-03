@@ -12,6 +12,11 @@
   <div class="menu-info">{{len .Files}} files{{if gt .ChangedFilesCount 0}} · {{.ChangedFilesCount}} changed{{end}} · {{.ScopeViewedCount}}/{{.ScopeFileCount}} viewed
     {{- if gt .CommentCount 0}} · {{.CommentCount}} comment{{if ne .CommentCount 1}}s{{end}}{{end -}}
   </div>
+  {{- /* W1 D15: on a phone "Who you are" lives here, not in the bar. */}}{{if .Person}}
+  <details class="menu-whoami" data-key="menu-whoami" lvt-ignore-attrs>
+    <summary class="menu-item" role="menuitem"><span class="menu-icon"><span class="whoami-initials">{{.PersonInitials}}</span></span><span class="menu-label">Who you are: {{.Person}}</span></summary>
+    <div class="menu-whoami-panel">{{template "whoamiInfo" $}}</div>
+  </details>{{end}}
   {{/* Prev/Next file moved here from the bar on mobile (#119) so the narrow bar
        stays tidy (☰ 🔍 Queue Pause ⋮). Pause/resume + End session stay inline
        (there's room). Desktop keeps these inline (this menu is display:none

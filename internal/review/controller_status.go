@@ -1,7 +1,6 @@
 package review
 
 import (
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -151,16 +150,11 @@ func (c *PrereviewController) applyLLMStatus(state *PrereviewState) {
 	c.applyAgentCursor(state)
 }
 
-// OnConnect captures the connecting group's Session so the background llm-status
-// watcher can fan updates out to every open tab. It also refreshes the status
-// fields from the file: LLMState is not persisted, so the restored connect-time
+// OnConnect refreshes the status fields from the file: LLMState is not persisted, so the restored connect-time
 // state has it blank, and the connect render must reflect the current file (the
 // same value the initial GET/SSR rendered) or a tab that opened mid-work would
 // desync from its own server-rendered DOM.
 func (c *PrereviewController) OnConnect(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
-	c.sessionMu.Lock()
-	c.session = ctx.Session()
-	c.sessionMu.Unlock()
 	c.applyLLMStatus(&state)
 	// Same reasoning as applyLLMStatus above: the view prefs are no longer
 	// lvt:"persist", so the restored connect-time state has them zeroed — reload
@@ -210,7 +204,7 @@ func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livete
 	if statusFingerprint(c.quizPath()) != state.QuizSeen {
 		c.applyQuiz(&state)
 	} else {
-		state.QuizAnswers = loadQuizAnswers(c.quizAnswersPath())
+		state.QuizAnswers = loadQuizAnswers(c.quizAnswersPath(state.Person))
 	}
 	// ...and on a questions.jsonl change: reload and ground the agent's question
 	// sets, gated like the quiz. The answers and done marks reload every time.
@@ -407,19 +401,27 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 	}
 }
 
-// broadcast dispatches action to every open tab of the session (each re-runs it
-// against its own state). No tab connected yet, or none open right now
-// (ErrSessionDisconnected), is not an error: a later tab reads current state on
-// Mount.
+// ReviewTopic is the livetemplate topic every tab subscribes to in Mount, and
+// the only topic the server's ACL admits.
+const ReviewTopic = "review"
+
+// Publisher sends an action to every connection subscribed to a topic:
+// livetemplate's LiveHandler.
+type Publisher interface {
+	Publish(topic, action string, data map[string]interface{}) error
+}
+
+// SetLive wires broadcasts to the live handler. Call it once, before serving.
+func (c *PrereviewController) SetLive(p Publisher) { c.live = p }
+
+// broadcast dispatches action to every open tab of every browser, and each tab
+// re-runs it against its own state. With no tab open nothing happens: a tab
+// that opens later reads current state on Mount.
 func (c *PrereviewController) broadcast(action string) {
-	c.sessionMu.Lock()
-	session := c.session
-	c.sessionMu.Unlock()
-	if session == nil {
+	if c.live == nil {
 		return
 	}
-	if err := session.TriggerAction(action, nil); err != nil &&
-		!errors.Is(err, livetemplate.ErrSessionDisconnected) {
-		slog.Warn("broadcast: TriggerAction failed", "action", action, "err", err)
+	if err := c.live.Publish(ReviewTopic, action, nil); err != nil {
+		slog.Warn("broadcast: Publish failed", "action", action, "err", err)
 	}
 }

@@ -110,6 +110,13 @@ type Comment struct {
 	// import ledger like Processed, never persisted in the CSV. nil for a comment
 	// left in prereview.
 	Source *ImportSource `json:"-"`
+	// Author is who made the comment in a team review: set from
+	// PrereviewState.Person when it is made, and read back from people.jsonl like
+	// Source. "" in a team of 1.
+	Author string `json:"-"`
+	// NotMine marks a comment this tab's person didn't make, in a team review:
+	// its card offers no Edit or Delete (applyPerson).
+	NotMine bool `json:"-"`
 	// base is this comment's row as its tab last saw it on disk: set when it's
 	// loaded (loadCommentsFromDisk) and after each save. persist writes only the
 	// fields the tab changed since, so a stale tab can't undo another's change.

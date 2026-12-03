@@ -204,6 +204,9 @@ func (c *PrereviewController) applySkillsTab(state *PrereviewState) {
 // ToggleAgentPointers turns "Tell agents to use these skills" on or off, and
 // syncs at once so the memory blocks and the hook follow the switch.
 func (c *PrereviewController) ToggleAgentPointers(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	state.AgentPointersOff = !state.AgentPointersOff
 	c.savePrefs(state)
 	c.syncSkills("")
@@ -224,6 +227,9 @@ func (c *PrereviewController) ExpandSkill(state PrereviewState, ctx *livetemplat
 
 // CreateSkill gives a proposed scope its own skill.
 func (c *PrereviewController) CreateSkill(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	scope := ctx.GetString("scope")
 	if err := skills.CreateSkill(c.LibraryDir, scope, scope); err != nil {
 		return state, err
@@ -233,6 +239,9 @@ func (c *PrereviewController) CreateSkill(state PrereviewState, ctx *livetemplat
 
 // DismissSkillScope stops offering a skill for a scope ("Not now").
 func (c *PrereviewController) DismissSkillScope(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	if err := skills.DismissScope(c.LibraryDir, ctx.GetString("scope")); err != nil {
 		return state, err
 	}
@@ -242,6 +251,9 @@ func (c *PrereviewController) DismissSkillScope(state PrereviewState, ctx *livet
 // RegenerateSkill discards your edit to a generated skill and writes it from
 // the learnings again (installed by the sync that follows).
 func (c *PrereviewController) RegenerateSkill(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	env, ok := c.skillEnv()
 	if !ok {
 		return state, errors.New("no library folder")
@@ -256,6 +268,9 @@ func (c *PrereviewController) RegenerateSkill(state PrereviewState, ctx *livetem
 // an edit like any other: prereview stops regenerating the skill (Regenerate
 // returns to the learnings) and its installs follow the restored text.
 func (c *PrereviewController) RestoreSkillVersion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	env, ok := c.skillEnv()
 	vs := c.libVersionStore()
 	if !ok || vs == nil {
@@ -276,6 +291,9 @@ func (c *PrereviewController) RestoreSkillVersion(state PrereviewState, ctx *liv
 // ImportSkill imports a skill found on this machine, by reference, with the
 // checks its evals/ carries.
 func (c *PrereviewController) ImportSkill(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	env, ok := c.skillEnv()
 	if !ok {
 		return state, errors.New("no library folder")
@@ -295,6 +313,9 @@ func (c *PrereviewController) ImportSkill(state PrereviewState, ctx *livetemplat
 
 // ForgetImport drops an imported skill from the library; its folder is untouched.
 func (c *PrereviewController) ForgetImport(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	name := ctx.GetString("name")
 	if err := skills.ForgetImport(c.LibraryDir, name); err != nil {
 		return state, err

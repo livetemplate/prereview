@@ -54,7 +54,7 @@
        would render behind it). */}}
   {{if .AgentMode}}
 {{template "workQueue" $}}
-  {{else}}
+  {{else if not $.Teammate}}
   <form method="POST" class="tb-action">
     <button
       type="button"
@@ -64,7 +64,7 @@
       title="Stop the prereview server"
     >Quit</button>
   </form>
-  {{end}}
+  {{end}}{{template "whoami" $}}
   {{/* 3-dots trigger — mobile only (hidden on desktop via CSS). Placed
        last so it visually anchors the right edge of the toolbar; the
        menu opens directly below it (also right-edge aligned). Uses an
@@ -88,3 +88,22 @@
   </form>
 </header>
 {{- end -}}
+
+{{define "whoami" -}}
+{{- /* W1 D15: in a team review, your initials open "Who you are": your login,
+     how prereview named you, what only you see, and who hosts. A native
+     <details>, so it needs no server state; lvt-ignore-attrs keeps it open
+     across live updates. */ -}}
+{{- if .Person}}<details class="whoami" data-key="whoami" lvt-ignore-attrs>
+  <summary class="whoami-trigger" title="Who you are: {{.Person}}" aria-label="Who you are: {{.Person}}">{{.PersonInitials}}</summary>
+  <div class="whoami-panel">{{template "whoamiInfo" $}}</div>
+</details>{{end}}
+{{- end}}
+
+{{define "whoamiInfo" -}}
+{{- /* The "Who you are" text, shared by the desktop bar and the phone's ⋮ menu. */ -}}
+<p><b>{{.Person}}</b>{{if .IsHost}} · you host this review{{end}}</p>
+    <p>prereview named you by {{.TeamKind}}.</p>
+    <p>Only you see your drafts, your view settings, the files you marked viewed and your quiz answers. Everyone sees comments, replies and decisions.</p>
+    <p>{{if .TeamOwner}}{{if not .IsHost}}{{.TeamOwner}} hosts this review. {{end}}Only the host's comments teach the host's taste profile.{{else}}The host hasn't set a login, so no comment here teaches a taste profile.{{end}}</p>
+{{- end}}

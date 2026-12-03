@@ -140,10 +140,16 @@ type ShortcutsTab struct {
 // HideShortcut / ShowShortcut take a chip out of the comment box or put it back
 // (the button's value is its slug). The chips refresh at once; nothing is deleted.
 func (c *PrereviewController) HideShortcut(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	return c.setShortcutHidden(state, ctx.GetString("value"), true)
 }
 
 func (c *PrereviewController) ShowShortcut(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	return c.setShortcutHidden(state, ctx.GetString("value"), false)
 }
 
@@ -242,8 +248,8 @@ func (c *PrereviewController) UseShortcut(state PrereviewState, ctx *livetemplat
 		state.DraftBody = typed + "\n\n" + state.Shortcuts[i].Body
 	}
 	state.ComposerNonce++
-	if c.LibraryDir != "" {
-		if err := library.RecordShortcutUse(c.LibraryDir, slug); err != nil {
+	if dir := c.libraryDir(state.Person); dir != "" {
+		if err := library.RecordShortcutUse(dir, slug); err != nil {
 			slog.Warn("record shortcut use", "err", err)
 		}
 	}

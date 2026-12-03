@@ -89,7 +89,7 @@ func (c *PrereviewController) AcceptRipple(state PrereviewState, ctx *livetempla
 	}
 	next := slices.Clone(state.Decisions)
 	for _, sg := range take {
-		next = acceptWithSiblings(next, sg, state.Suggestions)
+		next = acceptWithSiblings(next, sg, state.Suggestions, state.Person)
 	}
 	c.commitDecisions(&state, next)
 	noteEnqueue(&state) // accepted edits are queued work, as with a single Accept
@@ -103,7 +103,7 @@ func (c *PrereviewController) RejectRipple(state PrereviewState, ctx *livetempla
 	changed := false
 	for _, sg := range state.rippleMembers(ctx.GetString("value")) {
 		if state.undecidedIn(decisions, sg.ID) {
-			next = upsertDecision(next, newDecision(sg, verdictReject, "", false))
+			next = upsertDecision(next, newDecision(sg, verdictReject, "", false, state.Person))
 			changed = true
 		}
 	}

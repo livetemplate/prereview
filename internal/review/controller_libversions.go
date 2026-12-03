@@ -227,6 +227,9 @@ func (c *PrereviewController) rulePath(id string) string {
 // RestoreRuleVersion writes a rule file back to an earlier version (itself a new
 // version, so the restore can be undone the same way) and reloads the checks.
 func (c *PrereviewController) RestoreRuleVersion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil {
+		return state, err
+	}
 	vs := c.libVersionStore()
 	path := c.rulePath(ctx.GetString("id"))
 	key := c.libraryKey(path)

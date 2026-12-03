@@ -58,8 +58,12 @@ func (c *PrereviewController) OfferSiteRun(cmds []string, hash string, start fun
 	c.broadcast("SiteRunOffered")
 }
 
-// pendingSiteRun is the commands still waiting for an answer, or nil.
-func (c *PrereviewController) pendingSiteRun() []string {
+// pendingSiteRun is the commands still waiting for an answer, or nil. Only
+// the host is asked: Run starts commands on the host's machine.
+func (c *PrereviewController) pendingSiteRun(state PrereviewState) []string {
+	if !state.IsHost {
+		return nil
+	}
 	c.siteRun.mu.Lock()
 	defer c.siteRun.mu.Unlock()
 	return c.siteRun.cmds
@@ -68,13 +72,16 @@ func (c *PrereviewController) pendingSiteRun() []string {
 // SiteRunOffered shows the question in a tab. Broadcast by OfferSiteRun, and
 // again when it's answered, to clear it everywhere.
 func (c *PrereviewController) SiteRunOffered(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
-	state.SiteRunAsk = c.pendingSiteRun()
+	state.SiteRunAsk = c.pendingSiteRun(state)
 	return state, nil
 }
 
 // TrustSiteRun is Run: it remembers the trust for this repo and these
 // commands (ui-prefs.json) and starts them.
 func (c *PrereviewController) TrustSiteRun(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if err := c.hostOnly(state); err != nil { // the commands run on the host's machine
+		return state, err
+	}
 	c.siteRun.mu.Lock()
 	hash, start := c.siteRun.hash, c.siteRun.start
 	c.siteRun.cmds, c.siteRun.start = nil, nil
