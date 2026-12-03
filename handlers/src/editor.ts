@@ -41,6 +41,18 @@ interface Snapshot {
   caret: { id: string; col: number } | null;
 }
 
+interface Point {
+  id: string;
+  col: number;
+}
+
+// A selection as line ids and columns, so it can be put back after a render
+// replaced the nodes it pointed into.
+interface SavedSelection {
+  anchor: Point;
+  focus: Point;
+}
+
 interface EditorEntry {
   action: string;
   updateSend: (send: SendFn) => void;
@@ -90,7 +102,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   let ack = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let composing = false;
-  let caretToRestore: { id: string; col: number } | null = null;
+  let selectionToRestore: SavedSelection | null = null;
   const undoStack: Snapshot[] = [];
   const redoStack: Snapshot[] = [];
   let lastTyped = { at: 0, id: "" };
@@ -138,7 +150,8 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     return { i, col: r.toString().length };
   }
 
-  function setCaret(row: Element, col: number): void {
+  // The DOM point for a column of a row's text.
+  function locate(row: Element, col: number): [Node, number] {
     const c = contentOf(row);
     const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
     let target: [Node, number] = [c, 0];
@@ -149,14 +162,27 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       if (left <= len) break;
       left -= len;
     }
+    return target;
+  }
+
+  function setCaret(row: Element, col: number): void {
     const sel = document.getSelection();
     if (!sel) return;
-    const r = document.createRange();
-    r.setStart(target[0], target[1]);
-    r.collapse(true);
-    sel.removeAllRanges();
-    sel.addRange(r);
+    const [node, off] = locate(row, col);
+    sel.setBaseAndExtent(node, off, node, off);
   }
+
+  function savedSelection(): SavedSelection | null {
+    const sel = document.getSelection();
+    if (!sel || !sel.rangeCount || !host.contains(sel.anchorNode) || !host.contains(sel.focusNode)) return null;
+    const all = rows();
+    const a = pos(sel.anchorNode!, sel.anchorOffset, all);
+    const f = pos(sel.focusNode!, sel.focusOffset, all);
+    if (!a || !f) return null;
+    return { anchor: { id: idOf(all[a.i]), col: a.col }, focus: { id: idOf(all[f.i]), col: f.col } };
+  }
+
+  const samePoint = (x: Point, y: Point) => x.id === y.id && x.col === y.col;
 
   function caret(): { id: string; col: number } | null {
     const sel = document.getSelection();
@@ -428,10 +454,13 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       return;
     }
     if (incoming === mine) inflight.delete(id);
-    if (c?.id === id) {
-      if (composing) e.preventDefault(); // a render under a composition cancels it
-      else caretToRestore = c;
+    if (c?.id === id && composing) {
+      e.preventDefault(); // a render under a composition cancels it
+      return;
     }
+    // The render may replace the nodes the selection points into. Keep the
+    // selection as ids and columns; sync() puts it back if it moved.
+    if (!selectionToRestore) selectionToRestore = savedSelection();
   }
 
   const onCompositionStart = () => (composing = true);
@@ -453,11 +482,21 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     // Runs after every render: put the caret back in a row the render replaced.
     sync: () => {
       settle(Number(host.getAttribute("data-ack") ?? 0));
-      const c = caretToRestore;
-      caretToRestore = null;
-      if (!c || document.activeElement !== host) return;
-      const row = rows().find((r) => idOf(r) === c.id);
-      if (row) setCaret(row, c.col);
+      const want = selectionToRestore;
+      selectionToRestore = null;
+      if (!want) return;
+      // Untouched nodes keep the selection; resetting it then would only
+      // dismiss the selection handles on a phone.
+      const now = savedSelection();
+      if (now && samePoint(now.anchor, want.anchor) && samePoint(now.focus, want.focus)) return;
+      const all = rows();
+      const a = all.find((r) => idOf(r) === want.anchor.id);
+      const f = all.find((r) => idOf(r) === want.focus.id);
+      const sel = document.getSelection();
+      if (!a || !f || !sel) return;
+      const [an, ao] = locate(a, want.anchor.col);
+      const [fn, fo] = locate(f, want.focus.col);
+      sel.setBaseAndExtent(an, ao, fn, fo);
     },
     cleanup: () => {
       flush();

@@ -18,6 +18,7 @@ import (
 	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/device"
 	"github.com/chromedp/chromedp/kb"
 )
 
@@ -551,5 +552,65 @@ func TestE2E_EditModeSwitchKeepsPlace(t *testing.T) {
 	)
 	if !ok {
 		t.Fatalf("paragraph 161 (line 321) is not on screen after the switch back%s", diag())
+	}
+}
+
+// The editor under phone emulation: a coarse pointer, touch events and a 390 px
+// viewport. The text must be 16px or iOS zooms the page on focus; typing and
+// Enter reach the disk; and a selection survives the render that follows an
+// edit elsewhere in the file.
+func TestE2E_EditTouch(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 1200, 800)
+	diag := captureDiag(t, p)
+	p.waitReady()
+	p.clickFile("edited.go")
+	if err := chromedp.Run(p.ctx, chromedp.Emulate(device.IPhone11), chromedp.Sleep(300*time.Millisecond)); err != nil {
+		t.Fatalf("emulate phone: %v", err)
+	}
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
+	var coarse bool
+	var fontPx float64
+	s.run("open the editor with a tap",
+		chromedp.Evaluate(`matchMedia('(pointer: coarse)').matches`, &coarse),
+		chromedp.Click(`.file-head-actions button[name="toggleEditing"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery),
+		chromedp.Evaluate(`parseFloat(getComputedStyle(document.querySelector('.code.editing .content')).fontSize)`, &fontPx),
+	)
+	if !coarse {
+		t.Fatalf("(pointer: coarse) is not active under device emulation, so the test would prove nothing%s", diag())
+	}
+	if fontPx < 16 {
+		t.Fatalf("editor text is %.1fpx on a phone; under 16px iOS zooms the page on focus%s", fontPx, diag())
+	}
+
+	s.run("type and press Enter", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"), chromedp.KeyEvent(kb.Enter))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big\n world", 1))
+
+	// Select a word in another line, then let the reply to one more edit land.
+	const selectWordJS = `(() => {
+		const t = document.querySelectorAll('.code.editing > .line-row')[2].querySelector('.content');
+		const r = document.createRange();
+		const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
+		let n, at = 0;
+		while ((n = w.nextNode())) {
+			const i = n.data.indexOf('Hello');
+			if (i >= 0) { r.setStart(n, i); r.setEnd(n, i + 5); break; }
+		}
+		const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+		return s.toString();
+	})()`
+	var before, after string
+	var overflow bool
+	s.run("select a word",
+		chromedp.Evaluate(selectWordJS, &before),
+		chromedp.Sleep(600*time.Millisecond),
+		chromedp.Evaluate(`getSelection().toString()`, &after),
+		chromedp.Evaluate(`document.documentElement.scrollWidth > innerWidth`, &overflow),
+	)
+	if before != "Hello" || after != "Hello" {
+		t.Fatalf("selection before=%q after the render=%q, want Hello both times%s", before, after, diag())
+	}
+	if overflow {
+		t.Fatalf("the page scrolls sideways with the editor open on a phone%s", diag())
 	}
 }
