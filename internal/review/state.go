@@ -312,6 +312,9 @@ type PrereviewState struct {
 	// persisted; Mount resets it.
 	SeenReviewedGen int64 `json:"-"`
 
+	// EditAck is the seq of the last edit op the server applied for this tab
+	// (#304). The editor keeps a row it typed in until the ack reaches its op.
+	EditAck int `json:"edit_ack"`
 	// EditsSettling is true while the watcher has seen reviewed-file edits that
 	// have not settled yet and the agent isn't "working" (its pill already says
 	// so). It replaces the Refresh bar with a notice that has no button, so the

@@ -156,6 +156,15 @@ type PrereviewController struct {
 	// settled). Drives the non-actionable "editing" notice. Written by the watcher.
 	editsSettling atomic.Bool
 
+	// editMu guards buffers and ownWrites (#304). buffers holds the files open in
+	// Editing mode by absolute path. ownWrites maps a path to its fingerprint
+	// right after this server wrote it, which is how the watcher tells the
+	// reviewer's own edit from a write by the agent or another program.
+	editMu    sync.Mutex
+	buffers   map[string]*FileBuffer
+	ownWrites map[string]string
+	bufferGen int
+
 	// presence is the watcher's latest AgentPresence (#194): server-wide, computed
 	// once per tick, copied into each tab by applyAgentCursor.
 	presence atomic.Pointer[AgentPresence]
