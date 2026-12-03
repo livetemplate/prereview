@@ -65,8 +65,18 @@ func (s PrereviewState) ShowEdit() bool {
 }
 
 // EditOff says why Editing mode can't open the file on screen, or "" when it
-// can (#304, D19). The Edit button shows it.
+// can. The Edit button shows it.
 func (s PrereviewState) EditOff() string {
+	if why := s.editOffByKind(); why != "" {
+		return why
+	}
+	return s.EditOffReason
+}
+
+// editOffByKind is the reason that follows from what is on screen, with no
+// look at the file's content. It is the one list of such reasons: the button,
+// the id sync and the edit action all go through it.
+func (s PrereviewState) editOffByKind() string {
 	switch {
 	case s.ExternalMode:
 		return "Editing is off for a live site"
@@ -79,5 +89,5 @@ func (s PrereviewState) EditOff() string {
 	case s.CurrentDiff.Note == "file deleted":
 		return "Editing is off for a deleted file"
 	}
-	return s.EditOffReason
+	return ""
 }

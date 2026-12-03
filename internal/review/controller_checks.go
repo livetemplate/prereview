@@ -244,7 +244,7 @@ func (c *PrereviewController) showDiff(state *PrereviewState, diff *gitdiff.File
 func (c *PrereviewController) showHistoricalDiff(state *PrereviewState, diff *gitdiff.FileDiff) {
 	state.CurrentDiff = diff
 	state.Checks = nil
-	state.Editing, state.EditIDs = false, nil
+	state.EditIDs = nil // Editing stays on and resumes on the live file
 }
 
 // checkSetup is the library and Vale setup one pass checks against: a snapshot,

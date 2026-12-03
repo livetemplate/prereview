@@ -136,10 +136,12 @@ func editCtx(path string, ops ...map[string]any) *livetemplate.Context {
 }
 
 // A buffer write is the server's own: it becomes a reviewer-edit version and
-// raises no refresh notice (#304, D13). A write by anything else still does.
+// raises no refresh notice (#304). A write by anything else still does.
 func TestWatch_OwnWriteNoRefresh(t *testing.T) {
 	h := newSettleHarness(t, 150*time.Millisecond)
-	state := PrereviewState{SelectedFile: "doc.md", Editing: true}
+	state := PrereviewState{SelectedFile: "doc.md"}
+	h.c.reloadLiveDiff(&state)
+	h.c.setEditing(&state, true)
 	state, err := h.c.Edit(state, editCtx("doc.md", map[string]any{"seq": 7, "set": "b1-1", "text": "typed"}))
 	if err != nil {
 		t.Fatal(err)

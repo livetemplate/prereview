@@ -322,10 +322,13 @@ type PrereviewState struct {
 	EditOffReason string   `json:"-"`
 	// ViewMid is the source line at the middle of the viewport, from the last
 	// viewport report, with the file it belongs to. A switch between Reviewing
-	// and Editing centers that line in the other view (D17). EditScrollID is the
+	// and Editing centers that line in the other view. EditScrollID is the
 	// one-shot scroll target in the edit view: the id of that line's row.
 	ViewMid      viewMid `json:"-"`
 	EditScrollID string  `json:"-"`
+	// editPath is the file EditAck counts for; syncEditing zeroes the ack when
+	// the file on screen changes.
+	editPath string
 	// EditEscArmed is set by one Esc in Editing mode with nothing else to
 	// close; a second Esc then leaves the mode. An edit in between disarms it.
 	EditEscArmed bool `json:"-"`

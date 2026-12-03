@@ -36,9 +36,11 @@ interface Pos {
   col: number; // UTF-16 offset in the line
 }
 
+type SnapLine = [id: string, text: string];
+
 interface Snapshot {
-  lines: [id: string, text: string][];
-  caret: { id: string; col: number } | null;
+  lines: SnapLine[];
+  caret: Point | null;
 }
 
 interface Point {
@@ -78,19 +80,20 @@ function idOf(row: Element): string {
   return row.getAttribute("data-key") ?? "";
 }
 
+// An empty line is an empty .content, with no <br> placeholder: Chrome types a
+// character in front of such a <br> into the next row. The element is a flex
+// item with a minimum height (prereview.css), which is enough to hold the caret.
 function setText(row: Element, text: string): void {
-  const c = contentOf(row);
-  // An empty line is an empty element, with no <br> placeholder: Chrome put a
-  // character typed before such a <br> into the NEXT row. The element is a flex
-  // item with a minimum height, so it holds the caret without one.
-  c.textContent = text;
+  contentOf(row).textContent = text;
 }
 
 function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): EditorEntry {
   let send = initialSend;
   const nonce = Math.random().toString(36).slice(2, 6);
   let nextLine = 0;
-  let seq = 0;
+  // The server's ack for this tab counts from where the host's data-ack is, so
+  // the ops of this editor continue from there.
+  let seq = Number(host.getAttribute("data-ack") ?? 0) || 0;
   // Local state the server has not been told yet.
   const dirty = new Set<string>(); // rows whose text changed
   const created = new Set<string>(); // rows this handler made
@@ -99,10 +102,13 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   // seq that changed the row list.
   const inflight = new Map<string, number>();
   let structSeq = 0;
-  let ack = 0;
+  let ack = seq;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let composing = false;
   let selectionToRestore: SavedSelection | null = null;
+  // The lines of the last snapshot by id: a new snapshot shares every line that
+  // did not change, so 500 undo steps do not hold 500 copies of the file.
+  let lastSnapLines = new Map<string, SnapLine>();
   const undoStack: Snapshot[] = [];
   const redoStack: Snapshot[] = [];
   let lastTyped = { at: 0, id: "" };
@@ -184,7 +190,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
 
   const samePoint = (x: Point, y: Point) => x.id === y.id && x.col === y.col;
 
-  function caret(): { id: string; col: number } | null {
+  function caret(): Point | null {
     const sel = document.getSelection();
     if (!sel || !sel.rangeCount || !host.contains(sel.focusNode)) return null;
     const all = rows();
@@ -238,7 +244,17 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   }
 
   function snapshot(): Snapshot {
-    return { lines: rows().map((r) => [idOf(r), textOf(r)]), caret: caret() };
+    const next = new Map<string, SnapLine>();
+    const lines = rows().map((r) => {
+      const id = idOf(r);
+      const text = textOf(r);
+      const prev = lastSnapLines.get(id);
+      const line: SnapLine = prev && prev[1] === text ? prev : [id, text];
+      next.set(id, line);
+      return line;
+    });
+    lastSnapLines = next;
+    return { lines, caret: caret() };
   }
 
   function pushUndo(): void {
@@ -368,7 +384,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     pushUndo();
     lastTyped = { at: 0, id: "" };
     replace(a, b, text);
-    flush(); // a structural edit goes out at once (D9)
+    flush(); // a structural edit goes out at once
   }
 
   // A card inside a row holds its own inputs (a reply box). Their events bubble
@@ -453,15 +469,17 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     }
     if (from.parentElement !== host || !from.classList.contains("line-row")) return;
     const id = idOf(from);
+    // caret() walks every row: ask only under a composition. A full render
+    // fires this event once per row.
+    const composingHere = composing && caret()?.id === id;
     const incoming = to.querySelector(":scope > .content")?.textContent ?? "";
-    const mine = textOf(from);
-    const c = caret();
-    if (incoming !== mine && (rowPending(id) || (composing && c?.id === id))) {
+    if (incoming === textOf(from)) {
+      inflight.delete(id); // the server now holds what this row shows
+    } else if (rowPending(id)) {
       e.preventDefault();
       return;
     }
-    if (incoming === mine) inflight.delete(id);
-    if (c?.id === id && composing) {
+    if (composingHere) {
       e.preventDefault(); // a render under a composition cancels it
       return;
     }
@@ -494,30 +512,30 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       if (!want) return;
       // Untouched nodes keep the selection; resetting it then would only
       // dismiss the selection handles on a phone.
-      // "Same point" is not enough for an empty line: a render that replaced
-      // its <br> leaves the caret on the row, outside the text element, and the
-      // next key would type there. Both ends must still sit inside a line's text.
+      // "Same point" is not enough: a render can leave the caret on the row,
+      // outside the text element, where pos() reads it as column 0. The next
+      // key would type there. Both ends must still sit inside a line's text.
       const now = savedSelection();
       const live = document.getSelection();
+      if (!live) return;
       const inText = (n: Node | null | undefined) =>
         !!(n?.nodeType === Node.ELEMENT_NODE ? (n as Element) : n?.parentElement)?.closest(".content");
       if (
         now &&
         samePoint(now.anchor, want.anchor) &&
         samePoint(now.focus, want.focus) &&
-        inText(live?.anchorNode) &&
-        inText(live?.focusNode)
+        inText(live.anchorNode) &&
+        inText(live.focusNode)
       ) {
         return;
       }
       const all = rows();
       const a = all.find((r) => idOf(r) === want.anchor.id);
       const f = all.find((r) => idOf(r) === want.focus.id);
-      const sel = document.getSelection();
-      if (!a || !f || !sel) return;
+      if (!a || !f) return;
       const [an, ao] = locate(a, want.anchor.col);
       const [fn, fo] = locate(f, want.focus.col);
-      sel.setBaseAndExtent(an, ao, fn, fo);
+      live.setBaseAndExtent(an, ao, fn, fo);
     },
     cleanup: () => {
       flush();

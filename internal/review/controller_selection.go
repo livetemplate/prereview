@@ -296,13 +296,12 @@ func (c *PrereviewController) ClearSelection(state PrereviewState, ctx *livetemp
 	// #304: Esc twice leaves Editing mode. One Esc already closes a comment box
 	// or a dialog, so only an Esc with nothing to close counts toward leaving.
 	if state.Editing {
-		idle := state.CommentMode == "" && state.SelectionAnchor == 0 && state.EditingCommentID == "" &&
-			state.ReanchorCommentID == "" && !state.KeyHelpOpen && !state.SearchOpen && !state.RegionSelectArmed
+		idle := state.CommentMode == "" && state.SelectionAnchor == 0 && state.SelectionArea == (Area{}) &&
+			state.EditingCommentID == "" && state.ReanchorCommentID == "" && state.URLHashScrollAnchor == "" &&
+			!state.KeyHelpOpen && !state.SearchOpen && !state.RegionSelectArmed
 		switch {
 		case idle && state.EditEscArmed:
-			state.Editing, state.EditEscArmed = false, false
-			c.syncEditing(&state)
-			c.keepPlace(&state)
+			c.setEditing(&state, false)
 		case idle:
 			state.EditEscArmed = true
 		}

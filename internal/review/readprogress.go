@@ -107,10 +107,11 @@ func (c *PrereviewController) ReportViewport(state PrereviewState, ctx *livetemp
 		}
 		return state, nil
 	}
-	if top, bottom := keyFirstLine(topKey), keyLine(bottomKey); top > 0 && bottom > 0 {
+	bottom := keyLine(bottomKey)
+	if top := keyFirstLine(topKey); top > 0 && bottom > 0 {
 		state.ViewMid = viewMid{File: file, Line: (top + bottom) / 2}
 	}
-	if n := keyLine(bottomKey); n > 0 {
+	if n := bottom; n > 0 {
 		if state.ReadThrough == nil {
 			state.ReadThrough = map[string]int{}
 		}
@@ -118,11 +119,11 @@ func (c *PrereviewController) ReportViewport(state PrereviewState, ctx *livetemp
 			state.ReadThrough[file] = n
 		}
 	}
-	if top := topKey; top != "" {
+	if topKey != "" {
 		if state.LastReadTopKey == nil {
 			state.LastReadTopKey = map[string]string{}
 		}
-		state.LastReadTopKey[file] = top
+		state.LastReadTopKey[file] = topKey
 	}
 	// The reviewer has scrolled, so any pending one-shot restore is now consumed —
 	// clear it so a later re-render can't yank them back to the restore point.

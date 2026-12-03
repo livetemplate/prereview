@@ -5,10 +5,10 @@ import (
 )
 
 // retrackComments moves the comments on file to where the reviewer's own edit
-// put their lines (#304, D20). pre and post are the buffer's lines before and
+// put their lines (#304). pre and post are the buffer's lines before and
 // after the edit; a line keeps its id through an edit, so a comment follows
 // its lines exactly, with no guess from content. It returns the indexes of the
-// comments it placed, for recaptureAnchors.
+// comments the edit moved or whose text it changed, for recaptureAnchors.
 //
 // A comment whose lines were all removed is left alone: the content pass that
 // follows (relocate) marks it outdated, as for any other deletion.
@@ -53,8 +53,18 @@ func retrackComments(comments []Comment, file string, pre, post []BufferLine) []
 				c.ToCol = len([]rune(post[last].Text))
 			}
 		}
+		// Untouched comments are left out: the caller then neither rewrites their
+		// anchors nor the CSV, and a comment the agent's change marked "edited"
+		// keeps that mark while the reviewer types elsewhere.
+		before := [4]int{c.FromLine, c.ToLine, c.FromCol, c.ToCol}
+		same := last-first == c.ToLine-c.FromLine
+		for k := 0; same && k <= last-first; k++ {
+			same = post[first+k] == pre[c.FromLine-1+k]
+		}
 		c.FromLine, c.ToLine = first+1, last+1
-		placed = append(placed, i)
+		if !same || before != [4]int{c.FromLine, c.ToLine, c.FromCol, c.ToCol} {
+			placed = append(placed, i)
+		}
 	}
 	return placed
 }
@@ -88,7 +98,7 @@ func moveColumn(old, text string, col int, end bool) int {
 
 // recaptureAnchors gives each placed comment an anchor for the text its lines
 // now hold, with status ok: the reviewer changed that text with the card in
-// view, so it is not "edited by someone else" (D20). A single-line text
+// view, so it is not "edited by someone else". A single-line text
 // comment's snippet becomes the characters its columns now cover.
 func recaptureAnchors(comments []Comment, placed []int, diff *gitdiff.FileDiff) {
 	if diff == nil {

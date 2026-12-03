@@ -19,8 +19,6 @@ package review
 
 import (
 	"bufio"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -252,8 +250,7 @@ func readContent(absPath string) ([]byte, string, error) {
 		}
 		return nil, "", fmt.Errorf("read %s: %w", absPath, err)
 	}
-	sum := sha256.Sum256(data)
-	return data, hex.EncodeToString(sum[:]), nil
+	return data, hashBytes(data), nil
 }
 
 // SaveBlob stores absPath's content as a blob, outside any checkpoint, and

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,8 @@ import (
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/device"
 	"github.com/chromedp/chromedp/kb"
+
+	"github.com/livetemplate/prereview/csv"
 )
 
 const editFixture = "package edited\n\nfunc Hello() string {\n\treturn \"hello world\"\n}\n"
@@ -137,12 +140,6 @@ func TestE2E_EditEnterBackspace(t *testing.T) {
 	if !numbered {
 		t.Fatalf("rows are not numbered by the edit-line counter%s", s.diag())
 	}
-	if shot := os.Getenv("EDIT_SHOT"); shot != "" {
-		var png []byte
-		s.run("screenshot", chromedp.CaptureScreenshot(&png))
-		_ = os.WriteFile(shot, png, 0o644)
-	}
-
 	s.run("Backspace joins the lines again", chromedp.KeyEvent(kb.Backspace), chromedp.KeyEvent(kb.Backspace), chromedp.KeyEvent(kb.Backspace))
 	s.waitDisk(editFixture)
 	if n := len(s.lines()); n != 5 {
@@ -181,11 +178,6 @@ func TestE2E_EditPhoneHeader(t *testing.T) {
 	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
 	if overflow {
 		t.Fatalf("the page scrolls sideways in Editing mode at 390px%s", diag())
-	}
-	if shot := os.Getenv("EDIT_SHOT"); shot != "" {
-		var png []byte
-		s.run("screenshot", chromedp.CaptureScreenshot(&png))
-		_ = os.WriteFile(shot, png, 0o644)
 	}
 	// On a phone the button is an icon alone; its name is in aria-label.
 	var done struct {
@@ -393,8 +385,8 @@ func TestE2E_EditWireBudget(t *testing.T) {
 }
 
 // In Editing mode a click puts the caret and opens no comment box, and a
-// single-letter shortcut types its letter (D18). The e key enters the mode and
-// Esc twice leaves it (D16).
+// single-letter shortcut types its letter. The e key enters the mode and
+// Esc twice leaves it.
 func TestE2E_EditClickDoesNotOpenComposer(t *testing.T) {
 	p := bootChromeAgainstPrereview(t, 1200, 800)
 	diag := captureDiag(t, p)
@@ -454,7 +446,7 @@ func TestE2E_EditClickDoesNotOpenComposer(t *testing.T) {
 	}
 }
 
-// The Edit button says why it is off (D19).
+// The Edit button says why it is off.
 func TestE2E_EditOffReasons(t *testing.T) {
 	repo := setupFixtureRepo(t)
 	if err := os.WriteFile(filepath.Join(repo, "pic.png"), []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00"), 0o644); err != nil {
@@ -502,7 +494,7 @@ func TestE2E_EditOffReasons(t *testing.T) {
 	}
 }
 
-// A switch between Reviewing and Editing keeps the reviewer's place (D17): the
+// A switch between Reviewing and Editing keeps the reviewer's place: the
 // source line at the middle of one view is on screen in the other.
 func TestE2E_EditModeSwitchKeepsPlace(t *testing.T) {
 	repo := setupFixtureRepo(t)
@@ -593,7 +585,7 @@ func TestE2E_EditTouch(t *testing.T) {
 		const t = document.querySelectorAll('.code.editing > .line-row')[2].querySelector('.content');
 		const r = document.createRange();
 		const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
-		let n, at = 0;
+		let n;
 		while ((n = w.nextNode())) {
 			const i = n.data.indexOf('Hello');
 			if (i >= 0) { r.setStart(n, i); r.setEnd(n, i + 5); break; }
@@ -617,21 +609,17 @@ func TestE2E_EditTouch(t *testing.T) {
 	}
 }
 
-// csvField reads one named column of the comment row whose body contains body.
+// csvField reads one column (a csv.Col* name) of the comment row whose body
+// contains body.
 func (s *editSession) csvField(body, column string) string {
 	s.t.Helper()
 	rows := s.readCSV()
-	col := -1
-	for i, name := range rows[0] {
-		if name == column {
-			col = i
-		}
-	}
-	if col < 0 {
-		s.t.Fatalf("comments.csv has no %q column: %v", column, rows[0])
+	col, bodyCol := slices.Index(rows[0], column), slices.Index(rows[0], csv.ColBody)
+	if col < 0 || bodyCol < 0 {
+		s.t.Fatalf("comments.csv lacks the %q or the body column: %v", column, rows[0])
 	}
 	for _, row := range rows[1:] {
-		if strings.Contains(strings.Join(row, "\x00"), body) && col < len(row) {
+		if col < len(row) && bodyCol < len(row) && strings.Contains(row[bodyCol], body) {
 			return row[col]
 		}
 	}
@@ -640,7 +628,7 @@ func (s *editSession) csvField(body, column string) string {
 }
 
 // A comment follows its line by id when the reviewer adds lines above it
-// (D20): the card stays under the same text, and the anchor stays ok.
+// : the card stays under the same text, and the anchor stays ok.
 func TestE2E_EditCommentFollows(t *testing.T) {
 	p := bootChromeAgainstPrereview(t, 1200, 800)
 	diag := captureDiag(t, p)
@@ -678,7 +666,7 @@ func TestE2E_EditCommentFollows(t *testing.T) {
 	if at.Index != 6 || !strings.Contains(at.Text, "hello world") {
 		t.Fatalf("after three new lines the card is at row %d (%q), want row 6 under the same line%s", at.Index, at.Text, diag())
 	}
-	if from, status := s.csvField("is this greeting right", "from_line"), s.csvField("is this greeting right", "anchor_status"); from != "7" || status != "ok" {
+	if from, status := s.csvField("is this greeting right", csv.ColFromLine), s.csvField("is this greeting right", csv.ColAnchorStatus); from != "7" || status != "ok" {
 		t.Fatalf("comments.csv: from_line=%q anchor_status=%q, want 7 and ok%s", from, status, diag())
 	}
 
@@ -687,7 +675,7 @@ func TestE2E_EditCommentFollows(t *testing.T) {
 	s.run("edit the commented line", s.caret(6, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
 	s.waitDisk("package edited\n// one\n// two\n// three\n\nfunc Hello() string {\n\treturn \"hello big world\"\n}\n")
 	s.run("let the reply land", chromedp.Sleep(500*time.Millisecond))
-	if status := s.csvField("is this greeting right", "anchor_status"); status != "ok" {
+	if status := s.csvField("is this greeting right", csv.ColAnchorStatus); status != "ok" {
 		t.Fatalf("the reviewer's own edit marked the comment %q, want ok%s", status, diag())
 	}
 }
@@ -741,7 +729,7 @@ func TestE2E_EditTextCommentColumns(t *testing.T) {
 	if got != "world" {
 		t.Fatalf("after typing before it, the mark wraps %q, want world%s", got, diag())
 	}
-	if status := s.csvField("which world", "anchor_status"); status != "ok" {
+	if status := s.csvField("which world", csv.ColAnchorStatus); status != "ok" {
 		t.Fatalf("anchor_status=%q, want ok%s", status, diag())
 	}
 }
