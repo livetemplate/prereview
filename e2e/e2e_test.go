@@ -581,11 +581,28 @@ func (p *runningPrereview) clickFile(path string) {
 	// button can hang in headless even though the button is visible — the same
 	// stacking-context flakiness the mobile-drawer test works around. A direct
 	// .click() fires the same form submit a real click does.
+	//
+	// The click arms a one-shot listener for the selectFile reply first: when
+	// the file is already open, the header wait below passes at once, and the
+	// late reply (which scrolls to the reading point) would land on whatever
+	// the test does next.
 	clickJS := fmt.Sprintf(
-		`(()=>{const b=document.querySelector('button[name="selectFile"][title=%q]');if(!b)return false;b.click();return true})()`,
+		`(()=>{const b=document.querySelector('button[name="selectFile"][title=%q]');if(!b)return false;
+		window.__selectFileDone=false;const w=document.querySelector('[data-lvt-id]');
+		const on=e=>{if(e.detail&&e.detail.action==='selectFile'){window.__selectFileDone=true;w.removeEventListener('lvt:updated',on)}};
+		w.addEventListener('lvt:updated',on);b.click();return true})()`,
 		path)
+	// Bounded: an unbounded wait here hung a whole suite run instead of failing.
+	ctx, cancel := context.WithTimeout(p.ctx, 20*time.Second)
+	defer cancel()
+	// Right after a load or reload the client isn't connected, and a click
+	// would post the form as a plain page load.
+	if err := chromedp.Run(ctx, chromedp.Poll(`!!(window.liveTemplateClient&&window.liveTemplateClient.isInitialized)`,
+		nil, chromedp.WithPollingInterval(20*time.Millisecond))); err != nil {
+		p.t.Fatalf("clickFile %s: the page never connected: %v\nstderr: %s", path, err, p.stderr.String())
+	}
 	var clicked bool
-	if err := chromedp.Run(p.ctx, chromedp.Evaluate(clickJS, &clicked)); err != nil {
+	if err := chromedp.Run(ctx, chromedp.Evaluate(clickJS, &clicked)); err != nil {
 		p.t.Fatalf("clickFile %s eval: %v\nstderr: %s", path, err, p.stderr.String())
 	}
 	if !clicked {
@@ -596,9 +613,6 @@ func (p *runningPrereview) clickFile(path string) {
 	// plus a <strong class="fh-base"> holding only the BASENAME, so any nested path
 	// ("docs/logo.png") never matched and the helper blocked forever. Root-level files
 	// happened to work because there basename == path, which is why this hid for so long.
-	// Bounded: an unbounded wait here hung a whole suite run instead of failing.
-	ctx, cancel := context.WithTimeout(p.ctx, 20*time.Second)
-	defer cancel()
 	// WaitReady, not WaitVisible: on a desktop with the file list showing, the
 	// header leaves the name to the list's highlighted row (it's hidden, not
 	// gone).
@@ -606,6 +620,10 @@ func (p *runningPrereview) clickFile(path string) {
 		chromedp.WaitReady(
 			fmt.Sprintf(`main.viewer .file-head-name[title=%q]`, path),
 			chromedp.ByQuery),
+		chromedp.Poll(`window.__selectFileDone`, nil, chromedp.WithPollingInterval(20*time.Millisecond)),
+		// The reply's effects (scroll to the reading point) run on the next frames.
+		chromedp.Evaluate(`new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))`, nil,
+			func(p *cdpruntime.EvaluateParams) *cdpruntime.EvaluateParams { return p.WithAwaitPromise(true) }),
 	); err != nil {
 		p.t.Fatalf("clickFile %s: %v\nstderr: %s", path, err, p.stderr.String())
 	}

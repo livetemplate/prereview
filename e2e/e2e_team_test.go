@@ -1,4 +1,4 @@
-//go:build browser
+//go:build browser && tailnet
 
 package e2e
 
@@ -25,7 +25,12 @@ import (
 // A team review named by the network kind, run as the real binary: it binds
 // this host's tailnet IP and nothing else, says so at startup, and a browser on
 // this host (a tailnet peer whois names) gets the page and a live WebSocket,
-// which proves the upgrade passes the identity check. Skips off a tailnet.
+// which proves the upgrade passes the identity check. It needs a real tailnet,
+// which CI runners don't have, so it builds only with the tailnet tag:
+//
+//	GOWORK=off go test -tags 'browser tailnet' -run TestE2E_NetworkTeam ./e2e/
+//
+// identity_test.go and whois_test.go cover the kind with a fake whois.
 func TestE2E_NetworkTeam(t *testing.T) {
 	tsIP, _ := netaddr.TailscaleIPv4()
 	if tsIP == "" {
