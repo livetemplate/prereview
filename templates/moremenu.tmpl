@@ -79,10 +79,11 @@
     </button>
   </form>
   {{end}}
-  {{/* This file's view controls, the same seven as the desktop file header
-       (fileheader.tmpl), with the same names. All are listed while a file is
-       open; one that doesn't apply is disabled, with its reason under the label
-       since a phone has no hover. */}}
+  {{/* This file's view controls, as the desktop file header (fileheader.tmpl)
+       has them, with the same names, less Annotate, which a phone keeps on the
+       bar (toolbarbuttons.tmpl). All are listed while a file is open; one that
+       doesn't apply is disabled, with its reason under the label since a phone
+       has no hover. */}}
   {{- $previewable := or $.IsMarkdown $.IsHTML}}
   {{- $raw := or (and $.IsMarkdown $.RawMarkdown) (and $.IsHTML $.RawHTML)}}
   <form method="POST" title="{{if $previewable}}Show the rendered file{{else}}Only for Markdown and HTML files{{end}}"><input type="hidden" name="view" value="rendered">
@@ -148,19 +149,6 @@
     >
       <span class="menu-icon">{{if and $.HasMechanical (not $.UnfoldMechanical)}}{{template "iconCheck"}}{{else}}{{template "iconCircle16"}}{{end}}</span>
       <span class="menu-label">Fold{{if not $.HasMechanical}}<small class="menu-why">No mechanical changes to fold</small>{{end}}</span>
-    </button>
-  </form>
-  <form method="POST" title="{{if $.CanAnnotate}}Drag a box on the page to comment on that part{{else}}Only on an image or the HTML preview{{end}}">
-    <button
-      type="submit"
-      name="toggleRegionSelect"
-      class="menu-item menu-file-view{{if and $.CanAnnotate $.RegionSelectArmed}} is-on{{end}}"
-      role="menuitemcheckbox"
-      aria-checked="{{if and $.CanAnnotate $.RegionSelectArmed}}true{{else}}false{{end}}"
-      {{if not $.CanAnnotate}}disabled{{end}}
-    >
-      <span class="menu-icon">{{if and $.CanAnnotate $.RegionSelectArmed}}{{template "iconCheck"}}{{else}}{{template "iconCircle16"}}{{end}}</span>
-      <span class="menu-label">{{if $.RegionSelectArmed}}Annotating — tap to stop{{else}}Annotate{{end}}{{if not $.CanAnnotate}}<small class="menu-why">Only on an image or the HTML preview</small>{{end}}</span>
     </button>
   </form>
   <form method="POST" title="{{if (gt (len $.HTMLMarkers) 0)}}Outline every annotation's box{{else}}Only on the HTML preview, once it has annotations{{end}}">

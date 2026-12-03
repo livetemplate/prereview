@@ -3212,7 +3212,7 @@ func TestE2E_MobileOverflowMenu(t *testing.T) {
 	}
 
 	// 3-dots trigger must be visible on mobile; of the inline toolbar buttons
-	// only Annotations shows (an icon), the rest are in the menu.
+	// only Annotate and Annotations show (icons), the rest are in the menu.
 	var triggerVisible bool
 	var inlineShown string
 	if err := chromedp.Run(p.ctx,
@@ -3224,8 +3224,8 @@ func TestE2E_MobileOverflowMenu(t *testing.T) {
 	if !triggerVisible {
 		t.Error("3-dots overflow trigger should be visible on mobile (375px)")
 	}
-	if inlineShown != "toggleCommentList" {
-		t.Errorf("on mobile the inline toolbar should show only Annotations, got %q", inlineShown)
+	if inlineShown != "toggleRegionSelect,toggleCommentList" {
+		t.Errorf("on mobile the inline toolbar should show only Annotate and Annotations, got %q", inlineShown)
 	}
 
 	// Open the overflow menu — the menu always contains an info row even
