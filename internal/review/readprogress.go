@@ -69,8 +69,9 @@ func (s PrereviewState) viewKeyOfLine(n int) string {
 		return ""
 	}
 	if s.ShowRenderedMarkdown() {
+		// A blank line between blocks belongs to none: take the block after it.
 		for _, b := range s.CurrentDiff.MarkdownBlocks {
-			if n >= b.StartLine && n <= b.EndLine {
+			if n <= b.EndLine {
 				return markdownBlockKey(b.StartLine, b.EndLine)
 			}
 		}

@@ -14,29 +14,47 @@ type viewMid struct {
 type EditLine struct {
 	ID   string
 	HTML template.HTML
+	// Num is the line's number in the file, the key of the per-line card maps.
+	// HasCards is true when a comment or suggestion ends on the line: only then
+	// does the row render its card block, so a plain row stays a flat item that
+	// the client can update in place.
+	Num      int
+	HasCards bool
 }
 
 // EditLines lists the open file's lines for the edit view. The live diff's
 // new-side lines are the file on disk in order, so line n pairs with the nth
-// buffer id. An empty line renders a <br>: it gives the caret a place inside
-// the line's text element and adds nothing to its textContent.
+// buffer id. An empty line renders an empty text element, with no <br>: see
+// setText in handlers/src/editor.ts.
 func (s PrereviewState) EditLines() []EditLine {
 	if !s.Editing || s.CurrentDiff == nil {
 		return nil
 	}
 	out := make([]EditLine, 0, len(s.EditIDs))
+	comments, suggestions := s.CommentsByEndLine(), s.SuggestionsByEndLine()
+	hasCards := func(n int) bool {
+		for _, c := range comments[n] {
+			if c.Side != "old" {
+				return true
+			}
+		}
+		for _, sg := range suggestions[n] {
+			if sg.Side != "old" {
+				return true
+			}
+		}
+		return false
+	}
 	for _, line := range s.CurrentDiff.Lines {
 		if line.Kind == "del" || line.Folded() || len(out) >= len(s.EditIDs) {
 			continue
 		}
 		html := s.markedLineContent(line, nil)
-		if line.Content == "" {
-			html = "<br>"
-		}
-		out = append(out, EditLine{ID: s.EditIDs[len(out)], HTML: html})
+		n := len(out) + 1
+		out = append(out, EditLine{ID: s.EditIDs[n-1], HTML: html, Num: n, HasCards: hasCards(n)})
 	}
 	for len(out) < len(s.EditIDs) { // a file with no text still has one line
-		out = append(out, EditLine{ID: s.EditIDs[len(out)], HTML: "<br>"})
+		out = append(out, EditLine{ID: s.EditIDs[len(out)], Num: len(out) + 1})
 	}
 	return out
 }

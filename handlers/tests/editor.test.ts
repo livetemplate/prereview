@@ -185,6 +185,22 @@ describe("lvt-fx:editor", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("leaves typing in a card's own input alone", () => {
+    const { host, sent } = mount(["ab", "cd"]);
+    const cards = document.createElement("div");
+    cards.contentEditable = "false";
+    const box = document.createElement("textarea");
+    cards.append(box);
+    rowsOf(host)[0].append(cards);
+    const enter = new InputEvent("beforeinput", { inputType: "insertLineBreak", cancelable: true, bubbles: true });
+    box.dispatchEvent(enter);
+    box.dispatchEvent(new InputEvent("input", { inputType: "insertText", bubbles: true }));
+    jest.advanceTimersByTime(200);
+    expect(enter.defaultPrevented).toBe(false);
+    expect(texts(host)).toEqual(["ab", "cd"]);
+    expect(sent).toHaveLength(0);
+  });
+
   it("removes a new line that the server already knows of", () => {
     const { host, sent } = mount(["ab"]);
     select(host, 0, 1);

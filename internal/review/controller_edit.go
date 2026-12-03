@@ -3,6 +3,7 @@ package review
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strconv"
 
@@ -36,11 +37,23 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	if err != nil {
 		return state, fmt.Errorf("edit: %w", err)
 	}
-	if err := c.applyEdit(full, req.Ops); err != nil {
+	pre, post, err := c.applyEdit(full, req.Ops)
+	if err != nil {
 		return state, fmt.Errorf("edit %s: %w", req.Path, err)
 	}
 	state.EditAck = req.Ops[len(req.Ops)-1].Seq
 	state.EditEscArmed = false
+	// Comments follow their lines by id, before the content pass in
+	// reloadLiveDiff sees the new text: that pass would call the reviewer's own
+	// change "edited" (D20).
+	if placed := retrackComments(state.Comments, req.Path, pre, post); len(placed) > 0 {
+		if diff, derr := c.loadDiffCached(state.Base, req.Path); derr == nil {
+			recaptureAnchors(state.Comments, placed, diff)
+		}
+		if perr := c.persist(state.Comments); perr != nil {
+			slog.Warn("edit: persist retracked comments", "err", perr)
+		}
+	}
 	c.reloadLiveDiff(&state)
 	return state, nil
 }
@@ -99,27 +112,29 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 	}
 }
 
-// applyEdit runs ops on the buffer for full and writes it. editMu covers the
+// applyEdit runs ops on the buffer for full and writes it. It returns the
+// buffer's lines before and after, for the comments that follow them. editMu covers the
 // write and its own-write record together, so the watcher never sees the new
 // file without the record that explains it.
-func (c *PrereviewController) applyEdit(full string, ops []EditOp) error {
+func (c *PrereviewController) applyEdit(full string, ops []EditOp) (pre, post []BufferLine, err error) {
 	c.editMu.Lock()
 	defer c.editMu.Unlock()
 	buf, err := c.bufferLocked(full)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
+	pre = append([]BufferLine(nil), buf.Lines()...)
 	if err := buf.Apply(ops); err != nil {
-		return err
+		return nil, nil, err
 	}
 	if err := buf.WriteFile(full); err != nil {
-		return err
+		return nil, nil, err
 	}
 	if c.ownWrites == nil {
 		c.ownWrites = map[string]string{}
 	}
 	c.ownWrites[full] = statusFingerprint(full)
-	return nil
+	return pre, append([]BufferLine(nil), buf.Lines()...), nil
 }
 
 // bufferLocked returns the buffer for full, reading the file when there is none

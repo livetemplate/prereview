@@ -539,9 +539,11 @@ func TestE2E_EditModeSwitchKeepsPlace(t *testing.T) {
 		t.Fatalf("line 199 is not on screen after the switch to Editing%s", diag())
 	}
 
-	// Editing: bring line 321 (paragraph 161) to the middle, then switch back.
+	// Editing: bring line 320, the blank line above paragraph 161, to the middle,
+	// then switch back. A blank line is in no rendered block; the paragraph after
+	// it is the place to keep.
 	s.run("scroll the editor",
-		chromedp.Evaluate(`document.querySelectorAll('.code.editing > .line-row')[320].scrollIntoView({block: 'center'})`, nil),
+		chromedp.Evaluate(`document.querySelectorAll('.code.editing > .line-row')[319].scrollIntoView({block: 'center'})`, nil),
 		chromedp.Sleep(700*time.Millisecond),
 	)
 	p.viewAction("toggleEditing")
@@ -612,5 +614,159 @@ func TestE2E_EditTouch(t *testing.T) {
 	}
 	if overflow {
 		t.Fatalf("the page scrolls sideways with the editor open on a phone%s", diag())
+	}
+}
+
+// csvField reads one named column of the comment row whose body contains body.
+func (s *editSession) csvField(body, column string) string {
+	s.t.Helper()
+	rows := s.readCSV()
+	col := -1
+	for i, name := range rows[0] {
+		if name == column {
+			col = i
+		}
+	}
+	if col < 0 {
+		s.t.Fatalf("comments.csv has no %q column: %v", column, rows[0])
+	}
+	for _, row := range rows[1:] {
+		if strings.Contains(strings.Join(row, "\x00"), body) && col < len(row) {
+			return row[col]
+		}
+	}
+	s.t.Fatalf("no comment with body %q in %v", body, rows)
+	return ""
+}
+
+// A comment follows its line by id when the reviewer adds lines above it
+// (D20): the card stays under the same text, and the anchor stays ok.
+func TestE2E_EditCommentFollows(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 1200, 800)
+	diag := captureDiag(t, p)
+	p.waitReady()
+	p.clickFile("edited.go")
+	p.clickLine(0, 4)
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
+	s.run("comment on line 4",
+		chromedp.WaitVisible(`.composer textarea`, chromedp.ByQuery),
+		chromedp.SendKeys(`.composer textarea`, "is this greeting right", chromedp.ByQuery),
+		chromedp.Click(`button[name='addComment']`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.inline-comment`, chromedp.ByQuery),
+	)
+	p.viewAction("toggleEditing")
+
+	// cardRow is the text of the row that holds the card, and its position.
+	const cardRow = `(() => {
+		const rows = Array.from(document.querySelectorAll('.code.editing > .line-row'));
+		const i = rows.findIndex(r => r.querySelector('.edit-cards .inline-comment'));
+		return i < 0 ? {Index: -1, Text: ''} : {Index: i, Text: rows[i].querySelector('.content').textContent};
+	})()`
+	var at struct {
+		Index int
+		Text  string
+	}
+	s.run("the card shows in the editor", chromedp.WaitVisible(`.code.editing .edit-cards .inline-comment`, chromedp.ByQuery), chromedp.Evaluate(cardRow, &at))
+	if at.Index != 3 || !strings.Contains(at.Text, "hello world") {
+		t.Fatalf("card at row %d (%q), want row 3 under the return line%s", at.Index, at.Text, diag())
+	}
+
+	s.run("add three lines above", s.caret(1, 0), chromedp.KeyEvent("// one"), chromedp.KeyEvent(kb.Enter),
+		chromedp.KeyEvent("// two"), chromedp.KeyEvent(kb.Enter), chromedp.KeyEvent("// three"), chromedp.KeyEvent(kb.Enter))
+	s.waitDisk("package edited\n// one\n// two\n// three\n\nfunc Hello() string {\n\treturn \"hello world\"\n}\n")
+	s.run("read the card's row", chromedp.Sleep(500*time.Millisecond), chromedp.Evaluate(cardRow, &at))
+	if at.Index != 6 || !strings.Contains(at.Text, "hello world") {
+		t.Fatalf("after three new lines the card is at row %d (%q), want row 6 under the same line%s", at.Index, at.Text, diag())
+	}
+	if from, status := s.csvField("is this greeting right", "from_line"), s.csvField("is this greeting right", "anchor_status"); from != "7" || status != "ok" {
+		t.Fatalf("comments.csv: from_line=%q anchor_status=%q, want 7 and ok%s", from, status, diag())
+	}
+
+	// Editing the commented line itself keeps the comment ok: the reviewer
+	// changed the text with the card in view.
+	s.run("edit the commented line", s.caret(6, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
+	s.waitDisk("package edited\n// one\n// two\n// three\n\nfunc Hello() string {\n\treturn \"hello big world\"\n}\n")
+	s.run("let the reply land", chromedp.Sleep(500*time.Millisecond))
+	if status := s.csvField("is this greeting right", "anchor_status"); status != "ok" {
+		t.Fatalf("the reviewer's own edit marked the comment %q, want ok%s", status, diag())
+	}
+}
+
+// Typing before a marked phrase on the same line keeps the mark on the phrase.
+func TestE2E_EditTextCommentColumns(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 1200, 800)
+	diag := captureDiag(t, p)
+	p.waitReady()
+	p.clickFile("edited.go")
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
+	// Select "world" on line 4 in the Reviewing view and comment on it.
+	const selectWorld = `(() => {
+		const c = document.querySelector('.code [data-line="4"][data-side="new"] [data-line-text]');
+		const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+		let n;
+		while ((n = w.nextNode())) {
+			const i = n.data.indexOf('world');
+			if (i < 0) continue;
+			const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 5);
+			const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+			document.dispatchEvent(new Event('selectionchange'));
+			return 'ok';
+		}
+		return 'not found';
+	})()`
+	var sel string
+	s.run("comment on the phrase",
+		chromedp.WaitVisible(`.code [data-line="4"] [data-line-text]`, chromedp.ByQuery),
+		chromedp.Evaluate(selectWorld, &sel),
+		chromedp.WaitVisible(`[data-lvt-text-select-button]`, chromedp.ByQuery),
+		chromedp.Click(`[data-lvt-text-select-button]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.composer textarea`, chromedp.ByQuery),
+		chromedp.SendKeys(`.composer textarea`, "which world", chromedp.ByQuery),
+		chromedp.Click(`button[name='addComment']`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.code mark.comment-span`, chromedp.ByQuery),
+	)
+	if sel != "ok" {
+		t.Fatalf("select the phrase: %s%s", sel, diag())
+	}
+	p.viewAction("toggleEditing")
+	const marked = `Array.from(document.querySelectorAll('.code.editing mark.comment-span')).map(m => m.textContent).join('')`
+	var got string
+	s.run("the mark shows in the editor", chromedp.WaitVisible(`.code.editing mark.comment-span`, chromedp.ByQuery), chromedp.Evaluate(marked, &got))
+	if got != "world" {
+		t.Fatalf("mark in the editor wraps %q, want world%s", got, diag())
+	}
+	s.run("type before the phrase", s.caret(3, len("\treturn \"")), chromedp.KeyEvent("big "))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "big hello world", 1))
+	s.run("read the mark", chromedp.Sleep(600*time.Millisecond), chromedp.Evaluate(marked, &got))
+	if got != "world" {
+		t.Fatalf("after typing before it, the mark wraps %q, want world%s", got, diag())
+	}
+	if status := s.csvField("which world", "anchor_status"); status != "ok" {
+		t.Fatalf("anchor_status=%q, want ok%s", status, diag())
+	}
+}
+
+// An empty line holds the caret and takes typed text, whether the caret came
+// from a click or from Enter, and again after the line is emptied.
+func TestE2E_EditEmptyLine(t *testing.T) {
+	s := openEditor(t, 1200, 800)
+	s.run("click the empty line and type",
+		chromedp.Click(`.code.editing > .line-row:nth-child(2) > .content`, chromedp.ByQuery),
+		chromedp.KeyEvent("// a"))
+	s.waitDisk(strings.Replace(editFixture, "package edited\n\n", "package edited\n// a\n", 1))
+	s.run("empty it and type again",
+		chromedp.KeyEvent(kb.Backspace), chromedp.KeyEvent(kb.Backspace), chromedp.KeyEvent(kb.Backspace), chromedp.KeyEvent(kb.Backspace),
+		chromedp.Sleep(400*time.Millisecond), // the server's empty row lands
+		chromedp.KeyEvent("// b"))
+	s.waitDisk(strings.Replace(editFixture, "package edited\n\n", "package edited\n// b\n", 1))
+	// Three lines in a row, typed fast: each goes into its own new line.
+	s.run("three fast lines", chromedp.KeyEvent(kb.Enter), chromedp.KeyEvent("// c"), chromedp.KeyEvent(kb.Enter),
+		chromedp.KeyEvent("// d"), chromedp.KeyEvent(kb.Enter), chromedp.KeyEvent("// e"))
+	s.waitDisk(strings.Replace(editFixture, "package edited\n\n", "package edited\n// b\n// c\n// d\n// e\n", 1))
+	var stray int
+	s.run("no text outside a line's text element", chromedp.Evaluate(`Array.from(document.querySelectorAll('.code.editing > .line-row')).filter(r =>
+		Array.from(r.childNodes).some(n => n.nodeType === 3 && n.data.trim())).length`, &stray))
+	if stray != 0 {
+		t.Fatalf("%d rows hold text outside their text element%s", stray, s.diag())
 	}
 }

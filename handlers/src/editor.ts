@@ -80,10 +80,10 @@ function idOf(row: Element): string {
 
 function setText(row: Element, text: string): void {
   const c = contentOf(row);
+  // An empty line is an empty element, with no <br> placeholder: Chrome put a
+  // character typed before such a <br> into the NEXT row. The element is a flex
+  // item with a minimum height, so it holds the caret without one.
   c.textContent = text;
-  // An empty span has no place for the caret; a <br> gives it one and adds
-  // nothing to textContent.
-  if (text === "") c.append(document.createElement("br"));
 }
 
 function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): EditorEntry {
@@ -371,7 +371,12 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     flush(); // a structural edit goes out at once (D9)
   }
 
+  // A card inside a row holds its own inputs (a reply box). Their events bubble
+  // through the host; only the editable text itself is this handler's.
+  const ownEvent = (e: Event) => e.target === host;
+
   function onBeforeInput(e: InputEvent): void {
+    if (!ownEvent(e)) return;
     const t = e.inputType;
     if (t === "historyUndo") {
       e.preventDefault();
@@ -417,7 +422,8 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     lastTyped = { at: now, id };
   }
 
-  function onInput(): void {
+  function onInput(e: Event): void {
+    if (!ownEvent(e)) return;
     const c = caret();
     if (c) dirty.add(c.id);
     schedule();
@@ -427,6 +433,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     // Esc may close the editor (twice leaves Editing mode). Send what is typed
     // first: this listener runs before the page's Esc binding sends its action.
     if (e.key === "Escape") return flush();
+    if (!ownEvent(e)) return;
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "z") return;
     e.preventDefault();
     if (e.shiftKey) undo(redoStack, undoStack);
@@ -463,8 +470,8 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     if (!selectionToRestore) selectionToRestore = savedSelection();
   }
 
-  const onCompositionStart = () => (composing = true);
-  const onCompositionEnd = () => (composing = false);
+  const onCompositionStart = (e: Event) => ownEvent(e) && (composing = true);
+  const onCompositionEnd = (e: Event) => ownEvent(e) && (composing = false);
   const onDrop = (e: Event) => e.preventDefault();
 
   host.addEventListener("beforeinput", onBeforeInput as EventListener);
@@ -487,8 +494,22 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       if (!want) return;
       // Untouched nodes keep the selection; resetting it then would only
       // dismiss the selection handles on a phone.
+      // "Same point" is not enough for an empty line: a render that replaced
+      // its <br> leaves the caret on the row, outside the text element, and the
+      // next key would type there. Both ends must still sit inside a line's text.
       const now = savedSelection();
-      if (now && samePoint(now.anchor, want.anchor) && samePoint(now.focus, want.focus)) return;
+      const live = document.getSelection();
+      const inText = (n: Node | null | undefined) =>
+        !!(n?.nodeType === Node.ELEMENT_NODE ? (n as Element) : n?.parentElement)?.closest(".content");
+      if (
+        now &&
+        samePoint(now.anchor, want.anchor) &&
+        samePoint(now.focus, want.focus) &&
+        inText(live?.anchorNode) &&
+        inText(live?.focusNode)
+      ) {
+        return;
+      }
       const all = rows();
       const a = all.find((r) => idOf(r) === want.anchor.id);
       const f = all.find((r) => idOf(r) === want.focus.id);

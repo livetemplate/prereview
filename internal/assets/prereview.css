@@ -4535,6 +4535,9 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 .code.editing .line-row { display: flex; counter-increment: edit-line; }
 .code.editing .gutter::before { content: counter(edit-line); }
 .code.editing .content { caret-color: var(--accent); }
+/* A row with cards wraps: the cards take the full width under the line's text. */
+.code.editing .line-row { flex-wrap: wrap; }
+.code.editing .edit-cards { flex: 0 0 100%; cursor: auto; font-family: var(--pico-font-family); }
 /* The Edit / Done chip in the file header's action group: the size of its
    neighbours (.file-head-resume). */
 .file-head-edit { margin: 0; flex-shrink: 0; }
