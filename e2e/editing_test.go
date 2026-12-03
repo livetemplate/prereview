@@ -11,9 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/kb"
 )
@@ -174,5 +177,195 @@ func TestE2E_EditPhoneMenu(t *testing.T) {
 	s.run("menu item state", chromedp.Evaluate(`document.querySelector('button.menu-edit').getAttribute('aria-checked')`, &checked))
 	if checked != "true" {
 		t.Fatalf("menu Edit item aria-checked=%q in Editing mode%s", checked, diag())
+	}
+}
+
+// countEditSendsJS counts the edit actions the page sends from now on.
+const countEditSendsJS = `(() => {
+	window.__editSends = 0;
+	const send = WebSocket.prototype.send;
+	WebSocket.prototype.send = function (m) {
+		if (typeof m === 'string' && m.includes('"action":"edit"')) window.__editSends++;
+		return send.apply(this, arguments);
+	};
+	return true;
+})()`
+
+func TestE2E_EditPasteMultiLine(t *testing.T) {
+	s := openEditor(t, 1200, 800)
+	pasted := make([]string, 50)
+	for i := range pasted {
+		pasted[i] = fmt.Sprintf("// pasted line %d", i+1)
+	}
+	// CDP cannot fill the system clipboard for a real paste, so the test fires
+	// the event the browser fires, with the same data.
+	paste := fmt.Sprintf(`(() => {
+		const dt = new DataTransfer();
+		dt.setData('text/plain', %q);
+		document.querySelector('.code.editing').dispatchEvent(
+			new InputEvent('beforeinput', {inputType: 'insertFromPaste', dataTransfer: dt, cancelable: true, bubbles: true}));
+		return true;
+	})()`, strings.Join(pasted, "\r\n")+"\n")
+	var sends int
+	s.run("paste 50 lines", s.caret(1, 0), chromedp.Evaluate(countEditSendsJS, new(bool)), chromedp.Evaluate(paste, new(bool)))
+	want := "package edited\n" + strings.Join(pasted, "\n") + "\n\nfunc Hello() string {\n\treturn \"hello world\"\n}\n"
+	s.waitDisk(want)
+	s.run("count sends", chromedp.Sleep(300*time.Millisecond), chromedp.Evaluate(`window.__editSends`, &sends))
+	if sends != 1 {
+		t.Fatalf("a paste must go out as one batch, got %d sends%s", sends, s.diag())
+	}
+	// The caret is after the pasted text: the next key lands on the old empty line.
+	s.run("type after the paste", chromedp.KeyEvent("x"))
+	s.waitDisk(strings.Replace(want, "50\n\n", "50\nx\n", 1))
+}
+
+func TestE2E_EditUndoRedo(t *testing.T) {
+	s := openEditor(t, 1200, 800)
+	// CDP cannot deliver Ctrl chords as real keys, so they are dispatched.
+	chord := func(shift bool) chromedp.Action {
+		return chromedp.Evaluate(fmt.Sprintf(`document.querySelector('.code.editing').dispatchEvent(
+			new KeyboardEvent('keydown', {key: 'z', ctrlKey: true, shiftKey: %v, bubbles: true, cancelable: true}))`, shift), new(bool))
+	}
+	split := strings.Replace(editFixture, "func Hello() string {", "func Hello()\n string {", 1)
+	typed := strings.Replace(split, "\n string {", "\nab string {", 1)
+	s.run("Enter, then type", s.caret(2, len("func Hello()")), chromedp.KeyEvent(kb.Enter), chromedp.KeyEvent("ab"))
+	s.waitDisk(typed)
+
+	s.run("undo the typing", chord(false))
+	s.waitDisk(split)
+	s.run("undo the Enter", chord(false))
+	s.waitDisk(editFixture)
+	// The caret is back where Enter was pressed: a key lands there.
+	s.run("type at the restored caret", chromedp.KeyEvent("X"))
+	s.waitDisk(strings.Replace(editFixture, "func Hello()", "func Hello()X", 1))
+	s.run("undo it", chord(false))
+	s.waitDisk(editFixture)
+
+	s.run("redo it", chord(true))
+	s.waitDisk(strings.Replace(editFixture, "func Hello()", "func Hello()X", 1))
+}
+
+// slowRepliesJS wraps WebSocket before the client connects, so a test can hold
+// every server reply back by window.__wsDelay milliseconds.
+const slowRepliesJS = `(() => {
+	const Native = WebSocket;
+	window.__wsDelay = 0;
+	const late = (sock, fn) => fn && ((e) => {
+		const d = window.__wsDelay;
+		if (d) setTimeout(() => fn.call(sock, e), d); else fn.call(sock, e);
+	});
+	class Slow extends Native {
+		addEventListener(type, fn, opts) {
+			return super.addEventListener(type, type === 'message' ? late(this, fn) : fn, opts);
+		}
+		set onmessage(fn) { this.__onmessage = fn; super.onmessage = late(this, fn); }
+		get onmessage() { return this.__onmessage; }
+	}
+	window.WebSocket = Slow;
+})()`
+
+// Server replies arrive 300 ms late, so each one lands while the reviewer is
+// already typing more in the same line. No character may be lost and the
+// caret must not move: every key goes in right after the one before. The
+// editor must also have refused at least one stale render, or the test proved
+// nothing about the guard.
+func TestE2E_EditKeepsTypingUnderRender(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 1200, 800)
+	diag := captureDiag(t, p)
+	if err := chromedp.Run(p.ctx, chromedp.ActionFunc(func(ctx context.Context) error {
+		_, err := page.AddScriptToEvaluateOnNewDocument(slowRepliesJS).Do(ctx)
+		return err
+	}), chromedp.Reload()); err != nil {
+		t.Fatalf("install the slow-reply wrapper: %v", err)
+	}
+	p.waitReady()
+	p.clickFile("edited.go")
+	p.viewAction("toggleEditing")
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
+	const text = "abcdefghijklmnopqrstuvwxyz0123456789ABCD" // 40 characters
+	s.run("caret", chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery), s.caret(1, 0), chromedp.Evaluate(`(() => {
+		window.__kept = 0;
+		document.addEventListener('lvt:before-update', e => { if (e.defaultPrevented) window.__kept++; });
+		window.__wsDelay = 300;
+		return true;
+	})()`, new(bool)))
+	for i := 0; i < len(text); i += 5 {
+		// One burst, then a pause just past the 150 ms send delay.
+		s.run("type a burst", chromedp.KeyEvent(text[i:i+5]), chromedp.Sleep(200*time.Millisecond))
+	}
+	s.waitDisk(strings.Replace(editFixture, "package edited\n\n", "package edited\n"+text+"\n", 1))
+	var kept int
+	s.run("count kept rows", chromedp.Evaluate(`window.__kept`, &kept))
+	if kept == 0 {
+		t.Fatalf("no render was refused: the replies did not land under typing, so the guard was not exercised%s", diag())
+	}
+	// The last reply is in, the row is highlighted, and a key still lands at the end.
+	s.run("type once more", chromedp.Sleep(500*time.Millisecond), chromedp.KeyEvent("!"))
+	s.waitDisk(strings.Replace(editFixture, "package edited\n\n", "package edited\n"+text+"!\n", 1))
+}
+
+// One typed character and one Enter must cost little on the wire, however long
+// the file is: rows are keyed by line id, so a new line renumbers nothing.
+// Sizes are raw frame bytes; the socket compresses them further.
+func TestE2E_EditWireBudget(t *testing.T) {
+	repo := setupFixtureRepo(t)
+	var big strings.Builder
+	for i := 1; i <= 2000; i++ {
+		fmt.Fprintf(&big, "Line %d of a long plan, with enough words to look like prose.\n", i)
+	}
+	mustWrite(t, repo, "big.md", big.String())
+	p := bootChromeAgainstRepo(t, repo, 1200, 800)
+	diag := captureDiag(t, p)
+
+	var mu sync.Mutex
+	received, replies := 0, 0
+	chromedp.ListenTarget(p.ctx, func(ev any) {
+		if f, ok := ev.(*network.EventWebSocketFrameReceived); ok {
+			mu.Lock()
+			received += len(f.Response.PayloadData)
+			if strings.Contains(f.Response.PayloadData, `"action":"edit"`) {
+				replies++
+			}
+			mu.Unlock()
+		}
+	})
+	p.waitReady()
+	p.clickFile("big.md")
+	p.viewAction("toggleEditing")
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(repo, "big.md")}
+	s.run("open", chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery), chromedp.Sleep(500*time.Millisecond))
+
+	// measure runs one edit and totals every frame up to its reply.
+	measure := func(what string, budget int, want string, actions ...chromedp.Action) {
+		t.Helper()
+		mu.Lock()
+		received, replies = 0, 0
+		mu.Unlock()
+		start := time.Now()
+		s.run(what, actions...)
+		got, done := 0, false
+		for end := time.Now().Add(10 * time.Second); time.Now().Before(end) && !done; time.Sleep(10 * time.Millisecond) {
+			mu.Lock()
+			got, done = received, replies > 0
+			mu.Unlock()
+		}
+		if !done {
+			t.Fatalf("%s: no reply to the edit%s", what, diag())
+		}
+		if data, _ := os.ReadFile(s.file); !strings.Contains(string(data), want) {
+			t.Fatalf("%s: the disk file lacks %q%s", what, want, diag())
+		}
+		t.Logf("%s: %d bytes received (budget %d), reply after %v", what, got, budget, time.Since(start).Round(time.Millisecond))
+		if got > budget {
+			t.Fatalf("%s cost %d bytes of frames, over the %d budget%s", what, got, budget, diag())
+		}
+	}
+	measure("one typed character", 2<<10, "Line 1000X of", s.caret(999, len("Line 1000")), chromedp.KeyEvent("X"))
+	measure("Enter in a 2,000-line file", 4<<10, "Line 500\n of", s.caret(499, len("Line 500")), chromedp.KeyEvent(kb.Enter))
+
+	var rows int
+	s.run("count rows", chromedp.Evaluate(`document.querySelectorAll('.code.editing > .line-row').length`, &rows))
+	if rows != 2001 {
+		t.Fatalf("want 2001 rows after the Enter, got %d%s", rows, diag())
 	}
 }
