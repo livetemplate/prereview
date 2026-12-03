@@ -164,7 +164,7 @@ func TestE2E_EditPhoneHeader(t *testing.T) {
 	s.run("find the Edit button", chromedp.Evaluate(`(() => {
 		const b = document.querySelector('.file-head-actions button[name="toggleEditing"]');
 		const r = b.getBoundingClientRect();
-		return {Shown: r.width > 0 && r.height > 0 && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === b,
+		return {Shown: r.width > 0 && r.height > 0 && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)),
 			InMenu: !!document.querySelector('.menu-item[name="toggleEditing"]'), Right: r.right, Width: innerWidth};
 	})()`, &btn))
 	if !btn.Shown || btn.InMenu || btn.Right > btn.Width {
@@ -186,10 +186,18 @@ func TestE2E_EditPhoneHeader(t *testing.T) {
 		s.run("screenshot", chromedp.CaptureScreenshot(&png))
 		_ = os.WriteFile(shot, png, 0o644)
 	}
-	var label string
-	s.run("button label", chromedp.Evaluate(`document.querySelector('.file-head-actions button[name="toggleEditing"]').textContent.trim()`, &label))
-	if !strings.HasPrefix(label, "Done") {
-		t.Fatalf("the header button reads %q in Editing mode, want Done%s", label, diag())
+	// On a phone the button is an icon alone; its name is in aria-label.
+	var done struct {
+		Label, Text string
+		Icon        bool
+	}
+	s.run("button in Editing mode", chromedp.Evaluate(`(() => {
+		const b = document.querySelector('.file-head-actions button[name="toggleEditing"]');
+		const shown = Array.from(b.querySelectorAll('span, kbd')).filter(e => e.getClientRects().length > 0);
+		return {Label: b.getAttribute('aria-label'), Text: shown.map(e => e.textContent).join(''), Icon: !!b.querySelector('svg')};
+	})()`, &done))
+	if done.Label != "Done editing" || done.Text != "" || !done.Icon {
+		t.Fatalf("phone Edit button in Editing mode: aria-label=%q, visible text=%q, icon=%v; want an icon alone%s", done.Label, done.Text, done.Icon, diag())
 	}
 }
 

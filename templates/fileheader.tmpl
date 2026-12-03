@@ -36,7 +36,8 @@
         class="{{if $.Editing}}contrast{{else}}outline{{end}}"
         aria-pressed="{{if $.Editing}}true{{else}}false{{end}}"
         {{if and $.EditOff (not $.Editing)}}disabled{{end}}
-      >{{if $.Editing}}Done{{else}}Edit{{end}}{{with index $.KeyHint "toggleEditing"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+        aria-label="{{if $.Editing}}Done editing{{else}}Edit this file{{end}}"
+      >{{if $.Editing}}{{template "iconCheck"}}{{else}}{{template "iconEdit"}}{{end}}<span class="file-head-edit-label">{{if $.Editing}}Done{{else}}Edit{{end}}</span>{{with index $.KeyHint "toggleEditing"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
     </form>
     {{/* One slot for reading (#128): Jump to unread while the file is partly
          read; once it is read to the end or marked Viewed, Mark unread takes its

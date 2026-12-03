@@ -772,7 +772,15 @@
         class="outline"
         aria-pressed="false"
         
-      >Edit <kbd class="kbd-hint" aria-hidden="true">e</kbd></button>
+        aria-label="Edit this file"
+      ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+  d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"
+  stroke="currentColor"
+  stroke-width="1.8"
+  fill="none"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+/></svg><span class="file-head-edit-label">Edit</span> <kbd class="kbd-hint" aria-hidden="true">e</kbd></button>
     </form>
     
     

@@ -511,7 +511,7 @@
     <span class="file-head-actions">
     
     <form method="POST" class="file-head-edit" title="{{with $.EditOff}}{{.}}{{else}}{{if $.Editing}}Stop editing and go back to the review{{else}}Edit this file here{{end}}{{end}}">
-      <button type="submit" name="toggleEditing" class="{{if $.Editing}}contrast{{else}}outline{{end}}" aria-pressed="{{if $.Editing}}true{{else}}false{{end}}" {{if and $.EditOff (not $.Editing)}}disabled{{end}}>{{if $.Editing}}Done{{else}}Edit{{end}}{{with index $.KeyHint "toggleEditing"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      <button type="submit" name="toggleEditing" class="{{if $.Editing}}contrast{{else}}outline{{end}}" aria-pressed="{{if $.Editing}}true{{else}}false{{end}}" {{if and $.EditOff (not $.Editing)}}disabled{{end}} aria-label="{{if $.Editing}}Done editing{{else}}Edit this file{{end}}">{{if $.Editing}}{{template "iconCheck"}}{{else}}{{template "iconEdit"}}{{end}}<span class="file-head-edit-label">{{if $.Editing}}Done{{else}}Edit{{end}}</span>{{with index $.KeyHint "toggleEditing"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
     </form>
     
     {{if $.HasReadFrontier}}
@@ -620,6 +620,8 @@
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round" /></svg>
 === iconDiff ===
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round" /><path d="M6 11h3M6 13h3M16 9v6M14 12h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+=== iconEdit ===
+<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
 === iconEyeOff ===
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.6M6.4 6.4C4.4 7.7 3 9.8 2.5 12c1 2.5 4.5 7 9.5 7a9.6 9.6 0 0 0 4.2-1" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
 === iconFile ===
