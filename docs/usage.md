@@ -153,6 +153,55 @@ to open a search palette. It matches file names and line contents across the
 changed files, and a toggle searches every file. Picking a result opens the
 file and jumps to the line, revealing it even if it's inside a folded region.
 
+## Editing
+
+Tap **Edit** in the file header, or press `e`, to write in the open file. The
+button is a pencil on a phone. Tap **Done**, or press `Esc` twice, to go back to
+the review.
+
+- **Your edits go to the file as you type.** There is no save step. Undo is
+  `Ctrl`/`⌘` + `Z`, and redo adds `Shift`.
+- **Comments stay with their lines.** A card follows its line when you add or
+  remove lines above it, and a marked phrase keeps its mark when you type before
+  it.
+- **Switching modes keeps your place.** The line in the middle of one view is in
+  the middle of the other.
+- **Some files cannot be edited**: a binary file, a deleted file, a past version,
+  a file over 1 MB, and a live site. The Edit button says which.
+
+### You and the agent take turns
+
+You and the agent never write at the same moment.
+
+- **While you write, the agent waits.** A line above the text says so. The wait
+  ends 60 seconds after your last edit, or at once when you tap Done. The agent
+  then reads what you changed before it goes on with your comments.
+- **While the agent works on a batch, the editor is read-only.** It opens again
+  when the agent is done, or after 60 seconds with no sign of work from it.
+- **If something else changes the file while you edit**, the new lines show in
+  the editor with no reload, and the change is one undo step. If it changed a
+  line you were typing in, your text stays and the other text shows on a card
+  under the line. **Use the text from disk** takes it; **Dismiss** keeps yours.
+
+To change the two delays, set them in the repo's `.prereview.yml`:
+
+```yaml
+edit_hold: 90s    # how long the agent waits after your last edit
+agent_idle: 2m    # how long the agent may be silent before the editor opens
+```
+
+### Your own editor
+
+A save from VS Code, vim or any other editor counts as your edit while an agent
+waits for work. The page shows the new text with no reload, the file header
+says **Edited in another editor**, and the agent waits as it does for an edit
+made here.
+
+To open the file in your editor from the review, choose the editor once in the
+**Library** (the **Editor** item in the ⋯ menu takes you there). The file header
+then shows **Open in editor**, which opens the file at the line you are on. Set
+the SSH host there too if the browser is on a different device than the files.
+
 ## Sending work to your agent
 
 prereview is built to feed an agent. In **agent mode** (`--agent`, which

@@ -228,13 +228,29 @@ Four event types:
   settled run of edits, not per write. Fields: `event, seq, ts, files[], version,
   cause`, plus `agent_watching` when true. `files` are the paths whose content moved
   (including a file that dropped out of the review). `version` is the new version's
-  seq, absent when no version was recorded. `cause` is `edit` or `rollback`. **Re-read every listed file before your next edit
+  seq, absent when no version was recorded. `cause` is `edit`, `rollback`,
+  `reviewer_edit` or `clash`. **Re-read every listed file before your next edit
   to it** — line numbers and any copy you loaded are stale. `agent_watching:true`
   means your `watch` was blocked for every edit in the run, so none of them were
   yours. Without it the run may include your own edits: if the listed files are
   only ones you just changed yourself, carry on. Not queue work: it carries no
   comments and arrives even while the queue is paused. A run you close with
   `status done` is treated as your own batch and sends nothing.
+  Two causes come from the reviewer editing the files: in Editing mode, or with
+  a save from their own editor while your `watch` blocks. Both carry `ranges`,
+  the changed lines per file as `[from, to]` pairs in the file as it is now.
+  - `reviewer_edit`, with `hold_ended:true`: the reviewer wrote and has now
+    stopped. While they wrote, no snapshot was sent. This event comes first and
+    the held snapshot follows it. Read the ranges, then correct your plan for
+    every comment they touch.
+  - `clash`: the reviewer was typing in lines that you (or another tool) had just
+    written. The reviewer's text is in the file; the other text is on a card for
+    them. Do not write those lines again.
+  The reviewer's editor is read-only while you hold a batch. That starts when a
+  snapshot with work is sent to your blocked `watch`. It ends when you run
+  `watch` again or send `status done`, or after a minute with no file change and
+  no command from you. Keep batches
+  short.
 - **`end`** — emitted once on **End session** or **Approve and end**. The **only**
   terminator: stop consuming. The server shuts down right after (so a backgrounded
   launch's job completes too). **`approved: true`** means the reviewer chose Approve
@@ -270,7 +286,8 @@ interpret them.
    "proposed":"The API may return an error.","anchor_status":"ok"}
 ]}
 {"event":"files_changed","seq":2,"ts":"…","files":["docs/readme.md"],"version":3,"cause":"edit","agent_watching":true}
-{"event":"end","seq":3,"ts":"…","approved":true}
+{"event":"files_changed","seq":3,"ts":"…","files":["docs/readme.md"],"cause":"reviewer_edit","ranges":{"docs/readme.md":[[12,14],[40,40]]},"hold_ended":true}
+{"event":"end","seq":4,"ts":"…","approved":true}
 ```
 
 `events.jsonl` is append-only and reset on each fresh launch. The CSV stays the
