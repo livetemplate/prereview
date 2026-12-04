@@ -217,17 +217,17 @@ func TestE2E_EditHoldPill(t *testing.T) {
 	t.Setenv("PREREVIEW_EDIT_HOLD", "2s")
 	s := openEditorAgent(t)
 	var note string
-	s.run("no note before the first edit", chromedp.Evaluate(`(document.querySelector('.edit-turn') || {textContent: ''}).textContent`, &note))
+	s.run("no note before the first edit", chromedp.Evaluate(`(document.querySelector('.edit-turn:not(.file-turn)') || {textContent: ''}).textContent`, &note))
 	if note != "" {
 		t.Fatalf("turn note before any edit: %q%s", note, s.diag())
 	}
 	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"),
-		chromedp.WaitVisible(`.edit-turn`, chromedp.ByQuery),
-		chromedp.Evaluate(`document.querySelector('.edit-turn').textContent`, &note))
+		chromedp.WaitVisible(`.edit-turn:not(.file-turn)`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector('.edit-turn:not(.file-turn)').textContent`, &note))
 	if !strings.Contains(note, "The agent waits while you write") {
 		t.Fatalf("turn note while editing: %q%s", note, s.diag())
 	}
-	s.run("the note goes when the hold ends", chromedp.WaitNotVisible(`.edit-turn`, chromedp.ByQuery))
+	s.run("the note goes when the hold ends", chromedp.WaitNotVisible(`.edit-turn:not(.file-turn)`, chromedp.ByQuery))
 	// The typed text and the caret are untouched by the note coming and going.
 	s.run("type again", chromedp.KeyEvent("!"))
 	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big! world", 1))
@@ -298,7 +298,7 @@ func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
 	}
 	s.run("the editor locks",
 		chromedp.WaitVisible(`.code.editing.is-locked`, chromedp.ByQuery),
-		chromedp.Evaluate(`({Editable: document.querySelector('.code.editing').getAttribute('data-locked') || '', Note: (document.querySelector('.edit-turn') || {textContent: ''}).textContent})`, &locked))
+		chromedp.Evaluate(`({Editable: document.querySelector('.code.editing').getAttribute('data-locked') || '', Note: (document.querySelector('.edit-turn:not(.file-turn)') || {textContent: ''}).textContent})`, &locked))
 	if locked.Editable != "1" || !strings.Contains(locked.Note, "The agent is working") {
 		t.Fatalf("locked editor: data-locked=%q note=%q%s", locked.Editable, locked.Note, diag())
 	}
