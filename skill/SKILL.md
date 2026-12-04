@@ -192,7 +192,8 @@ Track this as a checklist; run it until you see the `end` event.
    - **While you work on a batch, the reviewer cannot type.** The editor opens again
      when you run `watch` again, when you send `status done`, or after a minute
      with no sign of work from you. So keep a batch short, and run `watch` again
-     as soon as it is done.
+     as soon as it is done. The reviewer can also unlock at once: the queue is
+     then paused, and you get no snapshot until they resume.
    - **`cause:"clash"`** means the reviewer was typing in lines you wrote. Their
      text stayed and yours did not. Re-read the `ranges` and do not write your
      lines again: the reviewer has your text on a card and decides.

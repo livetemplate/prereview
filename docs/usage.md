@@ -173,11 +173,17 @@ the review.
 
 You and the agent never write at the same moment.
 
-- **While you write, the agent waits.** A line above the text says so. The wait
-  ends 60 seconds after your last edit, or at once when you tap Done. The agent
-  then reads what you changed before it goes on with your comments.
-- **While the agent works on a batch, the editor is read-only.** It opens again
-  when the agent is done, or after 60 seconds with no sign of work from it.
+A line under the file header says who has the turn.
+
+- **While you write, the agent waits.** The wait ends 60 seconds after your last
+  edit, or at once when you tap Done. The agent then reads what you changed
+  before it goes on with your comments.
+- **While the agent works on a batch, editing is locked.** The Edit button
+  shows a lock. The lock opens when the agent is done, or after 60 seconds with
+  no sign of work from it.
+- **To edit at once, tap the lock** (or **Unlock** on the line) and choose
+  **Pause and edit**. The agent gets no new work until you tap **Resume**. It
+  can still finish the batch it has.
 - **If something else changes the file while you edit**, the new lines show in
   the editor with no reload, and the change is one undo step. If it changed a
   line you were typing in, your text stays and the other text shows on a card
