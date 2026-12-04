@@ -4549,8 +4549,8 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 .code.editing.is-locked { cursor: default; opacity: 0.85; }
 /* The Edit / Done chip in the file header's action group: the size of its
    neighbours (.file-head-resume). */
-.file-head-edit { margin: 0; flex-shrink: 0; }
-.file-head-edit button {
+.file-head-edit, .file-head-open { margin: 0; flex-shrink: 0; }
+.file-head-edit button, a.file-head-open {
   display: inline-flex; align-items: center; gap: 0.3rem; width: auto; margin: 0;
   padding: 0.15rem 0.6rem; font-size: 0.8rem; line-height: 1.3; white-space: nowrap;
 }
@@ -4558,7 +4558,7 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 @media (max-width: 899px) {
   .file-head-edit-label, .file-head-edit .kbd-hint { display: none; }
 }
-.file-head-edit button svg { display: block; flex: none; }
+.file-head-edit button svg, a.file-head-open svg { display: block; flex: none; }
 /* iOS zooms the page when focus enters editable text under 16px. */
 @media (pointer: coarse) {
   .code.editing { font-size: 16px; }

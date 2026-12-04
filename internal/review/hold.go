@@ -51,6 +51,9 @@ type turnState struct {
 	lockSeq    int
 	lockAt     time.Time
 	idleOpened bool
+	// outsideAt is when the reviewer last saved in another editor during this
+	// hold; zero when the hold comes from edits in prereview alone.
+	outsideAt time.Time
 }
 
 // Holding reports whether the reviewer's hold is on.
@@ -71,6 +74,17 @@ func (c *PrereviewController) AgentWorking() bool {
 // review, at full on disk) and restarts the hold's clock. It reports false when
 // the agent has the turn; the edit must then not happen.
 func (c *PrereviewController) beginEdit(file, full string) bool {
+	return c.holdFor(map[string]func() []byte{file: func() []byte {
+		data, _ := os.ReadFile(full) // a missing file is an empty base
+		return data
+	}}, time.Time{})
+}
+
+// holdFor starts or extends the hold for the reviewer's change to files; each
+// gives the file's content before the change, read only when the hold has no
+// base for it yet. outsideAt is set when the change came from another editor.
+// It reports false when the agent has the turn.
+func (c *PrereviewController) holdFor(files map[string]func() []byte, outsideAt time.Time) bool {
 	t := &c.turns
 	t.mu.Lock()
 	if t.turn == turnAgentWorks {
@@ -79,21 +93,98 @@ func (c *PrereviewController) beginEdit(file, full string) bool {
 	}
 	started := t.turn != turnReviewerWrites
 	if started {
-		t.turn, t.base, t.idleOpened = turnReviewerWrites, map[string][]byte{}, false
+		t.turn, t.base, t.idleOpened, t.outsideAt = turnReviewerWrites, map[string][]byte{}, false, time.Time{}
 	}
-	if _, ok := t.base[file]; !ok {
-		data, _ := os.ReadFile(full) // a missing file is an empty base
-		t.base[file] = data
+	for file, before := range files {
+		if _, ok := t.base[file]; !ok {
+			t.base[file] = before()
+		}
+	}
+	noted := !outsideAt.IsZero() && t.outsideAt.IsZero()
+	if !outsideAt.IsZero() {
+		t.outsideAt = outsideAt
 	}
 	if t.timer != nil {
 		t.timer.Stop()
 	}
 	t.timer = time.AfterFunc(EditHold, c.endHold)
 	t.mu.Unlock()
-	if started {
-		c.broadcast("LLMStatusChanged") // the pill shows in every tab
+	if started || noted {
+		c.broadcast("LLMStatusChanged") // the note shows in every tab
 	}
 	return true
+}
+
+// outsideEditNote is the file header's note while the hold comes from a save
+// in another editor, or "".
+func (c *PrereviewController) outsideEditNote() string {
+	t := &c.turns
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.turn != turnReviewerWrites || t.outsideAt.IsZero() {
+		return ""
+	}
+	return "Edited in another editor · " + clockMinute(t.outsideAt)
+}
+
+// The limits past which one write is not a person writing: a checkout or a
+// formatter. Such a write shows live but starts no hold.
+const (
+	outsideEditMaxFiles = 3
+	outsideEditMaxLines = 200
+)
+
+// noteOutsideEdit decides whether a change to the reviewed files at changed
+// (absolute paths) is the reviewer's own, made in another editor, and if so
+// starts or extends the hold for it. It is theirs when the agent cannot have
+// made it: the agent does not have the turn, and it is blocked in `watch` or
+// was never there. attached and pickedUp are the agent's presence before the
+// change.
+func (c *PrereviewController) noteOutsideEdit(changed []string, attached, pickedUp bool, now time.Time) bool {
+	if len(changed) == 0 || len(changed) > outsideEditMaxFiles || c.AgentWorking() || !(attached || !pickedUp) {
+		return false
+	}
+	bases := map[string]func() []byte{}
+	lines := 0
+	for _, full := range changed {
+		rel, err := filepath.Rel(c.RepoPath, full)
+		if err != nil {
+			return false
+		}
+		file := filepath.ToSlash(rel)
+		before := c.lastVersionContent(file)
+		after, _ := os.ReadFile(full)
+		for _, r := range changedRanges(file, before, after) {
+			lines += r[1] - r[0] + 1
+		}
+		bases[file] = func() []byte { return before }
+	}
+	if lines > outsideEditMaxLines {
+		return false
+	}
+	if !c.holdFor(bases, now) {
+		return false
+	}
+	c.outsideSeq.Add(1)
+	return true
+}
+
+// lastVersionContent is file's content in the newest recorded version: what
+// the agent last knew of it. Nil when there is none.
+func (c *PrereviewController) lastVersionContent(file string) []byte {
+	if c.Versions == nil {
+		return nil
+	}
+	cps, err := c.Versions.Checkpoints()
+	if err != nil {
+		return nil
+	}
+	sha, ok := latestSHAs(cps)[file]
+	if !ok || sha == "" {
+		return nil
+	}
+	data, _ := c.Versions.Blob(sha)
+	return data
 }
 
 // endHold gives the turn back: the reviewer stopped (the clock ran out, or Done).
@@ -107,7 +198,7 @@ func (c *PrereviewController) endHold() {
 		return
 	}
 	base := t.base
-	t.turn, t.base = turnIdle, nil
+	t.turn, t.base, t.outsideAt = turnIdle, nil, time.Time{}
 	if t.timer != nil {
 		t.timer.Stop()
 		t.timer = nil

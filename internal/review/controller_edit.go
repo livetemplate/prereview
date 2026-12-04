@@ -102,6 +102,7 @@ func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 // and the editor's read-only state.
 func (c *PrereviewController) applyTurn(state *PrereviewState) {
 	state.HoldOn, state.AgentWorks = c.Holding(), c.AgentWorking()
+	state.OutsideEditNote = c.outsideEditNote()
 }
 
 // editFileMoved reports whether the file open in the editor is no longer what

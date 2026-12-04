@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -284,5 +285,129 @@ func TestChangedRanges(t *testing.T) {
 	}
 	if got := changedRanges("f.md", []byte("a\n"), []byte("a\n")); got != nil {
 		t.Fatalf("no change gave %v", got)
+	}
+}
+
+// A save from another editor is the reviewer's edit when the agent cannot have
+// made it: it starts the hold, becomes a reviewer-edit version, and raises no
+// refresh notice. The same write while the agent has the turn is the agent's.
+func TestWriter_OutsideEditIsReviewer(t *testing.T) {
+	t.Run("agent blocked in watch", func(t *testing.T) {
+		h, state := turnHarness(t, 400*time.Millisecond, time.Hour)
+		h.c.setEditing(&state, false)
+		h.watching()
+		h.waitFor("the watcher to see the agent", time.Second, func() bool { p := h.c.presence.Load(); return p != nil && p.Attached })
+		h.edit("saved in vim")
+		h.waitFor("the hold to start", 2*time.Second, h.c.Holding)
+		if note := h.c.outsideEditNote(); note == "" || h.c.editsSettling.Load() || h.c.reviewedGen.Load() != 0 {
+			t.Fatalf("note=%q settling=%v gen=%d: the save was not taken as the reviewer's", note, h.c.editsSettling.Load(), h.c.reviewedGen.Load())
+		}
+		// A tab in Reviewing mode shows the new text with no notice.
+		state, _ = h.c.LLMStatusChanged(state, livetemplate.NewContext(context.TODO(), "LLMStatusChanged", nil))
+		if state.PendingRefresh || state.OutsideEditNote == "" || state.CurrentDiff == nil || len(state.CurrentDiff.Lines) == 0 || state.CurrentDiff.Lines[len(state.CurrentDiff.Lines)-1].Content != "saved in vim" {
+			t.Fatalf("tab after the save: refresh=%v note=%q diff=%+v", state.PendingRefresh, state.OutsideEditNote, state.CurrentDiff)
+		}
+		// When the hold ends the agent gets the ranges, as for an edit in prereview.
+		h.waitFor("the hold to end", 3*time.Second, func() bool { return len(h.events()) >= 1 })
+		if ev := h.events()[0]; ev.Cause != FilesChangedReviewerEdit || !reflect.DeepEqual(ev.Ranges, map[string][][2]int{"doc.md": {{1, 1}}}) {
+			t.Fatalf("event at the end of the hold: %+v", ev)
+		}
+		if h.c.outsideEditNote() != "" {
+			t.Fatal("the note outlived the hold")
+		}
+	})
+	t.Run("no agent connected", func(t *testing.T) {
+		h, state := turnHarness(t, time.Hour, time.Hour)
+		h.c.setEditing(&state, false)
+		if err := os.Remove(AgentCursorPath(h.c.CSVPath)); err != nil {
+			t.Fatal(err)
+		}
+		h.waitFor("the watcher to see that no agent is there", time.Second, func() bool { p := h.c.presence.Load(); return p != nil && !p.PickedUp })
+		h.edit("saved in vim")
+		h.waitFor("the hold to start", 2*time.Second, h.c.Holding)
+	})
+	t.Run("the agent has the turn", func(t *testing.T) {
+		h, state := turnHarness(t, time.Hour, time.Hour)
+		h.c.setEditing(&state, false)
+		h.watching()
+		h.waitFor("the watcher to see the agent", time.Second, func() bool { p := h.c.presence.Load(); return p != nil && p.Attached })
+		h.queueComment("c1")
+		h.waitFor("the batch to lock the editor", 2*time.Second, h.c.AgentWorking)
+		h.edit("written by the agent")
+		h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)
+		if h.c.Holding() || h.c.outsideEditNote() != "" {
+			t.Fatal("the agent's write started the reviewer's hold")
+		}
+	})
+	t.Run("the agent took a batch and is not in watch", func(t *testing.T) {
+		h, state := turnHarness(t, time.Hour, time.Hour)
+		h.c.setEditing(&state, false)
+		// The harness starts in this state: a delivered cursor.
+		h.waitFor("the watcher to see the cursor", time.Second, func() bool { p := h.c.presence.Load(); return p != nil && p.PickedUp })
+		h.edit("written by the agent")
+		h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)
+		if h.c.Holding() {
+			t.Fatal("a write with the agent out of watch started the reviewer's hold")
+		}
+	})
+}
+
+// One write that is too large for a person, or touches too many files, starts
+// no hold: a checkout or a formatter is not the reviewer writing.
+func TestWriter_BulkChangeIsUnknown(t *testing.T) {
+	t.Run("250 lines", func(t *testing.T) {
+		h, state := turnHarness(t, time.Hour, time.Hour)
+		h.c.setEditing(&state, false)
+		h.watching() // a small save would now be the reviewer's
+		h.waitFor("the watcher to see the agent", time.Second, func() bool { p := h.c.presence.Load(); return p != nil && p.Attached })
+		h.edit(strings.Repeat("a line\n", 250))
+		h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)
+		if h.c.Holding() {
+			t.Fatal("a 250-line write started a hold")
+		}
+	})
+	t.Run("four files", func(t *testing.T) {
+		h := newSettleHarness(t, time.Hour, "a.md", "b.md", "c.md")
+		h.watching()
+		h.waitFor("the watcher to see the agent", time.Second, func() bool { p := h.c.presence.Load(); return p != nil && p.Attached })
+		for _, name := range []string{"doc.md", "a.md", "b.md", "c.md"} {
+			if err := os.WriteFile(filepath.Join(h.c.RepoPath, name), []byte("changed by a checkout\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)
+		if h.c.Holding() {
+			t.Fatal("a write to four files started a hold")
+		}
+	})
+}
+
+func TestFileEditorURL_Line(t *testing.T) {
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	h.c.setEditing(&state, false)
+	state.RepoPath = h.c.RepoPath
+	if got := state.FileEditorURL(); got != "" {
+		t.Fatalf("with no editor chosen: %q", got)
+	}
+	state.Editor = EditorVSCode
+	abs := filepath.Join(h.c.RepoPath, "doc.md")
+	if got, want := string(state.FileEditorURL()), "vscode://file"+abs+":1"; got != want {
+		t.Fatalf("no cursor: %q, want %q", got, want)
+	}
+	state.CursorKey = "L7-12"
+	if got, want := string(state.FileEditorURL()), "vscode://file"+abs+":12"; got != want {
+		t.Fatalf("at the cursor line: %q, want %q", got, want)
+	}
+	state.CursorKey, state.ViewMid = "", viewMid{File: "doc.md", Line: 40}
+	if got, want := string(state.FileEditorURL()), "vscode://file"+abs+":40"; got != want {
+		t.Fatalf("at the middle of the view: %q, want %q", got, want)
+	}
+	state.EditorSSHHost = "devbox"
+	if got, want := string(state.FileEditorURL()), "vscode://vscode-remote/ssh-remote+devbox"+abs+":40"; got != want {
+		t.Fatalf("over SSH: %q, want %q", got, want)
+	}
+	state.ViewingVersion = true
+	if got := state.FileEditorURL(); got != "" {
+		t.Fatalf("for a past version: %q", got)
 	}
 }

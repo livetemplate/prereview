@@ -333,6 +333,11 @@ type PrereviewState struct {
 	// editPath is the file EditAck counts for; syncEditing zeroes the ack when
 	// the file on screen changes.
 	editPath string
+	// SeenOutsideSeq is the controller's outsideSeq this tab last showed, and
+	// OutsideEditNote the file header's note while the hold comes from a save
+	// in another editor.
+	SeenOutsideSeq  int64  `json:"-"`
+	OutsideEditNote string `json:"outside_edit_note"`
 	// HoldOn and AgentWorks are who has the turn (hold.go), copied from the
 	// controller on every status fan-out. HoldOn: the reviewer is editing and
 	// the agent waits. AgentWorks: a batch is out and the editor is read-only.

@@ -1,6 +1,9 @@
 package review
 
-import "html/template"
+import (
+	"html/template"
+	"path/filepath"
+)
 
 // viewMid is the source line at the middle of the viewport of one file.
 type viewMid struct {
@@ -69,6 +72,32 @@ func (s PrereviewState) EditLines() []EditLine {
 func (s PrereviewState) ShowEdit() bool {
 	// Not EditOff: while the agent works the editor stays on screen, read-only.
 	return s.Editing && len(s.EditIDs) > 0 && s.editOffByKind() == "" && s.EditOffReason == ""
+}
+
+// FileEditorURL is the "Open in editor" link for the file on screen, at the
+// line the reviewer is on: the keyboard cursor's line, else the middle of the
+// view, else line 1. Empty when no editor is chosen in the Library, or for a
+// file that is not on disk here (a live site, a past version).
+func (s PrereviewState) FileEditorURL() template.URL {
+	if s.CurrentDiff == nil || s.ExternalMode || s.ViewingVersion || s.SelectedFile == "" || s.RepoPath == "" {
+		return ""
+	}
+	line := keyLine(s.CursorKey)
+	if line <= 0 && s.ViewMid.File == s.SelectedFile {
+		line = s.ViewMid.Line
+	}
+	abs := filepath.Join(s.RepoPath, filepath.FromSlash(s.SelectedFile))
+	return editorURL(s.Editor, s.EditorTemplate, s.EditorSSHHost, abs, line)
+}
+
+// EditorLabel is the chosen editor's name for the More menu, or "".
+func (s PrereviewState) EditorLabel() string {
+	for _, o := range s.EditorOptions() {
+		if o.Selected && o.ID != "" {
+			return o.Label
+		}
+	}
+	return ""
 }
 
 // EditLocked reports that the editor is on screen but read-only: the agent has

@@ -284,6 +284,14 @@ func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livete
 		}
 		state.SeenReviewedGen = c.reviewedGen.Load()
 	}
+	// The reviewer saved in another editor: the page shows their text with no
+	// notice to tap, in Reviewing mode too.
+	if seq := c.outsideSeq.Load(); seq != state.SeenOutsideSeq {
+		state.SeenOutsideSeq = seq
+		if !state.ShowEdit() && !state.ViewingVersion && state.SelectedFile != "" {
+			c.reloadLiveDiff(&state)
+		}
+	}
 	if c.reviewedGen.Load() != state.SeenReviewedGen && state.LLMState != LLMStateWorking {
 		state.PendingRefresh = true
 	}
@@ -355,6 +363,20 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 			reviewed, perFile := c.reviewedFingerprints()
 			signalChanged, reviewedChanged := fp != last, reviewed != lastReviewed
 			ownOnly := reviewedChanged && c.onlyOwnWrites(lastPerFile, perFile)
+			// #304: a change the agent cannot have made is the reviewer's, saved in
+			// another editor. It is handled as their edit in prereview is: a hold,
+			// a reviewer-edit version, no refresh notice.
+			if reviewedChanged && !ownOnly {
+				var changed []string
+				for path, fp := range perFile {
+					if lastPerFile[path] != fp {
+						changed = append(changed, path)
+					}
+				}
+				prevPres := c.presence.Load()
+				ownOnly = len(changed) > 0 && len(lastPerFile) == len(perFile) &&
+					c.noteOutsideEdit(changed, prevPres != nil && prevPres.Attached, prevPres != nil && prevPres.PickedUp, now)
+			}
 			lastPerFile = perFile
 			if signalChanged || (reviewedChanged && !ownOnly) {
 				lastSignal = now // the reviewer's own edit is not a sign of the agent

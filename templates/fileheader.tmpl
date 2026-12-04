@@ -29,6 +29,10 @@
     {{/* #304 Edit / Done: in the action group, not the view controls, so it
          shows in the file header on a phone too (the view controls move to the
          ⋯ menu there). Its title says why a file can't be edited. */}}
+    {{- /* #304 Open in editor: a plain link, so the editor starts on the device in
+           the reviewer's hand. It shows only when an editor is chosen in the
+           Library; the line is the one the reviewer is on. */ -}}
+    {{with $.FileEditorURL}}<a role="button" class="outline file-head-open" href="{{.}}" title="Open this file in your editor, at this line" aria-label="Open in editor">{{template "iconOpenExternal"}}<span class="file-head-edit-label">Open in editor</span></a>{{end}}
     <form method="POST" class="file-head-edit" title="{{with $.EditOff}}{{.}}{{else}}{{if $.Editing}}Stop editing and go back to the review{{else}}Edit this file here{{end}}{{end}}">
       <button
         type="submit"
@@ -127,4 +131,8 @@
     </div>
     {{end}}
     </span>
-  </header>{{end}}{{end}}
+  </header>
+  {{- /* #304: the reviewer saved this file in another editor, and the agent waits
+         as for an edit made here. Always in the page, empty when there is
+         nothing to say (CSS hides it), so it never shifts the nodes after it. */ -}}
+  <div class="edit-turn file-turn" role="status" data-key="file-turn">{{$.OutsideEditNote}}</div>{{end}}{{end}}

@@ -326,3 +326,136 @@ func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
 	s.run("typing works again", s.caret(0, 0), chromedp.KeyEvent("// "))
 	s.waitDisk("// " + string(before))
 }
+
+// A save from another editor is the reviewer's own: the page shows it with no
+// reload and no refresh notice, in Reviewing mode and in Editing mode, and the
+// file header says where the edit came from.
+func TestE2E_OutsideEditShowsLive(t *testing.T) {
+	t.Setenv("PREREVIEW_EDIT_HOLD", "4s")
+	p := bootChromeAgainstPrereview(t, 1200, 800, "--agent")
+	diag := captureDiag(t, p)
+	p.waitReady()
+	p.clickFile("edited.go")
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
+	type header struct {
+		Note    string
+		Refresh bool
+		Text    string
+	}
+	read := func(textJS string) header {
+		t.Helper()
+		var h header
+		s.run("read the page", chromedp.Evaluate(fmt.Sprintf(`({
+			Note: (document.querySelector('.file-turn') || {textContent: ''}).textContent,
+			Refresh: !!document.querySelector('button[name="refreshDiff"]'),
+			Text: %s,
+		})`, textJS), &h))
+		return h
+	}
+	const reviewText = `Array.from(document.querySelectorAll('.code .line.add [data-line-text], .code .line.ctx [data-line-text]')).map(e => e.textContent).join('\n')`
+	const editText = `Array.from(document.querySelectorAll('.code.editing > .line-row > .content')).map(e => e.textContent).join('\n')`
+
+	// Reviewing mode. No agent has connected, so the save can only be the reviewer's.
+	s.outsideWrite(func(text string) string { return text + "// saved in vim\n" })
+	var h header
+	for end := time.Now().Add(6 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if h = read(reviewText); strings.Contains(h.Text, "// saved in vim") {
+			break
+		}
+	}
+	if !strings.Contains(h.Text, "// saved in vim") || h.Refresh || !strings.Contains(h.Note, "Edited in another editor") {
+		t.Fatalf("Reviewing mode after an outside save: note=%q refresh notice=%v text=%q%s", h.Note, h.Refresh, h.Text, diag())
+	}
+
+	// Editing mode: the same, and the note goes when the hold ends.
+	p.viewAction("toggleEditing")
+	s.run("open the editor", chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery))
+	s.outsideWrite(func(text string) string { return text + "// saved again\n" })
+	for end := time.Now().Add(6 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if h = read(editText); strings.Contains(h.Text, "// saved again") {
+			break
+		}
+	}
+	if !strings.Contains(h.Text, "// saved again") || h.Refresh || !strings.Contains(h.Note, "Edited in another editor") {
+		t.Fatalf("Editing mode after an outside save: note=%q refresh notice=%v text=%q%s", h.Note, h.Refresh, h.Text, diag())
+	}
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end) && h.Note != ""; time.Sleep(200 * time.Millisecond) {
+		h = read(editText)
+	}
+	if h.Note != "" {
+		t.Fatalf("the note stayed after the hold ended: %q%s", h.Note, diag())
+	}
+}
+
+// Both editors stay open. A save from the other editor to the line the reviewer
+// is typing in keeps the typed text and offers the saved text on a card.
+func TestE2E_OutsideEditAndTypingClash(t *testing.T) {
+	s := openEditorAgent(t)
+	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
+	s.run("hold replies", chromedp.Evaluate(fmt.Sprintf(`window.__wsDelay = %d`, heldReplyDelay), nil))
+	s.outsideWrite(func(text string) string {
+		return strings.Replace(text, "\treturn \"hello big world\"", "\treturn \"saved in vim\"", 1)
+	})
+	s.run("type in the same line", chromedp.Sleep(1200*time.Millisecond), chromedp.KeyEvent("!"),
+		chromedp.Sleep(drainHeldReplies),
+		chromedp.Evaluate(`window.__wsDelay = 0`, nil),
+		chromedp.WaitVisible(`.code.editing .edit-cards button[name="useDiskText"]`, chromedp.ByQuery))
+	mine := strings.Replace(editFixture, "hello world", "hello big! world", 1)
+	if got, _ := os.ReadFile(s.file); string(got) != mine {
+		t.Fatalf("the typed text did not stay on disk:\n got %q\nwant %q%s", got, mine, s.diag())
+	}
+	var card, note string
+	s.run("read the card", chromedp.Evaluate(`document.querySelector('.code.editing .edit-cards .inline-suggestion').textContent`, &card),
+		chromedp.Evaluate(`(document.querySelector('.file-turn') || {textContent: ''}).textContent`, &note))
+	if !strings.Contains(card, "saved in vim") || !strings.Contains(note, "Edited in another editor") {
+		t.Fatalf("card=%q header note=%q%s", card, note, s.diag())
+	}
+}
+
+// With an editor chosen, the file header links to the file in that editor at
+// the line the reviewer is on, on a phone too. With none, there is no link.
+func TestE2E_OpenInEditorLink(t *testing.T) {
+	href := func(t *testing.T, editor string, w, h int) (link string, shown bool, repo string) {
+		t.Helper()
+		repo = setupFixtureRepo(t)
+		if editor != "" {
+			prefs := filepath.Join(filepath.Dir(repo), "prereview-ui-prefs.json")
+			if err := os.WriteFile(prefs, []byte(fmt.Sprintf(`{"editor":%q}`, editor)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		p := bootChromeAgainstRepo(t, repo, w, h)
+		diag := captureDiag(t, p)
+		p.waitReadyAt(w, h)
+		p.clickFile("edited.go")
+		var out struct {
+			Href  string
+			Shown bool
+		}
+		ctx, cancel := context.WithTimeout(p.ctx, 10*time.Second)
+		defer cancel()
+		if err := chromedp.Run(ctx, chromedp.Sleep(400*time.Millisecond), chromedp.Evaluate(`(() => {
+			const a = document.querySelector('.file-head-actions a.file-head-open');
+			if (!a) return {Href: '', Shown: false};
+			const r = a.getBoundingClientRect();
+			return {Href: a.getAttribute('href'), Shown: r.width > 0 && r.right <= innerWidth};
+		})()`, &out)); err != nil {
+			t.Fatalf("read the link: %v%s", err, diag())
+		}
+		return out.Href, out.Shown, repo
+	}
+	t.Run("no editor chosen", func(t *testing.T) {
+		if link, _, _ := href(t, "", 1200, 800); link != "" {
+			t.Fatalf("a link with no editor chosen: %q", link)
+		}
+	})
+	for _, size := range [][2]int{{1200, 800}, {390, 844}} {
+		t.Run(fmt.Sprintf("VS Code at %d", size[0]), func(t *testing.T) {
+			link, shown, repo := href(t, "vscode", size[0], size[1])
+			if want := "vscode://file" + filepath.Join(repo, "edited.go") + ":"; !strings.HasPrefix(link, want) || !shown {
+				t.Fatalf("link=%q shown=%v, want prefix %q on screen", link, shown, want)
+			}
+		})
+	}
+}

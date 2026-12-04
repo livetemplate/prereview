@@ -58,6 +58,12 @@ func newSettleHarness(t *testing.T, settle time.Duration, extra ...string) *sett
 	c := &PrereviewController{RepoPath: repo, NoGit: true, SingleFile: single, Versions: vs,
 		CSVPath: csv, Emitter: NewEventStream(io.Discard, EventsPath(csv))}
 	c.CheckpointBaseline()
+	// An agent that took a batch and is out working: the state in which a
+	// change on disk is of an unknown writer. With no agent at all, or one
+	// blocked in watch, a small change is the reviewer's own (#304).
+	if err := WriteAgentCursor(filepath.Dir(csv), AgentCursor{Mode: AgentCursorWatch, State: AgentCursorDelivered, DeliveredSeq: 0}); err != nil {
+		t.Fatal(err)
+	}
 
 	fs := &fakeSession{actions: make(chan string, 1)}
 	stop := make(chan struct{})

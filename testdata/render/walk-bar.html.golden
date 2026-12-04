@@ -558,6 +558,20 @@
     </button>
   </form>
   
+  <form method="POST" title="Choose the editor that Open in editor uses">
+    <button type="submit" name="toggleLibrary" class="menu-item menu-editor" role="menuitem">
+      <span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+  d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+  stroke="currentColor"
+  stroke-width="1.8"
+  fill="none"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+/></svg></span>
+      <span class="menu-label">Editor: none</span>
+    </button>
+  </form>
+  
   <a class="menu-item" role="menuitem" href="/_usage" target="_blank" rel="noopener">
     <span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
     d="M4 5a2 2 0 0 1 2-2h6v16H6a2 2 0 0 0-2 2zM20 5a2 2 0 0 0-2-2h-6v16h6a2 2 0 0 1 2 2z"
@@ -794,7 +808,7 @@
     
     
     </span>
-  </header>
+  </header><div class="edit-turn file-turn" role="status" data-key="file-turn"></div>
   <div class="ann-nav walk-bar" role="navigation" aria-label="Walkthrough">
     <div class="walk-bar-nav">
       <form method="POST"><button type="submit" name="walkPrev" class="outline ann-nav-step" aria-label="Previous step" disabled><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path

@@ -509,7 +509,7 @@
     </span>
     
     <span class="file-head-actions">
-    
+    {{with $.FileEditorURL}}<a role="button" class="outline file-head-open" href="{{.}}" title="Open this file in your editor, at this line" aria-label="Open in editor">{{template "iconOpenExternal"}}<span class="file-head-edit-label">Open in editor</span></a>{{end}}
     <form method="POST" class="file-head-edit" title="{{with $.EditOff}}{{.}}{{else}}{{if $.Editing}}Stop editing and go back to the review{{else}}Edit this file here{{end}}{{end}}">
       <button type="submit" name="toggleEditing" class="{{if $.Editing}}contrast{{else}}outline{{end}}" aria-pressed="{{if $.Editing}}true{{else}}false{{end}}" {{if and $.EditOff (not $.Editing)}}disabled{{end}} aria-label="{{if $.Editing}}Done editing{{else}}Edit this file{{end}}">{{if $.Editing}}{{template "iconCheck"}}{{else}}{{template "iconEdit"}}{{end}}<span class="file-head-edit-label">{{if $.Editing}}Done{{else}}Edit{{end}}</span>{{with index $.KeyHint "toggleEditing"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
     </form>
@@ -557,7 +557,7 @@
     </div>
     {{end}}
     </span>
-  </header>{{end}}
+  </header><div class="edit-turn file-turn" role="status" data-key="file-turn">{{$.OutsideEditNote}}</div>{{end}}
 === fileRow ===
 <li class="tree-file" data-key="{{.Path}}"{{if .Reveal}} lvt-fx:scroll="into-view"{{end}}>
   <div class="file-row{{if .IsViewed}} is-viewed{{end}}" style="{{.DepthStyle}}">
@@ -638,6 +638,8 @@
 <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5M12 7v5l3.5 2" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
 === iconLibrary ===
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+=== iconOpenExternal ===
+<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
 === iconPalette ===
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.9 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.1 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5c0-3.9-4-7-9-7Z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" /><circle cx="7.5" cy="11.5" r="1.2" fill="currentColor"/><circle cx="12" cy="8" r="1.2" fill="currentColor"/><circle cx="16.5" cy="11.5" r="1.2" fill="currentColor"/></svg>
 === iconQueue ===
@@ -984,6 +986,13 @@
     <button type="submit" name="toggleKeyboardHelp" class="menu-item" role="menuitem">
       <span class="menu-icon" aria-hidden="true">?</span>
       <span class="menu-label">Keyboard shortcuts</span>
+    </button>
+  </form>
+  
+  <form method="POST" title="Choose the editor that Open in editor uses">
+    <button type="submit" name="toggleLibrary" class="menu-item menu-editor" role="menuitem">
+      <span class="menu-icon">{{template "iconOpenExternal"}}</span>
+      <span class="menu-label">Editor: {{with $.EditorLabel}}{{.}}{{else}}none{{end}}</span>
     </button>
   </form>
   
