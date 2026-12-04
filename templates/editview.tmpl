@@ -6,11 +6,6 @@
        lvt-guard on the host and on each row lets the editor keep typed text
        through a render (see handlers/src/editor.ts). data-ack is the last edit
        op the server applied for this tab. */}}
-  {{- /* Who has the turn (#304): one line above the text, never over it. The
-         element is always there and empty when nobody holds the turn (CSS hides
-         it): a node that came and went in front of the editor would make the
-         morph rebuild the editor, and the caret with it. */ -}}
-  <div class="edit-turn{{if $.EditLocked}} is-locked{{end}}" role="status" data-key="edit-turn">{{$.TurnNote}}</div>
   <div class="code editing{{if $.EditLocked}} is-locked{{end}}"
        data-key="edit-{{.Path}}"
        data-path="{{.Path}}"

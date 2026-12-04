@@ -103,7 +103,7 @@ func (s PrereviewState) EditorLabel() string {
 func (s PrereviewState) EditLocked() bool { return s.ShowEdit() && s.AgentWorks }
 
 // agentWorksNote is what the Edit button and the editor say while locked.
-const agentWorksNote = "The agent is working. You can type when it is done."
+const agentWorksNote = "The agent is working. Editing is locked until it is done."
 
 // EditOff is what the Edit button says when it cannot open the editor, or
 // "": a reason that lies in the file, or that the agent has the turn.
@@ -125,11 +125,17 @@ func (s PrereviewState) editOffByFile() string {
 	return s.EditOffReason
 }
 
-// TurnNote is the line above the editor's text: who has the turn, or "".
+// TurnNote is the line under the file header that says who has the turn, in
+// Reviewing and in Editing mode, or "". A phone shows no tooltip, so this line
+// is where the reviewer learns why the editor will not take a key.
 func (s PrereviewState) TurnNote() string {
 	switch {
-	case s.EditLocked():
+	case s.CurrentDiff == nil || s.ExternalMode:
+		return ""
+	case s.AgentWorks:
 		return agentWorksNote
+	case s.OutsideEditNote != "":
+		return s.OutsideEditNote + ". The agent waits."
 	case s.HoldOn:
 		return "The agent waits while you write. Done hands over at once."
 	}

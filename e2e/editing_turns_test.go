@@ -27,7 +27,7 @@ import (
 const (
 	// The selectors the turn tests share.
 	useDiskTextButton = `.code.editing .edit-cards button[name="useDiskText"]`
-	editorTurnNote    = `.edit-turn:not(.file-turn)`
+	editorTurnNote    = `.file-turn`
 
 	heldReplyDelay   = 2500
 	drainHeldReplies = (heldReplyDelay + 700) * time.Millisecond
@@ -264,6 +264,19 @@ func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
 		title, off = editButton()
 	}
 	s.agentCursor(review.AgentCursorDelivered, 1)
+	// A phone shows no tooltip: the reason is also a line under the file header,
+	// in Reviewing mode too, and the pencil turns into a lock.
+	var shown struct {
+		Note string
+		Lock bool
+	}
+	s.run("read the lock's signs", chromedp.Evaluate(`({
+		Note: (document.querySelector('.file-turn') || {textContent: ''}).textContent,
+		Lock: document.querySelector('.file-head-actions button[name="toggleEditing"] svg path').getAttribute('d').startsWith('M7 11V8'),
+	})`, &shown))
+	if !strings.Contains(shown.Note, "Editing is locked") || !shown.Lock {
+		t.Fatalf("in Reviewing mode with the agent working: note=%q lock icon=%v%s", shown.Note, shown.Lock, diag())
+	}
 	if !off || !strings.Contains(title, "The agent is working") {
 		events, _ := os.ReadFile(filepath.Join(s.store, "events.jsonl"))
 		t.Fatalf("Edit while the agent works: disabled=%v title=%q\nevents: %s%s", off, title, events, diag())

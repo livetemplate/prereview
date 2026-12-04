@@ -41,7 +41,7 @@
         aria-pressed="{{if $.Editing}}true{{else}}false{{end}}"
         {{if and $.EditOff (not $.Editing)}}disabled{{end}}
         aria-label="{{if $.Editing}}Done editing{{else}}Edit this file{{end}}"
-      >{{if $.Editing}}{{template "iconCheck"}}{{else}}{{template "iconEdit"}}{{end}}<span class="file-head-edit-label">{{if $.Editing}}Done{{else}}Edit{{end}}</span>{{with index $.KeyHint "toggleEditing"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      >{{if $.Editing}}{{template "iconCheck"}}{{else if $.AgentWorks}}{{template "iconLock"}}{{else}}{{template "iconEdit"}}{{end}}<span class="file-head-edit-label">{{if $.Editing}}Done{{else}}Edit{{end}}</span>{{with index $.KeyHint "toggleEditing"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
     </form>
     {{/* One slot for reading (#128): Jump to unread while the file is partly
          read; once it is read to the end or marked Viewed, Mark unread takes its
@@ -132,7 +132,9 @@
     {{end}}
     </span>
   </header>
-  {{- /* #304: the reviewer saved this file in another editor, and the agent waits
-         as for an edit made here. Always in the page, empty when there is
-         nothing to say (CSS hides it), so it never shifts the nodes after it. */ -}}
-  <div class="edit-turn file-turn" role="status" data-key="file-turn">{{$.OutsideEditNote}}</div>{{end}}{{end}}
+  {{- /* #304: who has the turn, in both modes: the agent works and editing is
+         locked, or the agent waits while the reviewer writes (here or in another
+         editor). Always in the page, empty when there is nothing to say (CSS
+         hides it), so it never shifts the nodes after it. It sticks to the top
+         of the file while the reviewer scrolls. */ -}}
+  <div class="file-turn{{if $.AgentWorks}} is-locked{{end}}" role="status" data-key="file-turn">{{$.TurnNote}}</div>{{end}}{{end}}

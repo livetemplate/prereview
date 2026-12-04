@@ -820,7 +820,7 @@
     
     
     </span>
-  </header><div class="edit-turn file-turn" role="status" data-key="file-turn"></div>
+  </header><div class="file-turn" role="status" data-key="file-turn"></div>
   
   
 </div>
