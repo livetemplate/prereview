@@ -1,7 +1,9 @@
 # Plan: `prereview exec` — drive an agent from a prompt to a merged pull request
 
-`prereview exec` takes a prompt or a URL, has the agent draft a goal, and then
-drives the agent until that goal is met and the change is merged. The reviewer is
+`prereview exec` takes a prompt or a URL, has the agent draft a goal, and hands the
+approved goal to the agent's own goal feature (`/goal` in Claude Code, Codex and
+Hermes), which keeps the agent working until the goal's condition is met. `exec`
+then carries the change through review to a merged pull request. The reviewer is
 called in only at judgment points, by a notification that carries the review link.
 prereview stays what it is, a surface for human judgment: `exec` adds the runner
 around it and calls no model itself.
@@ -17,9 +19,11 @@ Status: design only. Nothing here is built.
 ## Scope
 
 1. **Input**: a prompt, or a URL to an issue, a pull request or a doc.
-2. **Goal**: the agent drafts it, the reviewer approves it, and it is locked.
-3. **Drive loop**: the agent works until every acceptance criterion passes, or a
-   round budget runs out.
+2. **Goal**: the agent drafts a completion condition, the reviewer approves it,
+   and it is locked.
+3. **Drive loop**: the approved condition is passed to the agent's native goal
+   feature, which owns the loop. `exec` runs a loop of its own only for agents
+   that have no such feature.
 4. **Judgment points**: goal, plan, decisions and code, imported pull request
    comments, merge. Each one sends a notification with the review link.
 5. **Full lifecycle**: branch, pull request, CI, review comments, merge, cleanup.
@@ -37,11 +41,11 @@ Status: design only. Nothing here is built.
 | # | Stage | Who | Notified |
 |---|---|---|---|
 | 1 | Prompt or URL; fetch the URL | `exec` | |
-| 2 | Draft the goal file | Agent | Yes: "goal ready" |
+| 2 | Draft the goal condition | Agent | Yes: "goal ready" |
 | 3 | **Approve the goal** | Reviewer | |
 | 4 | Draft the plan (skipped for small tasks) | Agent | Yes: "plan ready" |
 | 5 | **Approve the plan** | Reviewer | |
-| 6 | Implement, run tests and linters, check the criteria; repeat until all pass | Agent, `exec` | Only on a question, or when the budget runs out |
+| 6 | `exec` starts the agent with `/goal <condition>`; the agent implements, tests and lints until its goal evaluator says the condition is met; `exec` then re-runs the condition's commands itself | Agent, `exec` | Only on a question, or when the goal ends unmet |
 | 7 | **Rule on the decisions brief, then review the code** (one visit) | Reviewer | Yes: "N things need you" |
 | 8 | Fix the reviewer's comments; back to 7 until approved | Agent | Yes, per finished batch |
 | 9 | Commit, push, open the pull request | `exec` | |
@@ -51,31 +55,63 @@ Status: design only. Nothing here is built.
 | 13 | **Approve the merge** | Reviewer | Yes: "ready to merge" |
 | 14 | Merge, delete the branch, remove the worktree | `exec` | Yes: "merged" |
 
-The criteria are re-checked after every CI fix and every review fix (stages 8, 10
-and 12), so a late change cannot break the goal unnoticed.
+Stages 8, 10 and 12 are goal runs too, with the original condition plus the new
+work ("and every open review comment is marked done", "and CI is green"), so a late
+fix cannot break the goal unnoticed.
 
-## The goal file
+## The goal
 
-Written by the agent to `<STORE>/goal.md`, reviewed in prereview as a rendered
-Markdown file, approved with **Approve and end**.
+The goal is a **completion condition**, not a document: a short text that an
+agent's goal feature can evaluate after every turn. The agent drafts it from the
+prompt or URL, the reviewer edits and approves it in prereview, and `exec` passes
+it to the agent verbatim.
 
-- **Outcome**: one sentence.
-- **Acceptance criteria**, each one of two kinds:
-  - a **command** that must exit 0 (a named test, a build), run by `exec`;
-  - a **yes/no question** about the change, answered by a judge.
-- **Out of scope**: what the change must not touch.
+A good condition has three parts, following Claude Code's guidance for `/goal`:
+
+- **One measurable end state**: "a failed token refresh retries once, then signs
+  the user out".
+- **A stated check**: "`go test ./auth/...` exits 0, and the output is shown".
+- **Constraints**: "no test in `auth/` is deleted or skipped; stop after 20 turns".
+
+It is kept in `<STORE>/goal.md` only so prereview has something to render and
+comment on at the goal gate, and so `--resume` can find it. Limit: 4,000
+characters, Claude Code's cap for a condition.
+
+### Native goal features, by agent
+
+| Agent | Goal feature | Headless | Notes |
+|---|---|---|---|
+| Claude Code | `/goal <condition>` | Confirmed: `claude -p "/goal …"` runs the loop to completion in one invocation | A separate small model judges the condition from the transcript after each turn. It cannot run commands, so the agent must show the check's output. No hard turn cap; a "stop after N turns" clause bounds it. An active goal is restored on `--resume`. |
+| Codex CLI | `/goal <outcome>` (0.128.0+) | Not confirmed for `codex exec` | Also `pause`, `resume`, `clear`; has a budget-limited state. |
+| Hermes Agent | `/goal <text>`, `/goal gate add <cmd>` | Not documented | Gates are shell commands that must exit 0 before the goal can complete, which maps directly onto command checks. Default 20 turns (`goals.max_turns`). Not available over ACP. |
+| Gemini CLI | None found | | `exec` fallback loop |
+| aider | None found | | `exec` fallback loop; `--test-cmd`/`--auto-test` covers command checks |
+| opencode | Community plugins only; native support unconfirmed | | `exec` fallback loop |
+| cursor-agent | Reported, not confirmed | | `exec` fallback loop until confirmed |
+
+Sources: Claude Code, Codex and Hermes rows are from each project's own docs
+(December 2026). The rest could not be confirmed and need a check before Phase 5.
+
+### The fallback loop
+
+For an agent with no goal feature, `exec` does the same job from outside: invoke
+the agent, run the condition's commands, and re-invoke with the failures until
+they pass or the turn limit is reached. It only handles command checks; a
+condition that needs judgment is left to the code gate.
 
 ## Guards
 
-- **The agent does not grade its own work.** Command criteria are run by `exec`,
-  not reported by the agent. A question criterion is judged by a fresh agent
-  invocation that sees only the goal and the diff, not the working session.
-- **The goal is locked once approved.** `exec` records a hash of the goal file
-  and of every test file a criterion names. A change to any of them goes into the
+- **`exec` verifies a "met" verdict.** The agent's goal evaluator reads the
+  transcript and cannot run anything. When a goal run ends as met, `exec` runs the
+  condition's commands itself before it calls the reviewer. A mismatch sends the
+  agent back with the real output.
+- **The goal is locked once approved.** `exec` records a hash of the condition
+  and of every test file it names. A change to any of them goes into the
   decisions brief.
-- **There is a round budget.** Default 5 rounds of stage 6. When it runs out,
-  `exec` asks the reviewer with `prereview ask`: keep going, change the goal, or
-  abandon.
+- **Every goal run is bounded.** The condition always carries a turn limit
+  (default 20), and `exec` enforces a wall-clock timeout on the process. When a
+  run ends unmet, `exec` asks the reviewer with `prereview ask`: keep going,
+  change the goal, or abandon.
 - **Merge needs a tap by default.** `--auto-merge` skips stage 13 and uses
   GitHub's own auto-merge, so branch protection still applies.
 - **Other people's comments go through the reviewer.** The agent never acts on an
@@ -89,12 +125,13 @@ the review. It lists what only a human can rule on:
 
 - tests the agent edited, loosened, skipped or deleted;
 - lint or type-check suppressions it added;
-- changes to the goal file or to a file a criterion names;
+- changes to the goal or to a test file the condition names;
 - changed lines no test executes (needs a coverage run; later phase);
-- failures the agent could not resolve, as a question with options.
+- a goal that ended unmet or "impossible", with the evaluator's reason, as a
+  question with options.
 
 Lint output and test failures the agent can fix are never shown. They are fixed
-in stage 6 before the reviewer is called.
+inside the goal run before the reviewer is called.
 
 ## What exists and what is new
 
@@ -106,12 +143,12 @@ Checked against the code on this branch.
 | Approval signal | `end` event with `"approved": true` | **Approve and end** stops the server, so `exec` starts a new session per gate |
 | Agent asks a question | `prereview ask` appends to `questions.jsonl` | Not in the event log; `exec` must watch the file to notify |
 | Agent reports "done" | `prereview status` writes `llm-status.json` | Not in the event log; `exec` must watch the file to notify |
-| Reviewer comments reach the agent | `snapshot` events | `exec` re-invokes the agent once per batch, which gives every agent multi-round reviews, not only Claude Code |
+| Reviewer comments reach the agent | `snapshot` events | `exec` starts one goal run per batch, which gives every agent multi-round reviews, not only Claude Code |
 | Import remote comments | `prereview import` | Anchors by quoted text for docs; a pull request's line comments need `from_line`/`to_line`/`side` in the payload |
-| Judges | `prereview judge`, one rubric per file | A goal criterion is judged per change, not per file |
+| Work until a condition holds | The agent's own `/goal` (Claude Code, Codex, Hermes) | `exec` only formats the condition and reads the outcome; fallback loop for the rest |
 | Headless agent run | None | New: one spawner per client, extending `clientTargets()` in `clients.go` |
 | Notifications | None | New: `--notify <webhook>` |
-| Run state and resume | None | New: `<STORE>/exec.json` (stage, branch, pull request number, round, hashes) |
+| Run state and resume | None | New: `<STORE>/exec.json` (stage, branch, pull request number, agent session id, hashes) |
 | GitHub: pull request, CI status, comments, merge | None | New: through the `gh` CLI, polled |
 | Decisions brief | None | New |
 
@@ -123,9 +160,13 @@ Checked against the code on this branch.
 - **Sessions are opened on demand.** Between judgment points no server runs.
   `exec` starts `prereview --agent` on the right target (the goal file, the plan
   file, the worktree) and stops when the `end` event arrives.
-- **`exec` owns the loop.** It blocks on `watch`, and for each batch of comments
-  it invokes the agent headless with the batch and the protocol instructions. The
-  agent is never asked to block on a stream.
+- **The agent owns the work loop; `exec` owns the review loop.** Inside a goal
+  run the agent's goal feature decides when to stop. Between runs `exec` blocks
+  on `watch`, and each batch of comments becomes the next goal run. The agent is
+  never asked to block on a stream.
+- **One driver per agent**, with two methods: start a goal run with a condition,
+  and report how it ended (met, unmet, impossible, error). The Claude Code driver
+  reads `--output-format stream-json`; the fallback driver wraps the loop above.
 - **One worktree per run**, on a branch named from the goal, so several runs can
   go in parallel and the reviewer's own checkout is untouched.
 - **The notifier is one function**: stage, a one-line summary, the review URL.
@@ -138,23 +179,23 @@ Checked against the code on this branch.
 - [ ] `exec` verb, prompt or URL input, URL fetch for GitHub issues
 - [ ] `exec.json` state file and the stage machine
 - [ ] Worktree and branch per run
-- [ ] Headless Claude Code spawner
-- [ ] Goal gate: agent drafts `goal.md`, session on it, approve
+- [ ] Claude Code driver: `claude -p "/goal …"`, outcome parsed from `stream-json`
+- [ ] Goal gate: agent drafts the condition, session on `goal.md`, approve
 - [ ] Plan gate, with `--no-plan`
-- [ ] Code gate: session on the worktree, `exec`-owned comment loop
+- [ ] Code gate: session on the worktree, one goal run per comment batch
 - [ ] `--notify <webhook>`; watch `questions.jsonl` and `llm-status.json`
 - [ ] Commit, push, open the pull request
 
-### Phase 2 — the drive loop
-- [ ] Parse criteria from `goal.md`; run command criteria
-- [ ] Per-change judge for question criteria, in a fresh agent invocation
-- [ ] Round budget and the out-of-budget question
-- [ ] Goal and named-test hashes
+### Phase 2 — goal guards
+- [ ] Extract the condition's commands; re-run them after a "met" verdict
+- [ ] Turn limit in every condition, process timeout, the unmet-goal question
+- [ ] Condition and named-test hashes
+- [ ] Session id in `exec.json`, so `--resume` restores an active goal
 
 ### Phase 3 — the decisions brief
 - [ ] Detect edited, skipped and deleted tests, and added suppressions
 - [ ] File the brief as annotations at the top of the review
-- [ ] Re-check criteria after every fix
+- [ ] Carry the original condition into every later goal run
 
 ### Phase 4 — pull request to merge
 - [ ] `--resume`
@@ -164,7 +205,8 @@ Checked against the code on this branch.
 - [ ] Merge gate, `--auto-merge`, branch and worktree cleanup
 
 ### Phase 5 — reach
-- [ ] Spawners for Codex, Gemini, opencode, aider, cursor-agent
+- [ ] Codex and Hermes drivers on their native `/goal` (confirm headless support first)
+- [ ] Fallback-loop driver for Gemini, aider, opencode, cursor-agent
 - [ ] Coverage of changed lines in the brief
 - [ ] Other URL kinds (Google Docs, Linear, plain web pages)
 
@@ -182,17 +224,22 @@ Checked against the code on this branch.
 
 ## Risks
 
-- **Cost.** A drive loop on an unreachable goal spends money. The round budget is
-  the only limit in this plan; a spend limit would need usage data from each
-  agent CLI.
+- **Cost.** A goal run on an unreachable condition spends money, and Claude
+  Code's turn clause is advice to the evaluator, not a hard cap. The process
+  timeout is the hard limit; a spend limit would need usage data from each CLI.
+- **The goal feature is not ours.** Its syntax, limits and output format belong
+  to each agent and can change between versions. Each driver should check the
+  CLI version at start and fail with a clear message. In Claude Code, `/goal` is
+  off when hooks are disabled by managed settings.
 - **Headless agents differ.** Flags, permission models and exit behaviour vary by
   CLI and change between versions. Phase 1 is Claude Code only for that reason.
 - **Unattended permissions.** A headless agent that can run any command in a
   worktree is a wider grant than an interactive one. The spawner should pass each
-  CLI's narrowest workable permission mode; which mode that is has not been
-  checked.
-- **Self-grading.** A fresh judge invocation is still the same model family as
-  the worker. The code gate is the real check; the judge only saves round trips.
+  CLI's narrowest workable permission mode. Claude Code's docs name
+  `--permission-mode auto` for unattended runs; the others have not been checked.
+- **A transcript-only evaluator can be wrong.** It sees what the agent printed,
+  not the repo. `exec` re-running the commands covers command checks; anything
+  else in the condition is only really checked at the code gate.
 - **Long waits.** A run parked on a teammate's review holds a worktree and a
   branch. `exec` needs a `list` and an `abandon` before Phase 4 ships.
 - **Notification content.** A webhook body leaves the machine. It should carry
