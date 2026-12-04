@@ -319,6 +319,10 @@ type PrereviewState struct {
 	// be edited (too large, not text).
 	Editing       bool     `json:"editing" lvt:"persist"`
 	EditIDs       []string `json:"-"`
+	// EditTexts are the buffer's line texts, beside EditIDs. The edit view shows
+	// these: an edit op applies to the buffer, so the rows must mirror it even
+	// when the diff on screen is a moment behind the file.
+	EditTexts []string `json:"-"`
 	EditOffReason string   `json:"-"`
 	// ViewMid is the source line at the middle of the viewport, from the last
 	// viewport report, with the file it belongs to. A switch between Reviewing

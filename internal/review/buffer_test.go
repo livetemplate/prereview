@@ -28,7 +28,7 @@ func TestBuffer_ApplyKeepsIDs(t *testing.T) {
 	if got := bufferIDs(b); got != "s1,s2,s3" {
 		t.Fatalf("ids: %s", got)
 	}
-	err = b.Apply([]EditOp{
+	_, err = b.Apply([]EditOp{
 		{Seq: 1, Set: "s2", Text: "TWO"},
 		{Seq: 2, Insert: []NewLine{{ID: "t-1", Text: "new a"}, {ID: "t-2", Text: ""}}, After: "s1"},
 		{Seq: 3, Insert: []NewLine{{ID: "t-3", Text: "top"}}},
@@ -80,7 +80,7 @@ func TestBuffer_ApplyUnknownID(t *testing.T) {
 		"half a batch": {[]EditOp{{Set: "s1", Text: "CHANGED"}, {Set: "nope", Text: "x"}}, ErrUnknownLineID},
 	}
 	for name, tc := range cases {
-		if err := b.Apply(tc.ops); !errors.Is(err, tc.want) {
+		if _, err := b.Apply(tc.ops); !errors.Is(err, tc.want) {
 			t.Errorf("%s: want %v, got %v", name, tc.want, err)
 		}
 		if got := string(b.Bytes()); got != "one\ntwo\n" {
@@ -88,7 +88,7 @@ func TestBuffer_ApplyUnknownID(t *testing.T) {
 		}
 	}
 	// Removing every line leaves one empty line, as an empty editor has.
-	if err := b.Apply([]EditOp{{Remove: []string{"s1", "s2"}}}); err != nil || len(b.Lines()) != 1 || string(b.Bytes()) != "\n" {
+	if _, err := b.Apply([]EditOp{{Remove: []string{"s1", "s2"}}}); err != nil || len(b.Lines()) != 1 || string(b.Bytes()) != "\n" {
 		t.Fatalf("remove all: err=%v lines=%d bytes=%q", err, len(b.Lines()), b.Bytes())
 	}
 }
@@ -101,7 +101,7 @@ func TestBuffer_AtomicWrite(t *testing.T) {
 	}
 	b, _ := NewFileBuffer([]byte("echo one\n"), "s")
 	before := b.Hash()
-	if err := b.Apply([]EditOp{{Set: "s1", Text: "echo two"}}); err != nil {
+	if _, err := b.Apply([]EditOp{{Set: "s1", Text: "echo two"}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := b.WriteFile(path); err != nil {
@@ -161,13 +161,62 @@ func TestWatch_OwnWriteNoRefresh(t *testing.T) {
 		t.Fatal("PendingRefresh set for the server's own write")
 	}
 
-	// Another writer changes the file: the notice comes back, and the stale
-	// buffer is dropped, so an op against its ids fails and overwrites nothing.
+	// Another writer changes the same line, and the reviewer's next edit still
+	// says what it last saw there ("typed"). The reviewer's text wins, and the
+	// other writer's text is kept as a clash card: nothing is lost.
 	h.edit("agent text")
 	h.waitFor("the foreign edit to nudge", 2*time.Second, func() bool { return h.c.reviewedGen.Load() == 1 })
-	_, err = h.c.Edit(state, editCtx("doc.md", map[string]any{"seq": 8, "set": "b1-1", "text": "typed again"}))
-	if data, _ := os.ReadFile(h.doc); string(data) != "agent text" || !errors.Is(err, ErrUnknownLineID) {
-		t.Fatalf("a stale edit overwrote the other writer: %q (err=%v)", data, err)
+	state, err = h.c.Edit(state, editCtx("doc.md", map[string]any{"seq": 8, "set": "b1-1", "text": "typed again", "was": "typed"}))
+	if data, _ := os.ReadFile(h.doc); err != nil || string(data) != "typed again" {
+		t.Fatalf("the reviewer's text did not win: %q (err=%v)", data, err)
+	}
+	var card *Suggestion
+	for i := range state.Suggestions {
+		if state.Suggestions[i].Origin == suggestionOriginClash {
+			card = &state.Suggestions[i]
+		}
+	}
+	if card == nil || card.OriginalText != "typed again" || card.ProposedText != "agent text" || card.FromLine != 1 || card.ToLine != 1 {
+		t.Fatalf("clash card: %+v (of %d suggestions)", card, len(state.Suggestions))
+	}
+
+	// "Use the text from disk" puts the other writer's line back and closes the card.
+	state, err = h.c.UseDiskText(state, livetemplate.NewContext(context.TODO(), "useDiskText", map[string]any{"id": card.ID}))
+	if data, _ := os.ReadFile(h.doc); err != nil || string(data) != "agent text" {
+		t.Fatalf("use disk text: %q (err=%v)", data, err)
+	}
+	if len(state.Hidden) != 1 {
+		t.Fatalf("the taken card is not hidden: %+v", state.Hidden)
+	}
+}
+
+func TestBuffer_Clash(t *testing.T) {
+	str := func(s string) *string { return &s }
+	b, _ := NewFileBuffer([]byte("one\ntwo\nthree\nfour\n"), "s")
+	// Another writer rewrites "two" and drops "three".
+	if err := b.Sync("f.md", []byte("one\nTWO by agent\nfour\n")); err != nil {
+		t.Fatal(err)
+	}
+	clashes, err := b.Apply([]EditOp{
+		{Set: "s2", Text: "two by me", Was: str("two")},     // both changed it
+		{Set: "s3", Text: "three by me", Was: str("three")}, // the disk dropped it
+		{Set: "s4", Text: "FOUR", Was: str("four")},         // only the reviewer changed it
+		{Set: "s1", Text: "one", Was: str("stale")},         // same text as the buffer: nothing to report
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The reviewer's text is all there, and the dropped line is back in its place.
+	if got := string(b.Bytes()); got != "one\ntwo by me\nthree by me\nFOUR\n" {
+		t.Fatalf("bytes: %q", got)
+	}
+	want := []Clash{{ID: "s2", Theirs: "TWO by agent"}, {ID: "s3", Removed: true}}
+	if len(clashes) != 2 || clashes[0] != want[0] || clashes[1] != want[1] {
+		t.Fatalf("clashes: %+v, want %+v", clashes, want)
+	}
+	// With no Was the op is an older client's: applied, with nothing reported.
+	if clashes, err := b.Apply([]EditOp{{Set: "s2", Text: "again"}}); err != nil || len(clashes) != 0 {
+		t.Fatalf("no Was: clashes=%v err=%v", clashes, err)
 	}
 }
 
@@ -188,5 +237,57 @@ func TestEdit_RefusesOtherFiles(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(h.doc); string(data) != "v0" {
 		t.Fatalf("file changed: %q", data)
+	}
+}
+
+func TestBuffer_SyncKeepsIDs(t *testing.T) {
+	b, _ := NewFileBuffer([]byte("one\ntwo\nthree\nfour\nfive\n"), "s")
+	// Another writer rewrites "two", drops "four", and adds a line at each end.
+	disk := "zero\none\nTWO\nthree\nfive\nsix\n"
+	if err := b.Sync("f.md", []byte(disk)); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(b.Bytes()); got != disk {
+		t.Fatalf("bytes after sync: %q", got)
+	}
+	if b.Hash() != hashBytes([]byte(disk)) {
+		t.Fatal("hash is not the disk's")
+	}
+	// s1 one, s2 two (changed in place), s3 three, s5 five keep their ids; the
+	// two new lines get ids no line had before.
+	if got := bufferIDs(b); got != "s6,s1,s2,s3,s5,s7" {
+		t.Fatalf("ids after sync: %s", got)
+	}
+	// A later edit by id still lands on the right line.
+	if _, err := b.Apply([]EditOp{{Set: "s3", Text: "THREE"}}); err != nil || string(b.Bytes()) != "zero\none\nTWO\nTHREE\nfive\nsix\n" {
+		t.Fatalf("apply after sync: %v %q", err, b.Bytes())
+	}
+
+	for name, tc := range map[string][2]string{
+		"same content":       {"a\nb\n", "a\nb\n"},
+		"emptied":            {"a\nb\n", ""},
+		"from empty":         {"", "a\nb\n"},
+		"final newline gone": {"a\nb\n", "a\nb"},
+		"to CRLF":            {"a\nb\n", "a\r\nb\r\n"},
+		"all new":            {"a\nb\n", "x\ny\nz\n"},
+	} {
+		b, _ := NewFileBuffer([]byte(tc[0]), "s")
+		if err := b.Sync("f.md", []byte(tc[1])); err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if got := string(b.Bytes()); got != tc[1] {
+			t.Errorf("%s: bytes %q, want %q", name, got, tc[1])
+		}
+		seen := map[string]bool{}
+		for _, l := range b.Lines() {
+			if seen[l.ID] || l.ID == "" {
+				t.Errorf("%s: id %q is empty or used twice", name, l.ID)
+			}
+			seen[l.ID] = true
+		}
+	}
+	if err := b.Sync("f.md", []byte("a\x00b")); !errors.Is(err, ErrNotEditable) {
+		t.Errorf("binary content: want ErrNotEditable, got %v", err)
 	}
 }

@@ -26,6 +26,9 @@ export interface EditOp {
   seq: number;
   set?: string;
   text?: string;
+  /** What the editor last saw the server hold for the line: lets the server
+   *  tell that another writer changed it in between. */
+  was?: string;
   insert?: { id: string; text: string }[];
   after?: string;
   remove?: string[];
@@ -112,9 +115,18 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   const undoStack: Snapshot[] = [];
   const redoStack: Snapshot[] = [];
   let lastTyped = { at: 0, id: "" };
+  // Where the browser was asked to insert the text of the input under way.
+  let intended: Point | null = null;
+  // The text the server holds for each line, as far as this editor knows: what
+  // it rendered, or what the editor last sent.
+  const serverText = new Map<string, string>();
+  // One undo step per render that changes text the reviewer did not type, so
+  // Undo also takes back another writer's change.
+  let serverChangeNoted = false;
 
   const rows = (): HTMLElement[] =>
     Array.from(host.querySelectorAll<HTMLElement>(":scope > .line-row"));
+  for (const row of rows()) serverText.set(idOf(row), textOf(row));
 
   function makeRow(id: string, text: string): HTMLElement {
     const row = document.createElement("div");
@@ -322,7 +334,10 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       const close = () => {
         if (!run.length) return;
         ops.push({ seq: ++seq, insert: run, after });
-        for (const line of run) inflight.set(line.id, seq);
+        for (const line of run) {
+          inflight.set(line.id, seq);
+          serverText.set(line.id, line.text);
+        }
         structSeq = seq;
         run = [];
       };
@@ -344,7 +359,10 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       for (const id of dirty) {
         const row = byId.get(id);
         if (!row) continue;
-        ops.push({ seq: ++seq, set: id, text: textOf(row) });
+        const text = textOf(row);
+        const was = serverText.get(id);
+        ops.push(was === undefined ? { seq: ++seq, set: id, text } : { seq: ++seq, set: id, text, was });
+        serverText.set(id, text);
         inflight.set(id, seq);
       }
       dirty.clear();
@@ -426,20 +444,46 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       return typed(a.i, all);
     }
     if (spans) return structural(e, a, b, e.data ?? "");
-    typed(a.i, all);
+    typed(a.i, all, rg.collapsed ? a.col : -1);
   }
 
   // The browser is about to change the text of one line. A run of typing in
   // one line is one undo step.
-  function typed(i: number, all: HTMLElement[]): void {
+  function typed(i: number, all: HTMLElement[], col = -1): void {
     const id = idOf(all[i]);
+    intended = col >= 0 ? { id, col } : null;
     const now = Date.now();
     if (lastTyped.id !== id || now - lastTyped.at > TYPING_RUN_MS) pushUndo();
     lastTyped = { at: now, id };
   }
 
+  // The browser sometimes puts typed text in a new node beside a line's text
+  // element, at the start of the row, although the caret was inside the text
+  // (seen in Chrome, for a line that is one plain text node). Text there is in
+  // no line, so it would never reach the file. Put it into the line at the
+  // column the typing was aimed at (intended, from beforeinput), or in document
+  // order when that is not known.
+  function foldStrayText(row: HTMLElement): void {
+    const stray = Array.from(row.childNodes).filter(
+      (n) => !(n instanceof HTMLElement && n.matches(".gutter, .content, .edit-cards"))
+    );
+    if (!stray.length) return;
+    const strayText = stray.map((n) => n.textContent ?? "").join("");
+    const own = textOf(row);
+    let col = stray[0].compareDocumentPosition(contentOf(row)) & Node.DOCUMENT_POSITION_FOLLOWING ? 0 : own.length;
+    if (intended && intended.id === idOf(row)) col = Math.min(intended.col, own.length);
+    for (const n of stray) n.remove();
+    setText(row, own.slice(0, col) + strayText + own.slice(col));
+    setCaret(row, col + strayText.length);
+  }
+
   function onInput(e: Event): void {
     if (!ownEvent(e)) return;
+    const focus = document.getSelection()?.focusNode;
+    const at = focus instanceof Element ? focus : focus?.parentElement;
+    const row = at?.closest<HTMLElement>(".line-row");
+    if (row && row.parentElement === host) foldStrayText(row);
+    intended = null;
     const c = caret();
     if (c) dirty.add(c.id);
     schedule();
@@ -459,9 +503,17 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   function onBeforeUpdate(e: Event): void {
     const from = e.target as HTMLElement;
     const to = (e as CustomEvent<{ to: HTMLElement }>).detail.to;
+    // The render may replace or move the nodes the selection points into. Keep
+    // the selection as ids and columns, from the first event of the render (the
+    // host's, in a full morph: a row moved later has already lost it); sync()
+    // puts it back if it moved.
+    if (!selectionToRestore) selectionToRestore = savedSelection();
     if (from === host) {
       settle(Number(to.getAttribute("data-ack") ?? 0));
-      if (!structurePending()) return;
+      if (!structurePending()) {
+        if (to.querySelectorAll(":scope > .line-row").length !== rows().length) noteServerChange();
+        return;
+      }
       const theirs = Array.from(to.querySelectorAll(":scope > .line-row")).map(idOf);
       const ours = rows().map(idOf);
       if (theirs.length !== ours.length || theirs.some((id, k) => id !== ours[k])) e.preventDefault();
@@ -478,14 +530,21 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     } else if (rowPending(id)) {
       e.preventDefault();
       return;
+    } else {
+      noteServerChange();
     }
+    serverText.set(id, incoming);
     if (composingHere) {
       e.preventDefault(); // a render under a composition cancels it
       return;
     }
-    // The render may replace the nodes the selection points into. Keep the
-    // selection as ids and columns; sync() puts it back if it moved.
-    if (!selectionToRestore) selectionToRestore = savedSelection();
+  }
+
+  function noteServerChange(): void {
+    if (serverChangeNoted) return;
+    serverChangeNoted = true;
+    pushUndo();
+    lastTyped = { at: 0, id: "" }; // typing after it is a new undo step
   }
 
   const onCompositionStart = (e: Event) => ownEvent(e) && (composing = true);
@@ -506,6 +565,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     updateSend: (next) => (send = next),
     // Runs after every render: put the caret back in a row the render replaced.
     sync: () => {
+      serverChangeNoted = false;
       settle(Number(host.getAttribute("data-ack") ?? 0));
       const want = selectionToRestore;
       selectionToRestore = null;

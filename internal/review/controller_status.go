@@ -274,6 +274,15 @@ func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livete
 	// re-anchors. Placed after the switch so a raw edit surfaces even when the
 	// agent never wrote a status — but never while working, so the suppression
 	// above holds (the done that ends the batch re-arms it).
+	// #304: the open editor takes another writer's change at once, with no
+	// notice to tap: the buffer syncs by line id, so the caret and the undo
+	// history stay. The settled-edit nudge below is then already answered.
+	if state.ShowEdit() {
+		if c.editFileMoved(&state) {
+			c.reloadLiveDiff(&state)
+		}
+		state.SeenReviewedGen = c.reviewedGen.Load()
+	}
 	if c.reviewedGen.Load() != state.SeenReviewedGen && state.LLMState != LLMStateWorking {
 		state.PendingRefresh = true
 	}

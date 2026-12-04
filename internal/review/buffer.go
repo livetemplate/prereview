@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/livetemplate/prereview/gitdiff"
 	"github.com/livetemplate/prereview/internal/library"
 )
 
@@ -46,9 +47,22 @@ type EditOp struct {
 	Seq    int       `json:"seq"`
 	Set    string    `json:"set,omitempty"`
 	Text   string    `json:"text,omitempty"`
+	// Was is the text the editor last saw the server hold for the line it
+	// sets. When the buffer holds something else, another writer changed the
+	// line in between: the reviewer's text wins, and Apply reports a Clash.
+	Was *string `json:"was,omitempty"`
 	Insert []NewLine `json:"insert,omitempty"`
 	After  string    `json:"after,omitempty"`
 	Remove []string  `json:"remove,omitempty"`
+}
+
+// Clash is a line that another writer changed (or removed) on disk while the
+// reviewer changed it too. The reviewer's text is in the buffer; Theirs is what
+// the disk held, so it can be offered back.
+type Clash struct {
+	ID      string
+	Theirs  string
+	Removed bool // the disk had dropped the line; Theirs is then empty
 }
 
 // FileBuffer is the server's copy of a file open in Editing mode: its lines,
@@ -63,6 +77,10 @@ type FileBuffer struct {
 	prefix   string
 	nextID   int
 	hash     string
+	// tombs maps the id of a line the last Sync dropped to the id of the line
+	// that then sat above it ("" for the top). A set op for such a line puts it
+	// back there: text the reviewer was typing is never dropped with the line.
+	tombs map[string]string
 }
 
 // NewFileBuffer splits data into lines and gives each the id "<prefix><n>". The
@@ -122,7 +140,8 @@ func (b *FileBuffer) Bytes() []byte {
 // Apply runs ops in order. It is all-or-nothing: on an error the buffer is as
 // it was, so a batch the server cannot place never half-lands in the file. It
 // builds a new slice and never changes one that Lines returned earlier.
-func (b *FileBuffer) Apply(ops []EditOp) error {
+func (b *FileBuffer) Apply(ops []EditOp) ([]Clash, error) {
+	var clashes []Clash
 	lines := append([]BufferLine(nil), b.lines...)
 	// at maps a line id to its index. A set keeps it valid; an insert or a
 	// remove moves lines, so it is rebuilt after each of those.
@@ -137,12 +156,26 @@ func (b *FileBuffer) Apply(ops []EditOp) error {
 	for _, op := range ops {
 		switch {
 		case op.Set != "":
+			if strings.ContainsAny(op.Text, "\n\r") {
+				return nil, fmt.Errorf("%w: a line break inside line %q", ErrMalformedEdit, op.Set)
+			}
 			i, ok := at[op.Set]
 			if !ok {
-				return fmt.Errorf("%w: set %q", ErrUnknownLineID, op.Set)
+				above, dropped := b.tombs[op.Set]
+				if !dropped {
+					return nil, fmt.Errorf("%w: set %q", ErrUnknownLineID, op.Set)
+				}
+				pos := 0
+				if j, ok := at[above]; ok {
+					pos = j + 1
+				}
+				lines = append(lines[:pos], append([]BufferLine{{ID: op.Set, Text: op.Text}}, lines[pos:]...)...)
+				reindex()
+				clashes = append(clashes, Clash{ID: op.Set, Removed: true})
+				continue
 			}
-			if strings.ContainsAny(op.Text, "\n\r") {
-				return fmt.Errorf("%w: a line break inside line %q", ErrMalformedEdit, op.Set)
+			if op.Was != nil && lines[i].Text != *op.Was && lines[i].Text != op.Text {
+				clashes = append(clashes, Clash{ID: op.Set, Theirs: lines[i].Text})
 			}
 			lines[i].Text = op.Text
 		case len(op.Insert) > 0:
@@ -150,17 +183,17 @@ func (b *FileBuffer) Apply(ops []EditOp) error {
 			if op.After != "" {
 				i, ok := at[op.After]
 				if !ok {
-					return fmt.Errorf("%w: after %q", ErrUnknownLineID, op.After)
+					return nil, fmt.Errorf("%w: after %q", ErrUnknownLineID, op.After)
 				}
 				pos = i + 1
 			}
 			added := make([]BufferLine, len(op.Insert))
 			for k, nl := range op.Insert {
 				if nl.ID == "" || strings.ContainsAny(nl.Text, "\n\r") {
-					return fmt.Errorf("%w: insert %q", ErrMalformedEdit, nl.ID)
+					return nil, fmt.Errorf("%w: insert %q", ErrMalformedEdit, nl.ID)
 				}
 				if _, dup := at[nl.ID]; dup {
-					return fmt.Errorf("%w: %q", ErrDuplicateLine, nl.ID)
+					return nil, fmt.Errorf("%w: %q", ErrDuplicateLine, nl.ID)
 				}
 				at[nl.ID] = -1 // seen in this op; reindex gives it its place
 				added[k] = BufferLine{ID: nl.ID, Text: nl.Text}
@@ -171,7 +204,7 @@ func (b *FileBuffer) Apply(ops []EditOp) error {
 			gone := make(map[string]bool, len(op.Remove))
 			for _, id := range op.Remove {
 				if _, ok := at[id]; !ok || gone[id] {
-					return fmt.Errorf("%w: remove %q", ErrUnknownLineID, id)
+					return nil, fmt.Errorf("%w: remove %q", ErrUnknownLineID, id)
 				}
 				gone[id] = true
 			}
@@ -184,14 +217,14 @@ func (b *FileBuffer) Apply(ops []EditOp) error {
 			lines = kept
 			reindex()
 		default:
-			return errEmptyOperation
+			return nil, errEmptyOperation
 		}
 	}
 	if len(lines) == 0 { // a file always has one line, as an empty editor does
 		lines = []BufferLine{{ID: b.newID()}}
 	}
 	b.lines = lines
-	return nil
+	return clashes, nil
 }
 
 // WriteFile writes the buffer to path through a temporary file and a rename, so
@@ -209,4 +242,70 @@ func (b *FileBuffer) WriteFile(path string) error {
 func hashBytes(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
+}
+
+// Sync brings the buffer in step with content another writer put on disk
+// (#304). A line that did not change keeps its id, and a line changed in place
+// keeps it too, so the editor updates that row and a comment stays on it. Only
+// a line that is new on disk gets a new id. path is used for the diff's
+// labels alone.
+func (b *FileBuffer) Sync(path string, data []byte) error {
+	next, err := NewFileBuffer(data, b.prefix)
+	if err != nil {
+		return err
+	}
+	diff := gitdiff.DiffContentsNoHighlight(path, b.Bytes(), data)
+	lines := make([]BufferLine, 0, len(next.lines))
+	// spare holds the ids of lines the disk dropped in the current run of
+	// changes; the lines the disk added in the same run take them in order.
+	var spare []string
+	for _, l := range diff.Lines {
+		switch l.Kind {
+		case "del":
+			if l.OldNum >= 1 && l.OldNum <= len(b.lines) {
+				spare = append(spare, b.lines[l.OldNum-1].ID)
+			}
+			continue
+		case "add":
+			id := ""
+			if len(spare) > 0 {
+				id, spare = spare[0], spare[1:]
+			} else {
+				id = b.newID()
+			}
+			lines = append(lines, BufferLine{ID: id})
+		default:
+			spare = nil
+			if l.OldNum < 1 || l.OldNum > len(b.lines) {
+				return fmt.Errorf("sync %s: the diff names old line %d of %d", path, l.OldNum, len(b.lines))
+			}
+			lines = append(lines, BufferLine{ID: b.lines[l.OldNum-1].ID})
+		}
+	}
+	if len(data) == 0 && len(lines) == 0 {
+		// An emptied file has no line in the diff and one (empty) in the buffer.
+		lines = []BufferLine{{ID: b.lines[0].ID}}
+	}
+	// The diff decides which id a line gets; the text is the disk's own split,
+	// so the buffer holds exactly what Bytes must give back.
+	if len(lines) != len(next.lines) {
+		return fmt.Errorf("sync %s: the diff has %d lines, the file %d", path, len(lines), len(next.lines))
+	}
+	for i := range lines {
+		lines[i].Text = next.lines[i].Text
+	}
+	kept := make(map[string]bool, len(lines))
+	for _, l := range lines {
+		kept[l.ID] = true
+	}
+	tombs, above := map[string]string{}, ""
+	for _, l := range b.lines {
+		if kept[l.ID] {
+			above = l.ID
+		} else {
+			tombs[l.ID] = above
+		}
+	}
+	b.lines, b.eol, b.finalEOL, b.hash, b.tombs = lines, next.eol, next.finalEOL, next.hash, tombs
+	return nil
 }

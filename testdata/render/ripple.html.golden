@@ -991,8 +991,7 @@
   /></svg> suggestion</span> · <small>L2</small> · <form method="POST" class="sg-for"><input type="hidden" name="id" value="c1"><button type="submit" name="jumpToComment" class="sg-for-btn" title="Part of a change your comment asked for: go to it">for your comment</button></form><span class="sg-hide-actions"><form method="POST"><input type="hidden" name="id" value="r1"><button type="submit" name="hideSuggestion" class="sg-hide-btn" title="Hide this suggestion from view">Hide</button></form>
     </span>
   </header><div class="sg-diff is-deletion"><pre class="sg-old">two</pre><p class="sg-del-note">delete — accepting removes L2</p>
-  </div><div class="sg-reply-open"><form method="POST"><input type="hidden" name="id" value="r1"><button type="submit" name="openReply" class="outline">Reply</button></form></div><div class="sg-actions">
-    <form method="POST"><input type="hidden" name="id" value="r1"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
+  </div><div class="sg-reply-open"><form method="POST"><input type="hidden" name="id" value="r1"><button type="submit" name="openReply" class="outline">Reply</button></form></div><div class="sg-actions"><form method="POST"><input type="hidden" name="id" value="r1"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
     <form method="POST"><input type="hidden" name="id" value="r1"><button type="submit" name="rejectSuggestion" class="outline sg-reject-btn">Reject</button></form>
   </div></div></div>
 <div class="code-sentinel" aria-hidden="true"></div></div>
@@ -1020,8 +1019,7 @@
   /></svg> suggestion</span> <small class="sg-group-tag" title="2 alternatives for this text — accepting one auto-rejects the rest">alternative 1 of 2</small> · <small>L3</small> · <form method="POST" class="sg-for"><input type="hidden" name="id" value="c1"><button type="submit" name="jumpToComment" class="sg-for-btn" title="Part of a change your comment asked for: go to it">for your comment</button></form><span class="sg-hide-actions"><form method="POST"><input type="hidden" name="id" value="r2"><button type="submit" name="hideSuggestionGroup" class="sg-hide-btn" title="Hide all 2 alternatives for this text">Hide all</button></form><form method="POST"><input type="hidden" name="id" value="r2"><button type="submit" name="hideSuggestion" class="sg-hide-btn" title="Hide this suggestion from view">Hide</button></form>
     </span>
   </header><div class="sg-diff"><pre class="sg-old">three</pre><pre class="sg-new">3a</pre>
-  </div><div class="sg-reply-open"><form method="POST"><input type="hidden" name="id" value="r2"><button type="submit" name="openReply" class="outline">Reply</button></form></div><div class="sg-actions">
-    <form method="POST"><input type="hidden" name="id" value="r2"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
+  </div><div class="sg-reply-open"><form method="POST"><input type="hidden" name="id" value="r2"><button type="submit" name="openReply" class="outline">Reply</button></form></div><div class="sg-actions"><form method="POST"><input type="hidden" name="id" value="r2"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
     <form method="POST"><input type="hidden" name="id" value="r2"><button type="submit" name="rejectSuggestion" class="outline sg-reject-btn">Reject</button></form>
   </div></div><div class="inline-suggestion is-grouped"
      data-key="sg-r3"
@@ -1035,8 +1033,7 @@
   /></svg> suggestion</span> <small class="sg-group-tag" title="2 alternatives for this text — accepting one auto-rejects the rest">alternative 2 of 2</small> · <small>L3</small> · <form method="POST" class="sg-for"><input type="hidden" name="id" value="c1"><button type="submit" name="jumpToComment" class="sg-for-btn" title="Part of a change your comment asked for: go to it">for your comment</button></form><span class="sg-hide-actions"><form method="POST"><input type="hidden" name="id" value="r3"><button type="submit" name="hideSuggestionGroup" class="sg-hide-btn" title="Hide all 2 alternatives for this text">Hide all</button></form><form method="POST"><input type="hidden" name="id" value="r3"><button type="submit" name="hideSuggestion" class="sg-hide-btn" title="Hide this suggestion from view">Hide</button></form>
     </span>
   </header><div class="sg-diff"><pre class="sg-old">three</pre><pre class="sg-new">3b</pre>
-  </div><div class="sg-reply-open"><form method="POST"><input type="hidden" name="id" value="r3"><button type="submit" name="openReply" class="outline">Reply</button></form></div><div class="sg-actions">
-    <form method="POST"><input type="hidden" name="id" value="r3"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
+  </div><div class="sg-reply-open"><form method="POST"><input type="hidden" name="id" value="r3"><button type="submit" name="openReply" class="outline">Reply</button></form></div><div class="sg-actions"><form method="POST"><input type="hidden" name="id" value="r3"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
     <form method="POST"><input type="hidden" name="id" value="r3"><button type="submit" name="rejectSuggestion" class="outline sg-reject-btn">Reject</button></form>
   </div></div>
 </section>

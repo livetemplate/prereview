@@ -999,8 +999,7 @@
   /></svg> suggestion</span> · <small>L2</small><span class="sg-hide-actions"><form method="POST"><input type="hidden" name="id" value="s1"><button type="submit" name="hideSuggestion" class="sg-hide-btn" title="Hide this suggestion from view">Hide</button></form>
     </span>
   </header><div class="sg-diff"><pre class="sg-old">old</pre><pre class="sg-new">new</pre>
-  </div><div class="sg-reply-open"><form method="POST"><input type="hidden" name="id" value="s1"><button type="submit" name="openReply" class="outline">Reply</button></form></div><div class="sg-actions">
-    <form method="POST"><input type="hidden" name="id" value="s1"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
+  </div><div class="sg-reply-open"><form method="POST"><input type="hidden" name="id" value="s1"><button type="submit" name="openReply" class="outline">Reply</button></form></div><div class="sg-actions"><form method="POST"><input type="hidden" name="id" value="s1"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
     <form method="POST"><input type="hidden" name="id" value="s1"><button type="submit" name="rejectSuggestion" class="outline sg-reject-btn">Reject</button></form>
   </div></div></div>
 <div class="code-sentinel" aria-hidden="true"></div></div>

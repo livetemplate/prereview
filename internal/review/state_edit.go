@@ -22,15 +22,16 @@ type EditLine struct {
 	HasCards bool
 }
 
-// EditLines lists the open file's lines for the edit view. The live diff's
-// new-side lines are the file on disk in order, so line n pairs with the nth
-// buffer id. An empty line renders an empty text element, with no <br>: see
-// setText in handlers/src/editor.ts.
+// EditLines lists the open file's lines for the edit view: the buffer's ids
+// and texts. The highlighted markup comes from the live diff's new-side line
+// with the same number, but only when that line holds the same text; a diff
+// that is a moment behind the file gives plain text for the lines that moved,
+// never another line's text. An empty line renders an empty text element, with
+// no <br>: see setText in handlers/src/editor.ts.
 func (s PrereviewState) EditLines() []EditLine {
-	if !s.Editing || s.CurrentDiff == nil {
+	if !s.Editing || s.CurrentDiff == nil || len(s.EditTexts) != len(s.EditIDs) {
 		return nil
 	}
-	out := make([]EditLine, 0, len(s.EditIDs))
 	comments, suggestions := s.CommentsByEndLine(), s.SuggestionsByEndLine()
 	hasCards := func(n int) bool {
 		for _, c := range comments[n] {
@@ -45,16 +46,21 @@ func (s PrereviewState) EditLines() []EditLine {
 		}
 		return false
 	}
+	marked := make(map[int]template.HTML, len(s.EditIDs))
 	for _, line := range s.CurrentDiff.Lines {
-		if line.Kind == "del" || line.Folded() || len(out) >= len(s.EditIDs) {
+		n := line.NewNum
+		if line.Kind == "del" || line.Folded() || n < 1 || n > len(s.EditTexts) || line.Content != s.EditTexts[n-1] {
 			continue
 		}
-		html := s.markedLineContent(line, nil)
-		n := len(out) + 1
-		out = append(out, EditLine{ID: s.EditIDs[n-1], HTML: html, Num: n, HasCards: hasCards(n)})
+		marked[n] = s.markedLineContent(line, nil)
 	}
-	for len(out) < len(s.EditIDs) { // a file with no text still has one line
-		out = append(out, EditLine{ID: s.EditIDs[len(out)], Num: len(out) + 1})
+	out := make([]EditLine, len(s.EditIDs))
+	for i, id := range s.EditIDs {
+		html, ok := marked[i+1]
+		if !ok {
+			html = template.HTML(template.HTMLEscapeString(s.EditTexts[i]))
+		}
+		out[i] = EditLine{ID: id, HTML: html, Num: i + 1, HasCards: hasCards(i + 1)}
 	}
 	return out
 }

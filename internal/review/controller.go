@@ -164,6 +164,9 @@ type PrereviewController struct {
 	buffers   map[string]*FileBuffer
 	ownWrites map[string]string
 	bufferGen int
+	// bufferFP maps a path to the file's fingerprint when its buffer last read or
+	// wrote it; a match means the buffer is in step with the disk.
+	bufferFP map[string]string
 
 	// presence is the watcher's latest AgentPresence (#194): server-wide, computed
 	// once per tick, copied into each tab by applyAgentCursor.

@@ -489,7 +489,7 @@
      lvt-fx:animate="fade">
   {{if eq $.NavAnchor (printf "sg:%s" .ID)}}<span class="nav-anchor" data-key="nav-{{$.NavSteps}}" lvt-fx:scroll="into-view" aria-hidden="true"></span>{{end}}
   {{- /* sparkle label · group tag · line span · drift status · verdict */ -}}
-  <header><span class="sg-label">{{template "iconSuggestion"}} suggestion</span>
+  <header><span class="sg-label">{{template "iconSuggestion"}} {{if eq .Origin "clash"}}changed on disk{{else}}suggestion{{end}}</span>
     {{- if $g.Total}} <small class="sg-group-tag" title="{{$g.Total}} alternatives for this text — accepting one auto-rejects the rest">alternative {{$g.Index}} of {{$g.Total}}</small>{{end}} · <small>{{.LineSpan}}</small>
     {{- with .For}} · <form method="POST" class="sg-for"><input type="hidden" name="id" value="{{.}}"><button type="submit" name="jumpToComment" class="sg-for-btn" title="Part of a change your comment asked for: go to it">for your comment</button></form>{{end}}
     {{- if .AnchorMoved}} · <small class="moved-badge">moved</small>{{end}}
@@ -553,8 +553,15 @@
   </div>
   {{- else -}}
   <div class="sg-actions">
+    {{- /* #304: a clash card is the server's own. Its text is already whole, so the
+           server writes it; no agent applies it. */ -}}
+    {{if eq .Origin "clash" -}}
+    <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="useDiskText" class="outline sg-accept-btn">Use the text from disk</button></form>
+    <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="dismissClash" class="outline sg-reject-btn">Dismiss</button></form>
+    {{- else -}}
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="rejectSuggestion" class="outline sg-reject-btn">Reject</button></form>
+    {{- end}}
   </div>
   {{- end -}}
   {{- end -}}

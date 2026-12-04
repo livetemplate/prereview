@@ -97,9 +97,15 @@ func (s *editSession) waitDisk(want string) {
 	if string(got) != want {
 		s.t.Fatalf("disk file:\n got %q\nwant %q%s", got, want, s.diag())
 	}
-	if shown := strings.Join(s.lines(), "\n") + "\n"; shown != want {
-		s.t.Fatalf("editor text differs from the disk file:\n editor %q\n   disk %q%s", shown, want, s.diag())
+	// A key the reviewer typed is in the editor before it is on disk. A write the
+	// server made itself (a card's button) reaches the editor one render later.
+	var shown string
+	for end := time.Now().Add(3 * time.Second); time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		if shown = strings.Join(s.lines(), "\n") + "\n"; shown == want {
+			return
+		}
 	}
+	s.t.Fatalf("editor text differs from the disk file:\n editor %q\n   disk %q%s", shown, want, s.diag())
 }
 
 func TestE2E_EditTypeAndSave(t *testing.T) {

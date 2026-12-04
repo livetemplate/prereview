@@ -1,11 +1,14 @@
 package review
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/livetemplate/livetemplate"
 	"github.com/livetemplate/prereview/gitdiff"
@@ -37,7 +40,7 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	if err != nil {
 		return state, fmt.Errorf("edit: %w", err)
 	}
-	pre, post, err := c.applyEdit(full, req.Ops)
+	pre, post, clashes, err := c.applyEdit(full, req.Ops)
 	if err != nil {
 		return state, fmt.Errorf("edit %s: %w", req.Path, err)
 	}
@@ -57,6 +60,12 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 			slog.Warn("edit: persist retracked comments", "err", perr)
 		}
 	}
+	if len(clashes) > 0 {
+		if err := c.recordClashes(req.Path, post, clashes); err != nil {
+			slog.Warn("edit: record clash", "file", req.Path, "err", err)
+		}
+		c.applySuggestions(&state)
+	}
 	// Not reloadLiveDiff: an edit changes no version, so the version list stays.
 	c.showDiff(&state, diff)
 	c.relocateSelected(&state)
@@ -75,6 +84,18 @@ func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 	state.Editing, state.EditEscArmed = on, false
 	c.syncEditing(state)
 	c.keepPlace(state)
+}
+
+// editFileMoved reports whether the file open in the editor is no longer what
+// its buffer last read or wrote.
+func (c *PrereviewController) editFileMoved(state *PrereviewState) bool {
+	full, err := gitdiff.WritableWithin(c.RepoPath, state.SelectedFile)
+	if err != nil {
+		return false
+	}
+	c.editMu.Lock()
+	defer c.editMu.Unlock()
+	return statusFingerprint(full) != c.bufferFP[full]
 }
 
 // keepPlace centers, in the view a mode switch just opened, the source line
@@ -107,7 +128,7 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 		// The editor counts its ops from zero for each file it opens.
 		state.editPath, state.EditAck = path, 0
 	}
-	state.EditIDs, state.EditOffReason = nil, ""
+	state.EditIDs, state.EditTexts, state.EditOffReason = nil, nil, ""
 	if !state.Editing || state.editOffByKind() != "" {
 		return
 	}
@@ -124,8 +145,9 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 		return
 	}
 	state.EditIDs = make([]string, len(buf.Lines()))
+	state.EditTexts = make([]string, len(buf.Lines()))
 	for i, l := range buf.Lines() {
-		state.EditIDs[i] = l.ID
+		state.EditIDs[i], state.EditTexts[i] = l.ID, l.Text
 	}
 }
 
@@ -133,53 +155,212 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 // buffer's lines before and after, for the comments that follow them. editMu covers the
 // write and its own-write record together, so the watcher never sees the new
 // file without the record that explains it.
-func (c *PrereviewController) applyEdit(full string, ops []EditOp) (pre, post []BufferLine, err error) {
+func (c *PrereviewController) applyEdit(full string, ops []EditOp) (pre, post []BufferLine, clashes []Clash, err error) {
 	c.editMu.Lock()
 	defer c.editMu.Unlock()
 	buf, err := c.bufferLocked(full)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	pre = buf.Lines()
-	if err := buf.Apply(ops); err != nil {
-		return nil, nil, err
+	if clashes, err = buf.Apply(ops); err != nil {
+		return nil, nil, nil, err
 	}
+	if err := c.writeBufferLocked(full, buf); err != nil {
+		return nil, nil, nil, err
+	}
+	return pre, buf.Lines(), clashes, nil
+}
+
+// writeBufferLocked writes buf to full and records the write as this server's
+// own, for the watcher and for the next bufferLocked.
+func (c *PrereviewController) writeBufferLocked(full string, buf *FileBuffer) error {
 	if err := buf.WriteFile(full); err != nil {
-		return nil, nil, err
+		return err
 	}
 	if c.ownWrites == nil {
 		c.ownWrites = map[string]string{}
 	}
-	c.ownWrites[full] = statusFingerprint(full)
-	return pre, buf.Lines(), nil
+	fp := statusFingerprint(full)
+	c.ownWrites[full] = fp
+	c.setBufferFP(full, fp)
+	return nil
 }
 
-// bufferLocked returns the buffer for full, reading the file when there is none
-// or when the disk no longer holds what the buffer last wrote. A reload gives
-// every line a new id (bufferGen), so ops against the old ids fail and nothing
-// the other writer did is overwritten.
+func (c *PrereviewController) setBufferFP(full, fp string) {
+	if c.bufferFP == nil {
+		c.bufferFP = map[string]string{}
+	}
+	c.bufferFP[full] = fp
+}
+
+// recordClashes writes one card per run of adjacent clash lines to the
+// suggestions file: the reviewer's text as the original, the disk's text as the
+// proposal. post is the buffer after the edit.
+func (c *PrereviewController) recordClashes(file string, post []BufferLine, clashes []Clash) error {
+	theirs := map[string]Clash{}
+	for _, cl := range clashes {
+		theirs[cl.ID] = cl
+	}
+	var cards []Suggestion
+	for i := 0; i < len(post); i++ {
+		if _, ok := theirs[post[i].ID]; !ok {
+			continue
+		}
+		from := i
+		var mine, disk []string
+		for ; i < len(post); i++ {
+			cl, ok := theirs[post[i].ID]
+			if !ok {
+				break
+			}
+			mine = append(mine, post[i].Text)
+			if !cl.Removed {
+				disk = append(disk, cl.Theirs)
+			}
+		}
+		cards = append(cards, Suggestion{
+			ID: NewSuggestionID(), File: file, FromLine: from + 1, ToLine: i, Side: "new",
+			OriginalText: strings.Join(mine, "\n"), ProposedText: strings.Join(disk, "\n"),
+			Note: "This changed on disk while you typed. Your text is in the file.", Origin: suggestionOriginClash,
+		})
+	}
+	f, err := os.OpenFile(c.suggestionsPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	enc := json.NewEncoder(f)
+	for _, card := range cards {
+		if err := enc.Encode(card); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// suggestionOriginClash marks a card written by recordClashes.
+const suggestionOriginClash = "clash"
+
+// UseDiskText takes the disk's text of a clash card: it replaces the reviewer's
+// lines with it and writes the file at once. It acts only while those lines
+// still hold the text the card shows; the card's button is off otherwise.
+func (c *PrereviewController) UseDiskText(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	sg := state.findSuggestion(ctx.GetString("id"))
+	if sg == nil || sg.Origin != suggestionOriginClash || sg.AnchorOutdated() || sg.File != state.SelectedFile || !state.ShowEdit() {
+		return state, nil
+	}
+	full, err := gitdiff.WritableWithin(c.RepoPath, sg.File)
+	if err != nil {
+		return state, fmt.Errorf("use disk text: %w", err)
+	}
+	if err := c.replaceLines(full, sg.FromLine, sg.ToLine, sg.OriginalText, sg.ProposedText); err != nil {
+		return state, fmt.Errorf("use disk text: %w", err)
+	}
+	c.closeClash(&state, *sg)
+	c.reloadLiveDiff(&state)
+	return state, nil
+}
+
+// DismissClash closes a clash card and keeps the reviewer's text.
+func (c *PrereviewController) DismissClash(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if sg := state.findSuggestion(ctx.GetString("id")); sg != nil && sg.Origin == suggestionOriginClash {
+		c.closeClash(&state, *sg)
+	}
+	return state, nil
+}
+
+// closeClash settles a clash card either way: a reject verdict, so an agent
+// that reads the decisions has nothing to apply, and hidden, so the card
+// leaves the page.
+func (c *PrereviewController) closeClash(state *PrereviewState, sg Suggestion) {
+	c.setDecision(state, sg.ID, verdictReject)
+	c.commitHidden(state, upsertHidden(slices.Clone(state.Hidden), NewHidden(sg)))
+}
+
+// replaceLines swaps lines from..to (1-based) of the buffer for text, if they
+// still hold want, and writes the file. Lines that stay keep their ids.
+func (c *PrereviewController) replaceLines(full string, from, to int, want, text string) error {
+	c.editMu.Lock()
+	defer c.editMu.Unlock()
+	buf, err := c.bufferLocked(full)
+	if err != nil {
+		return err
+	}
+	lines := buf.Lines()
+	if from < 1 || to < from || to > len(lines) {
+		return fmt.Errorf("lines %d-%d are not in the file", from, to)
+	}
+	have := make([]string, 0, to-from+1)
+	for _, l := range lines[from-1 : to] {
+		have = append(have, l.Text)
+	}
+	if strings.Join(have, "\n") != want {
+		return errors.New("the lines changed since the card was made")
+	}
+	var next []string
+	if text != "" {
+		next = strings.Split(text, "\n")
+	}
+	var ops []EditOp
+	old := lines[from-1 : to]
+	for k := 0; k < len(old) && k < len(next); k++ {
+		ops = append(ops, EditOp{Set: old[k].ID, Text: next[k]})
+	}
+	if len(next) > len(old) {
+		added := make([]NewLine, 0, len(next)-len(old))
+		for _, t := range next[len(old):] {
+			added = append(added, NewLine{ID: buf.newID(), Text: t})
+		}
+		ops = append(ops, EditOp{Insert: added, After: old[len(old)-1].ID})
+	}
+	if len(old) > len(next) {
+		var gone []string
+		for _, l := range old[len(next):] {
+			gone = append(gone, l.ID)
+		}
+		ops = append(ops, EditOp{Remove: gone})
+	}
+	if len(ops) == 0 {
+		return nil
+	}
+	if _, err := buf.Apply(ops); err != nil {
+		return err
+	}
+	return c.writeBufferLocked(full, buf)
+}
+
+// bufferLocked returns the buffer for full, in step with the file on disk. A
+// buffer that exists takes another writer's change through Sync, which keeps
+// line ids. A buffer made anew gets a fresh id prefix (bufferGen), so an op
+// against an older buffer's ids can never land on it.
 func (c *PrereviewController) bufferLocked(full string) (*FileBuffer, error) {
 	buf := c.buffers[full]
-	// The file is as this server last wrote it: one stat, no read.
-	if fp := c.ownWrites[full]; buf != nil && fp != "" && fp == statusFingerprint(full) {
+	// The file is as the buffer last read or wrote it: one stat, no read.
+	fp := statusFingerprint(full)
+	if buf != nil && fp != "" && fp == c.bufferFP[full] {
 		return buf, nil
 	}
 	data, err := os.ReadFile(full)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	if buf != nil && buf.Hash() == hashBytes(data) {
-		return buf, nil
+	switch {
+	case buf != nil && buf.Hash() == hashBytes(data):
+	case buf != nil && buf.Sync(full, data) == nil:
+		// Another writer changed the file: its lines are in, and every line that
+		// is still there kept its id.
+	default:
+		c.bufferGen++
+		if buf, err = NewFileBuffer(data, "b"+strconv.Itoa(c.bufferGen)+"-"); err != nil {
+			return nil, err
+		}
+		if c.buffers == nil {
+			c.buffers = map[string]*FileBuffer{}
+		}
+		c.buffers[full] = buf
 	}
-	c.bufferGen++
-	buf, err = NewFileBuffer(data, "b"+strconv.Itoa(c.bufferGen)+"-")
-	if err != nil {
-		return nil, err
-	}
-	if c.buffers == nil {
-		c.buffers = map[string]*FileBuffer{}
-	}
-	c.buffers[full] = buf
+	c.setBufferFP(full, fp)
 	return buf, nil
 }
 

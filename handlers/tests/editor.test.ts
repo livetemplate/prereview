@@ -92,7 +92,7 @@ describe("lvt-fx:editor", () => {
         path: "doc.md",
         ops: [
           { seq: 1, insert: [{ id: newId, text: " world" }], after: "s1" },
-          { seq: 2, set: "s1", text: "hello" },
+          { seq: 2, set: "s1", text: "hello", was: "hello world" },
         ],
       },
     });
@@ -116,7 +116,7 @@ describe("lvt-fx:editor", () => {
     expect(texts(host)).toEqual(["onetwo", "three"]);
     expect(sent[0].data.ops).toEqual([
       { seq: 1, remove: ["s2"] },
-      { seq: 2, set: "s1", text: "onetwo" },
+      { seq: 2, set: "s1", text: "onetwo", was: "one" },
     ]);
     expect(document.getSelection()!.focusOffset).toBe(3);
   });
@@ -143,7 +143,7 @@ describe("lvt-fx:editor", () => {
     expect(texts(host)).toEqual(["alma", "delta"]);
     expect(sent[0].data.ops).toEqual([
       { seq: 1, remove: ["s2", "s3"] },
-      { seq: 2, set: "s1", text: "alma" },
+      { seq: 2, set: "s1", text: "alma", was: "alpha" },
     ]);
   });
 
@@ -156,7 +156,7 @@ describe("lvt-fx:editor", () => {
     const [insert, set] = sent[0].data.ops;
     expect(insert.insert!.map((l) => l.text)).toEqual(["B", "Cend"]);
     expect(insert.after).toBe("s1");
-    expect(set).toEqual({ seq: 2, set: "s1", text: "start A" });
+    expect(set).toEqual({ seq: 2, set: "s1", text: "start A", was: "start end" });
   });
 
   it("sends typed text after the quiet period, as one set per line", () => {
@@ -168,7 +168,7 @@ describe("lvt-fx:editor", () => {
     expect(sent).toHaveLength(0);
     jest.advanceTimersByTime(1);
     expect(sent).toHaveLength(1);
-    expect(sent[0].data.ops).toEqual([{ seq: 1, set: "s1", text: "abxy" }]);
+    expect(sent[0].data.ops).toEqual([{ seq: 1, set: "s1", text: "abxy", was: "ab" }]);
   });
 
   it("sends at once when the editor loses focus", () => {
@@ -183,6 +183,27 @@ describe("lvt-fx:editor", () => {
     type(host, 0, 2, "x");
     host.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(sent).toHaveLength(1);
+  });
+
+  it("folds text the browser typed beside a line's text back into the line", () => {
+    const { host, sent } = mount(["hello world"]);
+    const row = rowsOf(host)[0];
+    // What Chrome was seen to do: the caret is inside the text, but the
+    // character lands in a new text node at the start of the row.
+    select(host, 0, 5);
+    input(host, "insertText", { data: "!" });
+    const stray = document.createTextNode("!");
+    row.prepend(stray);
+    const sel = document.getSelection()!;
+    sel.setBaseAndExtent(stray, 1, stray, 1);
+    host.dispatchEvent(new InputEvent("input", { inputType: "insertText", bubbles: true }));
+    // It goes where the typing was aimed, not where the browser put it.
+    expect(texts(host)).toEqual(["hello! world"]);
+    expect(Array.from(row.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE)).toHaveLength(0);
+    expect(sel.focusNode!.parentElement!.classList.contains("content")).toBe(true);
+    expect(sel.focusOffset).toBe(6);
+    jest.advanceTimersByTime(150);
+    expect(sent[0].data.ops).toEqual([{ seq: 1, set: "s1", text: "hello! world", was: "hello world" }]);
   });
 
   it("leaves typing in a card's own input alone", () => {
@@ -222,7 +243,7 @@ describe("lvt-fx:editor", () => {
     expect(texts(host)).toEqual(["hello world"]);
     expect(sent[1].data.ops).toEqual([
       { seq: 3, remove: [newId] },
-      { seq: 4, set: "s1", text: "hello world" },
+      { seq: 4, set: "s1", text: "hello world", was: "hello" },
     ]);
     host.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
     expect(texts(host)).toEqual(["hello", " world"]);
@@ -237,6 +258,18 @@ describe("lvt-fx:editor", () => {
     type(host, 0, 3, "y");
     input(host, "historyUndo");
     expect(texts(host)).toEqual(["ab"]);
+  });
+
+  it("makes another writer's change one undo step", () => {
+    const { host, sent } = mount(["ab", "cd"]);
+    // A render changes a row the reviewer has no pending text for.
+    const row = rowsOf(host)[1];
+    expect(guard(row, serverRow("s2", "changed by the agent"))).toBe(true);
+    row.querySelector(".content")!.textContent = "changed by the agent";
+    host.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(texts(host)).toEqual(["ab", "cd"]);
+    // The undo goes to the server as an edit that knows what was there.
+    expect(sent[0].data.ops).toEqual([{ seq: 1, set: "s2", text: "cd", was: "changed by the agent" }]);
   });
 
   describe("server renders", () => {
