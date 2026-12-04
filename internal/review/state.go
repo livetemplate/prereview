@@ -317,12 +317,12 @@ type PrereviewState struct {
 	// of the open file's buffer, in order; the controller refreshes them whenever
 	// the live diff changes. EditOffReason is set when the file's content can't
 	// be edited (too large, not text).
-	Editing       bool     `json:"editing" lvt:"persist"`
-	EditIDs       []string `json:"-"`
+	Editing bool     `json:"editing" lvt:"persist"`
+	EditIDs []string `json:"-"`
 	// EditTexts are the buffer's line texts, beside EditIDs. The edit view shows
 	// these: an edit op applies to the buffer, so the rows must mirror it even
 	// when the diff on screen is a moment behind the file.
-	EditTexts []string `json:"-"`
+	EditTexts     []string `json:"-"`
 	EditOffReason string   `json:"-"`
 	// ViewMid is the source line at the middle of the viewport, from the last
 	// viewport report, with the file it belongs to. A switch between Reviewing
@@ -333,6 +333,11 @@ type PrereviewState struct {
 	// editPath is the file EditAck counts for; syncEditing zeroes the ack when
 	// the file on screen changes.
 	editPath string
+	// HoldOn and AgentWorks are who has the turn (hold.go), copied from the
+	// controller on every status fan-out. HoldOn: the reviewer is editing and
+	// the agent waits. AgentWorks: a batch is out and the editor is read-only.
+	HoldOn     bool `json:"hold_on"`
+	AgentWorks bool `json:"agent_works"`
 	// EditEscArmed is set by one Esc in Editing mode with nothing else to
 	// close; a second Esc then leaves the mode. An edit in between disarms it.
 	EditEscArmed bool `json:"-"`

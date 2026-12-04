@@ -113,6 +113,10 @@ type StreamEvent struct {
 	Version       int      `json:"version,omitempty"`        // files_changed
 	Cause         string   `json:"cause,omitempty"`          // files_changed: FilesChangedEdit | FilesChangedRollback
 	AgentWatching bool     `json:"agent_watching,omitempty"` // files_changed
+	// Ranges and HoldEnded come with cause "reviewer_edit" (#304): the lines the
+	// reviewer changed while the agent waited, per file, as [from, to].
+	Ranges    map[string][][2]int `json:"ranges,omitempty"`
+	HoldEnded bool                `json:"hold_ended,omitempty"`
 
 	// Approved is set on `end` when the reviewer chose Approve and end (#278): they
 	// approved the reviewed plan or change. A plain End session omits it, so that
@@ -124,6 +128,9 @@ type StreamEvent struct {
 const (
 	FilesChangedEdit     = "edit"     // a settled on-disk edit the agent's own `done` didn't close
 	FilesChangedRollback = "rollback" // the reviewer restored a version
+	// FilesChangedReviewerEdit: the reviewer edited files in prereview and has
+	// now stopped; the agent's turn begins with what they changed.
+	FilesChangedReviewerEdit = "reviewer_edit"
 )
 
 // CommentList returns the event's comment snapshot, or nil for events that
@@ -457,6 +464,12 @@ func (e *EventStream) EmitSnapshot(comments []Comment, suggestions []Suggestion,
 // comments and is emitted even while the queue is paused.
 func (e *EventStream) EmitFilesChanged(files []string, version int, cause string, agentWatching bool, ts time.Time) error {
 	return e.emit(StreamEvent{Event: "files_changed", Files: files, Version: version, Cause: cause, AgentWatching: agentWatching}, ts)
+}
+
+// EmitReviewerEdit tells the agent what the reviewer changed while it waited
+// (#304). It goes out as the hold ends, before the queue that was held.
+func (e *EventStream) EmitReviewerEdit(files []string, ranges map[string][][2]int, ts time.Time) error {
+	return e.emit(StreamEvent{Event: "files_changed", Files: files, Cause: FilesChangedReviewerEdit, Ranges: ranges, HoldEnded: true}, ts)
 }
 
 // EmitEnd emits the single terminator — the only event the consumer

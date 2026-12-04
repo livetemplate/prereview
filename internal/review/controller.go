@@ -164,6 +164,8 @@ type PrereviewController struct {
 	buffers   map[string]*FileBuffer
 	ownWrites map[string]string
 	bufferGen int
+	// turns is who may write now: the reviewer, the agent, or anyone (hold.go).
+	turns turnState
 	// bufferFP maps a path to the file's fingerprint when its buffer last read or
 	// wrote it; a match means the buffer is in step with the disk.
 	bufferFP map[string]string

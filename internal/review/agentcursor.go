@@ -61,6 +61,8 @@ func ApplyAgentTimingEnv() {
 		"PREREVIEW_AGENT_STALE":       &AgentCursorStale,
 		"PREREVIEW_AGENT_STALL_AFTER": &AgentStallAfter,
 		"PREREVIEW_EDIT_SETTLE":       &EditSettle,
+		"PREREVIEW_EDIT_HOLD":         &EditHold,
+		"PREREVIEW_AGENT_IDLE":        &AgentIdle,
 	} {
 		if d, err := time.ParseDuration(os.Getenv(env)); err == nil && d > 0 {
 			*knob = d

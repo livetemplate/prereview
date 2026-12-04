@@ -40,6 +40,10 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	if err != nil {
 		return state, fmt.Errorf("edit: %w", err)
 	}
+	if !c.beginEdit(req.Path, full) {
+		c.applyTurn(&state)
+		return state, errAgentHasTurn
+	}
 	pre, post, clashes, err := c.applyEdit(full, req.Ops)
 	if err != nil {
 		return state, fmt.Errorf("edit %s: %w", req.Path, err)
@@ -72,6 +76,9 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	return state, nil
 }
 
+// errAgentHasTurn refuses an edit that arrives while the editor is locked.
+var errAgentHasTurn = errors.New("the agent is working; the editor is locked until it is done")
+
 // ToggleEditing switches the open file between Reviewing and Editing mode.
 func (c *PrereviewController) ToggleEditing(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	c.setEditing(&state, !state.Editing)
@@ -82,8 +89,18 @@ func (c *PrereviewController) ToggleEditing(state PrereviewState, ctx *livetempl
 // reviewer's place. Every way into or out of the mode goes through it.
 func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 	state.Editing, state.EditEscArmed = on, false
+	if !on {
+		c.endHold() // Done gives the turn back at once
+	}
+	c.applyTurn(state)
 	c.syncEditing(state)
 	c.keepPlace(state)
+}
+
+// applyTurn copies who has the turn onto state, for the pill, the Edit button
+// and the editor's read-only state.
+func (c *PrereviewController) applyTurn(state *PrereviewState) {
+	state.HoldOn, state.AgentWorks = c.Holding(), c.AgentWorking()
 }
 
 // editFileMoved reports whether the file open in the editor is no longer what

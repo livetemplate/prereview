@@ -67,14 +67,25 @@ func (s PrereviewState) EditLines() []EditLine {
 
 // ShowEdit reports whether the edit view replaces the file's other views.
 func (s PrereviewState) ShowEdit() bool {
-	return s.Editing && len(s.EditIDs) > 0 && s.EditOff() == ""
+	// Not EditOff: while the agent works the editor stays on screen, read-only.
+	return s.Editing && len(s.EditIDs) > 0 && s.editOffByKind() == "" && s.EditOffReason == ""
 }
+
+// EditLocked reports that the editor is on screen but read-only: the agent has
+// the turn. It opens again by itself.
+func (s PrereviewState) EditLocked() bool { return s.ShowEdit() && s.AgentWorks }
+
+// agentWorksNote is what the Edit button and the editor say while locked.
+const agentWorksNote = "The agent is working. You can type when it is done."
 
 // EditOff says why Editing mode can't open the file on screen, or "" when it
 // can. The Edit button shows it.
 func (s PrereviewState) EditOff() string {
 	if why := s.editOffByKind(); why != "" {
 		return why
+	}
+	if s.AgentWorks {
+		return agentWorksNote
 	}
 	return s.EditOffReason
 }

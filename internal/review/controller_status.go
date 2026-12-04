@@ -157,6 +157,7 @@ func (c *PrereviewController) applyLLMStatus(state *PrereviewState) {
 		slog.Debug("llm-status: keeping previous value on unreadable file", "err", err)
 	}
 	state.EditsSettling = c.editsSettling.Load() && state.LLMState != LLMStateWorking
+	c.applyTurn(state)
 	// Every caller (Mount, OnConnect, the watcher's fan-out) wants the observed
 	// consumer state alongside the agent's own echo.
 	c.applyAgentCursor(state)
@@ -414,6 +415,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 				c.checkpointVersions(VersionTriggerReviewerEdit, "", true)
 				ownPending, ownSettled = false, true
 			}
+			turnChanged := c.tickTurn(now, lastSignal, statusWritten && cur.State == LLMStateDone, reviewedChanged && !ownOnly)
 			settlingChanged := c.editsSettling.Swap(editsPending) != editsPending
 			// Checks M3: the agent going idle (watching, not working) is when it can
 			// be asked to learn from this review without competing with your work.
@@ -435,7 +437,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 				}
 			}
 
-			if !signalChanged && !reviewedChanged && !settlingChanged && !ownSettled && presenceKey == lastPresence {
+			if !signalChanged && !reviewedChanged && !settlingChanged && !ownSettled && !turnChanged && presenceKey == lastPresence {
 				continue
 			}
 			lastPresence = presenceKey

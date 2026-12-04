@@ -206,6 +206,23 @@ describe("lvt-fx:editor", () => {
     expect(sent[0].data.ops).toEqual([{ seq: 1, set: "s1", text: "hello! world", was: "hello world" }]);
   });
 
+  it("refuses every edit while the server has locked the editor", () => {
+    const { host, sent } = mount(["hello world", "second"]);
+    host.setAttribute("data-locked", "1");
+    select(host, 0, 5);
+    for (const type of ["insertText", "insertParagraph", "deleteContentBackward", "insertFromPaste", "historyUndo"]) {
+      expect(input(host, type, { data: "x", paste: "p" }).defaultPrevented).toBe(true);
+    }
+    host.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+    jest.advanceTimersByTime(200);
+    expect(texts(host)).toEqual(["hello world", "second"]);
+    expect(sent).toHaveLength(0);
+    // Unlocked again, the same key works.
+    host.removeAttribute("data-locked");
+    input(host, "insertParagraph");
+    expect(texts(host)).toEqual(["hello", " world", "second"]);
+  });
+
   it("leaves typing in a card's own input alone", () => {
     const { host, sent } = mount(["ab", "cd"]);
     const cards = document.createElement("div");

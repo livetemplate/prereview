@@ -4538,6 +4538,15 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 /* A row with cards wraps: the cards take the full width under the line's text. */
 .code.editing .line-row { flex-wrap: wrap; }
 .code.editing .edit-cards { flex: 0 0 100%; cursor: auto; font-family: var(--pico-font-family); }
+/* Who has the turn: a thin line above the editor's text. */
+.edit-turn {
+  font-size: 0.78rem; padding: 0.2rem 0.6rem; color: var(--pico-muted-color);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  border-bottom: 1px solid var(--pico-muted-border-color);
+}
+.edit-turn:empty { display: none; }
+.edit-turn.is-locked { background: color-mix(in srgb, var(--pr-del) 10%, var(--surface)); }
+.code.editing.is-locked { cursor: default; opacity: 0.85; }
 /* The Edit / Done chip in the file header's action group: the size of its
    neighbours (.file-head-resume). */
 .file-head-edit { margin: 0; flex-shrink: 0; }

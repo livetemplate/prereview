@@ -44,13 +44,13 @@ type NewLine struct {
 // EditOp is one edit from the editor. Exactly one of Set, Insert or Remove is
 // used. Seq counts ops per tab; the server echoes the last one it applied.
 type EditOp struct {
-	Seq    int       `json:"seq"`
-	Set    string    `json:"set,omitempty"`
-	Text   string    `json:"text,omitempty"`
+	Seq  int    `json:"seq"`
+	Set  string `json:"set,omitempty"`
+	Text string `json:"text,omitempty"`
 	// Was is the text the editor last saw the server hold for the line it
 	// sets. When the buffer holds something else, another writer changed the
 	// line in between: the reviewer's text wins, and Apply reports a Clash.
-	Was *string `json:"was,omitempty"`
+	Was    *string   `json:"was,omitempty"`
 	Insert []NewLine `json:"insert,omitempty"`
 	After  string    `json:"after,omitempty"`
 	Remove []string  `json:"remove,omitempty"`

@@ -6,11 +6,20 @@
        lvt-guard on the host and on each row lets the editor keep typed text
        through a render (see handlers/src/editor.ts). data-ack is the last edit
        op the server applied for this tab. */}}
-  <div class="code editing"
+  {{- /* Who has the turn (#304): one line above the text, never over it. The
+         element is always there and empty when nobody holds the turn (CSS hides
+         it): a node that came and went in front of the editor would make the
+         morph rebuild the editor, and the caret with it. */ -}}
+  <div class="edit-turn{{if $.EditLocked}} is-locked{{end}}" role="status" data-key="edit-turn">{{if $.EditLocked}}The agent is working. You can type when it is done.{{else if $.HoldOn}}The agent waits while you write. Done hands over at once.{{end}}</div>
+  <div class="code editing{{if $.EditLocked}} is-locked{{end}}"
        data-key="edit-{{.Path}}"
        data-path="{{.Path}}"
        data-ack="{{$.EditAck}}"
        contenteditable="plaintext-only"
+       {{- /* Locked, not contenteditable="false": the element stays a text field, so
+              the page's single-letter shortcuts stay off while the caret is in it.
+              The handler refuses every input, and the server refuses the edit. */ -}}
+       {{- if $.EditLocked}} data-locked="1" title="The agent is working. You can type when it is done."{{end}}
        spellcheck="true"
        lvt-guard
        lvt-fx:editor="edit">

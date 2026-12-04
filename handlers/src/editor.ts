@@ -409,8 +409,12 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   // through the host; only the editable text itself is this handler's.
   const ownEvent = (e: Event) => e.target === host;
 
+  // The server locks the editor while the agent has the turn (data-locked).
+  const locked = () => host.hasAttribute("data-locked");
+
   function onBeforeInput(e: InputEvent): void {
     if (!ownEvent(e)) return;
+    if (locked()) return e.preventDefault();
     const t = e.inputType;
     if (t === "historyUndo") {
       e.preventDefault();
@@ -493,7 +497,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     // Esc may close the editor (twice leaves Editing mode). Send what is typed
     // first: this listener runs before the page's Esc binding sends its action.
     if (e.key === "Escape") return flush();
-    if (!ownEvent(e)) return;
+    if (!ownEvent(e) || locked()) return;
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "z") return;
     e.preventDefault();
     if (e.shiftKey) undo(redoStack, undoStack);

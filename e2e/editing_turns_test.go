@@ -196,3 +196,133 @@ func TestE2E_EditClashUseAgentText(t *testing.T) {
 	s.run("undo", chromedp.Evaluate(`document.querySelector('.code.editing').focus()`, nil), s.chord(false))
 	s.waitDisk(mine)
 }
+
+// agentCursor stamps agent-cursor.json as `prereview watch` does: waiting (a
+// blocked watch, attached) or delivered (it took a batch and left).
+func (s *editSession) agentCursor(state string, deliveredSeq int) {
+	s.t.Helper()
+	body := fmt.Sprintf(`{"mode":"watch","state":%q,"delivered_seq":%d}`+"\n", state, deliveredSeq)
+	tmp := filepath.Join(s.store, "agent-cursor.json.tmp")
+	if err := os.WriteFile(tmp, []byte(body), 0o644); err != nil {
+		s.t.Fatal(err)
+	}
+	if err := os.Rename(tmp, filepath.Join(s.store, "agent-cursor.json")); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// While the reviewer edits, a line above the text says that the agent waits.
+// It goes when the hold runs out.
+func TestE2E_EditHoldPill(t *testing.T) {
+	t.Setenv("PREREVIEW_EDIT_HOLD", "2s")
+	s := openEditorAgent(t)
+	var note string
+	s.run("no note before the first edit", chromedp.Evaluate(`(document.querySelector('.edit-turn') || {textContent: ''}).textContent`, &note))
+	if note != "" {
+		t.Fatalf("turn note before any edit: %q%s", note, s.diag())
+	}
+	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"),
+		chromedp.WaitVisible(`.edit-turn`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector('.edit-turn').textContent`, &note))
+	if !strings.Contains(note, "The agent waits while you write") {
+		t.Fatalf("turn note while editing: %q%s", note, s.diag())
+	}
+	s.run("the note goes when the hold ends", chromedp.WaitNotVisible(`.edit-turn`, chromedp.ByQuery))
+	// The typed text and the caret are untouched by the note coming and going.
+	s.run("type again", chromedp.KeyEvent("!"))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big! world", 1))
+}
+
+// While the agent works on a batch the Edit button is off with the reason, and
+// an open editor is read-only. Both open again with no reload: when the agent
+// goes quiet, and when it comes back for more.
+func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
+	t.Setenv("PREREVIEW_AGENT_IDLE", "3s")
+	p := bootChromeAgainstPrereview(t, 1200, 800, "--agent")
+	diag := captureDiag(t, p)
+	p.waitReady()
+	p.clickFile("edited.go")
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
+	editButton := func() (title string, disabled bool) {
+		t.Helper()
+		var out struct {
+			Title    string
+			Disabled bool
+		}
+		s.run("read the Edit button", chromedp.Evaluate(`(() => {
+			const b = document.querySelector('.file-head-actions button[name="toggleEditing"]');
+			return {Title: b.closest('form').title, Disabled: b.disabled};
+		})()`, &out))
+		return out.Title, out.Disabled
+	}
+
+	// An agent is blocked in watch; the reviewer saves a comment; the batch goes out.
+	s.agentCursor("waiting", -1)
+	s.run("let the server see the agent", chromedp.Sleep(1500*time.Millisecond))
+	p.clickLine(0, 4)
+	s.run("save a comment",
+		chromedp.WaitVisible(`.composer textarea`, chromedp.ByQuery),
+		chromedp.SendKeys(`.composer textarea`, "please rename this", chromedp.ByQuery),
+		chromedp.Click(`button[name='addComment']`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.inline-comment`, chromedp.ByQuery),
+	)
+	// The batch goes out to the attached agent after the save's debounce, and
+	// the turn passes with it. Only then does the watch leave with the batch.
+	var title string
+	var off bool
+	for end := time.Now().Add(6 * time.Second); time.Now().Before(end) && !off; time.Sleep(100 * time.Millisecond) {
+		title, off = editButton()
+	}
+	s.agentCursor("delivered", 1)
+	if !off || !strings.Contains(title, "The agent is working") {
+		events, _ := os.ReadFile(filepath.Join(s.store, "events.jsonl"))
+		t.Fatalf("Edit while the agent works: disabled=%v title=%q\nevents: %s%s", off, title, events, diag())
+	}
+
+	// TestE2E_EditUnlocksOnAgentIdle, in the same session: no sign of work for
+	// PREREVIEW_AGENT_IDLE, and the button turns on by itself.
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end) && off; time.Sleep(100 * time.Millisecond) {
+		title, off = editButton()
+	}
+	if off {
+		t.Fatalf("Edit stayed off after the agent went quiet: %q%s", title, diag())
+	}
+
+	// The reviewer opens the editor; the agent then writes late. The editor
+	// locks in place: read-only, with the reason above the text.
+	p.viewAction("toggleEditing")
+	s.run("open the editor", chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery))
+	s.outsideWrite(func(text string) string { return text + "// written late by the agent\n" })
+	var locked struct {
+		Editable, Note string
+	}
+	s.run("the editor locks",
+		chromedp.WaitVisible(`.code.editing.is-locked`, chromedp.ByQuery),
+		chromedp.Evaluate(`({Editable: document.querySelector('.code.editing').getAttribute('data-locked') || '', Note: (document.querySelector('.edit-turn') || {textContent: ''}).textContent})`, &locked))
+	if locked.Editable != "1" || !strings.Contains(locked.Note, "The agent is working") {
+		t.Fatalf("locked editor: data-locked=%q note=%q%s", locked.Editable, locked.Note, diag())
+	}
+	before, _ := os.ReadFile(s.file)
+	// Keys do nothing: no text, and no page shortcut either (z, j and e are all
+	// shortcuts when the caret is not in a text field).
+	shownBefore := strings.Join(s.lines(), "\n")
+	s.run("typing does nothing", s.caret(0, 0), chromedp.KeyEvent("zje"), chromedp.Sleep(600*time.Millisecond))
+	if after, _ := os.ReadFile(s.file); string(after) != string(before) {
+		t.Fatalf("typing changed the file while the editor was locked: %q%s", after, diag())
+	}
+	if shown := strings.Join(s.lines(), "\n"); shown != shownBefore {
+		t.Fatalf("typing changed the locked editor's text:\n got %q\nwant %q%s", shown, shownBefore, diag())
+	}
+
+	// The agent runs watch again: the editor opens in place.
+	s.agentCursor("waiting", 1000)
+	var stillLocked bool
+	s.run("the editor opens",
+		chromedp.WaitNotPresent(`.code.editing.is-locked`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector('.code.editing').hasAttribute('data-locked')`, &stillLocked))
+	if stillLocked {
+		t.Fatalf("after the agent came back the editor is still locked%s", diag())
+	}
+	s.run("typing works again", s.caret(0, 0), chromedp.KeyEvent("// "))
+	s.waitDisk("// " + string(before))
+}
