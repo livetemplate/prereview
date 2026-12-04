@@ -67,6 +67,9 @@ type AgentPresence struct {
 	PickupAt   string `json:"pickup_at"`   // when it was read, while not attached
 	Quiet      bool   `json:"quiet"`       // not attached, and no agent signal for AgentStallAfter
 	QuietSince string `json:"quiet_since"` // the last agent signal, while not attached
+	// deliveredSeq is the cursor's seq, for the turn lock (hold.go): an attached
+	// watch past a batch's seq has finished that batch.
+	deliveredSeq int
 }
 
 func (p AgentPresence) key() string { return fmt.Sprintf("%+v", p) }
@@ -80,7 +83,7 @@ func (c *PrereviewController) agentPresence(now, lastSignal time.Time) AgentPres
 	if err != nil {
 		return AgentPresence{}
 	}
-	p := AgentPresence{PickedUp: cur.PickedUp(), Polled: cur.Mode == AgentCursorPoll}
+	p := AgentPresence{PickedUp: cur.PickedUp(), Polled: cur.Mode == AgentCursorPoll, deliveredSeq: cur.DeliveredSeq}
 	if p.Attached = cur.Attached(mtime, now); p.Attached {
 		return p
 	}
@@ -268,6 +271,7 @@ func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livete
 		// the working pill and the refresh bar mutually exclusive.
 		state.PendingRefresh = false
 	}
+	c.takeDiskChange(&state)
 	// A reviewed-file edit SETTLED since this tab last rebuilt its diff (the
 	// watcher bumps the gen once per settled run, #198). Offer the same
 	// non-intrusive refresh the working→done path does — the view stays frozen
@@ -275,28 +279,38 @@ func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livete
 	// re-anchors. Placed after the switch so a raw edit surfaces even when the
 	// agent never wrote a status — but never while working, so the suppression
 	// above holds (the done that ends the batch re-arms it).
-	// #304: the open editor takes another writer's change at once, with no
-	// notice to tap: the buffer syncs by line id, so the caret and the undo
-	// history stay. The settled-edit nudge below is then already answered.
-	if state.ShowEdit() {
-		if c.editFileMoved(&state) {
-			c.reloadLiveDiff(&state)
-		}
-		state.SeenReviewedGen = c.reviewedGen.Load()
-	}
-	// The reviewer saved in another editor: the page shows their text with no
-	// notice to tap, in Reviewing mode too.
-	if seq := c.outsideSeq.Load(); seq != state.SeenOutsideSeq {
-		state.SeenOutsideSeq = seq
-		if !state.ShowEdit() && !state.ViewingVersion && state.SelectedFile != "" {
-			c.reloadLiveDiff(&state)
-		}
-	}
 	if c.reviewedGen.Load() != state.SeenReviewedGen && state.LLMState != LLMStateWorking {
 		state.PendingRefresh = true
 	}
 	state.noteNav()
 	return state, nil
+}
+
+// takeDiskChange brings a tab in step with a change on disk that needs no
+// notice to tap (#304). An open editor takes another writer's change at once:
+// its buffer syncs by line id, so the caret and the undo history stay, and the
+// settled-edit nudge is then already answered. A save by the reviewer from
+// another editor shows in Reviewing mode too.
+func (c *PrereviewController) takeDiskChange(state *PrereviewState) {
+	seq := c.outsideSeq.Load()
+	outside := seq != state.SeenOutsideSeq
+	state.SeenOutsideSeq = seq
+	switch {
+	case state.ShowEdit():
+		if c.editFileMoved(state) {
+			c.reloadLiveDiff(state)
+		}
+		state.SeenReviewedGen = c.reviewedGen.Load()
+	case outside && !state.ViewingVersion && state.SelectedFile != "":
+		c.reloadLiveDiff(state)
+	}
+}
+
+// agentAttached reports whether a blocking watch was on the stream at the
+// watcher's last look.
+func (c *PrereviewController) agentAttached() bool {
+	p := c.presence.Load()
+	return p != nil && p.Attached
 }
 
 // RefreshDiff rebuilds the file list + diff (picking up the agent's edits, since
@@ -366,19 +380,12 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 			// #304: a change the agent cannot have made is the reviewer's, saved in
 			// another editor. It is handled as their edit in prereview is: a hold,
 			// a reviewer-edit version, no refresh notice.
+			reviewerOnly := ownOnly
 			if reviewedChanged && !ownOnly {
-				var changed []string
-				for path, fp := range perFile {
-					if lastPerFile[path] != fp {
-						changed = append(changed, path)
-					}
-				}
-				prevPres := c.presence.Load()
-				ownOnly = len(changed) > 0 && len(lastPerFile) == len(perFile) &&
-					c.noteOutsideEdit(changed, prevPres != nil && prevPres.Attached, now)
+				reviewerOnly = c.noteOutsideEdit(lastPerFile, perFile, c.agentAttached(), now)
 			}
 			lastPerFile = perFile
-			if signalChanged || (reviewedChanged && !ownOnly) {
+			if signalChanged || (reviewedChanged && !reviewerOnly) {
 				lastSignal = now // the reviewer's own edit is not a sign of the agent
 			}
 			pres := c.agentPresence(now, lastSignal)
@@ -401,7 +408,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 			// (or extend) the pending window, unless the content already matches the
 			// newest version: an mtime-only touch, or the reviewer's own rollback
 			// (RestoreVersion checkpoints before the watcher sees its write).
-			if ownOnly {
+			if reviewerOnly {
 				ownPending, lastOwnAt = true, now
 			} else if reviewedChanged && (editsPending || c.Versions == nil || !c.Versions.MatchesLatest(c.versionScope())) {
 				if !editsPending {
@@ -437,7 +444,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 				c.checkpointVersions(VersionTriggerReviewerEdit, "", true)
 				ownPending, ownSettled = false, true
 			}
-			turnChanged := c.tickTurn(now, lastSignal, statusWritten && cur.State == LLMStateDone, reviewedChanged && !ownOnly)
+			turnChanged := c.tickTurn(now, lastSignal, pres, statusWritten && cur.State == LLMStateDone, reviewedChanged && !reviewerOnly)
 			settlingChanged := c.editsSettling.Swap(editsPending) != editsPending
 			// Checks M3: the agent going idle (watching, not working) is when it can
 			// be asked to learn from this review without competing with your work.

@@ -1,7 +1,6 @@
 package review
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -101,8 +100,7 @@ func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 // applyTurn copies who has the turn onto state, for the pill, the Edit button
 // and the editor's read-only state.
 func (c *PrereviewController) applyTurn(state *PrereviewState) {
-	state.HoldOn, state.AgentWorks = c.Holding(), c.AgentWorking()
-	state.OutsideEditNote = c.outsideEditNote()
+	state.HoldOn, state.AgentWorks, state.OutsideEditNote = c.turnView()
 }
 
 // editFileMoved reports whether the file open in the editor is no longer what
@@ -244,7 +242,7 @@ func (c *PrereviewController) recordClashes(file string, post []BufferLine, clas
 			Note: "This changed on disk while you typed. Your text is in the file.", Origin: suggestionOriginClash,
 		})
 	}
-	if c.Emitter != nil && !c.emitDisabled.Load() {
+	if c.mayEmitEvents() {
 		ranges := make([][2]int, len(cards))
 		for i, card := range cards {
 			ranges[i] = [2]int{card.FromLine, card.ToLine}
@@ -253,18 +251,17 @@ func (c *PrereviewController) recordClashes(file string, post []BufferLine, clas
 			slog.Warn("emit files_changed", "cause", FilesChangedClash, "err", err)
 		}
 	}
-	f, err := os.OpenFile(c.suggestionsPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
+	records := make([]any, len(cards))
+	for i, card := range cards {
+		records[i] = card
 	}
-	defer f.Close()
-	enc := json.NewEncoder(f)
-	for _, card := range cards {
-		if err := enc.Encode(card); err != nil {
-			return err
-		}
-	}
-	return nil
+	return AppendJSONL(c.suggestionsPath(), records...)
+}
+
+// mayEmitEvents reports whether an event may go to the agent's stream: there
+// is one, and the session has not ended.
+func (c *PrereviewController) mayEmitEvents() bool {
+	return c.Emitter != nil && !c.emitDisabled.Load()
 }
 
 // suggestionOriginClash marks a card written by recordClashes.
@@ -298,11 +295,9 @@ func (c *PrereviewController) DismissClash(state PrereviewState, ctx *livetempla
 	return state, nil
 }
 
-// closeClash settles a clash card either way: a reject verdict, so an agent
-// that reads the decisions has nothing to apply, and hidden, so the card
-// leaves the page.
+// closeClash takes a clash card off the page. It is hidden, not decided: a
+// verdict would reach the agent as a decision on a suggestion it never made.
 func (c *PrereviewController) closeClash(state *PrereviewState, sg Suggestion) {
-	c.setDecision(state, sg.ID, verdictReject)
 	c.commitHidden(state, upsertHidden(slices.Clone(state.Hidden), NewHidden(sg)))
 }
 

@@ -476,6 +476,12 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     const own = textOf(row);
     let col = stray[0].compareDocumentPosition(contentOf(row)) & Node.DOCUMENT_POSITION_FOLLOWING ? 0 : own.length;
     if (intended && intended.id === idOf(row)) col = Math.min(intended.col, own.length);
+    // Loud on purpose: the cause is not known, and a repair that says nothing
+    // would also hide a caret that this handler itself left outside the text.
+    console.warn(
+      `lvt-fx:editor: folded ${strayText.length} stray character(s) into line ${idOf(row)} at column ${col}` +
+        ` (${intended && intended.id === idOf(row) ? "the typed column" : "document order"})`
+    );
     for (const n of stray) n.remove();
     setText(row, own.slice(0, col) + strayText + own.slice(col));
     setCaret(row, col + strayText.length);

@@ -45,16 +45,9 @@ type siteConfig struct {
 // file: it is this launch's own choice. A missing file changes nothing; a
 // value that is not a positive duration is reported and skipped.
 func applyTurnTimings(repo string) error {
-	b, err := os.ReadFile(filepath.Join(repo, siteConfigName))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+	cfg, ok, err := readSiteConfig(repo)
+	if err != nil || !ok {
 		return err
-	}
-	var cfg siteConfig
-	if err := yaml.Unmarshal(b, &cfg); err != nil {
-		return fmt.Errorf("%s: %w", siteConfigName, err)
 	}
 	var bad []string
 	for _, k := range []struct {
@@ -64,7 +57,8 @@ func applyTurnTimings(repo string) error {
 		{"edit_hold", cfg.EditHold, "PREREVIEW_EDIT_HOLD", &review.EditHold},
 		{"agent_idle", cfg.AgentIdle, "PREREVIEW_AGENT_IDLE", &review.AgentIdle},
 	} {
-		if strings.TrimSpace(k.value) == "" || os.Getenv(k.env) != "" {
+		// Only an environment value that ApplyAgentTimingEnv took counts as set.
+		if d, err := time.ParseDuration(os.Getenv(k.env)); strings.TrimSpace(k.value) == "" || (err == nil && d > 0) {
 			continue
 		}
 		d, err := time.ParseDuration(strings.TrimSpace(k.value))
@@ -87,19 +81,28 @@ type declaredSite struct {
 	run    []string // commands that start it
 }
 
+// readSiteConfig reads and parses repo's .prereview.yml. ok is false when
+// there is none.
+func readSiteConfig(repo string) (cfg siteConfig, ok bool, err error) {
+	b, err := os.ReadFile(filepath.Join(repo, siteConfigName))
+	if errors.Is(err, os.ErrNotExist) {
+		return cfg, false, nil
+	}
+	if err != nil {
+		return cfg, false, err
+	}
+	if err := yaml.Unmarshal(b, &cfg); err != nil {
+		return cfg, false, fmt.Errorf("%s: %w", siteConfigName, err)
+	}
+	return cfg, true, nil
+}
+
 // loadSiteConfig reads repo's .prereview.yml: nil when there is none or it
 // declares no site; err reports a file that can't be used.
 func loadSiteConfig(repo string) (*declaredSite, error) {
-	b, err := os.ReadFile(filepath.Join(repo, siteConfigName))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
+	cfg, ok, err := readSiteConfig(repo)
+	if err != nil || !ok {
 		return nil, err
-	}
-	var cfg siteConfig
-	if err := yaml.Unmarshal(b, &cfg); err != nil {
-		return nil, fmt.Errorf("%s: %w", siteConfigName, err)
 	}
 	if strings.TrimSpace(cfg.External.URL) == "" {
 		return nil, nil

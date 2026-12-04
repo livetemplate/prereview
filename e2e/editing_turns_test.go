@@ -2,7 +2,8 @@
 
 package e2e
 
-// #304 M1b: another writer changes the file while the editor is open.
+// #304: the editor and other writers: another program's change, the reviewer
+// and the agent taking turns, a save from another editor, Open in editor.
 
 import (
 	"context"
@@ -15,6 +16,8 @@ import (
 
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
+
+	"github.com/livetemplate/prereview/internal/review"
 )
 
 // heldReplyDelay is how long a test holds server replies back, and
@@ -22,6 +25,10 @@ import (
 // held must land before a later one that is not held, or frames apply out of
 // order, which a real socket never does.
 const (
+	// The selectors the turn tests share.
+	useDiskTextButton = `.code.editing .edit-cards button[name="useDiskText"]`
+	editorTurnNote    = `.edit-turn:not(.file-turn)`
+
 	heldReplyDelay   = 2500
 	drainHeldReplies = (heldReplyDelay + 700) * time.Millisecond
 )
@@ -78,6 +85,29 @@ func (s *editSession) waitEditor(want string) {
 	s.t.Fatalf("editor text:\n got %q\nwant %q%s", shown, want, s.diag())
 }
 
+// clash makes both writers change line 4: the reviewer types " big", another
+// program rewrites the line to theirLine, and the reviewer types "!" before
+// the editor has shown that change (server replies are held back meanwhile).
+// It returns the file as the reviewer's text leaves it, once the card is up.
+func (s *editSession) clash(theirLine string) (mine string) {
+	s.t.Helper()
+	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
+	s.run("hold replies", chromedp.Evaluate(fmt.Sprintf(`window.__wsDelay = %d`, heldReplyDelay), nil))
+	s.outsideWrite(func(text string) string {
+		return strings.Replace(text, "\treturn \"hello big world\"", theirLine, 1)
+	})
+	s.run("type in the same line", chromedp.Sleep(1200*time.Millisecond), chromedp.KeyEvent("!"),
+		chromedp.Sleep(drainHeldReplies),
+		chromedp.Evaluate(`window.__wsDelay = 0`, nil),
+		chromedp.WaitVisible(useDiskTextButton, chromedp.ByQuery))
+	mine = strings.Replace(editFixture, "hello world", "hello big! world", 1)
+	if got, _ := os.ReadFile(s.file); string(got) != mine {
+		s.t.Fatalf("the reviewer's text did not stay on disk:\n got %q\nwant %q%s", got, mine, s.diag())
+	}
+	return mine
+}
+
 // Another writer changes other lines of the open file. The editor shows them
 // with no reload and no notice to tap; the caret and the undo history stay.
 func TestE2E_EditAgentWritesMeanwhile(t *testing.T) {
@@ -127,32 +157,10 @@ func TestE2E_EditAgentWritesMeanwhile(t *testing.T) {
 // text stays in the file, and the other text is offered on a card.
 func TestE2E_EditSameLineClash(t *testing.T) {
 	s := openEditorAgent(t)
-	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
-	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
-
-	// Hold server replies back, so the editor cannot show the outside change
-	// before the reviewer types again.
-	s.run("hold replies", chromedp.Evaluate(fmt.Sprintf(`window.__wsDelay = %d`, heldReplyDelay), nil))
-	s.outsideWrite(func(text string) string {
-		return strings.Replace(text, "\treturn \"hello big world\"", "\treturn \"written by the agent\"", 1)
-	})
-	s.run("type in the same line", chromedp.Sleep(1200*time.Millisecond), chromedp.KeyEvent("!"))
-	mine := strings.Replace(editFixture, "hello world", "hello big! world", 1)
-	var got []byte
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(25 * time.Millisecond) {
-		if got, _ = os.ReadFile(s.file); string(got) == mine {
-			break
-		}
-	}
-	if string(got) != mine {
-		t.Fatalf("the reviewer's text did not stay on disk:\n got %q\nwant %q%s", got, mine, s.diag())
-	}
+	s.clash("\treturn \"written by the agent\"")
 
 	var card struct{ Text, Row string }
 	s.run("the card shows under the line",
-		chromedp.Sleep(drainHeldReplies),
-		chromedp.Evaluate(`window.__wsDelay = 0`, nil),
-		chromedp.WaitVisible(`.code.editing .edit-cards button[name="useDiskText"]`, chromedp.ByQuery),
 		chromedp.Evaluate(`(() => {
 			const c = document.querySelector('.code.editing .edit-cards .inline-suggestion');
 			return {Text: c.textContent, Row: c.closest('.line-row').querySelector('.content').textContent};
@@ -168,27 +176,16 @@ func TestE2E_EditSameLineClash(t *testing.T) {
 	// After one more edit of the line, the card no longer matches the file: its
 	// button is off.
 	s.run("edit the line again", s.caret(3, len("\treturn \"hello big!")), chromedp.KeyEvent("?"),
-		chromedp.WaitNotPresent(`.code.editing .edit-cards button[name="useDiskText"]`, chromedp.ByQuery))
+		chromedp.WaitNotPresent(useDiskTextButton, chromedp.ByQuery))
 }
 
 // "Use the text from disk" writes the other writer's line, and Undo brings the
 // reviewer's text back.
 func TestE2E_EditClashUseAgentText(t *testing.T) {
 	s := openEditorAgent(t)
-	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
-	mine := strings.Replace(editFixture, "hello world", "hello big world", 1)
-	s.waitDisk(mine)
-	s.run("hold replies", chromedp.Evaluate(fmt.Sprintf(`window.__wsDelay = %d`, heldReplyDelay), nil))
-	s.outsideWrite(func(text string) string {
-		return strings.Replace(text, "\treturn \"hello big world\"", "\treturn \"written by the agent\"", 1)
-	})
-	s.run("type in the same line", chromedp.Sleep(1200*time.Millisecond), chromedp.KeyEvent("!"),
-		chromedp.Sleep(drainHeldReplies),
-		chromedp.Evaluate(`window.__wsDelay = 0`, nil),
-		chromedp.WaitVisible(`.code.editing .edit-cards button[name="useDiskText"]`, chromedp.ByQuery))
-	mine = strings.Replace(mine, "hello big world", "hello big! world", 1)
+	mine := s.clash("\treturn \"written by the agent\"")
 
-	s.run("use the text from disk", chromedp.Click(`.code.editing .edit-cards button[name="useDiskText"]`, chromedp.ByQuery))
+	s.run("use the text from disk", chromedp.Click(useDiskTextButton, chromedp.ByQuery))
 	theirs := strings.Replace(mine, "\treturn \"hello big! world\"", "\treturn \"written by the agent\"", 1)
 	s.waitDisk(theirs)
 	s.run("the card is gone", chromedp.WaitNotPresent(`.code.editing .edit-cards .inline-suggestion`, chromedp.ByQuery))
@@ -201,14 +198,7 @@ func TestE2E_EditClashUseAgentText(t *testing.T) {
 // blocked watch, attached) or delivered (it took a batch and left).
 func (s *editSession) agentCursor(state string, deliveredSeq int) {
 	s.t.Helper()
-	body := fmt.Sprintf(`{"mode":"watch","state":%q,"delivered_seq":%d}`+"\n", state, deliveredSeq)
-	tmp := filepath.Join(s.store, "agent-cursor.json.tmp")
-	if err := os.WriteFile(tmp, []byte(body), 0o644); err != nil {
-		s.t.Fatal(err)
-	}
-	if err := os.Rename(tmp, filepath.Join(s.store, "agent-cursor.json")); err != nil {
-		s.t.Fatal(err)
-	}
+	stampCursor(s.t, s.runningPrereview, review.AgentCursor{Mode: review.AgentCursorWatch, State: state, DeliveredSeq: deliveredSeq})
 }
 
 // While the reviewer edits, a line above the text says that the agent waits.
@@ -217,17 +207,17 @@ func TestE2E_EditHoldPill(t *testing.T) {
 	t.Setenv("PREREVIEW_EDIT_HOLD", "2s")
 	s := openEditorAgent(t)
 	var note string
-	s.run("no note before the first edit", chromedp.Evaluate(`(document.querySelector('.edit-turn:not(.file-turn)') || {textContent: ''}).textContent`, &note))
+	s.run("no note before the first edit", chromedp.Evaluate(`(document.querySelector('`+editorTurnNote+`') || {textContent: ''}).textContent`, &note))
 	if note != "" {
 		t.Fatalf("turn note before any edit: %q%s", note, s.diag())
 	}
 	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"),
-		chromedp.WaitVisible(`.edit-turn:not(.file-turn)`, chromedp.ByQuery),
-		chromedp.Evaluate(`document.querySelector('.edit-turn:not(.file-turn)').textContent`, &note))
+		chromedp.WaitVisible(editorTurnNote, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector('`+editorTurnNote+`').textContent`, &note))
 	if !strings.Contains(note, "The agent waits while you write") {
 		t.Fatalf("turn note while editing: %q%s", note, s.diag())
 	}
-	s.run("the note goes when the hold ends", chromedp.WaitNotVisible(`.edit-turn:not(.file-turn)`, chromedp.ByQuery))
+	s.run("the note goes when the hold ends", chromedp.WaitNotVisible(editorTurnNote, chromedp.ByQuery))
 	// The typed text and the caret are untouched by the note coming and going.
 	s.run("type again", chromedp.KeyEvent("!"))
 	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big! world", 1))
@@ -257,7 +247,7 @@ func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
 	}
 
 	// An agent is blocked in watch; the reviewer saves a comment; the batch goes out.
-	s.agentCursor("waiting", -1)
+	s.agentCursor(review.AgentCursorWaiting, -1)
 	s.run("let the server see the agent", chromedp.Sleep(1500*time.Millisecond))
 	p.clickLine(0, 4)
 	s.run("save a comment",
@@ -273,14 +263,13 @@ func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
 	for end := time.Now().Add(6 * time.Second); time.Now().Before(end) && !off; time.Sleep(100 * time.Millisecond) {
 		title, off = editButton()
 	}
-	s.agentCursor("delivered", 1)
+	s.agentCursor(review.AgentCursorDelivered, 1)
 	if !off || !strings.Contains(title, "The agent is working") {
 		events, _ := os.ReadFile(filepath.Join(s.store, "events.jsonl"))
 		t.Fatalf("Edit while the agent works: disabled=%v title=%q\nevents: %s%s", off, title, events, diag())
 	}
 
-	// TestE2E_EditUnlocksOnAgentIdle, in the same session: no sign of work for
-	// PREREVIEW_AGENT_IDLE, and the button turns on by itself.
+	// No sign of work for PREREVIEW_AGENT_IDLE: the button turns on by itself.
 	for end := time.Now().Add(10 * time.Second); time.Now().Before(end) && off; time.Sleep(100 * time.Millisecond) {
 		title, off = editButton()
 	}
@@ -298,7 +287,7 @@ func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
 	}
 	s.run("the editor locks",
 		chromedp.WaitVisible(`.code.editing.is-locked`, chromedp.ByQuery),
-		chromedp.Evaluate(`({Editable: document.querySelector('.code.editing').getAttribute('data-locked') || '', Note: (document.querySelector('.edit-turn:not(.file-turn)') || {textContent: ''}).textContent})`, &locked))
+		chromedp.Evaluate(`({Editable: document.querySelector('.code.editing').getAttribute('data-locked') || '', Note: (document.querySelector('`+editorTurnNote+`') || {textContent: ''}).textContent})`, &locked))
 	if locked.Editable != "1" || !strings.Contains(locked.Note, "The agent is working") {
 		t.Fatalf("locked editor: data-locked=%q note=%q%s", locked.Editable, locked.Note, diag())
 	}
@@ -315,7 +304,7 @@ func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
 	}
 
 	// The agent runs watch again: the editor opens in place.
-	s.agentCursor("waiting", 1000)
+	s.agentCursor(review.AgentCursorWaiting, 1000)
 	var stillLocked bool
 	s.run("the editor opens",
 		chromedp.WaitNotPresent(`.code.editing.is-locked`, chromedp.ByQuery),
@@ -356,7 +345,7 @@ func TestE2E_OutsideEditShowsLive(t *testing.T) {
 	const editText = `Array.from(document.querySelectorAll('.code.editing > .line-row > .content')).map(e => e.textContent).join('\n')`
 
 	// Reviewing mode. An agent is blocked in watch, so the save cannot be its own.
-	s.agentCursor("waiting", -1)
+	s.agentCursor(review.AgentCursorWaiting, -1)
 	s.run("let the server see the agent", chromedp.Sleep(1500*time.Millisecond))
 	s.outsideWrite(func(text string) string { return text + "// saved in vim\n" })
 	var h header
@@ -372,7 +361,7 @@ func TestE2E_OutsideEditShowsLive(t *testing.T) {
 	// Editing mode: the same, and the note goes when the hold ends.
 	p.viewAction("toggleEditing")
 	s.run("open the editor", chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery))
-	s.agentCursor("waiting", -1) // a fresh heartbeat
+	s.agentCursor(review.AgentCursorWaiting, -1) // a fresh heartbeat
 	s.run("let the server see the heartbeat", chromedp.Sleep(1200*time.Millisecond))
 	s.outsideWrite(func(text string) string { return text + "// saved again\n" })
 	for end := time.Now().Add(6 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
@@ -395,22 +384,10 @@ func TestE2E_OutsideEditShowsLive(t *testing.T) {
 // is typing in keeps the typed text and offers the saved text on a card.
 func TestE2E_OutsideEditAndTypingClash(t *testing.T) {
 	s := openEditorAgent(t)
-	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
-	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
 	// An agent blocked in watch: the save is then the reviewer's, from another editor.
-	s.agentCursor("waiting", -1)
-	s.run("hold replies", chromedp.Sleep(1500*time.Millisecond), chromedp.Evaluate(fmt.Sprintf(`window.__wsDelay = %d`, heldReplyDelay), nil))
-	s.outsideWrite(func(text string) string {
-		return strings.Replace(text, "\treturn \"hello big world\"", "\treturn \"saved in vim\"", 1)
-	})
-	s.run("type in the same line", chromedp.Sleep(1200*time.Millisecond), chromedp.KeyEvent("!"),
-		chromedp.Sleep(drainHeldReplies),
-		chromedp.Evaluate(`window.__wsDelay = 0`, nil),
-		chromedp.WaitVisible(`.code.editing .edit-cards button[name="useDiskText"]`, chromedp.ByQuery))
-	mine := strings.Replace(editFixture, "hello world", "hello big! world", 1)
-	if got, _ := os.ReadFile(s.file); string(got) != mine {
-		t.Fatalf("the typed text did not stay on disk:\n got %q\nwant %q%s", got, mine, s.diag())
-	}
+	s.agentCursor(review.AgentCursorWaiting, -1)
+	s.run("let the server see the agent", chromedp.Sleep(1500*time.Millisecond))
+	s.clash("\treturn \"saved in vim\"")
 	var card, note string
 	s.run("read the card", chromedp.Evaluate(`document.querySelector('.code.editing .edit-cards .inline-suggestion').textContent`, &card),
 		chromedp.Evaluate(`(document.querySelector('.file-turn') || {textContent: ''}).textContent`, &note))

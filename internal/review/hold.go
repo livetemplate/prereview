@@ -17,6 +17,9 @@ import (
 //	                    work and no snapshot until the reviewer stops
 //	turnAgentWorks      the lock: a batch is out, and the editor is read-only
 //	                    until the agent comes back for more or goes quiet
+//	turnIdleAfterQuiet  idle, after the lock opened because the agent went
+//	                    quiet and not because it came back: a write from it
+//	                    then closes the lock again
 //
 // Every change of the state happens under turnMu, so a first edit and a batch
 // handed out at the same moment end in one state, never both.
@@ -24,6 +27,7 @@ const (
 	turnIdle = iota
 	turnReviewerWrites
 	turnAgentWorks
+	turnIdleAfterQuiet
 )
 
 // The turn timings. Vars so tests can shrink them; ApplyAgentTimingEnv reads
@@ -45,29 +49,38 @@ type turnState struct {
 	// what the agent last knew. The ranges it is told at the end come from it.
 	base map[string][]byte
 	// lockSeq is the stream seq of the batch the lock is for, and lockAt when
-	// it went out. idleOpened records that the lock last opened because the
-	// agent went quiet, not because it came back: a write from it then closes
-	// the lock again.
-	lockSeq    int
-	lockAt     time.Time
-	idleOpened bool
+	// it went out.
+	lockSeq int
+	lockAt  time.Time
 	// outsideAt is when the reviewer last saved in another editor during this
 	// hold; zero when the hold comes from edits in prereview alone.
 	outsideAt time.Time
 }
 
-// Holding reports whether the reviewer's hold is on.
-func (c *PrereviewController) Holding() bool {
-	c.turns.mu.Lock()
-	defer c.turns.mu.Unlock()
-	return c.turns.turn == turnReviewerWrites
+// reviewerHasTurn reports whether the reviewer's hold is on.
+func (c *PrereviewController) reviewerHasTurn() bool {
+	hold, _, _ := c.turnView()
+	return hold
 }
 
-// AgentWorking reports whether the editor is locked for the agent's batch.
-func (c *PrereviewController) AgentWorking() bool {
-	c.turns.mu.Lock()
-	defer c.turns.mu.Unlock()
-	return c.turns.turn == turnAgentWorks
+// agentHasTurn reports whether the editor is locked for the agent's batch.
+// (Not state.AgentWorking, which is the agent's own "working" status.)
+func (c *PrereviewController) agentHasTurn() bool {
+	_, lock, _ := c.turnView()
+	return lock
+}
+
+// turnView is who has the turn, read under one lock: the hold, the lock, and
+// the file header's note while the hold comes from a save in another editor.
+func (c *PrereviewController) turnView() (hold, lock bool, outsideNote string) {
+	t := &c.turns
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	hold, lock = t.turn == turnReviewerWrites, t.turn == turnAgentWorks
+	if hold && !t.outsideAt.IsZero() {
+		outsideNote = "Edited in another editor · " + clockMinute(t.outsideAt)
+	}
+	return hold, lock, outsideNote
 }
 
 // beginEdit claims the turn for the reviewer's edit of file (a path in the
@@ -93,7 +106,7 @@ func (c *PrereviewController) holdFor(files map[string]func() []byte, outsideAt 
 	}
 	started := t.turn != turnReviewerWrites
 	if started {
-		t.turn, t.base, t.idleOpened, t.outsideAt = turnReviewerWrites, map[string][]byte{}, false, time.Time{}
+		t.turn, t.base, t.outsideAt = turnReviewerWrites, map[string][]byte{}, time.Time{}
 	}
 	for file, before := range files {
 		if _, ok := t.base[file]; !ok {
@@ -115,18 +128,6 @@ func (c *PrereviewController) holdFor(files map[string]func() []byte, outsideAt 
 	return true
 }
 
-// outsideEditNote is the file header's note while the hold comes from a save
-// in another editor, or "".
-func (c *PrereviewController) outsideEditNote() string {
-	t := &c.turns
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.turn != turnReviewerWrites || t.outsideAt.IsZero() {
-		return ""
-	}
-	return "Edited in another editor · " + clockMinute(t.outsideAt)
-}
-
 // The limits past which one write is not a person writing: a checkout or a
 // formatter. Such a write shows live but starts no hold.
 const (
@@ -134,17 +135,30 @@ const (
 	outsideEditMaxLines = 200
 )
 
-// noteOutsideEdit decides whether a change to the reviewed files at changed
-// (absolute paths) is the reviewer's own, made in another editor, and if so
-// starts or extends the hold for it. It is theirs only when the agent is known
-// not to be writing: it does not have the turn, and it is blocked in `watch`
-// (attached, its presence before the change). With no agent in `watch` the
-// writer is unknown, as before: an agent that never runs `watch` edits files
-// too, and its edits must not show as the reviewer's.
-func (c *PrereviewController) noteOutsideEdit(changed []string, attached bool, now time.Time) bool {
-	if len(changed) == 0 || len(changed) > outsideEditMaxFiles || c.AgentWorking() || !attached {
+// noteOutsideEdit decides whether the change of the reviewed files from prev
+// to cur (fingerprints by absolute path) is the reviewer's own, made in another
+// editor, and if so starts or extends the hold for it. It is theirs only when
+// the agent is known not to be writing: it does not have the turn, and it is
+// blocked in `watch` (attached, its presence before the change). With no agent
+// in `watch` the writer is unknown: an agent that never runs `watch` edits
+// files too, and its edits must not show as the reviewer's. Files this server
+// wrote itself in the same poll are left out.
+func (c *PrereviewController) noteOutsideEdit(prev, cur map[string]string, attached bool, now time.Time) bool {
+	if !attached || len(prev) != len(cur) || c.agentHasTurn() {
 		return false
 	}
+	var changed []string
+	c.editMu.Lock()
+	for path, fp := range cur {
+		if prev[path] != fp && c.ownWrites[path] != fp {
+			changed = append(changed, path)
+		}
+	}
+	c.editMu.Unlock()
+	if len(changed) == 0 || len(changed) > outsideEditMaxFiles {
+		return false
+	}
+	latest := c.latestVersionSHAs()
 	bases := map[string]func() []byte{}
 	lines := 0
 	for _, full := range changed {
@@ -153,26 +167,25 @@ func (c *PrereviewController) noteOutsideEdit(changed []string, attached bool, n
 			return false
 		}
 		file := filepath.ToSlash(rel)
-		before := c.lastVersionContent(file)
+		var before []byte // what the agent last knew of the file
+		if sha := latest[file]; sha != "" {
+			before, _ = c.Versions.Blob(sha)
+		}
 		after, _ := os.ReadFile(full)
 		for _, r := range changedRanges(file, before, after) {
 			lines += r[1] - r[0] + 1
 		}
 		bases[file] = func() []byte { return before }
 	}
-	if lines > outsideEditMaxLines {
-		return false
-	}
-	if !c.holdFor(bases, now) {
+	if lines > outsideEditMaxLines || !c.holdFor(bases, now) {
 		return false
 	}
 	c.outsideSeq.Add(1)
 	return true
 }
 
-// lastVersionContent is file's content in the newest recorded version: what
-// the agent last knew of it. Nil when there is none.
-func (c *PrereviewController) lastVersionContent(file string) []byte {
+// latestVersionSHAs maps each path of the newest recorded version to its blob.
+func (c *PrereviewController) latestVersionSHAs() map[string]string {
 	if c.Versions == nil {
 		return nil
 	}
@@ -180,12 +193,7 @@ func (c *PrereviewController) lastVersionContent(file string) []byte {
 	if err != nil {
 		return nil
 	}
-	sha, ok := latestSHAs(cps)[file]
-	if !ok || sha == "" {
-		return nil
-	}
-	data, _ := c.Versions.Blob(sha)
-	return data
+	return latestSHAs(cps)
 }
 
 // endHold gives the turn back: the reviewer stopped (the clock ran out, or Done).
@@ -215,7 +223,7 @@ func (c *PrereviewController) endHold() {
 			files = append(files, file)
 		}
 	}
-	if c.Emitter != nil && !c.emitDisabled.Load() && len(files) > 0 {
+	if c.mayEmitEvents() && len(files) > 0 {
 		if err := c.Emitter.EmitReviewerEdit(files, ranges, time.Now()); err != nil {
 			slog.Warn("emit files_changed", "cause", FilesChangedReviewerEdit, "err", err)
 		}
@@ -236,37 +244,40 @@ func (c *PrereviewController) claimBatch(hasWork, attached bool, nextSeq int) (s
 		return false, false
 	}
 	if hasWork && attached && t.turn != turnAgentWorks {
-		t.turn, t.lockSeq, t.lockAt, t.idleOpened = turnAgentWorks, nextSeq, time.Now(), false
+		t.turn, t.lockSeq, t.lockAt = turnAgentWorks, nextSeq, time.Now()
 		return true, true
 	}
 	return true, false
 }
 
-// tickTurn is the watcher's look at the lock, once per poll. The lock opens
-// when the agent is back in `watch` past the batch, when it says it is done, or
-// when it has shown no sign of work for AgentIdle. After an idle opening, a
-// write by the agent (foreignWrite) closes it again unless the reviewer has
-// started to type. It reports whether the state changed.
-func (c *PrereviewController) tickTurn(now, lastSignal time.Time, statusDone, foreignWrite bool) bool {
+// tickTurn is the watcher's look at the lock, once per poll, with the agent's
+// presence it just read. The lock opens when the agent is back in `watch` past
+// the batch, when it says it is done, or when it has shown no sign of work for
+// AgentIdle. After such a quiet opening, a write by the agent (foreignWrite)
+// closes it again unless the reviewer has started to type. It reports whether
+// the state changed.
+func (c *PrereviewController) tickTurn(now, lastSignal time.Time, pres AgentPresence, statusDone, foreignWrite bool) bool {
 	t := &c.turns
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	switch t.turn {
 	case turnAgentWorks:
-		cur, mtime, err := readAgentCursor(AgentCursorPath(c.CSVPath))
-		back := err == nil && cur.Attached(mtime, now) && cur.DeliveredSeq >= t.lockSeq
+		back := pres.Attached && pres.deliveredSeq >= t.lockSeq
 		last := t.lockAt
 		if lastSignal.After(last) {
 			last = lastSignal
 		}
-		idle := now.Sub(last) >= AgentIdle
-		if back || statusDone || idle {
-			t.turn, t.idleOpened = turnIdle, idle && !back && !statusDone
+		switch {
+		case back || statusDone:
+			t.turn = turnIdle
+			return true
+		case now.Sub(last) >= AgentIdle:
+			t.turn = turnIdleAfterQuiet
 			return true
 		}
-	case turnIdle:
-		if t.idleOpened && foreignWrite {
-			t.turn, t.lockAt, t.idleOpened = turnAgentWorks, now, false
+	case turnIdleAfterQuiet:
+		if foreignWrite {
+			t.turn, t.lockAt = turnAgentWorks, now
 			return true
 		}
 	}

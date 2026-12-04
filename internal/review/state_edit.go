@@ -49,29 +49,27 @@ func (s PrereviewState) EditLines() []EditLine {
 		}
 		return false
 	}
-	marked := make(map[int]template.HTML, len(s.EditIDs))
+	out := make([]EditLine, len(s.EditIDs))
 	for _, line := range s.CurrentDiff.Lines {
 		n := line.NewNum
-		if line.Kind == "del" || line.Folded() || n < 1 || n > len(s.EditTexts) || line.Content != s.EditTexts[n-1] {
+		if line.Kind == "del" || line.Folded() || n < 1 || n > len(out) || line.Content != s.EditTexts[n-1] {
 			continue
 		}
-		marked[n] = s.markedLineContent(line, nil)
+		out[n-1].HTML, out[n-1].Num = s.markedLineContent(line, nil), n
 	}
-	out := make([]EditLine, len(s.EditIDs))
 	for i, id := range s.EditIDs {
-		html, ok := marked[i+1]
-		if !ok {
-			html = template.HTML(template.HTMLEscapeString(s.EditTexts[i]))
+		if out[i].Num == 0 { // the diff has no line with this text here
+			out[i].HTML = template.HTML(template.HTMLEscapeString(s.EditTexts[i]))
 		}
-		out[i] = EditLine{ID: id, HTML: html, Num: i + 1, HasCards: hasCards(i + 1)}
+		out[i].ID, out[i].Num, out[i].HasCards = id, i+1, hasCards(i+1)
 	}
 	return out
 }
 
-// ShowEdit reports whether the edit view replaces the file's other views.
+// ShowEdit reports whether the edit view replaces the file's other views. The
+// agent's turn does not take it off screen: the editor is then read-only.
 func (s PrereviewState) ShowEdit() bool {
-	// Not EditOff: while the agent works the editor stays on screen, read-only.
-	return s.Editing && len(s.EditIDs) > 0 && s.editOffByKind() == "" && s.EditOffReason == ""
+	return s.Editing && len(s.EditIDs) > 0 && s.editOffByFile() == ""
 }
 
 // FileEditorURL is the "Open in editor" link for the file on screen, at the
@@ -107,16 +105,35 @@ func (s PrereviewState) EditLocked() bool { return s.ShowEdit() && s.AgentWorks 
 // agentWorksNote is what the Edit button and the editor say while locked.
 const agentWorksNote = "The agent is working. You can type when it is done."
 
-// EditOff says why Editing mode can't open the file on screen, or "" when it
-// can. The Edit button shows it.
+// EditOff is what the Edit button says when it cannot open the editor, or
+// "": a reason that lies in the file, or that the agent has the turn.
 func (s PrereviewState) EditOff() string {
-	if why := s.editOffByKind(); why != "" {
+	if why := s.editOffByFile(); why != "" {
 		return why
 	}
 	if s.AgentWorks {
 		return agentWorksNote
 	}
+	return ""
+}
+
+// editOffByFile says why this file cannot be edited at all, or "".
+func (s PrereviewState) editOffByFile() string {
+	if why := s.editOffByKind(); why != "" {
+		return why
+	}
 	return s.EditOffReason
+}
+
+// TurnNote is the line above the editor's text: who has the turn, or "".
+func (s PrereviewState) TurnNote() string {
+	switch {
+	case s.EditLocked():
+		return agentWorksNote
+	case s.HoldOn:
+		return "The agent waits while you write. Done hands over at once."
+	}
+	return ""
 }
 
 // editOffByKind is the reason that follows from what is on screen, with no

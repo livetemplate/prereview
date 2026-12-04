@@ -18,12 +18,8 @@ import (
 // filesChanged returns the files_changed events in the harness's event log.
 func (h *settleHarness) filesChanged() []StreamEvent {
 	h.t.Helper()
-	b, err := os.ReadFile(EventsPath(h.c.CSVPath))
-	if err != nil && !os.IsNotExist(err) {
-		h.t.Fatal(err)
-	}
 	var out []StreamEvent
-	for _, ev := range decodeEvents(h.t, b) {
+	for _, ev := range h.events() {
 		if ev.Event == "files_changed" {
 			out = append(out, ev)
 		}
@@ -38,7 +34,8 @@ func (h *settleHarness) watching() {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	time.Sleep(30 * time.Millisecond) // the watcher reads the cursor on its next tick
+	// The watcher reads the cursor on its next tick.
+	h.waitFor("the watcher to see the agent", time.Second, func() bool { p := h.c.presence.Load(); return p != nil && p.Attached })
 }
 
 func (h *settleHarness) settled(gen int64) {

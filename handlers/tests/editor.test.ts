@@ -190,6 +190,7 @@ describe("lvt-fx:editor", () => {
     const row = rowsOf(host)[0];
     // What Chrome was seen to do: the caret is inside the text, but the
     // character lands in a new text node at the start of the row.
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     select(host, 0, 5);
     input(host, "insertText", { data: "!" });
     const stray = document.createTextNode("!");
@@ -197,8 +198,11 @@ describe("lvt-fx:editor", () => {
     const sel = document.getSelection()!;
     sel.setBaseAndExtent(stray, 1, stray, 1);
     host.dispatchEvent(new InputEvent("input", { inputType: "insertText", bubbles: true }));
-    // It goes where the typing was aimed, not where the browser put it.
+    // It goes where the typing was aimed, not where the browser put it, and the
+    // repair is reported.
     expect(texts(host)).toEqual(["hello! world"]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("folded 1 stray character(s) into line s1 at column 5"));
+    warn.mockRestore();
     expect(Array.from(row.childNodes).filter((n) => n.nodeType === Node.TEXT_NODE)).toHaveLength(0);
     expect(sel.focusNode!.parentElement!.classList.contains("content")).toBe(true);
     expect(sel.focusOffset).toBe(6);
