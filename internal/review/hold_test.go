@@ -99,6 +99,11 @@ func TestHold_StartsOnFirstEdit(t *testing.T) {
 	if err != nil || !h.c.reviewerHasTurn() {
 		t.Fatalf("first edit: err=%v holding=%v", err, h.c.reviewerHasTurn())
 	}
+	// The edit's own reply carries the note: the tab that typed does not depend
+	// on the fan-out to learn that the agent now waits.
+	if !state.HoldOn || state.TurnNote() == "" {
+		t.Fatalf("the reply to the first edit: HoldOn=%v note=%q", state.HoldOn, state.TurnNote())
+	}
 	// A comment saved during the hold makes no snapshot.
 	h.queueComment("c1")
 	h.c.emitSnapshot()

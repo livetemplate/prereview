@@ -140,6 +140,7 @@ func TestE2E_EditEnterBackspace(t *testing.T) {
 		const rows = Array.from(document.querySelectorAll('.code.editing > .line-row'));
 		return rows.length === 6 && rows.every(r =>
 			getComputedStyle(r).counterIncrement === 'edit-line 1' &&
+			getComputedStyle(r).contentVisibility === 'visible' && // auto scopes the counter per row in WebKit
 			getComputedStyle(r.querySelector('.gutter'), '::before').content === 'counter(edit-line)' &&
 			!r.hasAttribute('data-line'));
 	})()`, &numbered))

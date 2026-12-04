@@ -40,8 +40,12 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	if err != nil {
 		return state, fmt.Errorf("edit: %w", err)
 	}
-	if !c.beginEdit(req.Path, full) {
-		c.applyTurn(&state)
+	ok := c.beginEdit(req.Path, full)
+	// The reply to the edit itself says who has the turn. The fan-out that
+	// beginEdit starts says so too, but a tab whose socket is reconnecting (a
+	// phone waking up) misses a fan-out and still gets its own reply.
+	c.applyTurn(&state)
+	if !ok {
 		return state, errAgentHasTurn
 	}
 	pre, post, clashes, err := c.applyEdit(full, req.Ops)
