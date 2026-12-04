@@ -509,10 +509,15 @@
     </span>
     
     <span class="file-head-actions">
-    {{with $.FileEditorURL}}<a role="button" class="outline file-head-open" href="{{.}}" title="Open this file in your editor, at this line" aria-label="Open in editor">{{template "iconOpenExternal"}}<span class="file-head-edit-label">Open in editor</span></a>{{end}}
-    <form method="POST" class="file-head-edit" title="{{with $.EditOff}}{{.}}{{else}}{{if $.Editing}}Stop editing and go back to the review{{else}}Edit this file here{{end}}{{end}}">
-      <button type="submit" name="toggleEditing" class="{{if $.Editing}}contrast{{else}}outline{{end}}" aria-pressed="{{if $.Editing}}true{{else}}false{{end}}" {{if and $.EditOff (not $.Editing)}}disabled{{end}} aria-label="{{if $.Editing}}Done editing{{else}}Edit this file{{end}}">{{if $.Editing}}{{template "iconCheck"}}{{else}}{{if $.AgentWorks}}{{template "iconLock"}}{{else}}{{template "iconEdit"}}{{end}}{{end}}<span class="file-head-edit-label">{{if $.Editing}}Done{{else}}Edit{{end}}</span>{{with index $.KeyHint "toggleEditing"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+    {{with $.FileEditorURL}}<a role="button" class="outline file-head-open" href="{{.}}" title="Open this file in your editor, at this line" aria-label="Open in editor">{{template "iconOpenExternal"}}<span class="file-head-edit-label">Open in editor</span></a>{{end}}{{if and $.AgentWorks (not $.Editing) (not $.EditOffByFile)}}
+    <form method="POST" class="file-head-edit" title="{{$.EditOff}}">
+      <button type="submit" name="askUnlock" class="outline file-head-locked" aria-label="Editing is locked. Unlock?">{{template "iconLock"}}<span class="file-head-edit-label">Locked</span></button>
     </form>
+    {{else}}
+    <form method="POST" class="file-head-edit" title="{{with $.EditOff}}{{.}}{{else}}{{if $.Editing}}Stop editing and go back to the review{{else}}Edit this file here{{end}}{{end}}">
+      <button type="submit" name="toggleEditing" class="{{if $.Editing}}contrast{{else}}outline{{end}}" aria-pressed="{{if $.Editing}}true{{else}}false{{end}}" {{if and $.EditOff (not $.Editing)}}disabled{{end}} aria-label="{{if $.Editing}}Done editing{{else}}Edit this file{{end}}">{{if $.Editing}}{{template "iconCheck"}}{{else}}{{template "iconEdit"}}{{end}}<span class="file-head-edit-label">{{if $.Editing}}Done{{else}}Edit{{end}}</span>{{with index $.KeyHint "toggleEditing"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+    </form>
+    {{end}}
     
     {{if $.HasReadFrontier}}
     <form method="POST" class="file-head-resume">
@@ -557,7 +562,7 @@
     </div>
     {{end}}
     </span>
-  </header><div class="file-turn{{if $.AgentWorks}} is-locked{{end}}" role="status" data-key="file-turn">{{$.TurnNote}}</div>{{end}}
+  </header><div class="file-turn{{if $.AgentWorks}} is-locked{{end}}" role="status" data-key="file-turn">{{$.TurnNote}}{{if and $.TurnNote $.AgentWorks}} <form method="POST" class="file-turn-unlock"><button type="submit" name="askUnlock" class="outline">Unlock</button></form>{{end}}</div>{{end}}
 === fileRow ===
 <li class="tree-file" data-key="{{.Path}}"{{if .Reveal}} lvt-fx:scroll="into-view"{{end}}>
   <div class="file-row{{if .IsViewed}} is-viewed{{end}}" style="{{.DepthStyle}}">
@@ -1868,6 +1873,17 @@
   </form>
   <form method="POST" class="toast-dismiss-form">
     <button type="submit" name="dismissSiteRun" class="outline secondary site-run-later">Not now</button>
+  </form>
+</div>
+{{end}}{{if .UnlockAsk}}
+
+<div class="reanchor-prompt unlock-prompt" role="alertdialog" aria-label="Pause the agent and edit now?">
+  <span>The agent is working, so editing is locked. Pause the agent and edit now? It gets no new work until you resume. If it still writes a line that you type in, your text stays and its text shows on a card.</span>
+  <form method="POST" class="toast-dismiss-form">
+    <button type="submit" name="unlockAndPause" class="refresh-btn">Pause and edit</button>
+  </form>
+  <form method="POST" class="toast-dismiss-form">
+    <button type="submit" name="cancelUnlock" class="outline secondary">Keep waiting</button>
   </form>
 </div>
 {{end}}{{if .AgentPaused}}

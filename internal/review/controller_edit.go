@@ -101,10 +101,43 @@ func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 	c.keepPlace(state)
 }
 
+// AskUnlock opens the question the lock button asks: pause the agent and edit
+// now? Only while the agent has the turn.
+func (c *PrereviewController) AskUnlock(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	c.applyTurn(&state)
+	state.UnlockAsk = state.AgentWorks
+	return state, nil
+}
+
+// CancelUnlock closes that question and keeps the lock.
+func (c *PrereviewController) CancelUnlock(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	state.UnlockAsk = false
+	return state, nil
+}
+
+// UnlockAndPause is the reviewer's answer "yes": the queue is paused, so the
+// agent gets no new work, the editor opens, and the file opens in Editing
+// mode. Resume (the Batching notice) sends the queue again.
+func (c *PrereviewController) UnlockAndPause(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	state.UnlockAsk = false
+	if !c.forceUnlock() {
+		c.applyTurn(&state) // it opened by itself in the meantime
+		return state, nil
+	}
+	c.setAgentPaused(true)
+	state.AgentPaused = true
+	c.setEditing(&state, true)
+	c.broadcast("LLMStatusChanged") // the lock is gone in every tab
+	return state, nil
+}
+
 // applyTurn copies who has the turn onto state, for the pill, the Edit button
 // and the editor's read-only state.
 func (c *PrereviewController) applyTurn(state *PrereviewState) {
 	state.HoldOn, state.AgentWorks, state.OutsideEditNote = c.turnView()
+	if !state.AgentWorks {
+		state.UnlockAsk = false // nothing left to unlock
+	}
 }
 
 // editFileMoved reports whether the file open in the editor is no longer what

@@ -67,6 +67,20 @@
   </form>
 </div>
 {{end -}}
+{{if .UnlockAsk}}
+{{/* #304: the lock button's question. Pausing stops new work from reaching the
+     agent; it cannot stop the batch the agent already holds, and the notice
+     says what then happens to a line both change. */}}
+<div class="reanchor-prompt unlock-prompt" role="alertdialog" aria-label="Pause the agent and edit now?">
+  <span>The agent is working, so editing is locked. Pause the agent and edit now? It gets no new work until you resume. If it still writes a line that you type in, your text stays and its text shows on a card.</span>
+  <form method="POST" class="toast-dismiss-form">
+    <button type="submit" name="unlockAndPause" class="refresh-btn">Pause and edit</button>
+  </form>
+  <form method="POST" class="toast-dismiss-form">
+    <button type="submit" name="cancelUnlock" class="outline secondary">Keep waiting</button>
+  </form>
+</div>
+{{end -}}
 {{if .AgentPaused}}
 {{/* Paused = batching (#119): comments are held, not sent one-by-one. Set only
      by the manual Pause toggle — a rollback no longer force-pauses (send-mode is

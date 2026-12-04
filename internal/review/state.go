@@ -343,6 +343,9 @@ type PrereviewState struct {
 	// the agent waits. AgentWorks: a batch is out and the editor is read-only.
 	HoldOn     bool `json:"hold_on"`
 	AgentWorks bool `json:"agent_works"`
+	// UnlockAsk is the open question of the lock button: pause the agent and
+	// edit now?
+	UnlockAsk bool `json:"unlock_ask"`
 	// EditEscArmed is set by one Esc in Editing mode with nothing else to
 	// close; a second Esc then leaves the mode. An edit in between disarms it.
 	EditEscArmed bool `json:"-"`

@@ -426,3 +426,43 @@ func TestFileEditorURL_Line(t *testing.T) {
 		t.Fatalf("for a past version: %q", got)
 	}
 }
+
+// The lock button's question: "Pause and edit" pauses the queue, opens the
+// editor at once, and the next edit lands. "Keep waiting" changes nothing.
+func TestLock_UnlockPausesTheAgent(t *testing.T) {
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	ctx := func(name string) *livetemplate.Context { return livetemplate.NewContext(context.TODO(), name, nil) }
+	h.c.setEditing(&state, false)
+
+	// With no lock there is nothing to ask.
+	state, _ = h.c.AskUnlock(state, ctx("askUnlock"))
+	if state.UnlockAsk {
+		t.Fatal("the question opened with no lock on")
+	}
+
+	h.lockForBatch()
+	state, _ = h.c.AskUnlock(state, ctx("askUnlock"))
+	if !state.UnlockAsk || !state.AgentWorks {
+		t.Fatalf("ask: UnlockAsk=%v AgentWorks=%v", state.UnlockAsk, state.AgentWorks)
+	}
+	state, _ = h.c.CancelUnlock(state, ctx("cancelUnlock"))
+	if state.UnlockAsk || !h.c.agentHasTurn() || h.c.isPaused() {
+		t.Fatalf("keep waiting: ask=%v locked=%v paused=%v", state.UnlockAsk, h.c.agentHasTurn(), h.c.isPaused())
+	}
+
+	state, _ = h.c.AskUnlock(state, ctx("askUnlock"))
+	state, _ = h.c.UnlockAndPause(state, ctx("unlockAndPause"))
+	if h.c.agentHasTurn() || !h.c.isPaused() || !state.AgentPaused || state.UnlockAsk || state.AgentWorks || !state.ShowEdit() {
+		t.Fatalf("pause and edit: locked=%v paused=%v ask=%v works=%v editor=%v", h.c.agentHasTurn(), h.c.isPaused(), state.UnlockAsk, state.AgentWorks, state.ShowEdit())
+	}
+	if _, err := h.typeLine(state, 1, "typed after the unlock"); err != nil {
+		t.Fatalf("edit after the unlock: %v", err)
+	}
+	// Paused: a new comment makes no snapshot, so the lock cannot come back.
+	before := len(h.events())
+	h.queueComment("c2")
+	time.Sleep(150 * time.Millisecond)
+	if h.c.agentHasTurn() || len(h.events()) != before {
+		t.Fatalf("after the unlock: locked=%v, %d new events", h.c.agentHasTurn(), len(h.events())-before)
+	}
+}

@@ -117,6 +117,9 @@ func (s PrereviewState) EditOff() string {
 	return ""
 }
 
+// EditOffByFile is editOffByFile for the templates.
+func (s PrereviewState) EditOffByFile() string { return s.editOffByFile() }
+
 // editOffByFile says why this file cannot be edited at all, or "".
 func (s PrereviewState) editOffByFile() string {
 	if why := s.editOffByKind(); why != "" {

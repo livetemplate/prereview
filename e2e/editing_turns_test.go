@@ -240,8 +240,10 @@ func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
 			Disabled bool
 		}
 		s.run("read the Edit button", chromedp.Evaluate(`(() => {
-			const b = document.querySelector('.file-head-actions button[name="toggleEditing"]');
-			return {Title: b.closest('form').title, Disabled: b.disabled};
+			// While the agent works, the Edit button is the lock (askUnlock).
+			const lock = document.querySelector('.file-head-actions button[name="askUnlock"]');
+			const b = lock || document.querySelector('.file-head-actions button[name="toggleEditing"]');
+			return {Title: b.closest('form').title, Disabled: !!lock || b.disabled};
 		})()`, &out))
 		return out.Title, out.Disabled
 	}
@@ -272,7 +274,7 @@ func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
 	}
 	s.run("read the lock's signs", chromedp.Evaluate(`({
 		Note: (document.querySelector('.file-turn') || {textContent: ''}).textContent,
-		Lock: document.querySelector('.file-head-actions button[name="toggleEditing"] svg path').getAttribute('d').startsWith('M7 11V8'),
+		Lock: (document.querySelector('.file-head-actions button[name="askUnlock"] svg path') || {getAttribute: () => ''}).getAttribute('d').startsWith('M7 11V8'),
 	})`, &shown))
 	if !strings.Contains(shown.Note, "Editing is locked") || !shown.Lock {
 		t.Fatalf("in Reviewing mode with the agent working: note=%q lock icon=%v%s", shown.Note, shown.Lock, diag())
@@ -454,4 +456,52 @@ func TestE2E_OpenInEditorLink(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The lock is a button. Tapping it asks whether to pause the agent and edit
+// now; "Pause and edit" opens the editor and shows the paused queue.
+func TestE2E_EditUnlockPausesAgent(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 390, 844, "--agent")
+	diag := captureDiag(t, p)
+	p.waitReadyAt(390, 844)
+	p.clickFile("edited.go")
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
+	s.agentCursor(review.AgentCursorWaiting, -1)
+	s.run("let the server see the agent", chromedp.Sleep(1500*time.Millisecond))
+	addLineComment(t, p, 0, 4, "please rename this")
+
+	const lockButton = `.file-head-actions button[name="askUnlock"]`
+	var note string
+	s.run("the lock shows, and tapping it asks",
+		chromedp.WaitVisible(lockButton, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector('.file-turn').textContent`, &note),
+		chromedp.Click(lockButton, chromedp.ByQuery),
+		chromedp.WaitVisible(`.unlock-prompt button[name="unlockAndPause"]`, chromedp.ByQuery),
+	)
+	if !strings.Contains(note, "Editing is locked") {
+		t.Fatalf("turn line while locked: %q%s", note, diag())
+	}
+
+	// "Keep waiting" closes the question and keeps the lock.
+	s.run("keep waiting",
+		chromedp.Click(`.unlock-prompt button[name="cancelUnlock"]`, chromedp.ByQuery),
+		chromedp.WaitNotPresent(`.unlock-prompt`, chromedp.ByQuery),
+		chromedp.WaitVisible(lockButton, chromedp.ByQuery),
+	)
+
+	// The Unlock button on the turn line asks the same question.
+	var locked bool
+	s.run("pause and edit",
+		chromedp.Click(`.file-turn button[name="askUnlock"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.unlock-prompt button[name="unlockAndPause"]`, chromedp.ByQuery),
+		chromedp.Click(`.unlock-prompt button[name="unlockAndPause"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.paused-prompt`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector('.code.editing').hasAttribute('data-locked') || !!document.querySelector('.unlock-prompt')`, &locked),
+	)
+	if locked {
+		t.Fatalf("after Pause and edit the editor is still locked, or the question is still open%s", diag())
+	}
+	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
 }

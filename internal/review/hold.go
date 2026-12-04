@@ -250,6 +250,21 @@ func (c *PrereviewController) claimBatch(hasWork, attached bool, nextSeq int) (s
 	return true, false
 }
 
+// forceUnlock takes the turn back from the agent because the reviewer asked
+// (Unlock). The agent may still be writing the batch it holds; nothing can
+// stop that. A line it writes while the reviewer types in it becomes a clash
+// card, as for any other writer. It reports whether the lock was on.
+func (c *PrereviewController) forceUnlock() bool {
+	t := &c.turns
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.turn != turnAgentWorks {
+		return false
+	}
+	t.turn = turnIdle
+	return true
+}
+
 // tickTurn is the watcher's look at the lock, once per poll, with the agent's
 // presence it just read. The lock opens when the agent is back in `watch` past
 // the batch, when it says it is done, or when it has shown no sign of work for
