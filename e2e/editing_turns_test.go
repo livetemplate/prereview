@@ -481,6 +481,26 @@ func TestE2E_EditUnlockPausesAgent(t *testing.T) {
 	if !strings.Contains(note, "Editing is locked") {
 		t.Fatalf("turn line while locked: %q%s", note, diag())
 	}
+	// The two answers sit side by side at one height, each on one line of text,
+	// inside the viewport.
+	var box struct {
+		Top1, Top2, H1, H2, Right, Width float64
+		Lines1, Lines2                   int
+	}
+	s.run("measure the buttons", chromedp.Evaluate(`(() => {
+		const a = document.querySelector('.unlock-prompt button[name="unlockAndPause"]').getBoundingClientRect();
+		const b = document.querySelector('.unlock-prompt button[name="cancelUnlock"]').getBoundingClientRect();
+		const lines = r => Math.round(r.height / 20);
+		return {Top1: a.top, Top2: b.top, H1: a.height, H2: b.height, Right: b.right, Width: innerWidth, Lines1: lines(a), Lines2: lines(b)};
+	})()`, &box))
+	if box.Top1 != box.Top2 || box.H1 != box.H2 || box.H1 > 40 || box.Right > box.Width {
+		t.Fatalf("unlock buttons: tops %.0f/%.0f heights %.0f/%.0f right %.0f of %.0f%s", box.Top1, box.Top2, box.H1, box.H2, box.Right, box.Width, diag())
+	}
+	if shot := os.Getenv("EDIT_SHOT"); shot != "" {
+		var png []byte
+		s.run("screenshot", chromedp.CaptureScreenshot(&png))
+		_ = os.WriteFile(shot, png, 0o644)
+	}
 
 	// "Keep waiting" closes the question and keeps the lock.
 	s.run("keep waiting",

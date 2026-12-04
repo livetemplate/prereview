@@ -1878,13 +1878,15 @@
 {{end}}{{if .UnlockAsk}}
 
 <div class="reanchor-prompt unlock-prompt" role="alertdialog" aria-label="Pause the agent and edit now?">
-  <span>The agent is working, so editing is locked. Pause the agent and edit now? It gets no new work until you resume. If it still writes a line that you type in, your text stays and its text shows on a card.</span>
-  <form method="POST" class="toast-dismiss-form">
-    <button type="submit" name="unlockAndPause" class="refresh-btn">Pause and edit</button>
-  </form>
-  <form method="POST" class="toast-dismiss-form">
-    <button type="submit" name="cancelUnlock" class="outline secondary">Keep waiting</button>
-  </form>
+  <span>Pause the agent and edit now? It can still finish the batch it has.</span>
+  <span class="unlock-actions">
+    <form method="POST" class="toast-dismiss-form">
+      <button type="submit" name="unlockAndPause" class="refresh-btn">Pause and edit</button>
+    </form>
+    <form method="POST" class="toast-dismiss-form">
+      <button type="submit" name="cancelUnlock" class="refresh-btn unlock-wait">Keep waiting</button>
+    </form>
+  </span>
 </div>
 {{end}}{{if .AgentPaused}}
 
