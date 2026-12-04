@@ -131,6 +131,10 @@ const (
 	// FilesChangedReviewerEdit: the reviewer edited files in prereview and has
 	// now stopped; the agent's turn begins with what they changed.
 	FilesChangedReviewerEdit = "reviewer_edit"
+	// FilesChangedClash: lines another writer put on disk did not stay, because
+	// the reviewer was editing them. Ranges are the lines that now hold the
+	// reviewer's text; the writer's own text is on a card for the reviewer.
+	FilesChangedClash = "clash"
 )
 
 // CommentList returns the event's comment snapshot, or nil for events that
@@ -470,6 +474,13 @@ func (e *EventStream) EmitFilesChanged(files []string, version int, cause string
 // (#304). It goes out as the hold ends, before the queue that was held.
 func (e *EventStream) EmitReviewerEdit(files []string, ranges map[string][][2]int, ts time.Time) error {
 	return e.emit(StreamEvent{Event: "files_changed", Files: files, Cause: FilesChangedReviewerEdit, Ranges: ranges, HoldEnded: true}, ts)
+}
+
+// EmitClash tells the agent that lines it (or another writer) wrote were
+// replaced by the reviewer's text (#304). Sent at once, hold or not: the
+// writer's copy of the file is stale.
+func (e *EventStream) EmitClash(file string, ranges [][2]int, ts time.Time) error {
+	return e.emit(StreamEvent{Event: "files_changed", Files: []string{file}, Cause: FilesChangedClash, Ranges: map[string][][2]int{file: ranges}}, ts)
 }
 
 // EmitEnd emits the single terminator — the only event the consumer

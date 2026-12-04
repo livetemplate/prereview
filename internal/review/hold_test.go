@@ -4,6 +4,7 @@ package review
 // watcher (settleHarness) and asserted on the event log the agent reads.
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/livetemplate/livetemplate"
 
 	"github.com/livetemplate/prereview/csv"
 )
@@ -230,6 +233,48 @@ func TestLock_ClosesOnLateWrite(t *testing.T) {
 			t.Fatalf("working=%v holding=%v: the reviewer's turn was taken", h.c.AgentWorking(), h.c.Holding())
 		}
 	})
+}
+
+// A hold keeps the queue from the agent; it does not keep the agent's
+// suggestions from the reviewer, because a suggestion writes no file.
+func TestHold_SuggestionsPass(t *testing.T) {
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	state, err := h.typeLine(state, 1, "typed by the reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := `{"id":"sg1","file":"doc.md","from_line":1,"to_line":1,"side":"new","original":"typed by the reviewer","proposed":"written by the reviewer"}` + "\n"
+	if err := os.WriteFile(h.c.suggestionsPath(), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	state, err = h.c.LLMStatusChanged(state, livetemplate.NewContext(context.TODO(), "LLMStatusChanged", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Suggestions) != 1 || state.Suggestions[0].ID != "sg1" || !state.HoldOn || !h.c.Holding() {
+		t.Fatalf("suggestions=%+v holdOn=%v holding=%v", state.Suggestions, state.HoldOn, h.c.Holding())
+	}
+	if lines := state.EditLines(); len(lines) != 1 || !lines[0].HasCards {
+		t.Fatalf("the suggestion has no card on its line in the editor: %+v", lines)
+	}
+}
+
+// The writer whose lines did not stay learns of it at once, hold or not.
+func TestClash_TellsTheAgent(t *testing.T) {
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	state, err := h.typeLine(state, 1, "typed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.edit("written by the agent")
+	if _, err := h.c.Edit(state, editCtx("doc.md", map[string]any{"seq": 2, "set": state.EditIDs[0], "text": "typed again", "was": "typed"})); err != nil {
+		t.Fatal(err)
+	}
+	evs := h.events()
+	if len(evs) != 1 || evs[0].Event != "files_changed" || evs[0].Cause != FilesChangedClash ||
+		!reflect.DeepEqual(evs[0].Ranges, map[string][][2]int{"doc.md": {{1, 1}}}) {
+		t.Fatalf("events after a clash during a hold: %+v", evs)
+	}
 }
 
 func TestChangedRanges(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/livetemplate/livetemplate"
 	"github.com/livetemplate/prereview/gitdiff"
@@ -241,6 +242,15 @@ func (c *PrereviewController) recordClashes(file string, post []BufferLine, clas
 			OriginalText: strings.Join(mine, "\n"), ProposedText: strings.Join(disk, "\n"),
 			Note: "This changed on disk while you typed. Your text is in the file.", Origin: suggestionOriginClash,
 		})
+	}
+	if c.Emitter != nil && !c.emitDisabled.Load() {
+		ranges := make([][2]int, len(cards))
+		for i, card := range cards {
+			ranges[i] = [2]int{card.FromLine, card.ToLine}
+		}
+		if err := c.Emitter.EmitClash(file, ranges, time.Now()); err != nil {
+			slog.Warn("emit files_changed", "cause", FilesChangedClash, "err", err)
+		}
 	}
 	f, err := os.OpenFile(c.suggestionsPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {

@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/livetemplate/prereview/internal/review"
 )
 
 // TestLoadSiteConfig: #299. .prereview.yml declares the live site; a missing
@@ -45,5 +48,51 @@ func TestLoadSiteConfig(t *testing.T) {
 		if site != nil && (site.target == nil || site.probe == nil || site.probe.Host != site.target.Host) {
 			t.Errorf("%s: the probe must go to the site's own host: %+v", tc.name, site)
 		}
+	}
+}
+
+// TestHold_Setting: the two turn timings come from .prereview.yml, and an
+// environment value wins over the file.
+func TestHold_Setting(t *testing.T) {
+	oldHold, oldIdle := review.EditHold, review.AgentIdle
+	t.Cleanup(func() { review.EditHold, review.AgentIdle = oldHold, oldIdle })
+	write := func(body string) string {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, siteConfigName), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+
+	if err := applyTurnTimings(write("edit_hold: 10s\nagent_idle: 2m\n")); err != nil {
+		t.Fatal(err)
+	}
+	if review.EditHold != 10*time.Second || review.AgentIdle != 2*time.Minute {
+		t.Fatalf("from the file: hold=%v idle=%v", review.EditHold, review.AgentIdle)
+	}
+
+	// The environment is this launch's own choice (main applies it first).
+	t.Setenv("PREREVIEW_EDIT_HOLD", "25s")
+	review.ApplyAgentTimingEnv()
+	if err := applyTurnTimings(write("edit_hold: 10s\nagent_idle: 3m\n")); err != nil {
+		t.Fatal(err)
+	}
+	if review.EditHold != 25*time.Second || review.AgentIdle != 3*time.Minute {
+		t.Fatalf("with the env set: hold=%v idle=%v", review.EditHold, review.AgentIdle)
+	}
+
+	// A value that is no duration is named and skipped; the other still applies.
+	t.Setenv("PREREVIEW_EDIT_HOLD", "")
+	err := applyTurnTimings(write("edit_hold: soon\nagent_idle: 45s\n"))
+	if err == nil || !strings.Contains(err.Error(), "edit_hold") || review.AgentIdle != 45*time.Second || review.EditHold != 25*time.Second {
+		t.Fatalf("bad value: err=%v hold=%v idle=%v", err, review.EditHold, review.AgentIdle)
+	}
+	// No file, and a file with only a site: nothing changes, no error.
+	if err := applyTurnTimings(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyTurnTimings(write("external:\n  url: http://127.0.0.1:3000\n")); err != nil || review.AgentIdle != 45*time.Second {
+		t.Fatalf("site-only file: err=%v idle=%v", err, review.AgentIdle)
 	}
 }
