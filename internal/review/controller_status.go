@@ -67,6 +67,9 @@ type AgentPresence struct {
 	PickupAt   string `json:"pickup_at"`   // when it was read, while not attached
 	Quiet      bool   `json:"quiet"`       // not attached, and no agent signal for AgentStallAfter
 	QuietSince string `json:"quiet_since"` // the last agent signal, while not attached
+	// deliveredSeq is the cursor's seq, for the turn lock (hold.go): an attached
+	// watch past a batch's seq has finished that batch.
+	deliveredSeq int
 }
 
 func (p AgentPresence) key() string { return fmt.Sprintf("%+v", p) }
@@ -80,7 +83,7 @@ func (c *PrereviewController) agentPresence(now, lastSignal time.Time) AgentPres
 	if err != nil {
 		return AgentPresence{}
 	}
-	p := AgentPresence{PickedUp: cur.PickedUp(), Polled: cur.Mode == AgentCursorPoll}
+	p := AgentPresence{PickedUp: cur.PickedUp(), Polled: cur.Mode == AgentCursorPoll, deliveredSeq: cur.DeliveredSeq}
 	if p.Attached = cur.Attached(mtime, now); p.Attached {
 		return p
 	}
@@ -123,12 +126,23 @@ func (c *PrereviewController) applyAgentCursor(state *PrereviewState) {
 // In git mode versionScope runs `git` name-status per tick — a fine background
 // cost for a local tool, and the sole reason to revisit if a huge repo ever drags.
 func (c *PrereviewController) reviewedFilesFingerprint() string {
+	fp, _ := c.reviewedFingerprints()
+	return fp
+}
+
+// reviewedFingerprints is reviewedFilesFingerprint plus the same key per file
+// (by absolute path), from one pass over the scope. The per-file keys let the
+// watcher name which files moved, to tell the server's own writes apart (#304).
+func (c *PrereviewController) reviewedFingerprints() (string, map[string]string) {
 	var b strings.Builder
+	perFile := map[string]string{}
 	for _, f := range c.versionScope() {
-		b.WriteString(statusFingerprint(f.AbsPath))
+		fp := statusFingerprint(f.AbsPath)
+		perFile[f.AbsPath] = fp
+		b.WriteString(fp)
 		b.WriteByte('|')
 	}
-	return b.String()
+	return b.String(), perFile
 }
 
 // applyLLMStatus refreshes the LLM-status fields on state from the status file.
@@ -146,6 +160,7 @@ func (c *PrereviewController) applyLLMStatus(state *PrereviewState) {
 		slog.Debug("llm-status: keeping previous value on unreadable file", "err", err)
 	}
 	state.EditsSettling = c.editsSettling.Load() && state.LLMState != LLMStateWorking
+	c.applyTurn(state)
 	// Every caller (Mount, OnConnect, the watcher's fan-out) wants the observed
 	// consumer state alongside the agent's own echo.
 	c.applyAgentCursor(state)
@@ -256,6 +271,7 @@ func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livete
 		// the working pill and the refresh bar mutually exclusive.
 		state.PendingRefresh = false
 	}
+	c.takeDiskChange(&state)
 	// A reviewed-file edit SETTLED since this tab last rebuilt its diff (the
 	// watcher bumps the gen once per settled run, #198). Offer the same
 	// non-intrusive refresh the working→done path does — the view stays frozen
@@ -268,6 +284,33 @@ func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livete
 	}
 	state.noteNav()
 	return state, nil
+}
+
+// takeDiskChange brings a tab in step with a change on disk that needs no
+// notice to tap (#304). An open editor takes another writer's change at once:
+// its buffer syncs by line id, so the caret and the undo history stay, and the
+// settled-edit nudge is then already answered. A save by the reviewer from
+// another editor shows in Reviewing mode too.
+func (c *PrereviewController) takeDiskChange(state *PrereviewState) {
+	seq := c.outsideSeq.Load()
+	outside := seq != state.SeenOutsideSeq
+	state.SeenOutsideSeq = seq
+	switch {
+	case state.ShowEdit():
+		if c.editFileMoved(state) {
+			c.reloadLiveDiff(state)
+		}
+		state.SeenReviewedGen = c.reviewedGen.Load()
+	case outside && !state.ViewingVersion && state.SelectedFile != "":
+		c.reloadLiveDiff(state)
+	}
+}
+
+// agentAttached reports whether a blocking watch was on the stream at the
+// watcher's last look.
+func (c *PrereviewController) agentAttached() bool {
+	p := c.presence.Load()
+	return p != nil && p.Attached
 }
 
 // RefreshDiff rebuilds the file list + diff (picking up the agent's edits, since
@@ -297,7 +340,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 	// Also fingerprint the REVIEWED files, so a raw edit to the plan (no agent
 	// command) is a first-class trigger alongside the sidecar signals — the agent
 	// forgetting to write a status can no longer hide the fact that it edited.
-	lastReviewed := c.reviewedFilesFingerprint()
+	lastReviewed, lastPerFile := c.reviewedFingerprints()
 	// Track the agent's status state so we can checkpoint a version on the
 	// working→done transition. openStore removes llm-status.json on launch, so a
 	// fresh session starts idle and the first real "done" is a genuine transition.
@@ -315,6 +358,10 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 	// #213: whether a blocking `watch` was attached for EVERY edit in the pending
 	// window — then none of them can be the agent's own (files_changed attribution).
 	var watchingAll bool
+	// #304: writes the server made for the reviewer's edits (Editing mode). They
+	// settle into a reviewer-edit version and raise no refresh notice.
+	var ownPending bool
+	var lastOwnAt time.Time
 	lastStatusFP := statusFingerprint(c.statusPath())
 	lastImports := statusFingerprint(ImportsPath(c.CSVPath)) // drained at launch
 	wasIdle := false
@@ -327,10 +374,19 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 			// WRITE, not another sidecar (processed.jsonl…) moving under an old done.
 			statusFP := statusFingerprint(c.statusPath())
 			fp := signalFingerprint(statusFP, c)
-			reviewed := c.reviewedFilesFingerprint()
+			reviewed, perFile := c.reviewedFingerprints()
 			signalChanged, reviewedChanged := fp != last, reviewed != lastReviewed
-			if signalChanged || reviewedChanged {
-				lastSignal = now
+			ownOnly := reviewedChanged && c.onlyOwnWrites(lastPerFile, perFile)
+			// #304: a change the agent cannot have made is the reviewer's, saved in
+			// another editor. It is handled as their edit in prereview is: a hold,
+			// a reviewer-edit version, no refresh notice.
+			reviewerOnly := ownOnly
+			if reviewedChanged && !ownOnly {
+				reviewerOnly = c.noteOutsideEdit(lastPerFile, perFile, c.agentAttached(), now)
+			}
+			lastPerFile = perFile
+			if signalChanged || (reviewedChanged && !reviewerOnly) {
+				lastSignal = now // the reviewer's own edit is not a sign of the agent
 			}
 			pres := c.agentPresence(now, lastSignal)
 			c.presence.Store(&pres)
@@ -352,7 +408,9 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 			// (or extend) the pending window, unless the content already matches the
 			// newest version: an mtime-only touch, or the reviewer's own rollback
 			// (RestoreVersion checkpoints before the watcher sees its write).
-			if reviewedChanged && (editsPending || c.Versions == nil || !c.Versions.MatchesLatest(c.versionScope())) {
+			if reviewerOnly {
+				ownPending, lastOwnAt = true, now
+			} else if reviewedChanged && (editsPending || c.Versions == nil || !c.Versions.MatchesLatest(c.versionScope())) {
 				if !editsPending {
 					watchingAll = true // a new window
 				}
@@ -377,6 +435,16 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 				c.checkpointVersions(VersionTriggerFileEdit, "", watchingAll)
 				editsPending = false
 			}
+			// The reviewer's own edits settle the same way. A window that also holds
+			// another writer's edit closed above, and its version covers both.
+			ownSettled := false
+			if editsPending {
+				ownPending = false // the open window's version covers these edits too
+			} else if ownPending && cur.State != LLMStateWorking && now.Sub(lastOwnAt) >= EditSettle {
+				c.checkpointVersions(VersionTriggerReviewerEdit, "", true)
+				ownPending, ownSettled = false, true
+			}
+			turnChanged := c.tickTurn(now, lastSignal, pres, statusWritten && cur.State == LLMStateDone, reviewedChanged && !reviewerOnly)
 			settlingChanged := c.editsSettling.Swap(editsPending) != editsPending
 			// Checks M3: the agent going idle (watching, not working) is when it can
 			// be asked to learn from this review without competing with your work.
@@ -398,7 +466,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 				}
 			}
 
-			if !signalChanged && !reviewedChanged && !settlingChanged && presenceKey == lastPresence {
+			if !signalChanged && !reviewedChanged && !settlingChanged && !ownSettled && !turnChanged && presenceKey == lastPresence {
 				continue
 			}
 			lastPresence = presenceKey

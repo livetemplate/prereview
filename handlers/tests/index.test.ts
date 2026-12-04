@@ -12,6 +12,7 @@ describe("prereview's handler registration", () => {
       "lvt-fx:resize",
       "lvt-fx:region-select",
       "lvt-fx:text-select",
+      "lvt-fx:editor",
       "lvt-fx:viewport-report",
       "lvt-fx:proxy-bridge",
       "lvt-fx:preview-bridge",
@@ -23,6 +24,7 @@ describe("prereview's handler registration", () => {
   it("grants the server channel to exactly the handlers that dispatch actions", () => {
     expect(handlers.filter((h) => h.needsServerChannel).map((h) => h.name).sort()).toEqual([
       "lvt-fx:area-select",
+      "lvt-fx:editor",
       "lvt-fx:proxy-bridge",
       "lvt-fx:region-select",
       "lvt-fx:text-select",

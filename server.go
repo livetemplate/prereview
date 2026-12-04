@@ -178,6 +178,11 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		proxy.set(srv)
 	}
 
+	// A bad timing in .prereview.yml must not stop a review: say so and go on
+	// with the defaults.
+	if err := applyTurnTimings(absRepo); err != nil {
+		fmt.Fprintln(os.Stderr, "prereview:", err)
+	}
 	controller := &review.PrereviewController{
 		ProxyBaseURL: proxyBaseURL,
 		TargetURL:    externalURL,

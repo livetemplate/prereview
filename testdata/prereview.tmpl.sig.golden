@@ -373,6 +373,9 @@
         </button>
       </span>{{end}}{{range (index $.CommentsByEndLine $ln)}}{{if or (eq .Side $lside) (eq .Side "")}}{{template "commentCardFull" .}}{{end}}{{end}}{{range (index $.SuggestionsByEndLine $ln)}}{{if or (eq .Side $lside) (eq .Side "")}}{{template "suggestionCard" .}}{{end}}{{end}}{{with index $.HiddenSuggestionLines $rowkey}}{{template "hiddenMarker" .}}{{end}}{{range (index $.QuizByEndLine $ln)}}{{if or (eq .Side $lside) (eq .Side "")}}{{template "quizCard" .}}{{end}}{{end}}{{range (index $.QuestionsByEndLine $ln)}}{{if or (eq .Side $lside) (eq .Side "")}}{{template "questionCard" .}}{{end}}{{end}}{{range (index $.FindingsByRow $rowkey)}}{{template "findingCard" .}}{{end}}{{if and (ne $.SelectionEndMax 0) (eq $.SelectionEndMax $ln) (eq $.SelectionSide $lside)}}{{template "composer" $}}{{end}}</div>
 {{end}}{{end}}<div class="code-sentinel" aria-hidden="true"></div></div>{{end}}
+=== editView ===
+{{with $.CurrentDiff}}  
+  <div class="code editing{{if $.EditLocked}} is-locked{{end}}" data-key="edit-{{.Path}}" data-path="{{.Path}}" data-ack="{{$.EditAck}}" contenteditable="plaintext-only"{{if $.EditLocked}} data-locked="1" title="{{$.TurnNote}}"{{end}} spellcheck="true" lvt-guard lvt-fx:editor="edit">{{range $.EditLines}}<div class="line-row" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span>{{if .HasCards}}<div class="edit-cards" contenteditable="false">{{range (index $.CommentsByEndLine .Num)}}{{if ne .Side "old"}}{{template "commentCardFull" .}}{{end}}{{end}}{{range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{template "suggestionCard" .}}{{end}}{{end}}</div>{{end}}</div>{{end}}</div>{{end}}
 === endSessionDialog ===
 <dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops. <strong>Approve and end</strong> tells your agent the plan or change is approved; <strong>End session</strong> makes it ask you. This can't be undone.</small></p>{{if .AwaitingApplyCount}}
   <p class="end-warn" role="alert"><small><strong>{{.AwaitingApplyCount}} accepted edit{{if ne .AwaitingApplyCount 1}}s{{end}} not yet applied.</strong> The agent still has to write {{if eq .AwaitingApplyCount 1}}it{{else}}them{{end}} to the file (<code>prereview applied</code>). Ending now leaves the document without {{if eq .AwaitingApplyCount 1}}that change{{else}}those changes{{end}}.</small></p>{{end}}{{if .AwaitingPickCount}}
@@ -506,6 +509,15 @@
     </span>
     
     <span class="file-head-actions">
+    {{with $.FileEditorURL}}<a role="button" class="outline file-head-open" href="{{.}}" title="Open this file in your editor, at this line" aria-label="Open in editor">{{template "iconOpenExternal"}}<span class="file-head-edit-label">Open in editor</span></a>{{end}}{{if and $.AgentWorks (not $.Editing) (not $.EditOffByFile)}}
+    <form method="POST" class="file-head-edit" title="{{$.EditOff}}">
+      <button type="submit" name="askUnlock" class="outline file-head-locked" aria-label="Editing is locked. Unlock?">{{template "iconLock"}}<span class="file-head-edit-label">Locked</span></button>
+    </form>
+    {{else}}
+    <form method="POST" class="file-head-edit" title="{{with $.EditOff}}{{.}}{{else}}{{if $.Editing}}Stop editing and go back to the review{{else}}Edit this file here{{end}}{{end}}">
+      <button type="submit" name="toggleEditing" class="{{if $.Editing}}contrast{{else}}outline{{end}}" aria-pressed="{{if $.Editing}}true{{else}}false{{end}}" {{if and $.EditOff (not $.Editing)}}disabled{{end}} aria-label="{{if $.Editing}}Done editing{{else}}Edit this file{{end}}">{{if $.Editing}}{{template "iconCheck"}}{{else}}{{template "iconEdit"}}{{end}}<span class="file-head-edit-label">{{if $.Editing}}Done{{else}}Edit{{end}}</span>{{with index $.KeyHint "toggleEditing"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+    </form>
+    {{end}}
     
     {{if $.HasReadFrontier}}
     <form method="POST" class="file-head-resume">
@@ -550,7 +562,7 @@
     </div>
     {{end}}
     </span>
-  </header>{{end}}
+  </header><div class="file-turn{{if $.AgentWorks}} is-locked{{end}}" role="status" data-key="file-turn">{{$.TurnNote}}{{if and $.TurnNote $.AgentWorks}} <form method="POST" class="file-turn-unlock"><button type="submit" name="askUnlock" class="outline">Unlock</button></form>{{end}}</div>{{end}}
 === fileRow ===
 <li class="tree-file" data-key="{{.Path}}"{{if .Reveal}} lvt-fx:scroll="into-view"{{end}}>
   <div class="file-row{{if .IsViewed}} is-viewed{{end}}" style="{{.DepthStyle}}">
@@ -613,6 +625,8 @@
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round" /></svg>
 === iconDiff ===
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 4h7v16H4zM13 4h7v16h-7z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round" /><path d="M6 11h3M6 13h3M16 9v6M14 12h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+=== iconEdit ===
+<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
 === iconEyeOff ===
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A9.8 9.8 0 0 1 12 5c5 0 8.5 4.5 9.5 7a13 13 0 0 1-2.6 3.6M6.4 6.4C4.4 7.7 3 9.8 2.5 12c1 2.5 4.5 7 9.5 7a9.6 9.6 0 0 0 4.2-1" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
 === iconFile ===
@@ -629,6 +643,10 @@
 <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5M12 7v5l3.5 2" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
 === iconLibrary ===
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+=== iconLock ===
+<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
+=== iconOpenExternal ===
+<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
 === iconPalette ===
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.9 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.1 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5c0-3.9-4-7-9-7Z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round" /><circle cx="7.5" cy="11.5" r="1.2" fill="currentColor"/><circle cx="12" cy="8" r="1.2" fill="currentColor"/><circle cx="16.5" cy="11.5" r="1.2" fill="currentColor"/></svg>
 === iconQueue ===
@@ -978,6 +996,13 @@
     </button>
   </form>
   
+  <form method="POST" title="Choose the editor that Open in editor uses">
+    <button type="submit" name="toggleLibrary" class="menu-item menu-editor" role="menuitem">
+      <span class="menu-icon">{{template "iconOpenExternal"}}</span>
+      <span class="menu-label">Editor: {{with $.EditorLabel}}{{.}}{{else}}none{{end}}</span>
+    </button>
+  </form>
+  
   <a class="menu-item" role="menuitem" href="/_usage" target="_blank" rel="noopener">
     <span class="menu-icon">{{template "iconBook"}}</span>
     <span class="menu-label">Usage guide</span>
@@ -1033,7 +1058,7 @@
 <div class="layout{{if .FocusMode}} focus-mode{{end}}{{if .LiveShowing}} live-showing{{end}}{{if .TocCollapsed}} toc-collapsed{{end}}{{if .HideMarks}} marks-hidden{{end}}{{if .ShowResolved}} show-resolved{{end}}" data-key="layout">
 {{template "fileDrawer" $}}
 
-<main class="viewer" lvt-fx:viewport-report="reportViewport" data-lvt-viewport-items=".line, .md-block">{{if .LiveAvailable}}<div class="live-wrap{{if not .LiveShowing}} live-hidden{{end}}" data-key="live-wrap">{{template "liveStage" $}}</div>{{end}}
+<main class="viewer" lvt-fx:viewport-report="reportViewport" data-lvt-viewport-items=".line, .md-block, .code.editing > .line-row">{{if .LiveAvailable}}<div class="live-wrap{{if not .LiveShowing}} live-hidden{{end}}" data-key="live-wrap">{{template "liveStage" $}}</div>{{end}}
 {{if .ShowUnderstand}}
 {{template "understandView" $}}
 {{else}}{{if .ShowAllComments}}
@@ -1120,6 +1145,8 @@
   {{end}}
   {{if .IsBinary}}
 {{template "binaryView" $}}
+  {{else}}{{if $.ShowEdit}}
+{{template "editView" $}}
   {{else}}{{if $.ShowRenderedHTML}}
 {{template "htmlView" $}}
   {{else}}{{if $.ShowRenderedMarkdown}}
@@ -1128,7 +1155,7 @@
 {{template "diffView" $}}
   {{else}}
   <p class="empty"><small>No diff content.</small></p>
-  {{end}}{{end}}{{end}}{{end}}{{template "pastEndAnnotations" $}}
+  {{end}}{{end}}{{end}}{{end}}{{end}}{{template "pastEndAnnotations" $}}
 </article>
 {{else}}
   {{if .Files}}
@@ -1170,6 +1197,7 @@
 <script defer src="/prereview-handlers.js"></script>
 </body>
 </html>
+
 
 
 
@@ -1628,7 +1656,7 @@
 {{end}}
 === suggestionCard ===
 {{$d := index $.DecisionsBySuggestion .ID}}{{$applied := index $.Applied .ID}}{{$g := index $.SuggestionGroups .ID}}<div class="inline-suggestion{{if .AnchorOutdated}} is-outdated{{end}}{{if $g.Total}} is-grouped{{end}}{{if $d.Verdict}} is-decided sg-{{$d.Verdict}}{{end}}{{if $applied}} is-applied{{end}}{{if or $d.Verdict $applied}} is-closed{{end}}" data-key="sg-{{.ID}}"{{if eq $.ScrollToItemKey (printf "sg:%s" .ID)}} lvt-fx:scroll="into-view"{{end}} lvt-fx:animate="fade">
-  {{if eq $.NavAnchor (printf "sg:%s" .ID)}}<span class="nav-anchor" data-key="nav-{{$.NavSteps}}" lvt-fx:scroll="into-view" aria-hidden="true"></span>{{end}}<header><span class="sg-label">{{template "iconSuggestion"}} suggestion</span>{{if $g.Total}} <small class="sg-group-tag" title="{{$g.Total}} alternatives for this text — accepting one auto-rejects the rest">alternative {{$g.Index}} of {{$g.Total}}</small>{{end}} · <small>{{.LineSpan}}</small>{{with .For}} · <form method="POST" class="sg-for"><input type="hidden" name="id" value="{{.}}"><button type="submit" name="jumpToComment" class="sg-for-btn" title="Part of a change your comment asked for: go to it">for your comment</button></form>{{end}}{{if .AnchorMoved}} · <small class="moved-badge">moved</small>{{end}}{{if and .AnchorOutdated (not $applied)}} · <small class="outdated-badge">outdated</small>{{end}}{{if eq $d.Verdict "accept"}} · <small class="sg-verdict-badge sg-accept">{{if $applied}}applied{{else}}accepted{{end}}</small>{{end}}{{if eq $d.Verdict "reject"}} · <small class="sg-verdict-badge sg-reject" title="{{if $d.Auto}}not chosen — you accepted another alternative for this text{{else}}rejected by you{{end}}">{{if $d.Auto}}not chosen{{else}}rejected{{end}}</small>{{end}}{{if index $.AwaitingAgent .ID}} · {{template "awaitingBadge"}}{{end}}<span class="sg-hide-actions">{{if $g.Total}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="hideSuggestionGroup" class="sg-hide-btn" title="Hide all {{$g.Total}} alternatives for this text">Hide all</button></form>{{end}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="hideSuggestion" class="sg-hide-btn" title="Hide this suggestion from view">Hide</button></form>
+  {{if eq $.NavAnchor (printf "sg:%s" .ID)}}<span class="nav-anchor" data-key="nav-{{$.NavSteps}}" lvt-fx:scroll="into-view" aria-hidden="true"></span>{{end}}<header><span class="sg-label">{{template "iconSuggestion"}} {{if eq .Origin "clash"}}changed on disk{{else}}suggestion{{end}}</span>{{if $g.Total}} <small class="sg-group-tag" title="{{$g.Total}} alternatives for this text — accepting one auto-rejects the rest">alternative {{$g.Index}} of {{$g.Total}}</small>{{end}} · <small>{{.LineSpan}}</small>{{with .For}} · <form method="POST" class="sg-for"><input type="hidden" name="id" value="{{.}}"><button type="submit" name="jumpToComment" class="sg-for-btn" title="Part of a change your comment asked for: go to it">for your comment</button></form>{{end}}{{if .AnchorMoved}} · <small class="moved-badge">moved</small>{{end}}{{if and .AnchorOutdated (not $applied)}} · <small class="outdated-badge">outdated</small>{{end}}{{if eq $d.Verdict "accept"}} · <small class="sg-verdict-badge sg-accept">{{if $applied}}applied{{else}}accepted{{end}}</small>{{end}}{{if eq $d.Verdict "reject"}} · <small class="sg-verdict-badge sg-reject" title="{{if $d.Auto}}not chosen — you accepted another alternative for this text{{else}}rejected by you{{end}}">{{if $d.Auto}}not chosen{{else}}rejected{{end}}</small>{{end}}{{if index $.AwaitingAgent .ID}} · {{template "awaitingBadge"}}{{end}}<span class="sg-hide-actions">{{if $g.Total}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="hideSuggestionGroup" class="sg-hide-btn" title="Hide all {{$g.Total}} alternatives for this text">Hide all</button></form>{{end}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="hideSuggestion" class="sg-hide-btn" title="Hide this suggestion from view">Hide</button></form>
     </span>
   </header>{{if .Note}}<div class="sg-note">{{.Note}}</div>{{end}}<div class="sg-diff{{if not .ProposedText}} is-deletion{{end}}">{{if .OriginalText}}<pre class="sg-old">{{.OriginalText}}</pre>{{end}}{{if .ProposedText}}<pre class="sg-new">{{.ProposedText}}</pre>{{else}}<p class="sg-del-note">delete — accepting removes {{.LineSpan}}</p>{{end}}
   </div>{{if and .AnchorOutdated (not $applied)}}<details class="anchor-orig"><summary>⚠ the document changed here — the original text is gone</summary><pre>{{.OriginalText}}</pre></details>{{end}}{{template "thread" (index $.ThreadViews .ID)}}{{if eq $.ReplyingID .ID}}{{template "replyForm" $}}{{else}}<div class="sg-reply-open">{{template "replyButton" .}}</div>{{end}}{{if $applied}}{{if $d.Revert}}<div class="sg-actions"><small class="sg-applied-status sg-reverting">Reverting — the agent will restore the original text.</small></div>{{else}}<div class="sg-actions">
@@ -1636,9 +1664,9 @@
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="requestRevert" class="outline sg-revert-btn">Revert</button></form>
   </div>{{end}}{{else}}{{if not .AnchorOutdated}}{{if $d.Verdict}}<div class="sg-actions">
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="clearSuggestionDecision" class="outline">Undo</button></form>
-  </div>{{else}}<div class="sg-actions">
-    <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
-    <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="rejectSuggestion" class="outline sg-reject-btn">Reject</button></form>
+  </div>{{else}}<div class="sg-actions">{{if eq .Origin "clash"}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="useDiskText" class="outline sg-accept-btn">Use the text from disk</button></form>
+    <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="dismissClash" class="outline sg-reject-btn">Dismiss</button></form>{{else}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
+    <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="rejectSuggestion" class="outline sg-reject-btn">Reject</button></form>{{end}}
   </div>{{end}}{{end}}{{end}}</div>
 === thread ===
 {{if .}}<div class="thread">{{range .}}{{if .Question}}{{template "questionCard" .Question}}{{else}}{{template "threadEntry" .}}{{end}}{{end}}</div>{{end}}
@@ -1846,6 +1874,19 @@
   <form method="POST" class="toast-dismiss-form">
     <button type="submit" name="dismissSiteRun" class="outline secondary site-run-later">Not now</button>
   </form>
+</div>
+{{end}}{{if .UnlockAsk}}
+
+<div class="reanchor-prompt unlock-prompt" role="alertdialog" aria-label="Pause the agent and edit now?">
+  <span>Pause the agent and edit now? It can still finish the batch it has.</span>
+  <span class="unlock-actions">
+    <form method="POST" class="toast-dismiss-form">
+      <button type="submit" name="unlockAndPause" class="refresh-btn">Pause and edit</button>
+    </form>
+    <form method="POST" class="toast-dismiss-form">
+      <button type="submit" name="cancelUnlock" class="refresh-btn unlock-wait">Keep waiting</button>
+    </form>
+  </span>
 </div>
 {{end}}{{if .AgentPaused}}
 

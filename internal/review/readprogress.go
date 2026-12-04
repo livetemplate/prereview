@@ -40,6 +40,51 @@ func keyLine(key string) int {
 	return n
 }
 
+// keyFirstLine is the first source line of a viewport key: the start of a
+// rendered-Markdown block ("MB-<start>-<end>"), or a code line's new-side
+// number ("L<old>-<new>").
+func keyFirstLine(key string) int {
+	if rest, ok := strings.CutPrefix(key, "MB-"); ok {
+		start, _, _ := strings.Cut(rest, "-")
+		n, _ := strconv.Atoi(start)
+		return n
+	}
+	return keyLine(key)
+}
+
+// editLineOf is the 1-based line of a row id in the edit view, or 0.
+func (s PrereviewState) editLineOf(id string) int {
+	for i, have := range s.EditIDs {
+		if have == id {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+// viewKeyOfLine is the data-key that the current Reviewing view stamps on the
+// element holding source line n: a rendered-Markdown block or a code line.
+func (s PrereviewState) viewKeyOfLine(n int) string {
+	if s.CurrentDiff == nil || n <= 0 {
+		return ""
+	}
+	if s.ShowRenderedMarkdown() {
+		// A blank line between blocks belongs to none: take the block after it.
+		for _, b := range s.CurrentDiff.MarkdownBlocks {
+			if n <= b.EndLine {
+				return markdownBlockKey(b.StartLine, b.EndLine)
+			}
+		}
+		return ""
+	}
+	for _, l := range s.CurrentDiff.Lines {
+		if l.NewNum == n && l.Kind != "del" {
+			return lineCursorKey(l)
+		}
+	}
+	return ""
+}
+
 // ReportViewport records the client's read-progress report for the selected file:
 // bottomKey advances the high-water mark (furthest new-side line seen), topKey
 // becomes the scroll-restore target for the next time this file is opened. Both are
@@ -50,7 +95,23 @@ func (c *PrereviewController) ReportViewport(state PrereviewState, ctx *livetemp
 	if file == "" {
 		return state, nil
 	}
-	if n := keyLine(ctx.GetString("bottomKey")); n > 0 {
+	topKey, bottomKey := ctx.GetString("topKey"), ctx.GetString("bottomKey")
+	state.EditScrollID = ""
+	if state.ShowEdit() {
+		// The edit view's keys are line ids. They say where the reviewer is, for
+		// the switch back to Reviewing; they are not keys the other views restore
+		// from, so the read-progress fields stay as they are.
+		top, bottom := state.editLineOf(topKey), state.editLineOf(bottomKey)
+		if top > 0 && bottom > 0 {
+			state.ViewMid = viewMid{File: file, Line: (top + bottom) / 2}
+		}
+		return state, nil
+	}
+	bottom := keyLine(bottomKey)
+	if top := keyFirstLine(topKey); top > 0 && bottom > 0 {
+		state.ViewMid = viewMid{File: file, Line: (top + bottom) / 2}
+	}
+	if n := bottom; n > 0 {
 		if state.ReadThrough == nil {
 			state.ReadThrough = map[string]int{}
 		}
@@ -58,11 +119,11 @@ func (c *PrereviewController) ReportViewport(state PrereviewState, ctx *livetemp
 			state.ReadThrough[file] = n
 		}
 	}
-	if top := ctx.GetString("topKey"); top != "" {
+	if topKey != "" {
 		if state.LastReadTopKey == nil {
 			state.LastReadTopKey = map[string]string{}
 		}
-		state.LastReadTopKey[file] = top
+		state.LastReadTopKey[file] = topKey
 	}
 	// The reviewer has scrolled, so any pending one-shot restore is now consumed —
 	// clear it so a later re-render can't yank them back to the restore point.

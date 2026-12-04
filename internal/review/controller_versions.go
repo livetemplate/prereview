@@ -176,7 +176,7 @@ func (c *PrereviewController) checkpointVersions(trigger, changelog string, agen
 	if err != nil {
 		slog.Warn("version checkpoint failed", "trigger", trigger, "err", err)
 	}
-	if trigger != VersionTriggerBaseline && (created || err != nil || !c.Versions.MatchesLatest(scope)) {
+	if trigger != VersionTriggerBaseline && trigger != VersionTriggerReviewerEdit && (created || err != nil || !c.Versions.MatchesLatest(scope)) {
 		c.reviewedGen.Add(1)
 	}
 	if cause := filesChangedCause[trigger]; cause != "" && err == nil && len(cp.Changed) > 0 {

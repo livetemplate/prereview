@@ -1,0 +1,655 @@
+// lvt-fx:editor="<action>": the text editor of Editing mode (#304).
+//
+// The host is the `.code` element with contenteditable="plaintext-only". Each
+// line is one server-rendered row:
+//
+//   <div class="line-row" data-key="<line id>" lvt-guard>
+//     <span class="gutter" contenteditable="false"></span>
+//     <span class="content">the line's text</span>
+//   </div>
+//
+// The browser types characters inside one line. Every edit that changes which
+// rows exist (Enter, a delete at a line edge or across lines, paste, undo) is
+// cancelled and made here, so the DOM stays one row per line. Edits go to the
+// server as ops that name lines by id; a line this handler creates gets an id
+// it picks, and the server keeps that id.
+//
+// The server highlights the text and sends the rows back. Two rules keep typed
+// text safe from those renders, both through the client's `lvt:before-update`:
+//   - a row keeps its text while it holds text the server has not confirmed;
+//   - the host keeps its rows while a structural op is not confirmed, so a
+//     render that left before the op landed cannot delete the new line.
+
+type SendFn = (message: { action: string; data: Record<string, unknown> }) => void;
+
+export interface EditOp {
+  seq: number;
+  set?: string;
+  text?: string;
+  /** What the editor last saw the server hold for the line: lets the server
+   *  tell that another writer changed it in between. */
+  was?: string;
+  insert?: { id: string; text: string }[];
+  after?: string;
+  remove?: string[];
+}
+
+interface Pos {
+  i: number; // row index
+  col: number; // UTF-16 offset in the line
+}
+
+type SnapLine = [id: string, text: string];
+
+interface Snapshot {
+  lines: SnapLine[];
+  caret: Point | null;
+}
+
+interface Point {
+  id: string;
+  col: number;
+}
+
+// A selection as line ids and columns, so it can be put back after a render
+// replaced the nodes it pointed into.
+interface SavedSelection {
+  anchor: Point;
+  focus: Point;
+}
+
+interface EditorEntry {
+  action: string;
+  updateSend: (send: SendFn) => void;
+  sync: () => void;
+  cleanup: () => void;
+}
+
+const SEND_DELAY_MS = 150;
+const UNDO_LIMIT = 500;
+const TYPING_RUN_MS = 1000;
+
+const armed = new Map<HTMLElement, EditorEntry>();
+
+function contentOf(row: Element): HTMLElement {
+  return row.querySelector<HTMLElement>(":scope > .content")!;
+}
+
+function textOf(row: Element): string {
+  return contentOf(row).textContent ?? "";
+}
+
+function idOf(row: Element): string {
+  return row.getAttribute("data-key") ?? "";
+}
+
+// An empty line is an empty .content, with no <br> placeholder: Chrome types a
+// character in front of such a <br> into the next row. The element is a flex
+// item with a minimum height (prereview.css), which is enough to hold the caret.
+function setText(row: Element, text: string): void {
+  contentOf(row).textContent = text;
+}
+
+function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): EditorEntry {
+  let send = initialSend;
+  const nonce = Math.random().toString(36).slice(2, 6);
+  let nextLine = 0;
+  // The server's ack for this tab counts from where the host's data-ack is, so
+  // the ops of this editor continue from there.
+  let seq = Number(host.getAttribute("data-ack") ?? 0) || 0;
+  // Local state the server has not been told yet.
+  const dirty = new Set<string>(); // rows whose text changed
+  const created = new Set<string>(); // rows this handler made
+  let removed: string[] = []; // server rows this handler deleted
+  // Sent, not yet confirmed: the last seq that touched each row, and the last
+  // seq that changed the row list.
+  const inflight = new Map<string, number>();
+  let structSeq = 0;
+  let ack = seq;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let composing = false;
+  let selectionToRestore: SavedSelection | null = null;
+  // The lines of the last snapshot by id: a new snapshot shares every line that
+  // did not change, so 500 undo steps do not hold 500 copies of the file.
+  let lastSnapLines = new Map<string, SnapLine>();
+  const undoStack: Snapshot[] = [];
+  const redoStack: Snapshot[] = [];
+  let lastTyped = { at: 0, id: "" };
+  // Where the browser was asked to insert the text of the input under way.
+  let intended: Point | null = null;
+  // The text the server holds for each line, as far as this editor knows: what
+  // it rendered, or what the editor last sent.
+  const serverText = new Map<string, string>();
+  // One undo step per render that changes text the reviewer did not type, so
+  // Undo also takes back another writer's change.
+  let serverChangeNoted = false;
+
+  const rows = (): HTMLElement[] =>
+    Array.from(host.querySelectorAll<HTMLElement>(":scope > .line-row"));
+  for (const row of rows()) serverText.set(idOf(row), textOf(row));
+
+  function makeRow(id: string, text: string): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "line-row";
+    row.setAttribute("data-key", id);
+    row.setAttribute("lvt-guard", "");
+    const gutter = document.createElement("span");
+    gutter.className = "gutter";
+    gutter.contentEditable = "false";
+    const content = document.createElement("span");
+    content.className = "content";
+    row.append(gutter, content);
+    setText(row, text);
+    return row;
+  }
+
+  // Maps a DOM point to a row index and a column. A point outside any line's
+  // text (the gutter, a card, the host itself) snaps to the nearest line edge.
+  function pos(node: Node, off: number, all: HTMLElement[]): Pos | null {
+    if (node === host) {
+      const kids = Array.from(host.childNodes);
+      for (let k = Math.min(off, kids.length - 1); k >= 0; k--) {
+        const i = all.indexOf(kids[k] as HTMLElement);
+        if (i >= 0) return k < off ? { i, col: textOf(all[i]).length } : { i, col: 0 };
+      }
+      return all.length ? { i: 0, col: 0 } : null;
+    }
+    const el = node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
+    const row = el?.closest<HTMLElement>(".line-row");
+    if (!row || row.parentElement !== host) return null;
+    const i = all.indexOf(row);
+    const c = contentOf(row);
+    if (node !== c && !c.contains(node)) {
+      return { i, col: node === row && off >= 2 ? textOf(row).length : 0 };
+    }
+    const r = document.createRange();
+    r.selectNodeContents(c);
+    r.setEnd(node, off);
+    return { i, col: r.toString().length };
+  }
+
+  // The DOM point for a column of a row's text.
+  function locate(row: Element, col: number): [Node, number] {
+    const c = contentOf(row);
+    const walker = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    let target: [Node, number] = [c, 0];
+    let left = col;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const len = (n as Text).length;
+      target = [n, Math.min(left, len)];
+      if (left <= len) break;
+      left -= len;
+    }
+    return target;
+  }
+
+  function setCaret(row: Element, col: number): void {
+    const sel = document.getSelection();
+    if (!sel) return;
+    const [node, off] = locate(row, col);
+    sel.setBaseAndExtent(node, off, node, off);
+  }
+
+  function savedSelection(): SavedSelection | null {
+    const sel = document.getSelection();
+    if (!sel || !sel.rangeCount || !host.contains(sel.anchorNode) || !host.contains(sel.focusNode)) return null;
+    const all = rows();
+    const a = pos(sel.anchorNode!, sel.anchorOffset, all);
+    const f = pos(sel.focusNode!, sel.focusOffset, all);
+    if (!a || !f) return null;
+    return { anchor: { id: idOf(all[a.i]), col: a.col }, focus: { id: idOf(all[f.i]), col: f.col } };
+  }
+
+  const samePoint = (x: Point, y: Point) => x.id === y.id && x.col === y.col;
+
+  function caret(): Point | null {
+    const sel = document.getSelection();
+    if (!sel || !sel.rangeCount || !host.contains(sel.focusNode)) return null;
+    const all = rows();
+    const p = pos(sel.focusNode!, sel.focusOffset, all);
+    return p ? { id: idOf(all[p.i]), col: p.col } : null;
+  }
+
+  // Records a change of the row list against what the server holds.
+  function noteStructure(before: string[], after: string[]): void {
+    const afterSet = new Set(after);
+    const beforeSet = new Set(before);
+    for (const id of before) {
+      if (afterSet.has(id)) continue;
+      dirty.delete(id);
+      if (!created.delete(id)) removed.push(id);
+    }
+    for (const id of after) {
+      if (beforeSet.has(id)) continue;
+      const k = removed.indexOf(id);
+      if (k >= 0) {
+        // Back before its removal was sent: the server still has the line.
+        removed.splice(k, 1);
+        dirty.add(id);
+      } else {
+        created.add(id);
+      }
+    }
+  }
+
+  // Replaces the text from a to b with text. This is the one edit that changes
+  // the row list.
+  function replace(a: Pos, b: Pos, text: string): void {
+    const all = rows();
+    const before = all.map(idOf);
+    const head = textOf(all[a.i]).slice(0, a.col);
+    const tail = textOf(all[b.i]).slice(b.col);
+    const lines = (head + text + tail).split("\n");
+    if (lines[0] !== textOf(all[a.i])) {
+      setText(all[a.i], lines[0]);
+      dirty.add(idOf(all[a.i]));
+    }
+    for (let k = a.i + 1; k <= b.i; k++) all[k].remove();
+    let last: HTMLElement = all[a.i];
+    for (let k = 1; k < lines.length; k++) {
+      const row = makeRow(`${nonce}-${++nextLine}`, lines[k]);
+      last.after(row);
+      last = row;
+    }
+    noteStructure(before, rows().map(idOf));
+    setCaret(last, lines[lines.length - 1].length - tail.length);
+  }
+
+  function snapshot(): Snapshot {
+    const next = new Map<string, SnapLine>();
+    const lines = rows().map((r) => {
+      const id = idOf(r);
+      const text = textOf(r);
+      const prev = lastSnapLines.get(id);
+      const line: SnapLine = prev && prev[1] === text ? prev : [id, text];
+      next.set(id, line);
+      return line;
+    });
+    lastSnapLines = next;
+    return { lines, caret: caret() };
+  }
+
+  function pushUndo(): void {
+    undoStack.push(snapshot());
+    if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+    redoStack.length = 0;
+  }
+
+  function restore(snap: Snapshot): void {
+    const all = rows();
+    const before = all.map(idOf);
+    const byId = new Map(all.map((r) => [idOf(r), r]));
+    const keep = new Set(snap.lines.map(([id]) => id));
+    for (const r of all) if (!keep.has(idOf(r))) r.remove();
+    let prev: HTMLElement | null = null;
+    for (const [id, text] of snap.lines) {
+      let row = byId.get(id);
+      if (!row) {
+        row = makeRow(id, text);
+      } else if (textOf(row) !== text) {
+        setText(row, text);
+        dirty.add(id);
+      }
+      const want: Element | null = prev ? prev.nextElementSibling : rows()[0] ?? null;
+      if (want !== row) {
+        if (prev) prev.after(row);
+        else host.prepend(row);
+      }
+      prev = row;
+    }
+    noteStructure(before, rows().map(idOf));
+    const target = snap.caret && rows().find((r) => idOf(r) === snap.caret!.id);
+    if (target) setCaret(target, snap.caret!.col);
+  }
+
+  function undo(from: Snapshot[], to: Snapshot[]): void {
+    const snap = from.pop();
+    if (!snap) return;
+    to.push(snapshot());
+    restore(snap);
+    lastTyped = { at: 0, id: "" };
+    flush();
+  }
+
+  function schedule(): void {
+    clearTimeout(timer);
+    timer = setTimeout(flush, SEND_DELAY_MS);
+  }
+
+  // Sends what changed since the last send, as ops in the order the server
+  // must apply them: removals, then new lines, then text.
+  function flush(): void {
+    clearTimeout(timer);
+    timer = undefined;
+    const ops: EditOp[] = [];
+    if (removed.length) {
+      ops.push({ seq: ++seq, remove: removed });
+      removed = [];
+      structSeq = seq;
+    }
+    const all = rows();
+    if (created.size) {
+      let run: { id: string; text: string }[] = [];
+      let after = "";
+      const close = () => {
+        if (!run.length) return;
+        ops.push({ seq: ++seq, insert: run, after });
+        for (const line of run) {
+          inflight.set(line.id, seq);
+          serverText.set(line.id, line.text);
+        }
+        structSeq = seq;
+        run = [];
+      };
+      for (const row of all) {
+        const id = idOf(row);
+        if (created.has(id)) {
+          run.push({ id, text: textOf(row) });
+          dirty.delete(id);
+        } else {
+          close();
+          after = id;
+        }
+      }
+      close();
+      created.clear();
+    }
+    if (dirty.size) {
+      const byId = new Map(all.map((r) => [idOf(r), r]));
+      for (const id of dirty) {
+        const row = byId.get(id);
+        if (!row) continue;
+        const text = textOf(row);
+        const was = serverText.get(id);
+        ops.push(was === undefined ? { seq: ++seq, set: id, text } : { seq: ++seq, set: id, text, was });
+        serverText.set(id, text);
+        inflight.set(id, seq);
+      }
+      dirty.clear();
+    }
+    if (!ops.length) return;
+    send({ action, data: { path: host.getAttribute("data-path") ?? "", ops } });
+  }
+
+  function settle(newAck: number): void {
+    if (!(newAck > ack)) return;
+    ack = newAck;
+    for (const [id, s] of inflight) if (s <= ack) inflight.delete(id);
+  }
+
+  const structurePending = () => created.size > 0 || removed.length > 0 || structSeq > ack;
+  const rowPending = (id: string) => dirty.has(id) || created.has(id) || inflight.has(id);
+
+  function editRange(e: InputEvent): { a: Pos; b: Pos; collapsed: boolean } | null {
+    const targets = typeof e.getTargetRanges === "function" ? e.getTargetRanges() : [];
+    let r: AbstractRange | undefined = targets[0];
+    if (!r) {
+      // Desktop Chromium gives no target ranges here; the selection is the range.
+      const sel = document.getSelection();
+      if (!sel || !sel.rangeCount) return null;
+      r = sel.getRangeAt(0);
+    }
+    const all = rows();
+    const a = pos(r.startContainer, r.startOffset, all);
+    const b = pos(r.endContainer, r.endOffset, all);
+    if (!a || !b) return null;
+    return { a, b, collapsed: a.i === b.i && a.col === b.col };
+  }
+
+  function structural(e: InputEvent, a: Pos, b: Pos, text: string): void {
+    e.preventDefault();
+    if (!e.cancelable) return;
+    pushUndo();
+    lastTyped = { at: 0, id: "" };
+    replace(a, b, text);
+    flush(); // a structural edit goes out at once
+  }
+
+  // A card inside a row holds its own inputs (a reply box). Their events bubble
+  // through the host; only the editable text itself is this handler's.
+  const ownEvent = (e: Event) => e.target === host;
+
+  // The server locks the editor while the agent has the turn (data-locked).
+  const locked = () => host.hasAttribute("data-locked");
+
+  function onBeforeInput(e: InputEvent): void {
+    if (!ownEvent(e)) return;
+    if (locked()) return e.preventDefault();
+    const t = e.inputType;
+    if (t === "historyUndo") {
+      e.preventDefault();
+      return undo(undoStack, redoStack);
+    }
+    if (t === "historyRedo") {
+      e.preventDefault();
+      return undo(redoStack, undoStack);
+    }
+    const rg = editRange(e);
+    if (!rg) return;
+    const { a, b } = rg;
+    const spans = a.i !== b.i;
+    if (t === "insertParagraph" || t === "insertLineBreak") return structural(e, a, b, "\n");
+    if (t === "insertFromPaste" || t === "insertFromDrop") {
+      const raw = e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
+      return structural(e, a, b, raw.replace(/\r\n?/g, "\n"));
+    }
+    const all = rows();
+    if (t.startsWith("delete")) {
+      // iOS reports a Backspace at a line start as a range that begins at the
+      // end of the line above, so a delete can arrive spanning rows.
+      if (spans) return structural(e, a, b, "");
+      if (!rg.collapsed) return typed(a.i, all);
+      if (t === "deleteContentBackward" && a.col === 0 && a.i > 0) {
+        return structural(e, { i: a.i - 1, col: textOf(all[a.i - 1]).length }, a, "");
+      }
+      if (t === "deleteContentForward" && a.col === textOf(all[a.i]).length && a.i < all.length - 1) {
+        return structural(e, a, { i: a.i + 1, col: 0 }, "");
+      }
+      return typed(a.i, all);
+    }
+    if (spans) return structural(e, a, b, e.data ?? "");
+    typed(a.i, all, rg.collapsed ? a.col : -1);
+  }
+
+  // The browser is about to change the text of one line. A run of typing in
+  // one line is one undo step.
+  function typed(i: number, all: HTMLElement[], col = -1): void {
+    const id = idOf(all[i]);
+    intended = col >= 0 ? { id, col } : null;
+    const now = Date.now();
+    if (lastTyped.id !== id || now - lastTyped.at > TYPING_RUN_MS) pushUndo();
+    lastTyped = { at: now, id };
+  }
+
+  // The browser sometimes puts typed text in a new node beside a line's text
+  // element, at the start of the row, although the caret was inside the text
+  // (seen in Chrome, for a line that is one plain text node). Text there is in
+  // no line, so it would never reach the file. Put it into the line at the
+  // column the typing was aimed at (intended, from beforeinput), or in document
+  // order when that is not known.
+  function foldStrayText(row: HTMLElement): void {
+    const stray = Array.from(row.childNodes).filter(
+      (n) => !(n instanceof HTMLElement && n.matches(".gutter, .content, .edit-cards"))
+    );
+    if (!stray.length) return;
+    const strayText = stray.map((n) => n.textContent ?? "").join("");
+    const own = textOf(row);
+    let col = stray[0].compareDocumentPosition(contentOf(row)) & Node.DOCUMENT_POSITION_FOLLOWING ? 0 : own.length;
+    if (intended && intended.id === idOf(row)) col = Math.min(intended.col, own.length);
+    // Loud on purpose: the cause is not known, and a repair that says nothing
+    // would also hide a caret that this handler itself left outside the text.
+    console.warn(
+      `lvt-fx:editor: folded ${strayText.length} stray character(s) into line ${idOf(row)} at column ${col}` +
+        ` (${intended && intended.id === idOf(row) ? "the typed column" : "document order"})`
+    );
+    for (const n of stray) n.remove();
+    setText(row, own.slice(0, col) + strayText + own.slice(col));
+    setCaret(row, col + strayText.length);
+  }
+
+  function onInput(e: Event): void {
+    if (!ownEvent(e)) return;
+    const focus = document.getSelection()?.focusNode;
+    const at = focus instanceof Element ? focus : focus?.parentElement;
+    const row = at?.closest<HTMLElement>(".line-row");
+    if (row && row.parentElement === host) foldStrayText(row);
+    intended = null;
+    const c = caret();
+    if (c) dirty.add(c.id);
+    schedule();
+  }
+
+  function onKeyDown(e: KeyboardEvent): void {
+    // Esc may close the editor (twice leaves Editing mode). Send what is typed
+    // first: this listener runs before the page's Esc binding sends its action.
+    if (e.key === "Escape") return flush();
+    if (!ownEvent(e) || locked()) return;
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "z") return;
+    e.preventDefault();
+    if (e.shiftKey) undo(redoStack, undoStack);
+    else undo(undoStack, redoStack);
+  }
+
+  function onBeforeUpdate(e: Event): void {
+    const from = e.target as HTMLElement;
+    const to = (e as CustomEvent<{ to: HTMLElement }>).detail.to;
+    // The render may replace or move the nodes the selection points into. Keep
+    // the selection as ids and columns, from the first event of the render (the
+    // host's, in a full morph: a row moved later has already lost it); sync()
+    // puts it back if it moved.
+    if (!selectionToRestore) selectionToRestore = savedSelection();
+    if (from === host) {
+      settle(Number(to.getAttribute("data-ack") ?? 0));
+      if (!structurePending()) {
+        if (to.querySelectorAll(":scope > .line-row").length !== rows().length) noteServerChange();
+        return;
+      }
+      const theirs = Array.from(to.querySelectorAll(":scope > .line-row")).map(idOf);
+      const ours = rows().map(idOf);
+      if (theirs.length !== ours.length || theirs.some((id, k) => id !== ours[k])) e.preventDefault();
+      return;
+    }
+    if (from.parentElement !== host || !from.classList.contains("line-row")) return;
+    const id = idOf(from);
+    // caret() walks every row: ask only under a composition. A full render
+    // fires this event once per row.
+    const composingHere = composing && caret()?.id === id;
+    const incoming = to.querySelector(":scope > .content")?.textContent ?? "";
+    if (incoming === textOf(from)) {
+      inflight.delete(id); // the server now holds what this row shows
+    } else if (rowPending(id)) {
+      e.preventDefault();
+      return;
+    } else {
+      noteServerChange();
+    }
+    serverText.set(id, incoming);
+    if (composingHere) {
+      e.preventDefault(); // a render under a composition cancels it
+      return;
+    }
+  }
+
+  function noteServerChange(): void {
+    if (serverChangeNoted) return;
+    serverChangeNoted = true;
+    pushUndo();
+    lastTyped = { at: 0, id: "" }; // typing after it is a new undo step
+  }
+
+  const onCompositionStart = (e: Event) => ownEvent(e) && (composing = true);
+  const onCompositionEnd = (e: Event) => ownEvent(e) && (composing = false);
+  const onDrop = (e: Event) => e.preventDefault();
+
+  host.addEventListener("beforeinput", onBeforeInput as EventListener);
+  host.addEventListener("input", onInput);
+  host.addEventListener("keydown", onKeyDown);
+  host.addEventListener("focusout", flush);
+  host.addEventListener("compositionstart", onCompositionStart);
+  host.addEventListener("compositionend", onCompositionEnd);
+  host.addEventListener("drop", onDrop);
+  host.addEventListener("lvt:before-update", onBeforeUpdate);
+
+  return {
+    action,
+    updateSend: (next) => (send = next),
+    // Runs after every render: put the caret back in a row the render replaced.
+    sync: () => {
+      serverChangeNoted = false;
+      settle(Number(host.getAttribute("data-ack") ?? 0));
+      const want = selectionToRestore;
+      selectionToRestore = null;
+      if (!want) return;
+      // Untouched nodes keep the selection; resetting it then would only
+      // dismiss the selection handles on a phone.
+      // "Same point" is not enough: a render can leave the caret on the row,
+      // outside the text element, where pos() reads it as column 0. The next
+      // key would type there. Both ends must still sit inside a line's text.
+      const now = savedSelection();
+      const live = document.getSelection();
+      if (!live) return;
+      const inText = (n: Node | null | undefined) =>
+        !!(n?.nodeType === Node.ELEMENT_NODE ? (n as Element) : n?.parentElement)?.closest(".content");
+      if (
+        now &&
+        samePoint(now.anchor, want.anchor) &&
+        samePoint(now.focus, want.focus) &&
+        inText(live.anchorNode) &&
+        inText(live.focusNode)
+      ) {
+        return;
+      }
+      const all = rows();
+      const a = all.find((r) => idOf(r) === want.anchor.id);
+      const f = all.find((r) => idOf(r) === want.focus.id);
+      if (!a || !f) return;
+      const [an, ao] = locate(a, want.anchor.col);
+      const [fn, fo] = locate(f, want.focus.col);
+      live.setBaseAndExtent(an, ao, fn, fo);
+    },
+    cleanup: () => {
+      flush();
+      host.removeEventListener("beforeinput", onBeforeInput as EventListener);
+      host.removeEventListener("input", onInput);
+      host.removeEventListener("keydown", onKeyDown);
+      host.removeEventListener("focusout", flush);
+      host.removeEventListener("compositionstart", onCompositionStart);
+      host.removeEventListener("compositionend", onCompositionEnd);
+      host.removeEventListener("drop", onDrop);
+      host.removeEventListener("lvt:before-update", onBeforeUpdate);
+      armed.delete(host);
+    },
+  };
+}
+
+/**
+ * Arms every `lvt-fx:editor="<action>"` host under root. Idempotent: a host
+ * that is already armed only gets the current send function and a caret sync.
+ */
+export function handleEditorDirectives(rootElement: Element, send: SendFn): void {
+  for (const [element, entry] of Array.from(armed)) {
+    if (!element.isConnected || !element.hasAttribute("lvt-fx:editor")) entry.cleanup();
+  }
+  for (const el of rootElement.querySelectorAll<HTMLElement>("[lvt-fx\\:editor]")) {
+    const action = el.getAttribute("lvt-fx:editor");
+    if (!action) {
+      console.warn(`lvt-fx:editor requires an action name, got: ${JSON.stringify(action)}`);
+      continue;
+    }
+    const existing = armed.get(el);
+    if (existing && existing.action === action) {
+      existing.updateSend(send);
+      existing.sync();
+      continue;
+    }
+    if (existing) existing.cleanup();
+    armed.set(el, attachEditor(el, action, send));
+  }
+}
+
+/** Sends pending edits and removes the listeners of every editor under root. */
+export function teardownEditorForRoot(rootElement: Element): void {
+  for (const [element, entry] of Array.from(armed)) {
+    if (rootElement.contains(element)) entry.cleanup();
+  }
+}

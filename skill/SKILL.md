@@ -182,6 +182,21 @@ Track this as a checklist; run it until you see the `end` event.
    you edit it again**; any copy or line numbers you hold are stale. With
    `agent_watching:true` none of the edits were yours; without it, skip the event if
    the files are only ones you just changed yourself.
+   **You and the reviewer take turns on the files.** The reviewer can edit them
+   too, in prereview or in their own editor:
+   - **While the reviewer writes, you wait.** No snapshot arrives and your `watch`
+     blocks. When they stop you get `files_changed` with `cause:"reviewer_edit"` and
+     `ranges` (the lines they changed, per file), and then the snapshot. Read those
+     ranges before you act on any comment: their text may already answer a comment,
+     or go against what you planned. Say which in your reply.
+   - **While you work on a batch, the reviewer cannot type.** The editor opens again
+     when you run `watch` again, when you send `status done`, or after a minute
+     with no sign of work from you. So keep a batch short, and run `watch` again
+     as soon as it is done. The reviewer can also unlock at once: the queue is
+     then paused, and you get no snapshot until they resume.
+   - **`cause:"clash"`** means the reviewer was typing in lines you wrote. Their
+     text stayed and yours did not. Re-read the `ranges` and do not write your
+     lines again: the reviewer has your text on a card and decides.
 4. **Advance the cursor.** Set `n` to the highest `seq` in the batch and re-run
    `watch --since "$n"`. Because the log is durable and `--since` resumes from the
    cursor, anything that lands between rounds comes back instantly — no missed events.

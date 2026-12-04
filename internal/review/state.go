@@ -312,6 +312,46 @@ type PrereviewState struct {
 	// persisted; Mount resets it.
 	SeenReviewedGen int64 `json:"-"`
 
+	// Editing is Editing mode (#304): the open file shows as an editor, and a
+	// click puts the caret instead of selecting a line. EditIDs are the line ids
+	// of the open file's buffer, in order; the controller refreshes them whenever
+	// the live diff changes. EditOffReason is set when the file's content can't
+	// be edited (too large, not text).
+	Editing bool     `json:"editing" lvt:"persist"`
+	EditIDs []string `json:"-"`
+	// EditTexts are the buffer's line texts, beside EditIDs. The edit view shows
+	// these: an edit op applies to the buffer, so the rows must mirror it even
+	// when the diff on screen is a moment behind the file.
+	EditTexts     []string `json:"-"`
+	EditOffReason string   `json:"-"`
+	// ViewMid is the source line at the middle of the viewport, from the last
+	// viewport report, with the file it belongs to. A switch between Reviewing
+	// and Editing centers that line in the other view. EditScrollID is the
+	// one-shot scroll target in the edit view: the id of that line's row.
+	ViewMid      viewMid `json:"-"`
+	EditScrollID string  `json:"-"`
+	// editPath is the file EditAck counts for; syncEditing zeroes the ack when
+	// the file on screen changes.
+	editPath string
+	// SeenOutsideSeq is the controller's outsideSeq this tab last showed, and
+	// OutsideEditNote the file header's note while the hold comes from a save
+	// in another editor.
+	SeenOutsideSeq  int64  `json:"-"`
+	OutsideEditNote string `json:"outside_edit_note"`
+	// HoldOn and AgentWorks are who has the turn (hold.go), copied from the
+	// controller on every status fan-out. HoldOn: the reviewer is editing and
+	// the agent waits. AgentWorks: a batch is out and the editor is read-only.
+	HoldOn     bool `json:"hold_on"`
+	AgentWorks bool `json:"agent_works"`
+	// UnlockAsk is the open question of the lock button: pause the agent and
+	// edit now?
+	UnlockAsk bool `json:"unlock_ask"`
+	// EditEscArmed is set by one Esc in Editing mode with nothing else to
+	// close; a second Esc then leaves the mode. An edit in between disarms it.
+	EditEscArmed bool `json:"-"`
+	// EditAck is the seq of the last edit op the server applied for this tab
+	// (#304). The editor keeps a row it typed in until the ack reaches its op.
+	EditAck int `json:"edit_ack"`
 	// EditsSettling is true while the watcher has seen reviewed-file edits that
 	// have not settled yet and the agent isn't "working" (its pill already says
 	// so). It replaces the Refresh bar with a notice that has no button, so the

@@ -19,8 +19,6 @@ package review
 
 import (
 	"bufio"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -52,6 +50,10 @@ const (
 	// a skill or a derived check in the library (checks M4); its changelog names
 	// the learning.
 	VersionTriggerLearning = "learning"
+	// ReviewerEdit fires when the reviewer's own edits in Editing mode settle
+	// (#304). The tab that typed already shows the text, so this version raises
+	// no refresh notice.
+	VersionTriggerReviewerEdit = "reviewer-edit"
 )
 
 // ErrVersionTombstone is returned by Restore when the requested version is a
@@ -248,8 +250,7 @@ func readContent(absPath string) ([]byte, string, error) {
 		}
 		return nil, "", fmt.Errorf("read %s: %w", absPath, err)
 	}
-	sum := sha256.Sum256(data)
-	return data, hex.EncodeToString(sum[:]), nil
+	return data, hashBytes(data), nil
 }
 
 // SaveBlob stores absPath's content as a blob, outside any checkpoint, and

@@ -61,6 +61,10 @@ type Suggestion struct {
 	// the same comment shows as one group on it, with Accept all / Reject all. Not
 	// part of the fingerprint, so a decision survives a re-link.
 	For string `json:"for,omitempty"`
+	// Origin is "clash" for a card the server wrote itself (#304): another writer
+	// changed lines on disk that the reviewer was editing. The reviewer's text is
+	// in the file and is OriginalText; ProposedText is what the disk held.
+	Origin string `json:"origin,omitempty"`
 	// Anchor/AnchorStatus are DERIVED at load time from OriginalText + the live
 	// file (not part of the agent's payload) — the drift fingerprint. Kept off
 	// the JSON so the append-only file stays the agent's pure input.

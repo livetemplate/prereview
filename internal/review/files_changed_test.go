@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -17,12 +18,8 @@ import (
 // filesChanged returns the files_changed events in the harness's event log.
 func (h *settleHarness) filesChanged() []StreamEvent {
 	h.t.Helper()
-	b, err := os.ReadFile(EventsPath(h.c.CSVPath))
-	if err != nil && !os.IsNotExist(err) {
-		h.t.Fatal(err)
-	}
 	var out []StreamEvent
-	for _, ev := range decodeEvents(h.t, b) {
+	for _, ev := range h.events() {
 		if ev.Event == "files_changed" {
 			out = append(out, ev)
 		}
@@ -37,7 +34,8 @@ func (h *settleHarness) watching() {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	time.Sleep(30 * time.Millisecond) // the watcher reads the cursor on its next tick
+	// The watcher reads the cursor on its next tick.
+	h.waitFor("the watcher to see the agent", time.Second, func() bool { p := h.c.presence.Load(); return p != nil && p.Attached })
 }
 
 func (h *settleHarness) settled(gen int64) {
@@ -48,12 +46,17 @@ func (h *settleHarness) settled(gen int64) {
 	})
 }
 
+// bulk is a write too large to be a person typing (#304): with an agent
+// blocked in watch it is still an unknown writer's, where a small one would be
+// the reviewer's own save.
+func bulk(tag string) string { return strings.Repeat(tag+"\n", outsideEditMaxLines+50) }
+
 func TestFilesChangedWhileAgentWatches(t *testing.T) {
 	// The quiet window is 10× the gap between the burst's edits: at 100ms a
 	// stalled CI runner split the burst into two settles (gen=2).
 	h := newSettleHarness(t, burstSettle)
 	h.watching()
-	for _, body := range []string{"v1 a", "v1 b", "v1 c"} { // a burst is one event
+	for _, body := range []string{bulk("v1 a"), bulk("v1 b"), bulk("v1 c")} { // a burst is one event
 		h.edit(body)
 		time.Sleep(30 * time.Millisecond)
 	}
@@ -84,7 +87,7 @@ func TestFilesChangedAttributionNeedsEveryEdit(t *testing.T) {
 	h.edit("v1 by the agent")
 	time.Sleep(40 * time.Millisecond)
 	h.watching()
-	h.edit("v1 then the reviewer")
+	h.edit(bulk("v1 then a formatter"))
 	h.settled(1)
 	if evs := h.filesChanged(); len(evs) != 1 || evs[0].AgentWatching {
 		t.Fatalf("want one event with agent_watching=false, got %+v", evs)

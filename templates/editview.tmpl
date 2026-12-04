@@ -1,0 +1,31 @@
+{{define "editView"}}{{with $.CurrentDiff}}  {{/* #304 Editing mode: the open file as an editor (lvt-fx:editor). One row per
+       line, keyed by the line's stable id, so Enter above a line changes neither
+       its key nor its markup; the gutter number is a CSS counter for the same
+       reason. Rows touch with no whitespace between them: the host is
+       contenteditable, and a text node between rows would be editable text.
+       lvt-guard on the host and on each row lets the editor keep typed text
+       through a render (see handlers/src/editor.ts). data-ack is the last edit
+       op the server applied for this tab. */}}
+  <div class="code editing{{if $.EditLocked}} is-locked{{end}}"
+       data-key="edit-{{.Path}}"
+       data-path="{{.Path}}"
+       data-ack="{{$.EditAck}}"
+       contenteditable="plaintext-only"
+       {{- /* Locked, not contenteditable="false": the element stays a text field, so
+              the page's single-letter shortcuts stay off while the caret is in it.
+              The handler refuses every input, and the server refuses the edit. */ -}}
+       {{- if $.EditLocked}} data-locked="1" title="{{$.TurnNote}}"{{end}}
+       spellcheck="true"
+       lvt-guard
+       lvt-fx:editor="edit">
+    {{- range $.EditLines -}}
+    <div class="line-row" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span>
+      {{- /* The cards that end on this line, as in the diff view. They are not
+             editable text, and they live inside the row so they move with it. */ -}}
+      {{- if .HasCards}}<div class="edit-cards" contenteditable="false">
+        {{- range (index $.CommentsByEndLine .Num)}}{{if ne .Side "old"}}{{template "commentCardFull" .}}{{end}}{{end -}}
+        {{- range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{template "suggestionCard" .}}{{end}}{{end -}}
+      </div>{{end -}}
+    </div>
+    {{- end -}}
+  </div>{{end}}{{end}}

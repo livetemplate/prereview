@@ -72,7 +72,11 @@ func (c *PrereviewController) stopPendingEmit() {
 // (the reviewer is re-steering — hold the batch until resume). A mutation landing
 // while it runs is re-armed when it finishes (see scheduleEmit).
 func (c *PrereviewController) emitSnapshot() {
-	if c.Emitter == nil || c.emitDisabled.Load() || c.isPaused() {
+	// The reviewer's hold is checked here too, before the snapshot is built: an
+	// edit in a commented line schedules an emit on every pause in typing, and
+	// endHold schedules the one that will go out. claimBatch below stays the
+	// decision that cannot race a first edit.
+	if c.Emitter == nil || c.emitDisabled.Load() || c.isPaused() || c.reviewerHasTurn() {
 		return
 	}
 	c.emitMu.Lock()
@@ -116,8 +120,21 @@ func (c *PrereviewController) emitSnapshot() {
 	c.relocateSuggestionsAll(st) // re-anchor suggestions likewise
 	c.applyQuiz(st)              // #191: advisory quiz results (never gates)
 	c.loadQuestions(st)          // st has no file list, so there is nothing to ground against
+	// The turn is decided here, with the snapshot built and about to go: a
+	// reviewer who started to edit keeps it (the queue waits for the hold to
+	// end), and a snapshot with work for an attached agent hands it over.
+	threads := st.Threads()
+	work := len(actionableComments(st.scopedComments(), threads)) +
+		len(actionableDecisions(st.scopedSuggestions(), st.DecisionsBySuggestion(), threads, st.Applied))
+	send, locked := c.claimBatch(work > 0, c.agentAttached(), c.Emitter.LastSeq()+1)
+	if !send {
+		return
+	}
 	if err := c.emitSnapshotOf(st); err != nil {
 		slog.Warn("emit snapshot", "err", err)
+	}
+	if locked {
+		c.broadcast("LLMStatusChanged") // the editor locks in every tab
 	}
 }
 

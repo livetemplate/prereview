@@ -241,3 +241,31 @@ func TestReportSkillSyncs(t *testing.T) {
 		t.Errorf("nothing to report printed %q", b.String())
 	}
 }
+
+// TestSkill_HoldAndLock: the skill tells the agent how the two writers take
+// turns (#304): what it gets when the reviewer stops, why to keep a batch
+// short, and what a clash means.
+func TestSkill_HoldAndLock(t *testing.T) {
+	read := func(path string) string {
+		t.Helper()
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	skill, ref := read("skill/SKILL.md"), read("skill/reference.md")
+	for _, want := range []string{
+		`cause:"reviewer_edit"`, "`ranges`", "Read those\n     ranges before you act on any comment",
+		"the reviewer cannot type", "run `watch` again", `cause:"clash"`, "do not write your\n     lines again",
+	} {
+		if !strings.Contains(skill, want) {
+			t.Errorf("SKILL.md lacks %q", want)
+		}
+	}
+	for _, want := range []string{"`reviewer_edit`", "`hold_ended:true`", "`clash`", `"ranges":{"docs/readme.md":[[12,14],[40,40]]}`, "Keep batches\n  short"} {
+		if !strings.Contains(ref, want) {
+			t.Errorf("reference.md lacks %q", want)
+		}
+	}
+}

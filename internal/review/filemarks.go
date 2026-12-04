@@ -1,8 +1,6 @@
 package review
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"os"
@@ -73,8 +71,7 @@ func (c *PrereviewController) fileSHA(path string) string {
 	if err != nil {
 		return ""
 	}
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
+	return hashBytes(b)
 }
 
 // applyViewed derives which marked files are still viewed and which changed

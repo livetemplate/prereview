@@ -29,6 +29,7 @@ import {
   teardownURLHashForRoot,
   teardownViewportReportForRoot,
 } from "./directives";
+import { handleEditorDirectives, teardownEditorForRoot } from "./editor";
 import { mermaidHandler } from "./mermaid";
 import { handleResizeDirectives, teardownResizeForRoot } from "./resize";
 import { setupSpy, teardownSpy } from "./spy";
@@ -69,6 +70,13 @@ export const handlers: LowLevelHandler[] = [
     needsServerChannel: true,
     setup: ({ scanRoot, send }) => handleTextSelectDirectives(scanRoot, send!),
     teardown: (root) => teardownTextSelectForRoot(root),
+  },
+  {
+    name: "lvt-fx:editor",
+    selectors: ["[lvt-fx\\:editor]"],
+    needsServerChannel: true,
+    setup: ({ scanRoot, send }) => handleEditorDirectives(scanRoot, send!),
+    teardown: (root) => teardownEditorForRoot(root),
   },
   {
     name: "lvt-fx:viewport-report",
