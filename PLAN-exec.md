@@ -45,7 +45,7 @@ Status: design only. Nothing here is built.
 | 3 | **Approve the goal** | Reviewer | |
 | 4 | Draft the plan (skipped for small tasks) | Agent | Yes: "plan ready" |
 | 5 | **Approve the plan** | Reviewer | |
-| 6 | `exec` starts the agent with `/goal <condition>`; the agent implements, tests and lints until its goal evaluator says the condition is met; `exec` then re-runs the condition's commands itself | Agent, `exec` | Only on a question, or when the goal ends unmet |
+| 6 | `exec` starts the agent with `/goal <condition>`; the agent implements, tests and lints until its goal evaluator says the condition is met, or an exit condition is hit; `exec` then re-runs the condition's commands itself | Agent, `exec` | Only on a question, or when the run pauses on an exit condition |
 | 7 | **Rule on the decisions brief, then review the code** (one visit) | Reviewer | Yes: "N things need you" |
 | 8 | Fix the reviewer's comments; back to 7 until approved | Agent | Yes, per finished batch |
 | 9 | Commit, push, open the pull request | `exec` | |
@@ -61,21 +61,63 @@ fix cannot break the goal unnoticed.
 
 ## The goal
 
-The goal is a **completion condition**, not a document: a short text that an
-agent's goal feature can evaluate after every turn. The agent drafts it from the
-prompt or URL, the reviewer edits and approves it in prereview, and `exec` passes
-it to the agent verbatim.
+The goal is not the plan. The goal says **what must be true when the work is
+finished, and when to give up**. The plan says how to get there, has its own
+optional gate (stages 4 and 5), and never goes into the condition. A goal with
+steps in it is rejected at the goal gate.
 
-A good condition has three parts, following Claude Code's guidance for `/goal`:
+The goal is a **completion condition**: a short text that an agent's goal feature
+can evaluate after every turn. The agent drafts it from the prompt or URL, the
+reviewer edits and approves it in prereview, and `exec` passes it to the agent
+verbatim.
 
-- **One measurable end state**: "a failed token refresh retries once, then signs
-  the user out".
-- **A stated check**: "`go test ./auth/...` exits 0, and the output is shown".
-- **Constraints**: "no test in `auth/` is deleted or skipped; stop after 20 turns".
+It has exactly three parts:
 
-It is kept in `<STORE>/goal.md` only so prereview has something to render and
-comment on at the goal gate, and so `--resume` can find it. Limit: 4,000
+1. **Done when**: two to five conditions, each one checkable as true or false
+   from a command's output or from the diff. No "improve", "clean up" or "handle
+   properly".
+   - "`go test ./auth/...` exits 0, and the output is shown."
+   - "A failed token refresh retries once, then signs the user out; a test named
+     `TestRefreshRetriesOnce` covers it."
+2. **Must stay true**: what the agent may not do to get there.
+   - "No test in `auth/` is deleted, skipped or loosened."
+   - "No file outside `auth/` changes."
+3. **Stop and ask when**: the exit conditions. The agent stops working, says
+   which one it hit and what it tried, and waits.
+   - a "done when" condition cannot be met without breaking a "must stay true"
+     rule;
+   - the same check has failed three times in a row with no new approach left;
+   - the work needs something the agent does not have: a credential, a decision,
+     access to another repository;
+   - 20 turns have passed.
+
+`exec` adds the last part itself if the draft lacks it, so every goal has an exit.
+
+The goal is kept in `<STORE>/goal.md` only so prereview has something to render
+and comment on at the goal gate, and so `--resume` can find it. Limit: 4,000
 characters, Claude Code's cap for a condition.
+
+### When the agent stops and asks
+
+A goal run ends in one of three ways, and only the first moves the run forward:
+
+| Outcome | What the agent's goal feature reports | What `exec` does |
+|---|---|---|
+| Met | Claude Code: "achieved". Hermes: `done`. | Re-runs the commands, then goes to the code gate |
+| Stopped on an exit condition | Claude Code: "impossible", goal cleared as failed. Hermes: `blocked`. | **Pauses the run** and notifies: "paused: <the agent's reason>" |
+| Error or timeout | Process exit, or `exec`'s own timeout | Pauses the run the same way, with the error |
+
+A paused run is a judgment point. The review opens on whatever the agent has
+changed so far, with the agent's reason at the top and a question from
+`prereview ask`:
+
+- **Give instructions**: the reviewer's answer is sent to the same agent session
+  (resumed by its session id, so the agent keeps its context) and the goal run
+  restarts.
+- **Change the goal**: back to the goal gate with the current text.
+- **Abandon**: the branch and worktree are kept for inspection; nothing is merged.
+
+Nothing happens while a run is paused. `exec` does not retry on its own.
 
 ### Native goal features, by agent
 
@@ -108,10 +150,12 @@ condition that needs judgment is left to the code gate.
 - **The goal is locked once approved.** `exec` records a hash of the condition
   and of every test file it names. A change to any of them goes into the
   decisions brief.
-- **Every goal run is bounded.** The condition always carries a turn limit
-  (default 20), and `exec` enforces a wall-clock timeout on the process. When a
-  run ends unmet, `exec` asks the reviewer with `prereview ask`: keep going,
-  change the goal, or abandon.
+- **Every goal has an exit.** The condition always carries "stop and ask when"
+  clauses, including a turn limit (default 20), and `exec` enforces a wall-clock
+  timeout on the process. A run that ends any way but met is paused for the
+  reviewer's instructions; `exec` never retries on its own.
+- **The goal is not the plan.** The goal gate rejects a condition that lists
+  steps, or that has a "done when" line with no way to check it.
 - **Merge needs a tap by default.** `--auto-merge` skips stage 13 and uses
   GitHub's own auto-merge, so branch protection still applies.
 - **Other people's comments go through the reviewer.** The agent never acts on an
@@ -188,7 +232,9 @@ Checked against the code on this branch.
 
 ### Phase 2 — goal guards
 - [ ] Extract the condition's commands; re-run them after a "met" verdict
-- [ ] Turn limit in every condition, process timeout, the unmet-goal question
+- [ ] Goal gate checks: three parts present, every "done when" line checkable, no steps
+- [ ] "Stop and ask when" added to every condition; process timeout
+- [ ] Paused state: notify with the agent's reason, ask, resume the same session with the answer
 - [ ] Condition and named-test hashes
 - [ ] Session id in `exec.json`, so `--resume` restores an active goal
 
