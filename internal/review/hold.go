@@ -136,12 +136,13 @@ const (
 
 // noteOutsideEdit decides whether a change to the reviewed files at changed
 // (absolute paths) is the reviewer's own, made in another editor, and if so
-// starts or extends the hold for it. It is theirs when the agent cannot have
-// made it: the agent does not have the turn, and it is blocked in `watch` or
-// was never there. attached and pickedUp are the agent's presence before the
-// change.
-func (c *PrereviewController) noteOutsideEdit(changed []string, attached, pickedUp bool, now time.Time) bool {
-	if len(changed) == 0 || len(changed) > outsideEditMaxFiles || c.AgentWorking() || !(attached || !pickedUp) {
+// starts or extends the hold for it. It is theirs only when the agent is known
+// not to be writing: it does not have the turn, and it is blocked in `watch`
+// (attached, its presence before the change). With no agent in `watch` the
+// writer is unknown, as before: an agent that never runs `watch` edits files
+// too, and its edits must not show as the reviewer's.
+func (c *PrereviewController) noteOutsideEdit(changed []string, attached bool, now time.Time) bool {
+	if len(changed) == 0 || len(changed) > outsideEditMaxFiles || c.AgentWorking() || !attached {
 		return false
 	}
 	bases := map[string]func() []byte{}

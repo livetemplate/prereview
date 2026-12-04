@@ -316,15 +316,16 @@ func TestWriter_OutsideEditIsReviewer(t *testing.T) {
 			t.Fatal("the note outlived the hold")
 		}
 	})
-	t.Run("no agent connected", func(t *testing.T) {
+	t.Run("no agent in watch", func(t *testing.T) {
+		// An agent that never runs watch edits files too: with none attached
+		// the writer is unknown, and the refresh notice comes as it always did.
 		h, state := turnHarness(t, time.Hour, time.Hour)
 		h.c.setEditing(&state, false)
-		if err := os.Remove(AgentCursorPath(h.c.CSVPath)); err != nil {
-			t.Fatal(err)
+		h.edit("written by someone")
+		h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)
+		if h.c.Holding() {
+			t.Fatal("a write with no agent in watch started the reviewer's hold")
 		}
-		h.waitFor("the watcher to see that no agent is there", time.Second, func() bool { p := h.c.presence.Load(); return p != nil && !p.PickedUp })
-		h.edit("saved in vim")
-		h.waitFor("the hold to start", 2*time.Second, h.c.Holding)
 	})
 	t.Run("the agent has the turn", func(t *testing.T) {
 		h, state := turnHarness(t, time.Hour, time.Hour)
@@ -342,7 +343,9 @@ func TestWriter_OutsideEditIsReviewer(t *testing.T) {
 	t.Run("the agent took a batch and is not in watch", func(t *testing.T) {
 		h, state := turnHarness(t, time.Hour, time.Hour)
 		h.c.setEditing(&state, false)
-		// The harness starts in this state: a delivered cursor.
+		if err := WriteAgentCursor(filepath.Dir(h.c.CSVPath), AgentCursor{Mode: AgentCursorWatch, State: AgentCursorDelivered, DeliveredSeq: 3}); err != nil {
+			t.Fatal(err)
+		}
 		h.waitFor("the watcher to see the cursor", time.Second, func() bool { p := h.c.presence.Load(); return p != nil && p.PickedUp })
 		h.edit("written by the agent")
 		h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)

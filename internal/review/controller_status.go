@@ -375,7 +375,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 				}
 				prevPres := c.presence.Load()
 				ownOnly = len(changed) > 0 && len(lastPerFile) == len(perFile) &&
-					c.noteOutsideEdit(changed, prevPres != nil && prevPres.Attached, prevPres != nil && prevPres.PickedUp, now)
+					c.noteOutsideEdit(changed, prevPres != nil && prevPres.Attached, now)
 			}
 			lastPerFile = perFile
 			if signalChanged || (reviewedChanged && !ownOnly) {

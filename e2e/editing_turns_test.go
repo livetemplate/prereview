@@ -355,7 +355,9 @@ func TestE2E_OutsideEditShowsLive(t *testing.T) {
 	const reviewText = `Array.from(document.querySelectorAll('.code .line.add [data-line-text], .code .line.ctx [data-line-text]')).map(e => e.textContent).join('\n')`
 	const editText = `Array.from(document.querySelectorAll('.code.editing > .line-row > .content')).map(e => e.textContent).join('\n')`
 
-	// Reviewing mode. No agent has connected, so the save can only be the reviewer's.
+	// Reviewing mode. An agent is blocked in watch, so the save cannot be its own.
+	s.agentCursor("waiting", -1)
+	s.run("let the server see the agent", chromedp.Sleep(1500*time.Millisecond))
 	s.outsideWrite(func(text string) string { return text + "// saved in vim\n" })
 	var h header
 	for end := time.Now().Add(6 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
@@ -370,6 +372,8 @@ func TestE2E_OutsideEditShowsLive(t *testing.T) {
 	// Editing mode: the same, and the note goes when the hold ends.
 	p.viewAction("toggleEditing")
 	s.run("open the editor", chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery))
+	s.agentCursor("waiting", -1) // a fresh heartbeat
+	s.run("let the server see the heartbeat", chromedp.Sleep(1200*time.Millisecond))
 	s.outsideWrite(func(text string) string { return text + "// saved again\n" })
 	for end := time.Now().Add(6 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
 		if h = read(editText); strings.Contains(h.Text, "// saved again") {
@@ -393,7 +397,9 @@ func TestE2E_OutsideEditAndTypingClash(t *testing.T) {
 	s := openEditorAgent(t)
 	s.run("type", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
 	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
-	s.run("hold replies", chromedp.Evaluate(fmt.Sprintf(`window.__wsDelay = %d`, heldReplyDelay), nil))
+	// An agent blocked in watch: the save is then the reviewer's, from another editor.
+	s.agentCursor("waiting", -1)
+	s.run("hold replies", chromedp.Sleep(1500*time.Millisecond), chromedp.Evaluate(fmt.Sprintf(`window.__wsDelay = %d`, heldReplyDelay), nil))
 	s.outsideWrite(func(text string) string {
 		return strings.Replace(text, "\treturn \"hello big world\"", "\treturn \"saved in vim\"", 1)
 	})
