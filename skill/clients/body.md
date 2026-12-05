@@ -160,6 +160,11 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
   Markdown link and work that review as this skill says (`watch`, `done`,
   `reply`) with that `STORE`, until its `end` event. Then run `exec next`.
 - **"The last attempt was not accepted"** above a task lists what to fix first.
+- **The build task** is the work itself. When you believe the goal holds, run
+  `exec next`: prereview runs the goal's commands and tells you if one fails.
+  If you reach one of the goal's "Stop and ask when" conditions, stop and run
+  `prereview exec pause <run-id> --reason "<which condition, and what you
+  tried>"`. Do not work around it.
 - **`STOP`** means the user must act before the run can go on. Tell them what it
   says, and do nothing more on the run until they answer.
 - **The run's files are outside the repository**: the worktree, and the goal and

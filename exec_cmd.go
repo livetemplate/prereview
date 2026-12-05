@@ -19,6 +19,7 @@ import (
 const execUsage = `Usage:
   prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] <prompt or issue URL>
   prereview exec next <run-id>            (an agent: the task it was given is done)
+  prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
   prereview exec resume [--agent] <run-id>   (also: --resume <run-id>)
   prereview exec list [--json]
   prereview exec abandon <run-id>
@@ -64,6 +65,10 @@ func runExec(args []string, stdout io.Writer) error {
 		case "resume", "next":
 			return execContinue(store, args[0], args[1:], stdout)
 		}
+	}
+	// pause carries free text (its reason), so it is matched on the word alone.
+	if len(args) > 1 && args[0] == "pause" && execrun.IsRunID(args[1]) {
+		return execPause(store, args[1:], stdout)
 	}
 
 	fs := flag.NewFlagSet("exec", flag.ContinueOnError)
@@ -140,6 +145,24 @@ func execContinue(store execrun.Store, verb string, args []string, stdout io.Wri
 		return fmt.Errorf("%s takes exactly one run id (see `prereview exec list`)", verb)
 	}
 	return execDrive(store, fs.Arg(0), stdout, mode)
+}
+
+// execPause is `exec pause <id> --reason "…"`: the agent doing the build says
+// it cannot go on. The run pauses, and the review where the reviewer rules on
+// it opens at once.
+func execPause(store execrun.Store, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec pause", flag.ContinueOnError)
+	reason := fs.String("reason", "", "why the work stopped: which condition was reached, and what was tried")
+	if err := parseInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 || strings.TrimSpace(*reason) == "" {
+		return errors.New(`pause takes one run id and --reason "<why the work stopped>"`)
+	}
+	if err := store.PauseBuild(fs.Arg(0), strings.TrimSpace(*reason)); err != nil {
+		return err
+	}
+	return execDrive(store, fs.Arg(0), stdout, driveMode{agent: true})
 }
 
 // driveMode is how one call works on a run: agent picks the session path, and
@@ -226,6 +249,8 @@ func execAbandon(store execrun.Store, args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "RUN    %s   already done; nothing to abandon\n", r.ID)
 		return nil
 	}
+	// A run abandoned at a review leaves that review's server behind; stop it.
+	stopReviewServer(r.ReviewStore)
 	fmt.Fprintf(stdout, "RUN    %s   abandoned\n", r.ID)
 	if r.Worktree != "" {
 		fmt.Fprintf(stdout, "       Kept for you to look at: worktree %s, branch %s\n", r.Worktree, r.Branch)
@@ -240,4 +265,16 @@ func oneLine(s string, max int) string {
 		return string(r[:max-1]) + "…"
 	}
 	return s
+}
+
+// stopReviewServer stops the review server running for store, if one is. It
+// confirms the process is that server first, as --replace does, so a recycled
+// pid is never signalled.
+func stopReviewServer(store string) {
+	if store == "" {
+		return
+	}
+	if rec, ok := readServerRecord(filepath.Join(store, serverPIDFileName)); ok && confirmServer(rec) {
+		_ = stopServer(rec.PID)
+	}
 }

@@ -23,11 +23,14 @@ type fakeReviews struct {
 	state    ReviewState
 	approved map[string]string // what the review recorded at approval
 	picked   []string
+	typed    string
+	bases    []string // the git base each review was opened with
 }
 
 func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {
 	f.opens++
-	f.state = ReviewOpen // a review that is opened again is open
+	f.bases = append(f.bases, o.Base)
+	f.state, f.picked, f.typed = ReviewOpen, nil, "" // a review that is opened again is open and unanswered
 	return Review{Ready: "http://127.0.0.1:1/?token=t", Store: filepath.Join(filepath.Dir(o.Target), ".prereview")}, nil
 }
 
@@ -36,7 +39,9 @@ func (f *fakeReviews) Ask(_ string, set review.QuestionSet) error {
 	return nil
 }
 
-func (f *fakeReviews) Picked(string, string) ([]string, error) { return f.picked, nil }
+func (f *fakeReviews) Answer(string, string) ([]string, string, error) {
+	return f.picked, f.typed, nil
+}
 func (f *fakeReviews) Outcome(string) (ReviewOutcome, error) {
 	return ReviewOutcome{State: f.state, Files: f.approved}, nil
 }
@@ -236,13 +241,13 @@ func TestSession_PlanReviewAndNoPlan(t *testing.T) {
 		t.Fatalf("plan written: stage %q err %v\n%s", r.Stage, err, out)
 	}
 	s.approve()
-	if out, r, err = s.call(true); r.Stage != StageBuild || !errors.Is(err, ErrNotBuilt) || !strings.Contains(out, "PLAN   approved") {
+	if out, r, err = s.call(true); r.Stage != StageBuild || !errors.Is(err, ErrHandedOff) || !strings.Contains(out, "PLAN   approved") || !strings.Contains(out, "DO     build") {
 		t.Fatalf("plan approved: stage %q err %v\n%s", r.Stage, err, out)
 	}
 
 	skip := toGoalReview(t, Options{NoPlan: true})
 	skip.approve()
-	if _, r, err := skip.call(true); r.Stage != StageBuild || !errors.Is(err, ErrNotBuilt) {
+	if out, r, err := skip.call(true); r.Stage != StageBuild || !errors.Is(err, ErrHandedOff) || strings.Contains(out, "plan.md") {
 		t.Fatalf("--no-plan: stage %q err %v", r.Stage, err)
 	}
 }
@@ -363,7 +368,7 @@ func TestBinReviews_StateAndAsk(t *testing.T) {
 	if sets := review.LoadQuestionSets(filepath.Join(store, review.CommentsFileName)); len(sets) != 1 || !strings.HasPrefix(sets[0].ID, checksQuestion) {
 		t.Errorf("stored sets = %+v", sets)
 	}
-	if picked, err := b.Picked(store, q.ID); err != nil || len(picked) != 0 {
+	if picked, _, err := b.Answer(store, q.ID); err != nil || len(picked) != 0 {
 		t.Errorf("unanswered: %v, %v", picked, err)
 	}
 	// A set the review would refuse is refused here too.

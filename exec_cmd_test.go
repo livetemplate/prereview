@@ -198,3 +198,27 @@ func TestExecCmd_AgentGetsATask(t *testing.T) {
 		t.Errorf("next without a goal said:\n%s", out)
 	}
 }
+
+// `exec pause` needs a run id and a reason, works only on a build, and does
+// not swallow a prompt that starts with the word.
+func TestExecCmd_Pause(t *testing.T) {
+	repo := execRepo(t)
+	execOut(t, "--agent", "--repo", repo, "pause", "the", "animation", "when", "hidden")
+	r := onlyRun(t)
+	if r.Input != "pause the animation when hidden" {
+		t.Fatalf("input = %q", r.Input)
+	}
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"no reason":    {[]string{"pause", r.ID}, "--reason"},
+		"not building": {[]string{"pause", r.ID, "--reason", "stuck"}, "only the build can be paused"},
+		"unknown run":  {[]string{"pause", "r-0000", "--reason", "stuck"}, "no such run"},
+	} {
+		var out bytes.Buffer
+		if err := runExec(tc.args, &out); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want it to contain %q", name, err, tc.want)
+		}
+	}
+}

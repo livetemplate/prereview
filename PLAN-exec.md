@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 1 — from a prompt to an open pull request
 
-State: `Done: Phases 1 and 2. Next: Phase 3, the build in a session.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 and 2. Phase 3 is built and its tests pass, but its /simplify is unfinished and nothing is ticked: see Phase 3's Learn. Next: finish Phase 3's /simplify, then Phase 4.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 `prereview exec` takes a prompt or an issue link and drives an agent to an open
 pull request. It stops only where the reviewer's judgment is needed: the goal,
@@ -442,6 +442,10 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - [ ] `TestGoalLock_ChangedTestFilePauses`
   - [ ] `TestE2E_ExecPaused`: the review shows the agent's reason and the three options; "give instructions" hands the build task out again
 - **Learn:**
+  - Built and passing, not yet ticked: `TestBuild_ChecksDecide`, `TestBuild_PauseCarriesTheReason`, `TestGoalLock_ChangedTestFilePauses`, `TestE2E_ExecPaused`. The full browser suite has not run on this code.
+  - `/simplify` was cut short. Two findings from it are open: `runCheck` buffers a command's whole output to keep its last 4,000 bytes (use a bounded tail writer); and the checks stop at the first failure, so with one send-back a second failing command pauses the run (run them all and send every failure back together). The reuse and simplification reviews had not reported.
+  - The lock covers files named in backticks in "Must stay true" that are regular files in the worktree at approval. A folder or a test's name is not locked.
+  - `abandon` stops the review the run was waiting at (`stopReviewServer`, the `--replace` check).
 
 ### Phase 4 — the code review, the pull request and notifications
 

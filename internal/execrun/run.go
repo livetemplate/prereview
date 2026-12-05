@@ -91,10 +91,16 @@ type Run struct {
 	AskedQuestion string `json:"asked_question,omitempty"`
 	// GoalHash is the approved goal's hash; a different one later means the goal
 	// changed after approval. SkipChecks: the reviewer chose to run no command.
-	GoalHash   string    `json:"goal_sha256,omitempty"`
-	SkipChecks bool      `json:"skip_checks,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	GoalHash   string `json:"goal_sha256,omitempty"`
+	SkipChecks bool   `json:"skip_checks,omitempty"`
+	// Locked is the files the approved goal's "Must stay true" part names, with
+	// the hash each had at approval. A change to one pauses the run.
+	Locked map[string]string `json:"locked_files,omitempty"`
+	// SendBacks counts the times in a row the checks failed and the work went
+	// back to the agent without the reviewer.
+	SendBacks int       `json:"send_backs,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // Store is the folder that holds every run, one subfolder per run.
@@ -222,6 +228,21 @@ func (s Store) Abandon(id string) (*Run, error) {
 	}
 	r.Stage, r.PausedAt, r.PausedReason = StageAbandoned, "", ""
 	return r, s.Save(r)
+}
+
+// PauseBuild pauses run id on behalf of the agent doing its build, which has
+// reached a condition it must stop and ask at.
+func (s Store) PauseBuild(id, reason string) error {
+	r, unlock, err := s.lockAndLoad(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if r.Stage != StageBuild {
+		return fmt.Errorf("run %s is at %s; only the build can be paused this way", id, r.Stage)
+	}
+	r.Stage, r.Handed = r.Pause("The agent stopped: "+reason), false
+	return s.Save(r)
 }
 
 // ErrActive is returned when another process is driving the run.

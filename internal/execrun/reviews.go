@@ -24,9 +24,10 @@ type Reviews interface {
 	Open(ctx context.Context, o OpenRequest) (Review, error)
 	// Ask puts a question with options on the review, as `prereview ask` does.
 	Ask(store string, set review.QuestionSet) error
-	// Picked returns the option labels the reviewer chose for question set id;
-	// none when they have not answered it.
-	Picked(store, id string) ([]string, error)
+	// Answer returns what the reviewer answered question set id with: the
+	// option labels they chose, and what they typed instead of choosing. Both
+	// are empty when they have not answered it.
+	Answer(store, id string) (picked []string, typed string, err error)
 	// Outcome reports whether the reviewer has ended the review, and how.
 	Outcome(store string) (ReviewOutcome, error)
 }
@@ -51,6 +52,7 @@ const (
 // OpenRequest says what to review and how.
 type OpenRequest struct {
 	Target string // a file, or a folder
+	Base   string // the git base to diff a folder against; empty for the default
 	Host   string // address to bind on; empty lets prereview choose
 	Log    string // file the review's output goes to
 }
@@ -81,6 +83,9 @@ const openTimeout = 30 * time.Second
 
 func (b BinReviews) Open(ctx context.Context, o OpenRequest) (Review, error) {
 	args := []string{"--agent", "--replace"}
+	if o.Base != "" {
+		args = append(args, "--base", o.Base)
+	}
 	if o.Host != "" {
 		args = append(args, "--host", o.Host)
 	}
@@ -157,21 +162,23 @@ func (BinReviews) Ask(store string, set review.QuestionSet) error {
 	return review.AppendJSONL(filepath.Join(store, review.QuestionsFileName), set)
 }
 
-func (BinReviews) Picked(store, id string) ([]string, error) {
+func (BinReviews) Answer(store, id string) (picked []string, typed string, err error) {
 	sets, err := review.LoadQuestions(filepath.Join(store, review.CommentsFileName), true)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	var picked []string
 	for _, s := range sets {
 		if s.ID != id {
 			continue
 		}
 		for _, a := range s.Answers {
 			picked = append(picked, a.Picked...)
+			if a.Other != "" {
+				typed = a.Other
+			}
 		}
 	}
-	return picked, nil
+	return picked, typed, nil
 }
 
 // Outcome reads the last event in the store's log. The last one decides: a

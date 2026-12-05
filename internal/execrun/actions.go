@@ -54,6 +54,9 @@ func Actions(d Deps) map[Stage]Action {
 		StageGoalReview: d.goalReview,
 		StagePlanDraft:  d.planDraft,
 		StagePlanReview: d.planReview,
+		StageBuild:      d.build,
+		StageCheck:      d.check,
+		StagePaused:     d.paused,
 	}
 }
 
@@ -164,14 +167,14 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 		if q.ID != r.AskedQuestion {
 			return "", &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `prereview exec resume --agent " + r.ID + "` opens the review again with the new list."}
 		}
-		picked, err := d.Reviews.Picked(r.ReviewStore, q.ID)
+		picked, _, err := d.Reviews.Answer(r.ReviewStore, q.ID)
 		if err != nil {
 			// Not knowing the answer must not turn into running the commands.
 			return "", err
 		}
 		r.SkipChecks = slices.Contains(picked, runNothing)
 	}
-	r.GoalHash = g.Hash()
+	r.GoalHash, r.Locked = g.Hash(), lockedFiles(g, r.Worktree)
 	if checks := g.Checks(); len(checks) > 0 && !r.SkipChecks {
 		fmt.Fprintf(d.Out, "GOAL   approved; %d check(s) will be run: `%s`\n", len(checks), strings.Join(checks, "`, `"))
 	} else {
@@ -255,11 +258,7 @@ func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *r
 			}
 			r.AskedQuestion = ask.ID
 		}
-		fmt.Fprintf(d.Out, "READY  %s\n", rv.Ready)
-		for _, a := range rv.Alt {
-			fmt.Fprintf(d.Out, "ALT    %s\n", a)
-		}
-		fmt.Fprintf(d.Out, "STORE  %s\n", rv.Store)
+		d.printLinks(rv)
 	}
 	if err := d.do(ctx, r, prompt("review", map[string]string{
 		"What": what, "Link": r.ReviewLink, "Store": r.ReviewStore, "Output": file,
@@ -287,4 +286,13 @@ func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *r
 		return "", &StopError{Reason: "The review does not vouch for " + filepath.Base(file) + " as it is now: it changed after the reviewer last saw it. They must look at it again." + reopen}
 	}
 	return string(data), nil
+}
+
+// printLinks prints a review's links the way a review prints them at launch.
+func (d Deps) printLinks(rv Review) {
+	fmt.Fprintf(d.Out, "READY  %s\n", rv.Ready)
+	for _, a := range rv.Alt {
+		fmt.Fprintf(d.Out, "ALT    %s\n", a)
+	}
+	fmt.Fprintf(d.Out, "STORE  %s\n", rv.Store)
 }

@@ -390,6 +390,7 @@ judgment is needed, starting with the goal.
 ```
 prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] <prompt or issue URL>
 prereview exec next <run-id>
+prereview exec pause <run-id> --reason "<why>"
 prereview exec resume [--agent] <run-id>
 prereview exec list [--json]
 prereview exec abandon <run-id>
@@ -425,9 +426,26 @@ with what to fix. The stages so far:
    nothing**. Only **Approve and end** moves the run on; a plain **End
    session** leaves it at the review.
 3. **Plan draft and plan review**, the same way. `--no-plan` skips both.
+4. **Build.** The agent does the work in the run's worktree. When it says it is
+   done, `exec` checks three things itself. The goal is still the text you
+   approved. No file the goal's "Must stay true" part names has changed. The
+   goal's commands pass, unless you answered **Run nothing**. A failing command
+   goes back to the agent once, with its output. A second failure in a row
+   pauses the run.
+5. **Paused.** A run pauses when a check fails twice, when the goal or a
+   protected file changed, or when the agent reaches one of the goal's "Stop and
+   ask when" conditions and runs `prereview exec pause`. `exec` opens a review
+   of the work so far with the reason and one question:
+   - **Give instructions**: comment on the work, or type what to do. The agent
+     carries on from where it stopped.
+   - **Change the goal**: the goal goes back to its review.
+   - **Abandon the run**: nothing is merged; the branch and the worktree stay.
 
-Building, the code review and the pull request are not in this version yet: the
-run stops there, saved, and continues with `resume` once they are.
+   End the review either way once you have answered. A paused run never
+   restarts by itself.
+
+The code review and the pull request are not in this version yet: a run whose
+checks pass stops there, saved, and continues with `resume` once they are.
 
 ### Without `--agent`
 
@@ -452,8 +470,8 @@ continue from a session.
   `resume` or `abandon` of it is refused and says so.
 - **`list`** prints every run on this machine with its stage, oldest first.
   `--json` prints the same as a JSON array.
-- **`abandon`** closes a run. It keeps the worktree and the branch so you can
-  look at the work; delete them yourself with `git worktree remove` and
+- **`abandon`** closes a run and stops the review it was waiting at. It keeps
+  the worktree and the branch so you can look at the work; delete them yourself with `git worktree remove` and
   `git branch -D`.
 - **`--host`** is the address the run's reviews bind on, as for `prereview
   --host`. **`--notify`** is saved with the run; notifications are not sent yet.
