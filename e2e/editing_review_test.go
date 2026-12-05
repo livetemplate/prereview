@@ -207,6 +207,21 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 		t.Fatalf("Comment button placement %+v: want the bottom quarter, inside the screen%s", place, diag())
 	}
 	s.wantLegible(`.edit-comment-btn`)
+	// A keyboard covers the bottom of the screen without moving a fixed
+	// element. CDP has no keyboard, so the visible height is cut by hand.
+	var above bool
+	s.run("a keyboard opens", chromedp.Evaluate(`(() => {
+		const kept = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height');
+		Object.defineProperty(visualViewport, 'height', {get: () => innerHeight - 300, configurable: true});
+		visualViewport.dispatchEvent(new Event('resize'));
+		const ok = document.querySelector('.edit-comment-btn').getBoundingClientRect().bottom <= innerHeight - 300;
+		Object.defineProperty(visualViewport, 'height', kept);
+		visualViewport.dispatchEvent(new Event('resize'));
+		return ok;
+	})()`, &above))
+	if !above {
+		t.Fatalf("the Comment button stayed under the keyboard%s", diag())
+	}
 	s.run("tap Comment", chromedp.Click(`.edit-comment-btn`, chromedp.ByQuery))
 	// The box takes the focus and is in view: on a phone it opens under its
 	// line, where the keyboard is.

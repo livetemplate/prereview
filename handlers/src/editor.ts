@@ -819,8 +819,21 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   let selectionTimer: ReturnType<typeof setTimeout> | undefined;
 
   function hideCommentButton(): void {
-    commentButton?.remove();
+    if (!commentButton) return;
+    commentButton.remove();
     commentButton = null;
+    window.visualViewport?.removeEventListener("resize", placeCommentButton);
+    window.visualViewport?.removeEventListener("scroll", placeCommentButton);
+  }
+
+  // A fixed element is placed in the layout viewport, which a phone's keyboard
+  // covers without shrinking. The button sits above the bottom of what is
+  // visible, so it stays above the keyboard.
+  function placeCommentButton(): void {
+    const view = window.visualViewport;
+    if (!commentButton || !view) return;
+    const covered = Math.max(0, window.innerHeight - view.offsetTop - view.height);
+    commentButton.style.bottom = `calc(${covered}px + 1.2rem)`;
   }
 
   function onSelectionChange(): void {
@@ -848,6 +861,9 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       b.addEventListener("click", () => commentOn(buttonTarget));
       document.body.append(b);
       commentButton = b;
+      placeCommentButton();
+      window.visualViewport?.addEventListener("resize", placeCommentButton);
+      window.visualViewport?.addEventListener("scroll", placeCommentButton);
     }, 150);
   }
 
