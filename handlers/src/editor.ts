@@ -757,11 +757,25 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     // The selection now belongs to the box: putting the editor's one back
     // would leave the focus in the box and the typing nowhere.
     selectionToRestore = null;
+    revealComposer(box);
+    // iOS scrolls a focused field itself, after this, and only until its caret
+    // clears the keyboard: the rest of the box stays under the toolbar. So the
+    // box is brought back once that scroll is over.
+    for (const ms of [150, 450]) setTimeout(() => box.isConnected && revealComposer(box), ms);
+  }
+
+  // revealComposer scrolls the comment box into the room between the top of
+  // what is visible and the toolbar, which on a touch screen is fixed above
+  // the keyboard. The CSS scroll margins of the box keep it clear of both.
+  function revealComposer(box: HTMLElement): void {
     const view = window.visualViewport;
     const top = view?.offsetTop ?? 0;
-    const bottom = top + (view?.height ?? window.innerHeight);
+    let bottom = top + (view?.height ?? window.innerHeight);
+    const bar = document.querySelector<HTMLElement>(".edit-toolbar");
+    if (bar && getComputedStyle(bar).position === "fixed") bottom = Math.min(bottom, bar.getBoundingClientRect().top);
     const r = box.getBoundingClientRect();
-    if (r.top < top || r.bottom > bottom) box.scrollIntoView({ block: "start" });
+    if (r.bottom > bottom) box.scrollIntoView({ block: r.height > bottom - top ? "start" : "end" });
+    else if (r.top < top) box.scrollIntoView({ block: "start" });
   }
 
   // Where the caret goes back to when the comment box closes (Esc, or Save).

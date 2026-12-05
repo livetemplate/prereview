@@ -599,3 +599,66 @@ func TestE2E_EditPhoneToolbarWithStepper(t *testing.T) {
 			seen.Undo, seen.Stepper, seen.UndoTop, seen.NavBottom, diag())
 	}
 }
+
+// On a phone the comment box opens under its line, which can be behind the
+// toolbar and the keyboard. iOS then scrolls the focused field itself, only
+// until its caret clears the keyboard, which leaves the box behind the
+// toolbar. The box must come to rest above the toolbar all the same.
+func TestE2E_EditPhoneCommentBoxAboveToolbar(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 1200, 800)
+	diag := captureDiag(t, p)
+	p.waitReady()
+	p.clickFile("edited.go")
+	if err := chromedp.Run(p.ctx, chromedp.Emulate(device.IPhone11), chromedp.Sleep(300*time.Millisecond)); err != nil {
+		t.Fatalf("emulate phone: %v", err)
+	}
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
+	// CDP cannot fill the clipboard, so the test fires the paste event itself.
+	paste := fmt.Sprintf(`(() => {
+		const dt = new DataTransfer();
+		dt.setData('text/plain', %q);
+		document.querySelector('.code.editing').dispatchEvent(
+			new InputEvent('beforeinput', {inputType: 'insertFromPaste', dataTransfer: dt, cancelable: true, bubbles: true}));
+		return true;
+	})()`, strings.Repeat("// more\n", 80))
+	s.run("open the editor on a long file",
+		chromedp.Click(`.file-head-actions button[name="toggleEditing"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery),
+		s.caret(1, 0), chromedp.Evaluate(paste, new(bool)),
+		chromedp.Poll(`document.querySelectorAll('.code.editing > .line-row').length > 80`, new(bool)),
+	)
+	// The caret's line sits just above the toolbar, so the box opens behind
+	// it. iosScroll is the model of iOS: once the box has the focus, the page
+	// scrolls until the top of the box shows above the toolbar and no further.
+	const iosScroll = `(() => {
+		const bar = document.querySelector('.edit-toolbar');
+		const under = (el) => el.getBoundingClientRect().top - bar.getBoundingClientRect().top;
+		const scroller = (el) => { let e = el; while (e && !(e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement; return e || document.scrollingElement; };
+		const row = document.querySelectorAll('.code.editing > .line-row')[40];
+		scroller(row).scrollTop += row.getBoundingClientRect().bottom - bar.getBoundingClientRect().top + 10;
+		new MutationObserver((_, o) => {
+			const box = document.querySelector('.code.editing .edit-cards .composer');
+			if (!box) return;
+			o.disconnect();
+			setTimeout(() => { scroller(box).scrollTop += under(box) + 30; }, 60);
+		}).observe(document.querySelector('.code.editing'), {childList: true, subtree: true});
+		return true;
+	})()`
+	var at struct {
+		Bottom, BarTop, Top, ViewT float64
+		Undo                       bool
+	}
+	s.run("comment on a line by the toolbar",
+		s.caret(40, 2), chromedp.Evaluate(iosScroll, new(bool)),
+		chromedp.Evaluate(`document.querySelector('.edit-toolbar .edit-toolbar-comment').dispatchEvent(
+			new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerType: 'touch'}))`, new(bool)),
+		chromedp.WaitVisible(editComposer, chromedp.ByQuery),
+		chromedp.Sleep(900*time.Millisecond),
+		chromedp.Evaluate(`(() => { const r = document.querySelector('.code.editing .edit-cards .composer').getBoundingClientRect();
+			const undo = document.querySelector('.edit-toolbar [data-editor-cmd="undo"]'), u = undo.getBoundingClientRect();
+			return {Bottom: r.bottom, Top: r.top, ViewT: visualViewport.offsetTop, BarTop: document.querySelector('.edit-toolbar').getBoundingClientRect().top,
+				Undo: undo.contains(document.elementFromPoint(u.left + u.width / 2, u.top + u.height / 2))}; })()`, &at))
+	if at.Bottom > at.BarTop+1 || at.Top < at.ViewT || !at.Undo {
+		t.Fatalf("the comment box %+v: want all of it between the top of the screen and the toolbar, and the toolbar not covered%s", at, diag())
+	}
+}

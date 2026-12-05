@@ -4631,6 +4631,11 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   }
   /* Room for the last lines of the file above the toolbar. */
   .code.editing { padding-bottom: 4.5rem; }
+  /* The comment box scrolls to rest above the toolbar (revealComposer). With
+     the keyboard open the bars at the top are hidden, so it needs little room
+     there. */
+  .code.editing .edit-cards .composer { scroll-margin-bottom: calc(var(--edit-covered, 0px) + 4rem); }
+  html[data-edit-typing] .code.editing .edit-cards .composer { scroll-margin-top: 0.5rem; }
 }
 /* While the phone's keyboard is open (data-edit-typing, set by the editor) the
    strips above the text hide: the keyboard and the toolbar leave a few lines,
