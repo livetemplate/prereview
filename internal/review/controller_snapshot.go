@@ -3,6 +3,7 @@ package review
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -106,9 +107,10 @@ func (c *PrereviewController) sawCurrentFiles(state PrereviewState) bool {
 }
 
 // approvedFiles is the content hash of each file in the review's scope, as it
-// is on disk now: what the reviewer is approving. A file that cannot be read
-// (deleted in the change) is left out. Nil when the scope is larger than
-// MaxApprovedFiles.
+// is on disk now: what the reviewer is approving. A file the change deleted is
+// recorded as ApprovedDeleted, so its removal is part of what was approved. One
+// that cannot be read for another reason is left out, and so not vouched for.
+// Nil when the scope is larger than MaxApprovedFiles.
 func (c *PrereviewController) approvedFiles(state PrereviewState) map[string]string {
 	var paths []string
 	if state.SingleFile != "" {
@@ -124,6 +126,10 @@ func (c *PrereviewController) approvedFiles(state PrereviewState) map[string]str
 	files := make(map[string]string, len(paths))
 	for _, p := range paths {
 		data, err := os.ReadFile(filepath.Join(c.RepoPath, filepath.FromSlash(p)))
+		if errors.Is(err, os.ErrNotExist) {
+			files[p] = ApprovedDeleted
+			continue
+		}
 		if err != nil {
 			continue
 		}

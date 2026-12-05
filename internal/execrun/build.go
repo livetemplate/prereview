@@ -59,7 +59,7 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 		// A request left over from an earlier round does not pause this one.
 		d.Store.takePauseRequest(r.ID)
 		// The agent is about to change the work: what was approved no longer stands.
-		r.CodeApproved = nil
+		r.CodeApproved = ""
 	}
 	if err := d.do(ctx, r, prompt("build", data)); err != nil {
 		return "", err
@@ -105,7 +105,7 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 	switch {
 	case len(failures) == 0:
 		r.SendBacks = 0
-		if r.CodeApproved != nil {
+		if r.CodeApproved != "" {
 			// The reviewer approved this code and it still passes: on to the pull request.
 			return StageOpenPR, nil
 		}

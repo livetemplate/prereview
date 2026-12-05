@@ -55,7 +55,7 @@ func TestGate_CodeReviewUsesRecordedBase(t *testing.T) {
 		t.Errorf("code review base = %q, want the run's base %q", base, r.Base)
 	}
 	// The committed work still counts as the run's work.
-	if w, _ := workHashes(context.Background(), r); w["done.txt"] == "" {
+	if w, _ := workState(context.Background(), r); w["done.txt"] == "" {
 		t.Errorf("work after a commit = %v", w)
 	}
 }
@@ -98,7 +98,7 @@ func TestGate_CodeApproval(t *testing.T) {
 	os.Remove(filepath.Join(r.Worktree, "done.txt"))
 	s.approve()
 	out, r, err := s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StageBuild || r.CodeApproved != nil || !strings.Contains(out, "CODE   approved") || !strings.Contains(out, "CHECK  test -f done.txt   FAILED") {
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageBuild || r.CodeApproved != "" || !strings.Contains(out, "CODE   approved") || !strings.Contains(out, "CHECK  test -f done.txt   FAILED") {
 		t.Fatalf("approved but failing: %+v err %v\n%s", r, err, out)
 	}
 	work(t, r, "done.txt", "ok\n")
@@ -169,7 +169,7 @@ func TestOpenPR_ChangedWorkGoesBackToReview(t *testing.T) {
 	s.write(prFile, "Retry the login once\n")
 	work(t, r, "login.go", "package login\n\nfunc Late() {}\n")
 	_, r, err := s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || r.CodeApproved != nil || len(s.forge.prs) != 0 {
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || r.CodeApproved != "" || len(s.forge.prs) != 0 {
 		t.Fatalf("stage %q err %v prs %d", r.Stage, err, len(s.forge.prs))
 	}
 	if out := execruntest.Git(t, bare, "branch", "--list", r.Branch); out != "" {
@@ -325,10 +325,10 @@ func TestOpenPR_ReviewStoreIsNotWork(t *testing.T) {
 }
 
 // A file with a non-ASCII name is part of the work like any other.
-func TestWorkHashes_NonASCIIName(t *testing.T) {
+func TestWorkState_NonASCIIName(t *testing.T) {
 	_, r := toBuild(t, buildGoal)
 	work(t, r, "naïve résumé.txt", "x\n")
-	w, err := workHashes(context.Background(), r)
+	w, err := workState(context.Background(), r)
 	if err != nil || w["naïve résumé.txt"] == "" {
 		t.Errorf("work = %v, %v", w, err)
 	}
@@ -387,5 +387,71 @@ func TestPushRemote(t *testing.T) {
 	execruntest.Git(t, r.Repo, "config", "remote.pushDefault", "upstream")
 	if got, _ := pushRemote(ctx, r); got != "upstream" {
 		t.Errorf("push default: %q", got)
+	}
+}
+
+// The approval covers everything a commit records, not only file contents. A
+// deletion, a changed file mode or a link put in place of a file after the
+// approval is not pushed: the work goes back to the reviewer.
+func TestOpenPR_OnlyTheApprovedTreeIsPushed(t *testing.T) {
+	for name, change := range map[string]func(*Run){
+		"a tracked file deleted": func(r *Run) { os.Remove(filepath.Join(r.Worktree, "a.txt")) },
+		"a file made executable": func(r *Run) { os.Chmod(filepath.Join(r.Worktree, "login.go"), 0o755) },
+		"a link in place of a file": func(r *Run) {
+			// Same bytes when read through, so a content hash alone would pass.
+			os.Rename(filepath.Join(r.Worktree, "login.go"), filepath.Join(r.Worktree, ".moved"))
+			os.Symlink(".moved", filepath.Join(r.Worktree, "login.go"))
+		},
+	} {
+		s, r, bare := toPR(t)
+		s.write(prFile, "Retry the login once\n")
+		change(r)
+		_, r, err := s.call(true)
+		if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || r.CodeApproved != "" || len(s.forge.prs) != 0 {
+			t.Errorf("%s: stage %q err %v prs %d", name, r.Stage, err, len(s.forge.prs))
+		}
+		if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+			t.Errorf("%s: the branch was pushed", name)
+		}
+	}
+}
+
+// A deletion the reviewer saw is part of what they approved, and is pushed. One
+// made after they approved stops the run.
+func TestGate_Deletions(t *testing.T) {
+	// A tracked file removed before the approval is recorded as deleted, the
+	// form a review vouches for.
+	_, r := toCodeReview(t)
+	os.Remove(filepath.Join(r.Worktree, "a.txt"))
+	if w, err := workState(context.Background(), r); err != nil || w["a.txt"] != "deleted" {
+		t.Fatalf("work = %v, %v", w, err)
+	}
+
+	s, r := toCodeReview(t)
+	s.approve()
+	os.Remove(filepath.Join(r.Worktree, "a.txt")) // after the approval
+	var stop *StopError
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageCodeReview || !strings.Contains(stop.Reason, "does not vouch for a.txt") {
+		t.Fatalf("deleted after approval: stage %q err %v", r.Stage, err)
+	}
+}
+
+// A review store an earlier commit put in the branch is not part of the
+// approved work, so the commit is not the approved tree: nothing is pushed.
+func TestOpenPR_CommittedStoreIsNotPushed(t *testing.T) {
+	s, r := toCodeReview(t)
+	bare := origin(t, r)
+	work(t, r, ".prereview/comments.csv", "id,body\n")
+	execruntest.Git(t, r.Worktree, "add", "-A", "-f")
+	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "the agent committed everything")
+	s.approve()
+	s.call(true)
+	s.write(prFile, "Retry the login once\n")
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || len(s.forge.prs) != 0 || !strings.Contains(out, "not the work the reviewer approved") {
+		t.Fatalf("stage %q err %v prs %d\n%s", r.Stage, err, len(s.forge.prs), out)
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("the branch was pushed: %q", pushed)
 	}
 }

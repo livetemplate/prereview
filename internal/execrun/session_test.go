@@ -113,7 +113,7 @@ func (s *session) approve() {
 		s.t.Fatal(err)
 	}
 	if r.Stage == StageCodeReview {
-		work, err := workHashes(context.Background(), r)
+		work, err := workState(context.Background(), r)
 		if err != nil {
 			s.t.Fatal(err)
 		}

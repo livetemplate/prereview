@@ -98,9 +98,10 @@ type Run struct {
 	// Locked is the files the approved goal's "Must stay true" part names, with
 	// the hash each had at approval. A change to one pauses the run.
 	Locked map[string]string `json:"locked_files,omitempty"`
-	// CodeApproved is what the reviewer approved at the code review: each
-	// changed file and its hash. It is cleared when the agent works again.
-	CodeApproved map[string]string `json:"code_approved"`
+	// CodeApproved is what the reviewer approved at the code review: the git
+	// tree of the work, which holds every file's content and mode and every
+	// deletion. It is cleared when the agent works again.
+	CodeApproved string `json:"code_approved,omitempty"`
 	// PR is the pull request the run opened.
 	PR string `json:"pr,omitempty"`
 	// SendBacks counts the times in a row the checks failed and the work went

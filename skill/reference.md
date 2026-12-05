@@ -256,7 +256,8 @@ Four event types:
   launch's job completes too). **`approved: true`** means the reviewer chose Approve
   and end: they approved the plan or change. Without it, ask them (SKILL.md, agent
   loop step 6). With it comes **`approved_files`**: each reviewed file's path and
-  the SHA-256 of its content when they approved. If you change a file after that,
+  the SHA-256 of its content when they approved (`"deleted"` for a file the
+  change removed). If you change a file after that,
   it is no longer what they approved. It is left out when the review covers more
   than 500 files. It is also left out when the reviewer's page was not showing
   the files as they are on disk. Then nothing is vouched for: ask them to look

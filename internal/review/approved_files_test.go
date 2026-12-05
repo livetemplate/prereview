@@ -46,8 +46,8 @@ func TestApproveAndEnd_RecordsWhatWasApproved(t *testing.T) {
 	}
 }
 
-// A review of a folder records its changed files; one that cannot be read (it
-// was deleted) is left out, and a scope too large to list records nothing.
+// A review of a folder records its changed files, a deleted one as deleted,
+// and a scope too large to list records nothing.
 func TestApprovedFiles_Scope(t *testing.T) {
 	c := &PrereviewController{RepoPath: t.TempDir()}
 	if err := os.MkdirAll(filepath.Join(c.RepoPath, "docs"), 0o755); err != nil {
@@ -59,7 +59,7 @@ func TestApprovedFiles_Scope(t *testing.T) {
 	got := c.approvedFiles(PrereviewState{Files: []gitdiff.FileEntry{
 		{Path: "docs/a.md", Status: "M"}, {Path: "gone.md", Status: "D"},
 	}})
-	if len(got) != 1 || got["docs/a.md"] != sha("a") {
+	if len(got) != 2 || got["docs/a.md"] != sha("a") || got["gone.md"] != ApprovedDeleted {
 		t.Errorf("approved = %v", got)
 	}
 

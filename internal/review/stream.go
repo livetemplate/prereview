@@ -124,13 +124,17 @@ type StreamEvent struct {
 	Approved bool `json:"approved,omitempty"` // end
 	// ApprovedFiles says exactly what was approved: each reviewed file's path
 	// (relative to REPO) and the SHA-256 of its content when the reviewer chose
-	// Approve and end. A consumer that acts on the approval compares it with
+	// Approve and end, or ApprovedDeleted for a file the change removed. A consumer that acts on the approval compares it with
 	// what it is about to use, so an edit that lands after the approval is not
 	// taken as approved. Omitted when the review covers more than
 	// MaxApprovedFiles files, and when the reviewer's page was not showing the
 	// files as they are on disk (an edit they had not refreshed to see).
 	ApprovedFiles map[string]string `json:"approved_files,omitempty"` // end
 }
+
+// ApprovedDeleted is the value ApprovedFiles holds for a file the reviewed
+// change deleted: there is no content to hash, and the deletion was approved.
+const ApprovedDeleted = "deleted"
 
 // MaxApprovedFiles bounds the `end` event: a review of more files than this
 // carries no ApprovedFiles.
