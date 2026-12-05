@@ -317,7 +317,9 @@ func TestBuffer_TornOutsideWriteKeepsIDs(t *testing.T) {
 	}
 	wrote := make(chan error, 1)
 	go func() {
-		time.Sleep(outsideWriteSettle / 4)
+		// Longer than one look of readSettled: a busy machine can leave the
+		// file empty that long between the truncate and the write.
+		time.Sleep(3 * outsideWriteSettle)
 		wrote <- os.WriteFile(full, []byte(after), 0o644)
 	}()
 	buf, err = c.bufferLocked(full)

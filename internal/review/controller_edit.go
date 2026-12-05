@@ -378,10 +378,11 @@ func (c *PrereviewController) bufferLocked(full string) (*FileBuffer, error) {
 }
 
 // outsideWriteSettle is how long a file must stay as it was read before the
-// buffer takes it; settleTries bounds the wait on a file that keeps changing.
+// buffer takes it; settleTries bounds the wait, on a file that keeps changing
+// and on one that reads empty.
 const (
 	outsideWriteSettle = 20 * time.Millisecond
-	settleTries        = 10
+	settleTries        = 15
 )
 
 // readSettled returns the content of full once another writer has finished
@@ -389,13 +390,21 @@ const (
 // read between the two steps gives an empty or a half-written file. The buffer
 // would take that as every line deleted, and give every line a new id when the
 // rest arrives: the reviewer's next keystroke then names a line that is gone.
+//
+// A file that changes between two looks is read again. An empty file gets the
+// whole wait even when it does not change: on a busy machine the writer can
+// take longer than one look to follow its truncate with the text, and a file
+// that was emptied on purpose only shows that a moment later.
 // data and fp are a read already made and the fingerprint from before it.
 func readSettled(full string, data []byte, fp string) ([]byte, string, error) {
 	for try := 0; try < settleTries; try++ {
 		time.Sleep(outsideWriteSettle)
 		now := statusFingerprint(full)
 		if now == fp {
-			break
+			if len(data) > 0 {
+				break
+			}
+			continue
 		}
 		fp = now
 		var err error
