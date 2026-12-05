@@ -264,6 +264,43 @@ The agent's reply, the goal line in the hero's footer and the example prompt
 are sample copy. At 16 px the two handles are barely visible; the favicon may
 need a simplified cut.
 
+### Landing page
+
+The project gets a landing page on GitHub Pages. Today the README is the only
+front door, and it opens as a review tool; the landing page opens on the loop.
+
+- **Address:** `https://livetemplate.github.io/handcar/` once the repository is
+  renamed. A custom domain is optional and waits on the domain choice.
+- **Source:** a new `site/` folder in this repository: plain HTML and CSS, no
+  build step and no JavaScript framework. `docs/` stays as it is, because the
+  README and the agent-setup link point into it.
+- **Deploy:** a `pages.yml` workflow publishes `site/` on every push to `main`
+  that touches it. Pages has to be switched on once in the repository settings,
+  with GitHub Actions as the source.
+- **Look:** the shipped Solarized tokens and bundled fonts, light and dark by
+  `prefers-color-scheme`. It starts from `mockups/handcar/hero-light.html`.
+
+| # | Section | Content | Source |
+|---|---|---|---|
+| 1 | Hero | Tagline, one paragraph, the `handcar exec` line, and the review page as the image | The hero mockup |
+| 2 | How it works | The five stops (prompt, goal, build, review, merge), marked by who acts | The lifecycle table above |
+| 3 | The review page | Four or five features, each with its GIF: comment on a line, threads, suggestions, questions, versions | README "A tour" and the GIFs in `docs/` |
+| 4 | Where you are called in | The judgment points and what a notification looks like | "Lifecycle" and "The decisions brief" |
+| 5 | Works with your agent | The agent table, saying honestly which run the full loop | "Native goal features, by agent" |
+| 6 | What it is not | Local, no API key, no model call of its own, no chat gateway | "Out of scope" |
+| 7 | Install | The one-line install, Homebrew, Scoop, and the agent-setup prompt | README "Get started" |
+| 8 | Footer | GitHub, docs, licence, livetemplate | |
+
+Rules for the page:
+
+- It shows nothing that is not built. Until `exec` ships, sections 1, 2 and 4
+  are held back and the page leads with the review page.
+- The hero image becomes a real screenshot once the review page carries the new
+  name; the mockup's sample diff and comments are placeholders until then.
+- The README stays the reference. Its intro is rewritten to match the page, and
+  it links to the page from its first screen.
+- The repository's About box gets the page's address and the tagline.
+
 ### Name check (December 2026)
 
 - No AI or developer product named Handcar was found in web search.
@@ -311,7 +348,7 @@ separate, purely internal change.
 3. Rename the binary, module, formula, bucket, skill and docs in one change,
    with the shim and the deprecated packages. Rename the GitHub repository in
    the same hour as the release, so no install path is broken in between.
-4. New README intro, icon and landing page.
+4. New README intro and icon, and the landing page on GitHub Pages.
 5. Two minor releases later, remove the shim and the old-name fallbacks that
    cost anything to keep. The `.prereview/` fallback stays.
 
@@ -329,7 +366,8 @@ but it is not announced or documented as `prereview exec`.
 - [ ] Skill renamed for every client; old skill removed on install and on sync
 - [ ] `handcar review` verb
 - [ ] Title, footer, README, docs; goldens and signature regenerated
-- [ ] Icon, landing page, re-recorded GIFs
+- [ ] Icon and re-recorded GIFs
+- [ ] Landing page: `site/`, the `pages.yml` workflow, Pages switched on, About box updated
 
 ### Phase 1 — `exec` to an open pull request (Claude Code only)
 - [ ] `exec` verb, prompt or URL input, URL fetch for GitHub issues
@@ -430,3 +468,6 @@ but it is not announced or documented as `prereview exec`.
    review page inside handcar ("the prereview"), or be dropped entirely.
 6. **Rename timing.** Before Phase 1 ships, as written here, or after `exec`
    has proved itself under the old name.
+7. **Landing page domain.** `livetemplate.github.io/handcar/` costs nothing and
+   needs no decision. A custom domain reads better but depends on which
+   `handcar` domain can be registered.
