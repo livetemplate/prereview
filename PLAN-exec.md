@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 1 — from a prompt to an open pull request
 
-State: `Done: Phase 1. Next: Phase 2.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phase 1; Phase 2's goal parsing. Next: Phase 2's audit (A3), then the goal draft and the two reviews.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 `prereview exec` takes a prompt or an issue link and drives Claude Code to an
 open pull request. It stops only where the reviewer's judgment is needed: the
@@ -207,7 +207,7 @@ reviewer sees what will be run on their machine before they approve.
 | `internal/execrun/actions.go` | What each stage does, given `Deps` (the agent, the code host, the notifier) |
 | `internal/execrun/worktree.go` | Create the worktree and branch; record the base commit |
 | `internal/flock/flock.go` | `TryLock`: one process per run, without waiting |
-| `internal/execrun/goal.go` new? | Parse the three parts, find the checks, validate, hash |
+| `internal/execrun/goal.go` | Parse the three parts, find the checks, validate, hash |
 | `internal/execrun/gate.go` new? | Start `prereview --agent` on a target, block on `watch`, read `end` |
 | `internal/execrun/driver.go`, `driver_claude.go` new? | The agent interface and the Claude Code driver |
 | `internal/execrun/forge.go`, `forge_gh.go` new? | The code host interface and the `gh` implementation |
@@ -297,8 +297,8 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 - **Build:** issue fetch, goal draft, goal validation, the two reviews, `--no-plan`.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestGoal_ParseChecks`: backticked commands found; other lines left to judgment
-  - [ ] `TestGoal_Validate`: rejects a missing part, numbered steps, a goal over 4,000 characters; adds "Stop and ask when" if absent
+  - [x] `TestGoal_ParseChecks`: backticked commands found; other lines left to judgment
+  - [x] `TestGoal_Validate`: rejects a missing part, numbered steps, a goal over 4,000 characters; adds "Stop and ask when" if absent
   - [ ] `TestGate_OnlyApprovedAdvances`: `end` without `approved` leaves the stage
   - [ ] `TestForgeGH_Issue` against a fake `gh` on `PATH`
   - [ ] `TestE2E_ExecGoalReview`: the link opens `goal.md`, the checks are marked, **Approve and end** moves the run to `plan-draft`
