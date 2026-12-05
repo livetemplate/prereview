@@ -291,3 +291,48 @@ func TestBuffer_SyncKeepsIDs(t *testing.T) {
 		t.Errorf("binary content: want ErrNotEditable, got %v", err)
 	}
 }
+
+// Another program saves the open file by emptying it and then writing it. A
+// read between the two steps must not reach the buffer: it would drop every
+// line, and each line would come back under a new id.
+func TestBuffer_TornOutsideWriteKeepsIDs(t *testing.T) {
+	full := filepath.Join(t.TempDir(), "a.go")
+	const before = "package a\n\nfunc A() string {\n\treturn \"a\"\n}\n"
+	const after = "package a\n\nfunc A() string {\n\treturn \"b\"\n}\n"
+	if err := os.WriteFile(full, []byte(before), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &PrereviewController{}
+	buf, err := c.bufferLocked(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := make([]string, 0, len(buf.Lines()))
+	for _, l := range buf.Lines() {
+		want = append(want, l.ID)
+	}
+
+	if err := os.Truncate(full, 0); err != nil {
+		t.Fatal(err)
+	}
+	wrote := make(chan error, 1)
+	go func() {
+		time.Sleep(outsideWriteSettle / 4)
+		wrote <- os.WriteFile(full, []byte(after), 0o644)
+	}()
+	buf, err = c.bufferLocked(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	if got := string(buf.Bytes()); got != after {
+		t.Fatalf("the buffer took a half-written file:\n got %q\nwant %q", got, after)
+	}
+	for i, l := range buf.Lines() {
+		if l.ID != want[i] {
+			t.Errorf("line %d has id %q, want %q: a save by another program renamed it", i+1, l.ID, want[i])
+		}
+	}
+}

@@ -353,6 +353,11 @@ func (c *PrereviewController) bufferLocked(full string) (*FileBuffer, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	if buf != nil {
+		if data, fp, err = readSettled(full, data, fp); err != nil {
+			return nil, err
+		}
+	}
 	switch {
 	case buf != nil && buf.Hash() == hashBytes(data):
 	case buf != nil && buf.Sync(full, data) == nil:
@@ -370,6 +375,35 @@ func (c *PrereviewController) bufferLocked(full string) (*FileBuffer, error) {
 	}
 	c.setBufferFP(full, fp)
 	return buf, nil
+}
+
+// outsideWriteSettle is how long a file must stay as it was read before the
+// buffer takes it; settleTries bounds the wait on a file that keeps changing.
+const (
+	outsideWriteSettle = 20 * time.Millisecond
+	settleTries        = 10
+)
+
+// readSettled returns the content of full once another writer has finished
+// with it. Most programs save a file by emptying it and then writing it, so a
+// read between the two steps gives an empty or a half-written file. The buffer
+// would take that as every line deleted, and give every line a new id when the
+// rest arrives: the reviewer's next keystroke then names a line that is gone.
+// data and fp are a read already made and the fingerprint from before it.
+func readSettled(full string, data []byte, fp string) ([]byte, string, error) {
+	for try := 0; try < settleTries; try++ {
+		time.Sleep(outsideWriteSettle)
+		now := statusFingerprint(full)
+		if now == fp {
+			break
+		}
+		fp = now
+		var err error
+		if data, err = os.ReadFile(full); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, "", err
+		}
+	}
+	return data, fp, nil
 }
 
 // onlyOwnWrites reports whether every reviewed file whose fingerprint moved
