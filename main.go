@@ -26,6 +26,10 @@ const topUsage = `Usage: prereview [flags] [path]
 
   path   git repo, non-git directory, or single file to review (default: current dir).
 
+Drive an agent (run ` + "`prereview exec -h`" + `):
+  exec       take a prompt or an issue URL and drive your agent towards a pull request, in its own worktree;
+             also exec list, exec abandon <run-id>, exec resume <run-id>
+
 Subcommands (for the coding agent; each takes --out <STORE>):
   check      run the review's checks on files and print the findings (--json); exits 1 on a failure
   comments   list the review's comments (--json for the queue-snapshot shape; --all for resolved too)
@@ -289,6 +293,16 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "links" {
 		if err := runLinks(os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "prereview links:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	// `prereview exec <prompt|url>` — drive an agent from a prompt towards a pull
+	// request (#310); also `exec list`, `exec abandon`, `exec --resume`.
+	if len(os.Args) > 1 && os.Args[1] == "exec" {
+		if err := runExec(os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "prereview exec:", err)
 			os.Exit(1)
 		}
 		return

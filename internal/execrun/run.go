@@ -1,0 +1,298 @@
+// Package execrun holds the state of a `prereview exec` run: one prompt or
+// issue driven through goal, plan, build and review to an open pull request.
+//
+// A run is a small state machine. Its state is one JSON file per run, kept in
+// the per-user library folder (not in the reviewed repository, and not in a
+// review store: a run opens several reviews, and its worktree's store goes when
+// the worktree does).
+package execrun
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sort"
+	"time"
+
+	"github.com/livetemplate/prereview/internal/flock"
+	"github.com/livetemplate/prereview/internal/library"
+)
+
+// Stage is where a run stands. A run's stage names the action that runs next.
+type Stage string
+
+const (
+	StageInput      Stage = "input"
+	StageGoalDraft  Stage = "goal-draft"
+	StageGoalReview Stage = "goal-review"
+	StagePlanDraft  Stage = "plan-draft"
+	StagePlanReview Stage = "plan-review"
+	StageBuild      Stage = "build"
+	StageCheck      Stage = "check"
+	StageCodeReview Stage = "code-review"
+	StageOpenPR     Stage = "open-pr"
+	StageDone       Stage = "done"
+	StagePaused     Stage = "paused"
+	StageAbandoned  Stage = "abandoned"
+)
+
+// Stages lists the working stages in order. Paused and abandoned sit outside
+// the order: a run enters them from any stage.
+var Stages = []Stage{
+	StageInput, StageGoalDraft, StageGoalReview, StagePlanDraft, StagePlanReview,
+	StageBuild, StageCheck, StageCodeReview, StageOpenPR, StageDone,
+}
+
+// Closed reports whether nothing more will run: the run finished or was abandoned.
+func (s Stage) Closed() bool { return s == StageDone || s == StageAbandoned }
+
+func (s Stage) known() bool {
+	return s == StagePaused || s == StageAbandoned || slices.Contains(Stages, s)
+}
+
+// Run is the content of exec.json.
+type Run struct {
+	ID       string `json:"id"`
+	Stage    Stage  `json:"stage"`
+	Repo     string `json:"repo"`
+	Worktree string `json:"worktree,omitempty"`
+	Branch   string `json:"branch,omitempty"`
+	// Base is the commit the worktree was cut from. The code review diffs
+	// against it, so a commit by the agent cannot empty the diff.
+	Base   string `json:"base,omitempty"`
+	Input  string `json:"input"`
+	NoPlan bool   `json:"no_plan,omitempty"`
+	Notify string `json:"notify,omitempty"`
+	// PausedAt is the stage that paused the run; PausedReason says why. Both
+	// are set by Pause and empty unless Stage is paused.
+	PausedAt     Stage     `json:"paused_at,omitempty"`
+	PausedReason string    `json:"paused_reason,omitempty"`
+	GoalRuns     int       `json:"goal_runs,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+// Store is the folder that holds every run, one subfolder per run.
+type Store struct{ Root string }
+
+const (
+	stateFile = "exec.json"
+	lockFile  = "exec.lock"
+)
+
+// Dir is run id's folder. It also holds the run's goal.md and plan.md.
+func (s Store) Dir(id string) string { return filepath.Join(s.Root, id) }
+
+// ErrNoRun is returned when no run has the given id.
+var ErrNoRun = errors.New("no such run")
+
+// Options are what the reviewer chose when starting a run.
+type Options struct {
+	NoPlan bool   // skip the plan stages
+	Notify string // webhook to tell at each stop
+}
+
+// Create starts a run at the input stage and writes it.
+func (s Store) Create(repo, input string, o Options) (*Run, error) {
+	if s.Root == "" {
+		return nil, errors.New("no folder to keep runs in")
+	}
+	// The folder holds a webhook address and, later, review links: keep it private.
+	if err := os.MkdirAll(s.Root, 0o700); err != nil {
+		return nil, err
+	}
+	for range 20 {
+		id, err := newID()
+		if err != nil {
+			return nil, err
+		}
+		// Mkdir, not MkdirAll: it fails on an id already taken.
+		if err := os.Mkdir(s.Dir(id), 0o700); errors.Is(err, os.ErrExist) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		now := time.Now().UTC()
+		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, Notify: o.Notify, CreatedAt: now, UpdatedAt: now}
+		return r, s.Save(r)
+	}
+	return nil, errors.New("could not pick a free run id")
+}
+
+func newID() (string, error) {
+	var b [2]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return "r-" + hex.EncodeToString(b[:]), nil
+}
+
+// Save writes r atomically, so a crash leaves either the old state or the new.
+func (s Store) Save(r *Run) error {
+	r.UpdatedAt = time.Now().UTC()
+	data, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return err
+	}
+	return library.WriteFileAtomic(filepath.Join(s.Dir(r.ID), stateFile), append(data, '\n'), 0o600)
+}
+
+// Load reads run id.
+func (s Store) Load(id string) (*Run, error) {
+	// An id is a folder name; refuse anything that could leave the store.
+	if id == "" || id != filepath.Base(id) || id == "." || id == ".." {
+		return nil, fmt.Errorf("%w: %q", ErrNoRun, id)
+	}
+	data, err := os.ReadFile(filepath.Join(s.Dir(id), stateFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("%w: %s", ErrNoRun, id)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var r Run
+	if err := json.Unmarshal(data, &r); err != nil {
+		return nil, fmt.Errorf("run %s: %w", id, err)
+	}
+	if !r.Stage.known() {
+		return nil, fmt.Errorf("run %s: unknown stage %q (written by a newer prereview?)", id, r.Stage)
+	}
+	return &r, nil
+}
+
+// List returns every readable run, oldest first. A folder that holds no run
+// state, or state this version cannot read, is skipped.
+func (s Store) List() ([]*Run, error) {
+	entries, err := os.ReadDir(s.Root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var runs []*Run
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		if r, err := s.Load(e.Name()); err == nil {
+			runs = append(runs, r)
+		}
+	}
+	sort.Slice(runs, func(i, j int) bool { return runs[i].CreatedAt.Before(runs[j].CreatedAt) })
+	return runs, nil
+}
+
+// Abandon closes run id. The branch and the worktree are left for the reviewer
+// to inspect; nothing is deleted.
+func (s Store) Abandon(id string) (*Run, error) {
+	r, unlock, err := s.lockAndLoad(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if r.Stage.Closed() {
+		return r, nil
+	}
+	r.Stage, r.PausedAt, r.PausedReason = StageAbandoned, "", ""
+	return r, s.Save(r)
+}
+
+// ErrActive is returned when another process is driving the run.
+var ErrActive = errors.New("another prereview exec is working on this run")
+
+// lockAndLoad takes the run's lock, then reads it, so the caller sees the
+// state no other process can change. It does not wait for the lock: the holder
+// can be a run parked at a review for hours.
+func (s Store) lockAndLoad(id string) (*Run, func(), error) {
+	// Load first: an unknown id must not create a folder for its lock file.
+	if _, err := s.Load(id); err != nil {
+		return nil, nil, err
+	}
+	unlock, err := flock.TryLock(filepath.Join(s.Dir(id), lockFile))
+	if errors.Is(err, flock.ErrLocked) {
+		return nil, nil, fmt.Errorf("%w: %s", ErrActive, id)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	r, err := s.Load(id)
+	if err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	return r, unlock, nil
+}
+
+// Pause stops the run for the reviewer and returns the stage to move to. An
+// action calls it as `return r.Pause("why"), nil`. The paused stage's own
+// action then asks the reviewer what to do and names the stage that follows.
+func (r *Run) Pause(reason string) Stage {
+	r.PausedAt, r.PausedReason = r.Stage, reason
+	return StagePaused
+}
+
+// Action does one stage's work and names the stage that follows. It may run
+// again after a crash, so it must be safe to repeat: it checks for its own
+// earlier work before redoing it. An action that changes r's other fields
+// returns them changed; Drive saves them with the next stage.
+type Action func(ctx context.Context, r *Run) (Stage, error)
+
+// Machine drives a run through its stages.
+type Machine struct {
+	Store   Store
+	Actions map[Stage]Action
+	// OnStage is called once per stage, before its action. Optional.
+	OnStage func(r *Run)
+}
+
+// ErrNotBuilt is returned when a run reaches a stage this version has no
+// action for. The run stays at that stage and can be resumed later.
+var ErrNotBuilt = errors.New("stage not available yet")
+
+// Drive runs id from its current stage until it closes or an action fails.
+//
+// The stage on disk always names the action being run: Drive writes a stage
+// before it acts on it. A crash in the middle of an action therefore resumes at
+// that action, and a crash between actions resumes at the next one.
+func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
+	r, unlock, err := m.Store.lockAndLoad(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	for !r.Stage.Closed() {
+		if err := ctx.Err(); err != nil {
+			return r, err
+		}
+		act := m.Actions[r.Stage]
+		if act == nil {
+			return r, fmt.Errorf("%w: %s", ErrNotBuilt, r.Stage)
+		}
+		if m.OnStage != nil {
+			m.OnStage(r)
+		}
+		next, err := act(ctx, r)
+		if err != nil {
+			return r, fmt.Errorf("%s: %w", r.Stage, err)
+		}
+		if !next.known() {
+			return r, fmt.Errorf("%s: action named an unknown next stage %q", r.Stage, next)
+		}
+		if r.Stage == StagePaused {
+			// The reviewer has ruled; the pause is over.
+			r.PausedAt, r.PausedReason = "", ""
+		}
+		r.Stage = next
+		if err := m.Store.Save(r); err != nil {
+			return r, err
+		}
+	}
+	return r, nil
+}

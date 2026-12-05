@@ -1,0 +1,208 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+
+	"github.com/livetemplate/prereview/internal/execrun"
+	"github.com/livetemplate/prereview/internal/library"
+)
+
+const execUsage = `Usage:
+  prereview exec [--repo <dir>] [--notify <webhook>] [--no-plan] <prompt or issue URL>
+  prereview exec resume <run-id>          (also: --resume <run-id>)
+  prereview exec list [--json]
+  prereview exec abandon <run-id>
+
+Drives your agent from a prompt or an issue link towards a pull request, in a
+worktree of its own, and stops where your judgment is needed.
+`
+
+// execRuns is where runs are kept: in the per-user library folder, beside the
+// running reviews' records (links.go). Package execrun says why.
+func execRuns() (execrun.Store, error) {
+	lib := library.Dir()
+	if lib == "" {
+		return execrun.Store{}, errors.New("no per-user folder to keep runs in (set PREREVIEW_LIBRARY_DIR)")
+	}
+	return execrun.Store{Root: filepath.Join(lib, "runs")}, nil
+}
+
+// runExec is `prereview exec`.
+func runExec(args []string, stdout io.Writer) error {
+	// Asked for before the flags are parsed: the prompt is free text, so an
+	// unknown dash-word such as -h would otherwise be read as part of it.
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
+		fmt.Fprint(stdout, execUsage)
+		return nil
+	}
+	store, err := execRuns()
+	if err != nil {
+		return err
+	}
+	// A subcommand is its word followed by nothing a prompt would have, so a
+	// prompt may still start with "list" or "abandon".
+	if len(args) > 0 && onlyFlagsOrOneID(args[1:]) {
+		switch args[0] {
+		case "list":
+			return execList(store, args[1:], stdout)
+		case "abandon":
+			return execAbandon(store, args[1:], stdout)
+		case "resume":
+			if len(args) != 2 {
+				return errors.New("resume takes exactly one run id (see `prereview exec list`)")
+			}
+			return execDrive(store, args[1], stdout)
+		}
+	}
+
+	fs := flag.NewFlagSet("exec", flag.ContinueOnError)
+	fs.Usage = func() { fmt.Fprint(fs.Output(), execUsage) }
+	repo := fs.String("repo", "", "the repository to work on (default: the current directory's)")
+	resume := fs.String("resume", "", "continue the stopped run with this id (same as `exec resume <id>`)")
+	notify := fs.String("notify", "", "webhook to POST to at each stop")
+	noPlan := fs.Bool("no-plan", false, "skip the plan review")
+	if err := parseInterspersedText(fs, args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	input := strings.TrimSpace(strings.Join(fs.Args(), " "))
+	switch {
+	case *resume != "" && input != "":
+		return errors.New("--resume continues an existing run; it takes no prompt")
+	case *resume != "":
+		return execDrive(store, *resume, stdout)
+	case input == "":
+		fmt.Fprint(os.Stderr, execUsage)
+		return errors.New("give a prompt or an issue URL")
+	case strings.HasPrefix(input, "-"):
+		// A mistyped flag, not a task: do not start a run for it.
+		return fmt.Errorf("%q is not a flag of exec; a prompt cannot start with a dash", fs.Arg(0))
+	}
+	dir := *repo
+	if dir == "" {
+		dir = "."
+	}
+	root, err := execrun.RepoRoot(context.Background(), dir)
+	if err != nil {
+		return err
+	}
+	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify})
+	if err != nil {
+		return err
+	}
+	return execDrive(store, r.ID, stdout)
+}
+
+// onlyFlagsOrOneID reports whether rest is what follows a subcommand word:
+// flags, and at most one run id.
+func onlyFlagsOrOneID(rest []string) bool {
+	ids := 0
+	for _, a := range rest {
+		switch {
+		case strings.HasPrefix(a, "-"):
+		case strings.HasPrefix(a, "r-") && !strings.ContainsAny(a, " \t"):
+			ids++
+		default:
+			return false
+		}
+	}
+	return ids <= 1
+}
+
+// execDrive works on run id until it closes, stops for the reviewer, or is
+// interrupted. Every stop says how to continue.
+func execDrive(store execrun.Store, id string, stdout io.Writer) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	if r, err := store.Load(id); err != nil {
+		return err
+	} else if r.Stage.Closed() {
+		fmt.Fprintf(stdout, "RUN    %s   %s; nothing to continue\n", r.ID, r.Stage)
+		return nil
+	}
+	m := execrun.Machine{Store: store, Actions: execrun.Actions(execrun.Deps{Out: stdout})}
+	r, err := m.Drive(ctx, id)
+	switch {
+	case errors.Is(err, execrun.ErrNotBuilt):
+		// The run is saved at the stage it reached; a later version picks it up.
+		fmt.Fprintf(stdout, "STOP   %s is not available in this version of prereview yet. The run is saved.\n", r.Stage)
+		fmt.Fprintf(stdout, "       Continue it later:  prereview exec resume %s\n", r.ID)
+		return nil
+	case errors.Is(err, context.Canceled) && r != nil:
+		fmt.Fprintf(stdout, "STOP   interrupted at %s. Continue:  prereview exec resume %s\n", r.Stage, r.ID)
+		return nil
+	case errors.Is(err, execrun.ErrActive):
+		return fmt.Errorf("%w; it is already running in another terminal", err)
+	}
+	return err
+}
+
+func execList(store execrun.Store, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec list", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print the runs as a JSON array")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	runs, err := store.List()
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		if runs == nil {
+			runs = []*execrun.Run{}
+		}
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(runs)
+	}
+	for _, r := range runs {
+		stage := string(r.Stage)
+		if r.Stage == execrun.StagePaused {
+			stage = "paused at " + string(r.PausedAt)
+		}
+		fmt.Fprintf(stdout, "%s  %-22s  %s  %s\n", r.ID, stage, r.UpdatedAt.Local().Format("2006-01-02 15:04"), oneLine(r.Input, 60))
+	}
+	return nil
+}
+
+func execAbandon(store execrun.Store, args []string, stdout io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("abandon takes exactly one run id (see `prereview exec list`)")
+	}
+	r, err := store.Abandon(args[0])
+	if errors.Is(err, execrun.ErrActive) {
+		return fmt.Errorf("%w; stop it there first (Ctrl-C), then abandon", err)
+	}
+	if err != nil {
+		return err
+	}
+	if r.Stage == execrun.StageDone {
+		fmt.Fprintf(stdout, "RUN    %s   already done; nothing to abandon\n", r.ID)
+		return nil
+	}
+	fmt.Fprintf(stdout, "RUN    %s   abandoned\n", r.ID)
+	if r.Worktree != "" {
+		fmt.Fprintf(stdout, "       Kept for you to look at: worktree %s, branch %s\n", r.Worktree, r.Branch)
+	}
+	return nil
+}
+
+// oneLine is s on one line, cut to max runes.
+func oneLine(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > max {
+		return string(r[:max-1]) + "…"
+	}
+	return s
+}

@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 1 — from a prompt to an open pull request
 
-State: `Done: nothing. Next: Phase 1.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phase 1. Next: Phase 2.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 `prereview exec` takes a prompt or an issue link and drives Claude Code to an
 open pull request. It stops only where the reviewer's judgment is needed: the
@@ -22,7 +22,7 @@ prereview exec "login fails after token refresh"
 prereview exec https://github.com/acme/app/issues/412
 prereview exec --notify https://ntfy.example/my-topic "…"   # ping my phone at each stop
 prereview exec list                # runs on this machine, and where each one stands
-prereview exec --resume r-7f3a     # continue a stopped run
+prereview exec resume r-7f3a       # continue a stopped run (--resume r-7f3a also works)
 prereview exec abandon r-7f3a      # close a run; the branch and worktree stay
 ```
 
@@ -147,8 +147,8 @@ reviewer sees what will be run on their machine before they approve.
   message at the top and one question (`prereview ask`): give instructions,
   change the goal, or abandon.
   alternative: none considered
-- Run state lives in `~/.local/state/prereview/runs/<run-id>/`: `exec.json`,
-  `goal.md`, `plan.md`.
+- Run state lives in the per-user library folder, `~/.config/prereview/runs/<run-id>/`
+  (`library.Dir()`, moved by `PREREVIEW_LIBRARY_DIR`): `exec.json`, `goal.md`, `plan.md`.
   alternative: `<STORE>/goal.md` and `<STORE>/exec.json`, as the earlier draft had.
   because: a run has three stores (goal, plan, worktree), a path with a
   `.prereview` segment is read as a store (`hasStoreSegment`, `store_dir.go:57`),
@@ -177,7 +177,7 @@ reviewer sees what will be run on their machine before they approve.
   alternative: watch `questions.jsonl` and `llm-status.json`, as the earlier draft had.
   because: `exec` starts every run, so it already knows when one ends. A headless
   build has no review server to ask through; its question is the pause.
-- `--resume`, `list` and `abandon` ship in this milestone.
+- `resume`, `list` and `abandon` ship in this milestone.
   alternative: Phase 4, as before.
   because: the run is a state machine tested by killing it after each transition,
   and a paused run offers "abandon".
@@ -200,17 +200,19 @@ reviewer sees what will be run on their machine before they approve.
 
 | Path | What it holds |
 |---|---|
-| `main.go` | Dispatch `exec` beside `import` (`main.go:139`) |
-| `usage.go`, `docs/cli.md` | The `exec` verb, its flags and the three subcommands |
-| `exec_cmd.go` new? | Flags, `list`, `abandon`, `--resume`; the terminal lines shown above |
-| `internal/exec/run.go` new? | The stage machine and `exec.json`; a transition is written before it is acted on |
-| `internal/exec/goal.go` new? | Parse the three parts, find the checks, validate, hash |
-| `internal/exec/worktree.go` new? | Create the worktree and branch; record the base commit |
-| `internal/exec/gate.go` new? | Start `prereview --agent` on a target, block on `watch`, read `end` |
-| `internal/exec/driver.go`, `driver_claude.go` new? | The agent interface and the Claude Code driver |
-| `internal/exec/forge.go`, `forge_gh.go` new? | The code host interface and the `gh` implementation |
-| `internal/exec/notify.go` new? | The notifier interface, webhook and terminal |
-| `internal/exec/prompts/*.md` new? | The prompts for the goal draft, the plan draft and a comment batch |
+| `main.go` | Dispatch `exec`; one line in `topUsage` |
+| `docs/cli.md` | The `exec` verb, its flags and the three subcommands |
+| `exec_cmd.go` | Flags, `list`, `abandon`, `resume`; the terminal lines shown above |
+| `internal/execrun/run.go` | The stage machine and `exec.json`; a transition is written before it is acted on |
+| `internal/execrun/actions.go` | What each stage does, given `Deps` (the agent, the code host, the notifier) |
+| `internal/execrun/worktree.go` | Create the worktree and branch; record the base commit |
+| `internal/flock/flock.go` | `TryLock`: one process per run, without waiting |
+| `internal/execrun/goal.go` new? | Parse the three parts, find the checks, validate, hash |
+| `internal/execrun/gate.go` new? | Start `prereview --agent` on a target, block on `watch`, read `end` |
+| `internal/execrun/driver.go`, `driver_claude.go` new? | The agent interface and the Claude Code driver |
+| `internal/execrun/forge.go`, `forge_gh.go` new? | The code host interface and the `gh` implementation |
+| `internal/execrun/notify.go` new? | The notifier interface, webhook and terminal |
+| `internal/execrun/prompts/*.md` new? | The prompts for the goal draft, the plan draft and a comment batch |
 | `e2e/e2e_exec_test.go` new? | One browser test per stop |
 | `docs/security.md` | What `exec` runs unattended, and what a notification sends off the machine |
 
@@ -269,19 +271,25 @@ Defaults: 20 turns per goal run, 45 minutes per goal run, 5 USD per goal run,
 Each phase starts with an audit of its assumptions, and its first acceptance
 criterion is `/simplify`. Surprises go under *Learn* in the same commit as the code.
 
-### Phase 1 — runs, worktrees and resume
+### Phase 1 — runs, worktrees and resume (done)
 
 - **Audit:** A1 and A2 in the tracker.
 - **Build:** `exec` verb, run directory, stage machine, worktree, `list`,
-  `abandon`, `--resume`, against a fake driver.
+  `abandon`, `resume`, against fake actions.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestRun_ResumeAfterEachTransition`: kill after every stage, resume, same end state
-  - [ ] `TestRun_TransitionWrittenBeforeAction`: a crash mid-action resumes at that action
-  - [ ] `TestWorktree_LeavesCheckoutUntouched`: `git status` and `HEAD` of the repo unchanged
-  - [ ] `TestExecCmd_ListAndAbandon`: `abandon` keeps the branch and worktree
-  - [ ] `grep -c 'exec' usage.go docs/cli.md` finds the verb, `list`, `abandon`, `--resume`, `--notify` and `--no-plan` in both
+  - [x] `/simplify` (four reviews; findings applied, see Learn)
+  - [x] `TestRun_ResumeAfterEachTransition`: kill after every stage, resume, same end state
+  - [x] `TestRun_TransitionWrittenBeforeAction`: a crash mid-action resumes at that action
+  - [x] `TestWorktree_LeavesCheckoutUntouched`: `git status` and `HEAD` of the repo unchanged
+  - [x] `TestExecCmd_ListAndAbandon`: `abandon` keeps the branch and worktree
+  - [x] `grep -c` finds `list`, `abandon`, `resume`, `--notify` and `--no-plan` in both `exec_cmd.go` (`execUsage`) and `docs/cli.md`, and the verb in `main.go` (`topUsage`)
 - **Learn:**
+  - The help text is `topUsage` in `main.go` and `execUsage` in `exec_cmd.go`; `usage.go` renders the in-app guide, so the criterion above names those two.
+  - `package main` imports `os/exec`, so the package is `internal/execrun`.
+  - `paused` is a stage with an action of its own (the reviewer's ruling, Phase 3), not a state `Drive` treats specially. An action pauses with `r.Pause(reason)`.
+  - A run is locked without waiting (`flock.TryLock`) while a process drives it, because a run parks at a review for hours. `abandon` of a live run is therefore refused. Phase 2 must let a parked review take an abandon request; until then the error says to stop the other process first.
+  - A prompt may start with `list`, `abandon` or `resume`: those are subcommands only when followed by flags and at most one run id.
+  - A smoke test of the built binary found `exec -h` starting a run for the prompt "-h": the prompt is free text, so help is handled before the flags and a prompt cannot start with a dash (`TestExecCmd_HelpStartsNoRun`).
 
 ### Phase 2 — the goal and plan reviews
 
@@ -334,11 +342,11 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 | R1 | Risk | The agent runs commands unattended in `auto` mode. The worktree limits what it edits, not what it runs. Stated in `docs/security.md`. | High | Accepted for milestone 1 |
 | A6 | Assumption | `--append-system-prompt-file` and `--max-budget-usd` behave under `/goal` as they do for a plain prompt. | Medium | Verify in Phase 3 audit |
 | A3 | Assumption | `--permission-mode plan` lets the agent read the repository and return text under `-p`. | Medium | Verify in Phase 2 audit |
-| A1 | Assumption | `~/.local/state` is right on macOS and Windows; `PREREVIEW_HOME` should move it. | Medium | Verify in Phase 1 audit |
-| A2 | Assumption | A review of a file outside any repository (`goal.md` in the run directory) gets its own store beside it. | Medium | Verify in Phase 1 audit |
+| A1 | Assumption | `~/.local/state` is right on macOS and Windows; `PREREVIEW_HOME` should move it. | Medium | Wrong: prereview already keeps per-user records in `library.Dir()` (`links.go`), which works on all three. Runs go there |
+| A2 | Assumption | A review of a file outside any repository (`goal.md` in the run directory) gets its own store beside it. | Medium | Holds (`storeDirFor`, `store_dir.go:44`); Phase 2's browser test exercises it |
 | A7 | Assumption | An agent inside a goal run can call `prereview done` and `reply` against the code review's store while `exec` holds `watch`. | Medium | Verify in Phase 4 audit |
 | R2 | Risk | `/goal` belongs to Claude Code and can change. The driver checks `claude --version` at start and fails with one clear line. | Medium | Planned in Phase 3 |
-| Q2 | Question | Where a run lives when the laptop sleeps. `--resume` covers it; a scheduled resume may be wanted. | Low | Deferred to milestone 3 |
+| Q2 | Question | Where a run lives when the laptop sleeps. `resume` covers it; a scheduled resume may be wanted. | Low | Deferred to milestone 3 |
 
 ## Known gaps
 

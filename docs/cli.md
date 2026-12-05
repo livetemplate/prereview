@@ -380,6 +380,44 @@ prereview check     [--json] <file>...
   and exits `2`, which shows them to Claude. It exits `0` when there's nothing to
   report, and `1` on an error, which Claude Code shows you without blocking the edit.
 
+## Drive an agent (`prereview exec`)
+
+`prereview exec` takes a prompt or an issue link and starts a **run**: work on
+one change, in a git worktree of its own, on its own branch. Your checkout is
+left alone: no branch switch and no file write.
+
+```
+prereview exec [--repo <dir>] [--notify <webhook>] [--no-plan] <prompt or issue URL>
+prereview exec resume <run-id>
+prereview exec list [--json]
+prereview exec abandon <run-id>
+```
+
+```console
+$ prereview exec "login fails after token refresh"
+RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a
+```
+
+- **The worktree** goes beside the repository, named `<repo>-<run-id>`, on the
+  branch `exec/<run-id>`, cut from the commit you are on.
+- **The run's state** is kept in `~/.config/prereview/runs/<run-id>/exec.json`
+  (under `PREREVIEW_LIBRARY_DIR` when that is set), not in the repository.
+  Because the state is written before each step, a run that is interrupted or
+  crashes continues from the same step with `prereview exec resume <run-id>`
+  (`--resume <run-id>` does the same).
+- **One terminal per run.** While one `prereview exec` works on a run, a second
+  `resume` or `abandon` of it is refused and says so.
+- **`list`** prints every run on this machine with its stage, oldest first.
+  `--json` prints the same as a JSON array.
+- **`abandon`** closes a run. It keeps the worktree and the branch so you can
+  look at the work; delete them yourself with `git worktree remove` and
+  `git branch -D`.
+- **`--notify`** and **`--no-plan`** are saved with the run.
+
+This version creates the run and its worktree, then stops and tells you so. The
+goal, plan and code reviews and the pull request are being built; a run started
+now continues with `resume` once they are.
+
 ## Composing flags
 
 Flags compose freely; just keep the path last.
