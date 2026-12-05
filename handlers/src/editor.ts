@@ -501,8 +501,10 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     if (!item) return;
     const name = item.dataset.editorCmd ?? "";
     const cmd = commands[name];
-    if (!cmd && name !== "undo" && name !== "redo") return;
+    if (!cmd && name !== "undo" && name !== "redo" && name !== "comment") return;
     e.preventDefault();
+    // A comment is not an edit: it works while the editor is locked too.
+    if (name === "comment") return openSheet(liveTarget());
     if (locked()) return;
     if (name === "undo") undo(undoStack, redoStack);
     else if (name === "redo") undo(redoStack, undoStack);
@@ -741,7 +743,6 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     if (!target) return;
     flush();
     returnTo = savedSelection();
-    hideCommentButton();
     send({ action: "selectText", data: { ...target, side: "new", ...(shortcut ? { shortcut } : {}) } });
   }
 
@@ -776,7 +777,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   let menuOpen = false; // spares a scan of the host on every key and tap
   // Where the open menu sits. The menu is server markup, hidden in the
   // template, so every render closes it; sync() puts it back from this.
-  let menuPlace = { sheet: false, left: "", top: "", bottom: "" };
+  let menuPlace = { sheet: false, left: "", top: "" };
 
   function placeMenu(): void {
     const m = menu();
@@ -785,7 +786,6 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     m.classList.toggle("is-sheet", menuPlace.sheet);
     m.style.left = menuPlace.left;
     m.style.top = menuPlace.top;
-    m.style.bottom = menuPlace.bottom;
   }
 
   function hideMenu(): void {
@@ -795,20 +795,18 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     if (!m) return;
     m.hidden = true;
     m.classList.remove("is-sheet");
-    m.style.bottom = "";
   }
 
-  // On a touch screen the Comment button opens the same menu, as a sheet where
-  // the button was: Comment, then the shortcuts, each one tap. It comments on
-  // the range the button was shown for, which iOS has cleared by now.
-  function openSheet(): void {
-    const m = menu();
-    if (!m || !commentButton) return commentOn(buttonTarget);
-    menuTarget = buttonTarget;
-    menuPlace = { sheet: true, left: "", top: "", bottom: commentButton.style.bottom };
+  // On a touch screen the toolbar's Comment button opens the same menu, as a
+  // sheet above the toolbar: Comment, then the shortcuts, each one tap. The
+  // target is read on the tap's pointerdown, before iOS clears the selection.
+  function openSheet(target: Target | null): void {
+    if (!target) return;
+    if (!menu()) return commentOn(target);
+    menuTarget = target;
+    menuPlace = { sheet: true, left: "", top: "" };
     menuOpen = true;
     placeMenu();
-    hideCommentButton();
   }
 
   function onContextMenu(e: MouseEvent): void {
@@ -826,7 +824,6 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       sheet: false,
       left: `${Math.min(e.clientX - box.left, box.width - m.offsetWidth - 4)}px`,
       top: `${e.clientY - box.top}px`,
-      bottom: "",
     };
     placeMenu();
   }
@@ -840,67 +837,26 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   }
 
   const onDocPointerDown = (e: Event) => {
-    onToolbarPointerDown(e);
+    // The menu closes first: the toolbar's Comment button may open it again.
     if (menuOpen && (!(e.target instanceof Node) || !menu()?.contains(e.target))) hideMenu();
+    onToolbarPointerDown(e);
   };
 
-  // On a touch screen there is no chord and no right-click: a Comment button
-  // shows at the bottom of the viewport while text is selected. It commits the
-  // range it was shown for, because iOS clears the selection on the tap.
-  const coarse = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
-  let commentButton: HTMLButtonElement | null = null;
-  let buttonTarget: Target | null = null;
-  let selectionTimer: ReturnType<typeof setTimeout> | undefined;
-
-  function hideCommentButton(): void {
-    if (!commentButton) return;
-    commentButton.remove();
-    commentButton = null;
-    window.visualViewport?.removeEventListener("resize", placeCommentButton);
-    window.visualViewport?.removeEventListener("scroll", placeCommentButton);
-  }
-
-  // A fixed element is placed in the layout viewport, which a phone's keyboard
-  // covers without shrinking. The button sits above the bottom of what is
-  // visible, so it stays above the keyboard.
-  function placeCommentButton(): void {
+  // On a touch screen the toolbar is fixed to the bottom of what is visible
+  // (CSS, pointer: coarse). A fixed element is placed in the layout viewport,
+  // which a phone's keyboard covers without shrinking, so the height the
+  // keyboard covers goes into a variable the CSS adds to `bottom`. It is set on
+  // the root element: a render rewrites the toolbar's own attributes.
+  const KEYBOARD_VAR = "--edit-covered";
+  function trackKeyboard(): void {
     const view = window.visualViewport;
-    if (!commentButton || !view) return;
+    if (!view) return;
     const covered = Math.max(0, window.innerHeight - view.offsetTop - view.height);
-    commentButton.style.bottom = `calc(${covered}px + 1.2rem)`;
+    document.documentElement.style.setProperty(KEYBOARD_VAR, `${Math.round(covered)}px`);
   }
-
-  function onSelectionChange(): void {
-    clearTimeout(selectionTimer);
-    selectionTimer = setTimeout(() => {
-      const sel = document.getSelection();
-      const selecting = !!coarse?.matches && !!sel && !sel.isCollapsed && host.contains(sel.anchorNode);
-      const target = selecting ? liveTarget() : null;
-      if (!target || !target.text) return hideCommentButton();
-      if (menuOpen) return; // the sheet took the button's place
-      buttonTarget = target;
-      if (commentButton) return;
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "edit-comment-btn";
-      b.textContent = "Comment";
-      b.addEventListener("pointerdown", (e) => e.preventDefault());
-      // A touch acts on its release inside the button: iOS can drop the click
-      // after it clears the selection (#243). openSheet removes the button, so
-      // the click that may follow finds nothing to do.
-      b.addEventListener("pointerup", (e) => {
-        const r = b.getBoundingClientRect();
-        const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-        if (e.pointerType !== "mouse" && inside) openSheet();
-      });
-      b.addEventListener("click", openSheet);
-      document.body.append(b);
-      commentButton = b;
-      placeCommentButton();
-      window.visualViewport?.addEventListener("resize", placeCommentButton);
-      window.visualViewport?.addEventListener("scroll", placeCommentButton);
-    }, 150);
-  }
+  trackKeyboard();
+  window.visualViewport?.addEventListener("resize", trackKeyboard);
+  window.visualViewport?.addEventListener("scroll", trackKeyboard);
 
   const onCompositionStart = (e: Event) => ownEvent(e) && (composing = true);
   const onCompositionEnd = (e: Event) => ownEvent(e) && (composing = false);
@@ -917,7 +873,6 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   host.addEventListener("contextmenu", onContextMenu);
   host.addEventListener("pointerdown", onMenuPointerDown);
   document.addEventListener("pointerdown", onDocPointerDown);
-  document.addEventListener("selectionchange", onSelectionChange);
 
   return {
     action,
@@ -991,9 +946,9 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       host.removeEventListener("contextmenu", onContextMenu);
       host.removeEventListener("pointerdown", onMenuPointerDown);
       document.removeEventListener("pointerdown", onDocPointerDown);
-      document.removeEventListener("selectionchange", onSelectionChange);
-      clearTimeout(selectionTimer);
-      hideCommentButton();
+      window.visualViewport?.removeEventListener("resize", trackKeyboard);
+      window.visualViewport?.removeEventListener("scroll", trackKeyboard);
+      document.documentElement.style.removeProperty(KEYBOARD_VAR);
       armed.delete(host);
     },
   };

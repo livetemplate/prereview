@@ -4600,9 +4600,9 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   font-family: var(--pico-font-family); font-size: 0.85rem; cursor: default;
 }
 .edit-menu[hidden] { display: none; }
-/* The same menu on a touch screen: a sheet where the Comment button was. */
+/* The same menu on a touch screen: a sheet above the toolbar. */
 .edit-menu.is-sheet {
-  position: fixed; left: 50%; top: auto; bottom: 1.2rem; transform: translateX(-50%); z-index: 40;
+  position: fixed; left: 50%; top: auto; bottom: calc(var(--edit-covered, 0px) + 4rem); transform: translateX(-50%); z-index: 40;
   min-width: 15rem; max-width: calc(100vw - 1.5rem); font-size: 1rem;
 }
 .edit-menu.is-sheet button { padding: 0.6rem 0.8rem; }
@@ -4614,14 +4614,30 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   font-size: inherit; line-height: 1.3; white-space: nowrap;
 }
 .edit-menu button:hover, .edit-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 16%, transparent); }
-/* The Comment button a touch selection gets: bottom centre, clear of the OS's
-   own selection callout, as in the review view. It sits on <body>, outside
-   .theme-root, so the scheme tokens are not set there: it keeps Pico's colours. */
-.edit-comment-btn {
-  position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 40;
-  width: auto; margin: 0; padding: 0.55rem 1.2rem; font-size: 1rem; font-weight: 600;
-  border-radius: 999px;
-  box-shadow: 0 4px 14px rgba(0,0,0,.25);
+/* On a touch screen the toolbar sits on top of the keyboard, and at the bottom
+   of the screen when the keyboard is closed: the top of the file is out of a
+   thumb's reach, and iOS draws its own Cut/Copy/Paste menu by the words, where
+   a page can put nothing. --edit-covered is the height the keyboard covers
+   (handlers/src/editor.ts): a fixed element is placed in the layout viewport,
+   which the keyboard does not shrink. Comment is in the toolbar there. */
+.edit-toolbar-comment { display: none; }
+@media not all and (pointer: coarse) {
+  /* A locked editor has the Comment button alone, which shows on touch only. */
+  .edit-toolbar:not(:has(> button:not(.edit-toolbar-comment))) { display: none; }
+}
+@media (pointer: coarse) {
+  .edit-toolbar {
+    position: fixed; left: 0; right: 0; bottom: var(--edit-covered, 0px); z-index: 39;
+    padding: 0.4rem 0.5rem; gap: 0.35rem;
+    border-bottom: 0; border-top: 1px solid var(--pico-muted-border-color);
+    box-shadow: 0 -2px 8px rgba(0,0,0,.12);
+  }
+  .edit-toolbar button { min-width: 2.6rem; padding: 0.45rem 0.75rem; font-size: 0.95rem; }
+  .edit-toolbar .edit-toolbar-comment {
+    display: inline-block; font-weight: 600; color: var(--accent); border-color: var(--accent);
+  }
+  /* Room for the last lines of the file above the toolbar. */
+  .code.editing { padding-bottom: 4.5rem; }
 }
 /* The Edit / Done chip in the file header's action group: the size of its
    neighbours (.file-head-resume). */

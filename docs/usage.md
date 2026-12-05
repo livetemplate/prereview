@@ -177,8 +177,8 @@ You can comment without leaving the editor:
   nothing selected, the comment is on the caret's line.
 - **Mouse**: right-click the text and choose **Comment**, or one of your
   shortcuts. `Shift` + right-click opens the browser's own menu.
-- **Phone**: select text, then tap the **Comment** button at the bottom of the
-  screen. It opens the same menu: **Comment**, or one of your shortcuts.
+- **Phone**: tap **Comment** in the toolbar. It opens the same menu:
+  **Comment**, or one of your shortcuts.
 
 The comment box opens under the line. `Esc` or **Save** puts the caret back
 where it was.
@@ -195,8 +195,9 @@ These work in every file:
 | `(` `[` `"` `` ` `` over a selection | Wrap the selection |
 | `Esc`, then `Tab` | Move the focus out of the editor |
 
-A toolbar under the file header has **Undo** and **Redo**, for a phone, which has
-no keys for them. A Markdown file gets more buttons there, and these keys:
+A toolbar under the file header has **Undo** and **Redo**. On a phone the toolbar
+sits on top of the keyboard, and at the bottom of the screen when the keyboard is
+closed. A Markdown file gets more buttons there, and these keys:
 
 | Key | What it does |
 | --- | --- |

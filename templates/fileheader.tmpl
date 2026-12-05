@@ -150,6 +150,12 @@
          the page and empty when they have nothing to show: a node that comes and
          goes in front of the editor makes the morph rebuild it. */ -}}
   <div class="file-sticky" data-key="file-sticky"><div class="edit-toolbar" role="toolbar" aria-label="Editing" data-key="edit-toolbar">
+    {{- /* Comment: on a touch screen only (CSS), where the toolbar sits above
+           the keyboard and there is no chord and no right-click. It stays while
+           the editor is locked: a comment is not an edit. */ -}}
+    {{- if $.ShowEdit -}}
+    <button type="button" class="edit-toolbar-comment" data-editor-cmd="comment" title="Comment on the selection, or on this line">Comment</button>
+    {{- end -}}
     {{- if $.EditToolbar -}}
     <button type="button" data-editor-cmd="undo" title="Undo (⌘/Ctrl + Z)">Undo</button>
     <button type="button" data-editor-cmd="redo" title="Redo (⌘/Ctrl + Shift + Z)">Redo</button>

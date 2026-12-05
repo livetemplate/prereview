@@ -564,7 +564,7 @@
     </div>
     {{end}}
     </span>
-  </header><div class="file-sticky" data-key="file-sticky"><div class="edit-toolbar" role="toolbar" aria-label="Editing" data-key="edit-toolbar">{{if $.EditToolbar}}<button type="button" data-editor-cmd="undo" title="Undo (⌘/Ctrl + Z)">Undo</button>
+  </header><div class="file-sticky" data-key="file-sticky"><div class="edit-toolbar" role="toolbar" aria-label="Editing" data-key="edit-toolbar">{{if $.ShowEdit}}<button type="button" class="edit-toolbar-comment" data-editor-cmd="comment" title="Comment on the selection, or on this line">Comment</button>{{end}}{{if $.EditToolbar}}<button type="button" data-editor-cmd="undo" title="Undo (⌘/Ctrl + Z)">Undo</button>
     <button type="button" data-editor-cmd="redo" title="Redo (⌘/Ctrl + Shift + Z)">Redo</button>{{if $.EditMarkdownTools}}<button type="button" data-editor-cmd="bold" title="Bold (⌘/Ctrl + B)" aria-label="Bold"><b>B</b></button>
     <button type="button" data-editor-cmd="italic" title="Italic (⌘/Ctrl + I)" aria-label="Italic"><i>I</i></button>
     <button type="button" data-editor-cmd="code" title="Code (⌘/Ctrl + E)" aria-label="Code"><code>&lt;&gt;</code></button>

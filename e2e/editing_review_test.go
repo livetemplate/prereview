@@ -7,6 +7,7 @@ package e2e
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -194,50 +195,61 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
 	var place struct {
 		Bottom, Height, Left, Right, Width float64
+		Comment, Undo                      bool
 	}
+	const barComment = `.edit-toolbar .edit-toolbar-comment`
+	const barPlace = `(() => {
+		const hit = (el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); };
+		const bar = document.querySelector('.edit-toolbar'), r = bar.getBoundingClientRect();
+		return {Bottom: r.bottom, Height: innerHeight, Left: r.left, Right: r.right, Width: innerWidth,
+			Comment: hit(bar.querySelector('.edit-toolbar-comment')), Undo: hit(bar.querySelector('[data-editor-cmd="undo"]'))};
+	})()`
 	s.run("open the editor, select a word",
 		chromedp.Click(`.file-head-actions button[name="toggleEditing"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery),
 		// The iOS model: a touch outside the selection clears it.
 		chromedp.Evaluate(`document.addEventListener('touchstart', () => getSelection().removeAllRanges(), true)`, nil),
 		s.selectInLine(3, "world"),
-		chromedp.WaitVisible(`.edit-comment-btn`, chromedp.ByQuery),
-		chromedp.Evaluate(`(() => { const r = document.querySelector('.edit-comment-btn').getBoundingClientRect();
-			return {Bottom: r.bottom, Height: innerHeight, Left: r.left, Right: r.right, Width: innerWidth}; })()`, &place),
+		chromedp.WaitVisible(barComment, chromedp.ByQuery),
+		chromedp.Evaluate(barPlace, &place),
 	)
-	if place.Bottom > place.Height || place.Bottom < place.Height*0.75 || place.Left < 0 || place.Right > place.Width {
-		t.Fatalf("Comment button placement %+v: want the bottom quarter, inside the screen%s", place, diag())
+	// The toolbar is the bottom strip of the screen, edge to edge, and its
+	// buttons take a tap: nothing is painted over them.
+	if math.Abs(place.Bottom-place.Height) > 1 || place.Left > 0 || place.Right < place.Width || !place.Comment || !place.Undo {
+		t.Fatalf("toolbar on a phone %+v: want it across the bottom of the screen, Comment and Undo in reach%s", place, diag())
 	}
-	s.wantLegible(`.edit-comment-btn`)
+	s.wantLegible(barComment)
 	// A keyboard covers the bottom of the screen without moving a fixed
 	// element. CDP has no keyboard, so the visible height is cut by hand.
-	var above bool
+	var typing struct{ Bottom, Height float64 }
 	s.run("a keyboard opens", chromedp.Evaluate(`(() => {
 		const kept = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height');
 		Object.defineProperty(visualViewport, 'height', {get: () => innerHeight - 300, configurable: true});
 		visualViewport.dispatchEvent(new Event('resize'));
-		const ok = document.querySelector('.edit-comment-btn').getBoundingClientRect().bottom <= innerHeight - 300;
+		const at = {Bottom: document.querySelector('.edit-toolbar').getBoundingClientRect().bottom, Height: innerHeight};
 		Object.defineProperty(visualViewport, 'height', kept);
 		visualViewport.dispatchEvent(new Event('resize'));
-		return ok;
-	})()`, &above))
-	if !above {
-		t.Fatalf("the Comment button stayed under the keyboard%s", diag())
+		return at;
+	})()`, &typing))
+	if math.Abs(typing.Bottom-(typing.Height-300)) > 1 {
+		t.Fatalf("with a keyboard 300px tall the toolbar's bottom is at %.0f of %.0f: want it on top of the keyboard%s", typing.Bottom, typing.Height, diag())
 	}
-	// The button opens a sheet: Comment, then the shortcuts. Its items are
-	// inside the screen, and the first one opens the box.
+	// Comment opens a sheet above the toolbar: Comment, then the shortcuts.
+	// Its items are inside the screen, and the first one opens the box.
 	var sheet struct {
-		Items                     int
-		Left, Right, Bottom, W, H float64
+		Items                          int
+		Left, Right, Bottom, W, BarTop float64
 	}
 	const item = `.code.editing > .edit-menu.is-sheet button[data-editor-cmd="comment"]`
 	s.run("tap Comment",
-		chromedp.Click(`.edit-comment-btn`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector('`+barComment+`').dispatchEvent(
+			new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerType: 'touch'}))`, new(bool)),
 		chromedp.WaitVisible(item, chromedp.ByQuery),
 		chromedp.Evaluate(`(() => { const m = document.querySelector('.edit-menu.is-sheet'), r = m.getBoundingClientRect();
-			return {Items: m.querySelectorAll('button').length, Left: r.left, Right: r.right, Bottom: r.bottom, W: innerWidth, H: innerHeight}; })()`, &sheet))
-	if sheet.Items < 2 || sheet.Left < 0 || sheet.Right > sheet.W || sheet.Bottom > sheet.H || commentButtonLeft(s) {
-		t.Fatalf("the sheet %+v: want Comment and shortcuts, inside the screen, and no Comment button left%s", sheet, diag())
+			return {Items: m.querySelectorAll('button').length, Left: r.left, Right: r.right, Bottom: r.bottom, W: innerWidth,
+				BarTop: document.querySelector('.edit-toolbar').getBoundingClientRect().top}; })()`, &sheet))
+	if sheet.Items < 2 || sheet.Left < 0 || sheet.Right > sheet.W || sheet.Bottom > sheet.BarTop {
+		t.Fatalf("the sheet %+v: want Comment and shortcuts, inside the screen, above the toolbar%s", sheet, diag())
 	}
 	s.wantLegible(item)
 	// A render that arrives now must leave the menu open. The menu is server
@@ -410,13 +422,6 @@ func openEditorOn(t *testing.T, name string) *editSession {
 	return s
 }
 
-// commentButtonLeft reports whether the touch Comment button is still on the page.
-func commentButtonLeft(s *editSession) bool {
-	var left bool
-	s.run("look for the Comment button", chromedp.Evaluate(`!!document.querySelector('.edit-comment-btn')`, &left))
-	return left
-}
-
 // wantLegible fails when the label of the element at sel does not stand out
 // from what is painted behind it. A button that is in the DOM, has a size and
 // takes a click can still show nothing: its label had the colour of the page.
@@ -487,7 +492,7 @@ func TestE2E_EditToolbarKeepsSelection(t *testing.T) {
 		chromedp.Evaluate(`(() => {
 			const b = document.querySelector('.edit-toolbar [data-editor-cmd="italic"]');
 			const ok = b.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true}));
-			return {Cancelled: !ok, Selected: getSelection().toString(), Buttons: document.querySelectorAll('.edit-toolbar button').length};
+			return {Cancelled: !ok, Selected: getSelection().toString(), Buttons: Array.from(document.querySelectorAll('.edit-toolbar button')).filter(b => b.getClientRects().length > 0).length};
 		})()`, &out))
 	if !out.Cancelled || out.Selected != "plain" || out.Buttons != 11 {
 		t.Fatalf("toolbar tap: %+v, want it cancelled, \"plain\" still selected, 11 buttons%s", out, s.diag())
@@ -514,7 +519,7 @@ func TestE2E_EditTabUsesFileIndent(t *testing.T) {
 		s := openEditorOn(t, "edited.go")
 		var buttons int
 		s.run("Tab", s.caret(3, 0), chromedp.KeyEvent(kb.Tab),
-			chromedp.Evaluate(`document.querySelectorAll('.edit-toolbar button').length`, &buttons))
+			chromedp.Evaluate(`Array.from(document.querySelectorAll('.edit-toolbar button')).filter(b => b.getClientRects().length > 0).length`, &buttons))
 		s.waitDisk(strings.Replace(editFixture, "\treturn", "\t\treturn", 1))
 		if buttons != 2 {
 			t.Fatalf("a Go file shows %d toolbar buttons, want Undo and Redo%s", buttons, s.diag())
