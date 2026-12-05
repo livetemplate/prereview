@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/livetemplate/prereview/internal/flock"
@@ -78,10 +79,11 @@ type Run struct {
 	GoalRuns     int    `json:"goal_runs,omitempty"`
 	// Handed is true while a session agent holds the stage's task; `exec next`
 	// says it is done. Drive sets it when a task is handed out and clears it
-	// when the stage is settled. Problems is what was wrong with the last
-	// attempt, shown with the task when the stage repeats.
-	Handed   bool     `json:"handed,omitempty"`
-	Problems []string `json:"problems,omitempty"`
+	// when the stage is settled.
+	Handed bool `json:"handed,omitempty"`
+	// Notes go to the agent with the next task: what was wrong with its last
+	// attempt, or what the reviewer told it to do.
+	Notes []string `json:"notes,omitempty"`
 	// ReviewStore and ReviewLink are the store and the address of the review
 	// the run is stopped at, or last was. The link holds the review's access
 	// token, which is one reason exec.json is private.
@@ -107,8 +109,9 @@ type Run struct {
 type Store struct{ Root string }
 
 const (
-	stateFile = "exec.json"
-	lockFile  = "exec.lock"
+	stateFile        = "exec.json"
+	lockFile         = "exec.lock"
+	pauseRequestFile = "pause-request"
 )
 
 // Dir is run id's folder. It also holds the run's goal.md and plan.md.
@@ -230,19 +233,32 @@ func (s Store) Abandon(id string) (*Run, error) {
 	return r, s.Save(r)
 }
 
-// PauseBuild pauses run id on behalf of the agent doing its build, which has
-// reached a condition it must stop and ask at.
-func (s Store) PauseBuild(id, reason string) error {
-	r, unlock, err := s.lockAndLoad(id)
+// RequestPause records that the agent doing run id's build cannot go on. The
+// build stage reads the request when the agent's work returns, and pauses.
+//
+// It is a file beside the run's state, written without the run's lock: a
+// headless exec holds that lock for as long as its agent works, and the agent
+// must still be able to ask.
+func (s Store) RequestPause(id, reason string) error {
+	r, err := s.Load(id)
 	if err != nil {
 		return err
 	}
-	defer unlock()
 	if r.Stage != StageBuild {
 		return fmt.Errorf("run %s is at %s; only the build can be paused this way", id, r.Stage)
 	}
-	r.Stage, r.Handed = r.Pause("The agent stopped: "+reason), false
-	return s.Save(r)
+	return library.WriteFileAtomic(filepath.Join(s.Dir(id), pauseRequestFile), []byte(reason), 0o600)
+}
+
+// takePauseRequest returns the reason of a pending pause request and clears it.
+func (s Store) takePauseRequest(id string) string {
+	path := filepath.Join(s.Dir(id), pauseRequestFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	_ = os.Remove(path)
+	return strings.TrimSpace(string(data))
 }
 
 // ErrActive is returned when another process is driving the run.

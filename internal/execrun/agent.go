@@ -25,10 +25,10 @@ type Agent interface {
 
 // Task is one stage's work, in words an agent can act on.
 type Task struct {
-	Run      string // the run's id
-	Stage    Stage
-	Text     string   // what to do
-	Problems []string // what was wrong with the last attempt, if this is a repeat
+	Run   string // the run's id
+	Stage Stage
+	Text  string   // what to do
+	Notes []string // to read first: what was wrong last time, or the reviewer's instructions
 }
 
 // ErrHandedOff means the task is with the calling agent, and the run waits at
@@ -59,10 +59,10 @@ type Session struct{ Out io.Writer }
 func (s Session) Do(_ context.Context, t Task) error {
 	fmt.Fprintf(s.Out, "DO     %s\n", t.Stage)
 	var body strings.Builder
-	if len(t.Problems) > 0 {
-		body.WriteString("The last attempt was not accepted:\n")
-		for _, p := range t.Problems {
-			body.WriteString("- " + p + "\n")
+	if len(t.Notes) > 0 {
+		body.WriteString("Read this first:\n")
+		for _, n := range t.Notes {
+			body.WriteString("- " + n + "\n")
 		}
 		body.WriteString("\n")
 	}

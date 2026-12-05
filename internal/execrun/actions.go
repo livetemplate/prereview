@@ -2,11 +2,10 @@ package execrun
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -95,14 +94,14 @@ func (d Deps) do(ctx context.Context, r *Run, text string) error {
 		return &StopError{Err: ErrNoAgent, Reason: fmt.Sprintf(
 			"%s needs an agent, and prereview cannot start one itself yet. The run is saved. From an agent session:  prereview exec resume --agent %s", r.Stage, r.ID)}
 	}
-	t := Task{Run: r.ID, Stage: r.Stage, Text: text, Problems: r.Problems}
-	r.Problems = nil
+	t := Task{Run: r.ID, Stage: r.Stage, Text: text, Notes: r.Notes}
+	r.Notes = nil
 	return d.Agent.Do(ctx, t)
 }
 
 // again repeats the stage with what was wrong, for the agent to fix.
 func again(r *Run, problems ...string) (Stage, error) {
-	r.Problems = problems
+	r.Notes = append([]string{"The last attempt was not accepted:"}, problems...)
 	return r.Stage, nil
 }
 
@@ -155,7 +154,7 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 	}
 	g := ParseGoal(approved)
 	if problems := g.Validate(); problems != nil {
-		r.Problems = problems
+		r.Notes = append([]string{"The goal the reviewer approved cannot be used:"}, problems...)
 		return StageGoalDraft, nil
 	}
 	// The question the reviewer saw listed the draft's commands. If the goal
@@ -175,6 +174,11 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 		r.SkipChecks = slices.Contains(picked, runNothing)
 	}
 	r.GoalHash, r.Locked = g.Hash(), lockedFiles(g, r.Worktree)
+	if len(r.Locked) > 0 {
+		// Said out loud: the lock is read from the goal's wording, and the
+		// reviewer should see what it caught.
+		fmt.Fprintf(d.Out, "GOAL   a change to these pauses the run: %s\n", strings.Join(slices.Sorted(maps.Keys(r.Locked)), ", "))
+	}
 	if checks := g.Checks(); len(checks) > 0 && !r.SkipChecks {
 		fmt.Fprintf(d.Out, "GOAL   approved; %d check(s) will be run: `%s`\n", len(checks), strings.Join(checks, "`, `"))
 	} else {
@@ -196,10 +200,9 @@ func checksQuestionFor(g Goal) *review.QuestionSet {
 	}
 	// The id names this exact list, so an answer belongs to the commands it
 	// was given for.
-	sum := sha256.Sum256([]byte(strings.Join(checks, "\n")))
 	rec := 0
 	return &review.QuestionSet{
-		ID: checksQuestion + hex.EncodeToString(sum[:4]), File: goalFile, Kind: review.QuestionKindLine, FromLine: g.DoneLine, ToLine: g.DoneLine, Side: "new",
+		ID: checksQuestion + hashBytes([]byte(strings.Join(checks, "\n")))[:8], File: goalFile, Kind: review.QuestionKindLine, FromLine: g.DoneLine, ToLine: g.DoneLine, Side: "new",
 		Steps: []review.QuestionStep{{
 			ID: "run", Header: "Checks",
 			Prompt: "After each round of work, prereview will run these commands on this machine to check the goal: `" +
@@ -239,53 +242,60 @@ func (d Deps) planReview(ctx context.Context, r *Run) (Stage, error) {
 // not whatever the file holds when exec next looks: an edit that lands after
 // the approval (the agent applying one more comment, say) is not approved, and
 // the run stops instead of taking it.
-//
-// It has the shape of every agent stage: have the agent do the task, then check
-// the outcome. The task is to work the review until it ends. A session agent is
-// handed that task and the call ends; `exec next` skips the task and reads how
-// the review ended. A review that is still open is not opened again, so the
-// reviewer's link keeps working.
 func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet) (string, error) {
-	if !(r.Handed && d.Next) {
-		rv, err := d.Reviews.Open(ctx, OpenRequest{Target: file, Host: r.Host, Log: d.path(r, string(r.Stage)+".log")})
-		if err != nil {
-			return "", err
-		}
-		r.ReviewStore, r.ReviewLink, r.AskedQuestion = rv.Store, rv.Link(), ""
-		if ask != nil {
-			if err := d.Reviews.Ask(rv.Store, *ask); err != nil {
-				return "", err
-			}
-			r.AskedQuestion = ask.ID
-		}
-		d.printLinks(rv)
-	}
-	if err := d.do(ctx, r, prompt("review", map[string]string{
-		"What": what, "Link": r.ReviewLink, "Store": r.ReviewStore, "Output": file,
-	})); err != nil {
-		return "", err
-	}
-	out, err := d.Reviews.Outcome(r.ReviewStore)
+	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", map[string]string{"What": what, "Output": file})
 	if err != nil {
 		return "", err
 	}
 	reopen := " `prereview exec resume --agent " + r.ID + "` opens the review again."
-	switch out.State {
-	case ReviewApproved:
-	case ReviewEndedUnapproved:
+	if out.State != ReviewApproved {
 		return "", &StopError{Reason: "The reviewer ended the review of " + what + " without approving it. Ask them what should change." + reopen}
-	default:
-		return "", &StopError{Reason: "The review of " + what + " is still open. Keep working it until its end event, then run `prereview exec next " + r.ID + "`."}
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(data)
-	if approved := out.Files[filepath.Base(file)]; approved != hex.EncodeToString(sum[:]) {
+	if out.Files[filepath.Base(file)] != hashBytes(data) {
 		return "", &StopError{Reason: "The review does not vouch for " + filepath.Base(file) + " as it is now: it changed after the reviewer last saw it. They must look at it again." + reopen}
 	}
 	return string(data), nil
+}
+
+// review stops the run at a review, and returns how the reviewer ended it.
+//
+// It has the shape of every agent stage: have the agent do the task, then look
+// at the outcome. The task is to work the review until it ends. A session
+// agent is handed that task and the call ends; `exec next` skips the task and
+// reads the outcome. A review that is still open is not opened again, so the
+// reviewer's link keeps working.
+//
+// o says what to review; ask is a question to put on it, or nil. The prompt
+// gets data, plus the review's Link and Store.
+func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.QuestionSet, promptName string, data map[string]string) (ReviewOutcome, error) {
+	if !(r.Handed && d.Next) {
+		o.Host, o.Log = r.Host, d.path(r, string(r.Stage)+".log")
+		rv, err := d.Reviews.Open(ctx, o)
+		if err != nil {
+			return ReviewOutcome{}, err
+		}
+		r.ReviewStore, r.ReviewLink, r.AskedQuestion = rv.Store, rv.Link(), ""
+		if ask != nil {
+			if err := d.Reviews.Ask(rv.Store, *ask); err != nil {
+				return ReviewOutcome{}, err
+			}
+			r.AskedQuestion = ask.ID
+		}
+		d.printLinks(rv)
+	}
+	data["Link"], data["Store"] = r.ReviewLink, r.ReviewStore
+	if err := d.do(ctx, r, prompt(promptName, data)); err != nil {
+		return ReviewOutcome{}, err
+	}
+	out, err := d.Reviews.Outcome(r.ReviewStore)
+	if err == nil && out.State == ReviewOpen {
+		err = &StopError{Reason: "The review is still open. Keep working it until its end event, then run `prereview exec next " + r.ID + "`."}
+	}
+	return out, err
 }
 
 // printLinks prints a review's links the way a review prints them at launch.

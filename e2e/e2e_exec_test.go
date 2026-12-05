@@ -124,17 +124,7 @@ func (e *execRun) open(p *runningPrereview, sel string, diag func() string) {
 // server to record it.
 func (e *execRun) end(p *runningPrereview, name string, want execrun.ReviewState, diag func() string) execrun.ReviewOutcome {
 	e.t.Helper()
-	ctx, cancel := within(p, 20*time.Second)
-	defer cancel()
-	if err := chromedp.Run(ctx,
-		chromedp.Click(`.queue-dropdown .queue-trigger`, chromedp.ByQuery),
-		chromedp.WaitVisible(`.queue-panel button[commandfor='confirm-end-session']`, chromedp.ByQuery),
-		chromedp.Click(`.queue-panel button[commandfor='confirm-end-session']`, chromedp.ByQuery),
-		chromedp.WaitVisible(`#confirm-end-session[open] button[name='`+name+`']`, chromedp.ByQuery),
-		chromedp.Click(`#confirm-end-session button[name='`+name+`']`, chromedp.ByQuery),
-	); err != nil {
-		e.t.Fatalf("end the review with %s: %v%s", name, err, diag())
-	}
+	endSessionWith(e.t, p, name, diag)
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		if out, _ := (execrun.BinReviews{}).Outcome(p.store); out.State == want {

@@ -868,7 +868,8 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
 - **A review task** prints `READY`, `ALT` and `STORE`. Give the user the link as a
   Markdown link and work that review as this skill says (`watch`, `done`,
   `reply`) with that `STORE`, until its `end` event. Then run `exec next`.
-- **"The last attempt was not accepted"** above a task lists what to fix first.
+- **"Read this first"** above a task is what to act on before anything else:
+  what was wrong with your last attempt, or what the reviewer told you to do.
 - **The build task** is the work itself. When you believe the goal holds, run
   `exec next`: prereview runs the goal's commands and tells you if one fails.
   If you reach one of the goal's "Stop and ask when" conditions, stop and run

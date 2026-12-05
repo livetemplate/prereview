@@ -154,7 +154,11 @@ func looksLikeStep(line string) bool {
 
 // Hash identifies the goal's exact text. A run records it at approval; a
 // different hash later means the goal changed after the reviewer approved it.
-func (g Goal) Hash() string {
-	sum := sha256.Sum256([]byte(g.Text))
+func (g Goal) Hash() string { return hashBytes([]byte(g.Text)) }
+
+// hashBytes is the content hash this package compares everywhere: the SHA-256
+// in hex, the form a review records for an approved file.
+func hashBytes(b []byte) string {
+	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:])
 }

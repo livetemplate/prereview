@@ -74,10 +74,10 @@ func TestBuild_ChecksDecide(t *testing.T) {
 	}
 
 	out, r, err = s.call(true) // "done" again, still failing
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePaused || r.PausedAt != StageCheck || !strings.Contains(r.PausedReason, "a check still fails") {
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePaused || r.PausedAt != StageCheck || !strings.Contains(r.PausedReason, "the checks still fail") {
 		t.Fatalf("second failure: %+v err %v", r, err)
 	}
-	if !strings.Contains(out, "DO     paused") || !strings.Contains(s.reviews.asked[len(s.reviews.asked)-1].Steps[0].Prompt, "a check still fails") {
+	if !strings.Contains(out, "DO     paused") || !strings.Contains(s.reviews.asked[len(s.reviews.asked)-1].Steps[0].Prompt, "the checks still fail") {
 		t.Errorf("the pause was not put to the reviewer:\n%s", out)
 	}
 	// The paused review shows the work against the commit the run started from.
@@ -125,11 +125,11 @@ func TestBuild_PauseCarriesTheReason(t *testing.T) {
 	pause := func(t *testing.T) (*session, string) {
 		t.Helper()
 		s, _ := toBuild(t, buildGoal)
-		if err := s.store.PauseBuild(s.id, "the staging database needs a password"); err != nil {
+		if err := s.store.RequestPause(s.id, "the staging database needs a password"); err != nil {
 			t.Fatal(err)
 		}
-		out, r, err := s.call(false)
-		if !errors.Is(err, ErrHandedOff) || r.Stage != StagePaused || r.PausedAt != StageBuild {
+		out, r, err := s.call(true) // the agent's turn at the build ends
+		if !errors.Is(err, ErrHandedOff) || r.Stage != StagePaused || r.PausedAt != StageBuild || r.GoalRuns != 1 {
 			t.Fatalf("paused: %+v err %v", r, err)
 		}
 		return s, out
@@ -180,9 +180,9 @@ func TestBuild_PauseCarriesTheReason(t *testing.T) {
 }
 
 // Only the build can be paused by the agent.
-func TestPauseBuild_OnlyAtBuild(t *testing.T) {
+func TestRequestPause_OnlyAtBuild(t *testing.T) {
 	s := toGoalReview(t, Options{})
-	if err := s.store.PauseBuild(s.id, "why"); err == nil || !strings.Contains(err.Error(), "only the build") {
+	if err := s.store.RequestPause(s.id, "why"); err == nil || !strings.Contains(err.Error(), "only the build") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -216,5 +216,57 @@ func TestRunCheck_OutputTail(t *testing.T) {
 	}
 	if out, err := runCheck(t.Context(), t.TempDir(), "echo fine"); err != nil || out != "fine" {
 		t.Errorf("out %q err %v", out, err)
+	}
+}
+
+// Every failing command is reported in the one send-back, not only the first.
+func TestBuild_AllFailuresSentBackTogether(t *testing.T) {
+	goal := "## Done when\n- `test -f one.txt` exits 0.\n- `test -f two.txt` exits 0.\n- `true` exits 0.\n\n## Must stay true\n- Nothing else changes.\n"
+	s, _ := toBuild(t, goal)
+	out, r, _ := s.call(true)
+	if r.Stage != StageBuild || r.SendBacks != 1 {
+		t.Fatalf("stage %q send-backs %d", r.Stage, r.SendBacks)
+	}
+	for _, want := range []string{"`test -f one.txt` failed", "`test -f two.txt` failed", "CHECK  true   ok"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+}
+
+// A pause request from an earlier round does not pause a later one.
+func TestBuild_StalePauseRequestIsDropped(t *testing.T) {
+	s, r := toBuild(t, buildGoal)
+	if err := s.store.RequestPause(s.id, "old"); err != nil {
+		t.Fatal(err)
+	}
+	s.call(false) // the task is handed out afresh
+	work(t, r, "done.txt", "ok\n")
+	if _, r, _ := s.call(true); r.Stage != StageCodeReview {
+		t.Fatalf("stage %q: a stale request paused the run", r.Stage)
+	}
+}
+
+func TestTailWriter(t *testing.T) {
+	w := &tailWriter{max: 10}
+	for range 1000 {
+		w.Write([]byte("0123456789abcdef"))
+	}
+	if cap(w.buf) > 200 {
+		t.Errorf("the buffer grew to %d", cap(w.buf))
+	}
+	if got := w.String(); got != "…6789abcdef" {
+		t.Errorf("tail = %q", got)
+	}
+	// A cut inside a character starts at the next whole one.
+	u := &tailWriter{max: 4}
+	u.Write([]byte("aé€")) // é is 2 bytes, € is 3: the last 4 bytes start mid-é
+	if got := u.String(); got != "…€" {
+		t.Errorf("tail = %q", got)
+	}
+	short := &tailWriter{max: 10}
+	short.Write([]byte(" ok\n"))
+	if got := short.String(); got != "ok" {
+		t.Errorf("tail = %q", got)
 	}
 }

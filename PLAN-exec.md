@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 1 — from a prompt to an open pull request
 
-State: `Done: Phases 1 and 2. Phase 3 is built and its tests pass, but its /simplify is unfinished and nothing is ticked: see Phase 3's Learn. Next: finish Phase 3's /simplify, then Phase 4.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 to 3. Next: Phase 4, the code review, the pull request and notifications.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 `prereview exec` takes a prompt or an issue link and drives an agent to an open
 pull request. It stops only where the reviewer's judgment is needed: the goal,
@@ -314,7 +314,7 @@ type Task struct {
     Run      string   // the run's id
     Stage    Stage    // goal-draft, plan-draft, build, or a review
     Text     string   // what to do, in words; the same text in both modes
-    Problems []string // what was wrong with the last attempt
+    Notes    []string // to read first: what was wrong last time, or the reviewer's instructions
 }
 
 // Reviews is the review a stage stops at. BinReviews runs a prereview server
@@ -353,7 +353,7 @@ Defaults: 20 turns per goal run, 45 minutes per goal run, 5 USD per goal run,
 ```json
 {"id":"r-7f3a","stage":"code-review","repo":"/home/u/app","worktree":"/home/u/app-r-7f3a",
  "branch":"exec/r-7f3a","base":"3f9c2e1","input":"https://github.com/acme/app/issues/412",
- "goal_sha256":"…","test_files":{"auth/refresh_test.go":"…"},"goal_runs":2,"paused_reason":"",
+ "goal_sha256":"…","locked_files":{"auth/refresh_test.go":"…"},"goal_runs":2,"paused_reason":"",
  "handed":true}
 ```
 
@@ -431,21 +431,24 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - Aider's integration is a wrapper script, not a skill, so it is not taught the loop.
   - A8 is not settled: the goal, the plan and the worktree are outside the session's working folder, and Claude Code asks before writing there. The skill tells the agent to ask the user to add the two folders. Not yet tried in a real session.
 
-### Phase 3 — the build, in a session
+### Phase 3 — the build, in a session (done)
 
 - **Audit:** none open.
 - **Build:** the build task, the checks, the send-back, `exec pause`, the paused stage's review, the goal lock.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestBuild_ChecksDecide`: the fake agent says done, a check fails, one send-back, then `paused`
-  - [ ] `TestBuild_PauseCarriesTheReason`: `exec pause --reason` reaches the paused review
-  - [ ] `TestGoalLock_ChangedTestFilePauses`
-  - [ ] `TestE2E_ExecPaused`: the review shows the agent's reason and the three options; "give instructions" hands the build task out again
+  - [x] `/simplify` (three reviews; findings applied, see Learn)
+  - [x] `TestBuild_ChecksDecide`: the fake agent says done, a check fails, one send-back, then `paused`
+  - [x] `TestBuild_PauseCarriesTheReason`: `exec pause --reason` reaches the paused review
+  - [x] `TestGoalLock_ChangedTestFilePauses`
+  - [x] `TestE2E_ExecPaused`: the review shows the agent's reason and the three options; "give instructions" hands the build task out again
 - **Learn:**
-  - Built and passing, not yet ticked: `TestBuild_ChecksDecide`, `TestBuild_PauseCarriesTheReason`, `TestGoalLock_ChangedTestFilePauses`, `TestE2E_ExecPaused`. The full browser suite has not run on this code.
-  - `/simplify` was cut short. Two findings from it are open: `runCheck` buffers a command's whole output to keep its last 4,000 bytes (use a bounded tail writer); and the checks stop at the first failure, so with one send-back a second failing command pauses the run (run them all and send every failure back together). The reuse and simplification reviews had not reported.
-  - The lock covers files named in backticks in "Must stay true" that are regular files in the worktree at approval. A folder or a test's name is not locked.
-  - `abandon` stops the review the run was waiting at (`stopReviewServer`, the `--replace` check).
+  - Every command in the goal runs before the work goes back, and all the failures go back together (`TestBuild_AllFailuresSentBackTogether`). Stopping at the first would spend the one send-back on it and pause the run on the second.
+  - `exec pause` writes a request file beside the run's state, and the build stage reads it when the agent's work returns. It takes no lock, because a headless `exec` holds the run's lock for as long as its agent works. A request left from an earlier round is dropped.
+  - Both review stops (a goal or plan to approve, a paused run to rule on) go through one helper, `Deps.review`. The code review in Phase 4 is its third caller.
+  - The goal lock covers files named in backticks in "Must stay true" that are regular files in the worktree at approval. A folder, a pattern or a test's name is not locked. It reads the goal's wording, so it is a net, not a guarantee; what it caught is printed when the goal is approved.
+  - What the agent is told with its next task is `notes` in `exec.json`: what was wrong with its last attempt, or the reviewer's instructions after a pause.
+  - `abandon` stops the review the run was waiting at, with the same owner check `--replace` uses.
+  - A8 is still not tried in a real session.
 
 ### Phase 4 — the code review, the pull request and notifications
 

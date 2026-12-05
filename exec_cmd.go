@@ -159,10 +159,13 @@ func execPause(store execrun.Store, args []string, stdout io.Writer) error {
 	if fs.NArg() != 1 || strings.TrimSpace(*reason) == "" {
 		return errors.New(`pause takes one run id and --reason "<why the work stopped>"`)
 	}
-	if err := store.PauseBuild(fs.Arg(0), strings.TrimSpace(*reason)); err != nil {
+	if err := store.RequestPause(fs.Arg(0), strings.TrimSpace(*reason)); err != nil {
 		return err
 	}
-	return execDrive(store, fs.Arg(0), stdout, driveMode{agent: true})
+	// In a session the agent's turn at the build ends here, as `next` ends it:
+	// the build reads the request and pauses. A headless exec is already
+	// waiting on its agent and reads it when the agent returns.
+	return execDrive(store, fs.Arg(0), stdout, driveMode{agent: true, next: true})
 }
 
 // driveMode is how one call works on a run: agent picks the session path, and
@@ -275,6 +278,8 @@ func stopReviewServer(store string) {
 		return
 	}
 	if rec, ok := readServerRecord(filepath.Join(store, serverPIDFileName)); ok && confirmServer(rec) {
-		_ = stopServer(rec.PID)
+		if err := stopServer(rec.PID); err != nil {
+			fmt.Fprintln(os.Stderr, "prereview exec: the run's review is still running:", err)
+		}
 	}
 }

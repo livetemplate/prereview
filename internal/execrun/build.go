@@ -1,9 +1,8 @@
 package execrun
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
+	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -15,16 +14,17 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/livetemplate/prereview/internal/review"
 )
 
 const (
-	// MaxSendBacks is how many times in a row a failed check sends the work
-	// back to the agent before the reviewer is called.
-	MaxSendBacks = 1
-	// CheckTimeout bounds one check command.
-	CheckTimeout = 10 * time.Minute
+	// maxSendBacks is how many times in a row failed checks send the work back
+	// to the agent before the reviewer is called.
+	maxSendBacks = 1
+	// checkTimeout bounds one check command.
+	checkTimeout = 10 * time.Minute
 	// checkOutputTail is how much of a failed check's output the agent and the
 	// reviewer are shown: its end, where the failure is.
 	checkOutputTail = 4000
@@ -35,10 +35,16 @@ const (
 	abandonRun       = "Abandon the run"
 )
 
+// goal reads the run's goal as it is on disk.
+func (d Deps) goal(r *Run) (Goal, error) {
+	data, err := os.ReadFile(d.path(r, goalFile))
+	return ParseGoal(string(data)), err
+}
+
 // build has the agent do the work. It is one "goal run": the agent works until
 // it believes the goal holds, or stops on an exit condition with `exec pause`.
 func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
-	goal, err := os.ReadFile(d.path(r, goalFile))
+	g, err := d.goal(r)
 	if err != nil {
 		return "", err
 	}
@@ -47,12 +53,19 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 		data["PlanPath"] = d.path(r, planFile)
 	}
 	if !r.SkipChecks {
-		data["Checks"] = ParseGoal(string(goal)).Checks()
+		data["Checks"] = g.Checks()
+	}
+	if !(r.Handed && d.Next) {
+		// A request left over from an earlier round does not pause this one.
+		d.Store.takePauseRequest(r.ID)
 	}
 	if err := d.do(ctx, r, prompt("build", data)); err != nil {
 		return "", err
 	}
 	r.GoalRuns++
+	if reason := d.Store.takePauseRequest(r.ID); reason != "" {
+		return r.Pause("The agent stopped: " + reason), nil
+	}
 	return StageCheck, nil
 }
 
@@ -60,47 +73,50 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 // agent's word: it confirms the goal is still the one approved, that no file
 // the goal protects has changed, and runs the goal's commands itself.
 func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
-	goal, err := os.ReadFile(d.path(r, goalFile))
+	g, err := d.goal(r)
 	if err != nil {
 		return "", err
 	}
-	g := ParseGoal(string(goal))
 	if g.Hash() != r.GoalHash {
 		return r.Pause("The goal was changed after you approved it. Nothing was checked against the changed goal."), nil
 	}
 	if changed := changedLocked(r); len(changed) > 0 {
 		return r.Pause("The goal says these must stay as they are, and they changed: " + strings.Join(changed, ", ") + "."), nil
 	}
-	if r.SkipChecks {
+	// Every command runs, so the agent is told of all the failures at once and
+	// its one send-back is not spent on the first of them.
+	var failures []string
+	if !r.SkipChecks {
+		for _, cmd := range g.Checks() {
+			out, err := runCheck(ctx, r.Worktree, cmd)
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			if err == nil {
+				fmt.Fprintf(d.Out, "CHECK  %s   ok\n", cmd)
+				continue
+			}
+			fmt.Fprintf(d.Out, "CHECK  %s   FAILED\n", cmd)
+			failures = append(failures, fmt.Sprintf("`%s` failed (%v). The end of its output:\n%s", cmd, err, out))
+		}
+	}
+	switch {
+	case len(failures) == 0:
+		r.SendBacks = 0
 		return StageCodeReview, nil
+	case r.SendBacks < maxSendBacks:
+		// A failing check is work the agent can do: once, without the reviewer.
+		r.SendBacks++
+		r.Notes = append([]string{"The last attempt was not accepted:"}, failures...)
+		return StageBuild, nil
 	}
-	for _, cmd := range g.Checks() {
-		out, err := runCheck(ctx, r.Worktree, cmd)
-		if err == nil {
-			fmt.Fprintf(d.Out, "CHECK  %s   ok\n", cmd)
-			continue
-		}
-		if ctx.Err() != nil {
-			return "", ctx.Err()
-		}
-		fmt.Fprintf(d.Out, "CHECK  %s   FAILED\n", cmd)
-		failure := fmt.Sprintf("`%s` failed (%v). The end of its output:\n%s", cmd, err, out)
-		if r.SendBacks < MaxSendBacks {
-			// A failing check is work the agent can do: once, without the reviewer.
-			r.SendBacks++
-			r.Problems = []string{failure}
-			return StageBuild, nil
-		}
-		return r.Pause(fmt.Sprintf("The agent said the work was done, and a check still fails after %d more attempt(s). %s", MaxSendBacks, failure)), nil
-	}
-	r.SendBacks = 0
-	return StageCodeReview, nil
+	return r.Pause("The agent said the work was done, and the checks still fail after another attempt. " + strings.Join(failures, "\n")), nil
 }
 
 // runCheck runs one of the goal's commands in dir, as the reviewer would type
 // it, and returns the end of its output.
 func runCheck(ctx context.Context, dir, command string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, CheckTimeout)
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	shell, flag := "sh", "-c"
 	if runtime.GOOS == "windows" {
@@ -108,17 +124,49 @@ func runCheck(ctx context.Context, dir, command string) (string, error) {
 	}
 	cmd := exec.CommandContext(ctx, shell, flag, command)
 	cmd.Dir = dir
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
+	out := &tailWriter{max: checkOutputTail}
+	cmd.Stdout, cmd.Stderr = out, out
 	err := cmd.Run()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("still running after %s", CheckTimeout)
+		err = fmt.Errorf("still running after %s", checkTimeout)
 	}
-	tail := strings.TrimSpace(out.String())
-	if len(tail) > checkOutputTail {
-		tail = "…" + tail[len(tail)-checkOutputTail:]
+	return out.String(), err
+}
+
+// tailWriter keeps the last max bytes written to it. A test suite can print
+// far more than anyone will read, and only its end says what failed.
+type tailWriter struct {
+	max     int
+	buf     []byte
+	dropped bool
+}
+
+func (w *tailWriter) Write(p []byte) (int, error) {
+	w.buf = append(w.buf, p...)
+	// Trim only once the buffer is twice the size kept, so a stream of small
+	// writes does not copy the tail on every one.
+	if len(w.buf) > 2*w.max {
+		w.buf = append(w.buf[:0], w.buf[len(w.buf)-w.max:]...)
+		w.dropped = true
 	}
-	return tail, err
+	return len(p), nil
+}
+
+func (w *tailWriter) String() string {
+	b := w.buf
+	dropped := w.dropped
+	if len(b) > w.max {
+		b, dropped = b[len(b)-w.max:], true
+	}
+	// A cut can land inside a character: start at the next whole one.
+	for len(b) > 0 && !utf8.RuneStart(b[0]) {
+		b = b[1:]
+	}
+	s := strings.TrimSpace(string(b))
+	if dropped {
+		s = "…" + s
+	}
+	return s
 }
 
 var backtickRE = regexp.MustCompile("`([^`]+)`")
@@ -126,6 +174,10 @@ var backtickRE = regexp.MustCompile("`([^`]+)`")
 // lockedFiles is the files the goal's "Must stay true" part names in
 // backticks, with their content's hash now. Only a path that is a file in the
 // worktree counts: a folder, a test's name or a command is not one.
+//
+// It reads the goal's wording, so it is a net, not a guarantee: a file named
+// only in prose, or matched by a pattern, is not caught. What it catches is
+// printed when the goal is approved.
 func lockedFiles(g Goal, worktree string) map[string]string {
 	locked := map[string]string{}
 	for _, line := range g.Must {
@@ -167,43 +219,30 @@ func fileHash(path string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), true
+	return hashBytes(data), true
 }
 
 // paused is the stop where the reviewer rules on a run that could not go on.
 // It opens a review of the work so far with one question, and the answer names
 // the stage that follows: back to the work, back to the goal, or the end.
 func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
+	var ask *review.QuestionSet
 	if !(r.Handed && d.Next) {
 		anchor, err := anchorFile(ctx, r)
 		if err != nil {
 			return "", err
 		}
-		rv, err := d.Reviews.Open(ctx, OpenRequest{Target: r.Worktree, Base: r.Base, Host: r.Host, Log: d.path(r, "paused.log")})
-		if err != nil {
+		// A new id for each pause: an answer to an earlier one must not rule on this.
+		var id [4]byte
+		if _, err := rand.Read(id[:]); err != nil {
 			return "", err
 		}
-		// One question per pause: an answer to an earlier pause must not rule on this one.
-		sum := sha256.Sum256(fmt.Appendf(nil, "%d\x00%s", r.GoalRuns, r.PausedReason))
-		q := pausedQuestionFor(pausedQuestion+hex.EncodeToString(sum[:4]), anchor, r.PausedReason)
-		if err := d.Reviews.Ask(rv.Store, q); err != nil {
-			return "", err
-		}
-		r.ReviewStore, r.ReviewLink, r.AskedQuestion = rv.Store, rv.Link(), q.ID
-		d.printLinks(rv)
+		q := pausedQuestionFor(pausedQuestion+hex.EncodeToString(id[:]), anchor, r.PausedReason)
+		ask = &q
 	}
-	if err := d.do(ctx, r, prompt("paused", map[string]string{
-		"Reason": r.PausedReason, "Link": r.ReviewLink, "Store": r.ReviewStore,
-	})); err != nil {
+	// Any end of the review will do: the answer, not an approval, decides.
+	if _, err := d.review(ctx, r, OpenRequest{Target: r.Worktree, Base: r.Base}, ask, "paused", map[string]string{"Reason": r.PausedReason}); err != nil {
 		return "", err
-	}
-	out, err := d.Reviews.Outcome(r.ReviewStore)
-	if err != nil {
-		return "", err
-	}
-	if out.State == ReviewOpen {
-		return "", &StopError{Reason: "The review is still open. Keep working it until its end event, then run `prereview exec next " + r.ID + "`."}
 	}
 	picked, typed, err := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion)
 	if err != nil {
@@ -219,9 +258,10 @@ func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
 		return StageGoalReview, nil
 	case slices.Contains(picked, giveInstructions), typed != "":
 		r.SendBacks = 0
-		r.Problems = []string{"The run was paused: " + r.PausedReason, "The reviewer's instructions are their comments in the review at " + r.ReviewStore + " (`prereview comments --out` lists them)."}
+		r.Notes = []string{"The run was paused. " + r.PausedReason,
+			"The reviewer's instructions are their comments in the review at " + r.ReviewStore + " (`prereview comments --out` lists them)."}
 		if typed != "" {
-			r.Problems = append(r.Problems, "The reviewer wrote: "+typed)
+			r.Notes = append(r.Notes, "The reviewer wrote: "+typed)
 		}
 		return StageBuild, nil
 	}
