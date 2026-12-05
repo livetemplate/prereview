@@ -4553,7 +4553,7 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 .edit-toolbar:empty { display: none; }
 .edit-toolbar button {
   flex: none; width: auto; min-width: 2.1rem; margin: 0; padding: 0.2rem 0.55rem;
-  font-size: 0.82rem; line-height: 1.4; color: var(--pico-color);
+  font-size: 0.82rem; line-height: 1.4; color: var(--text-strong);
   background: transparent; border: 1px solid var(--pico-muted-border-color); border-radius: 5px;
 }
 .edit-toolbar button:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -4591,16 +4591,17 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 .edit-menu button {
   display: flex; justify-content: space-between; align-items: center; gap: 1rem;
   width: 100%; margin: 0; padding: 0.3rem 0.55rem; text-align: left;
-  background: transparent; color: var(--pico-color); border: 0; border-radius: 4px;
+  background: transparent; color: var(--text-strong); border: 0; border-radius: 4px;
   font-size: inherit; line-height: 1.3; white-space: nowrap;
 }
 .edit-menu button:hover, .edit-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 /* The Comment button a touch selection gets: bottom centre, clear of the OS's
-   own selection callout, as in the review view. */
+   own selection callout, as in the review view. It sits on <body>, outside
+   .theme-root, so the scheme tokens are not set there: it keeps Pico's colours. */
 .edit-comment-btn {
   position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 40;
   width: auto; margin: 0; padding: 0.55rem 1.2rem; font-size: 1rem; font-weight: 600;
-  background: var(--accent); color: var(--pico-primary-inverse, #fff); border: 0; border-radius: 999px;
+  border-radius: 999px;
   box-shadow: 0 4px 14px rgba(0,0,0,.25);
 }
 /* The Edit / Done chip in the file header's action group: the size of its

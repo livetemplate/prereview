@@ -159,6 +159,7 @@ func TestE2E_EditContextMenu(t *testing.T) {
 	}
 	var items []string
 	s.run("read the menu", chromedp.Evaluate(`Array.from(document.querySelectorAll('.code.editing > .edit-menu button')).map(b => b.firstChild.textContent.trim())`, &items))
+	s.wantLegible(`.code.editing > .edit-menu button[data-editor-cmd="comment"]`)
 	if len(items) < 1 || items[0] != "Comment" || len(items) > 5 {
 		t.Fatalf("menu items %v: want Comment first, then at most four shortcuts%s", items, s.diag())
 	}
@@ -205,6 +206,7 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 	if place.Bottom > place.Height || place.Bottom < place.Height*0.75 || place.Left < 0 || place.Right > place.Width {
 		t.Fatalf("Comment button placement %+v: want the bottom quarter, inside the screen%s", place, diag())
 	}
+	s.wantLegible(`.edit-comment-btn`)
 	s.run("tap Comment", chromedp.Click(`.edit-comment-btn`, chromedp.ByQuery))
 	s.saveComment("touch comment")
 	row := s.commentRow("touch comment")
@@ -346,6 +348,30 @@ func openEditorOn(t *testing.T, name string) *editSession {
 	return s
 }
 
+// wantLegible fails when the label of the element at sel does not stand out
+// from what is painted behind it. A button that is in the DOM, has a size and
+// takes a click can still show nothing: its label had the colour of the page.
+func (s *editSession) wantLegible(sel string) {
+	s.t.Helper()
+	var ratio float64
+	s.run("measure the contrast of "+sel, chromedp.Evaluate(fmt.Sprintf(`(() => {
+		const rgba = (c) => { const m = c.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m[3] ?? 1]; };
+		const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+			return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+		const el = document.querySelector(%q);
+		let back = [255, 255, 255, 1];
+		for (let n = el; n; n = n.parentElement) {
+			const c = rgba(getComputedStyle(n).backgroundColor);
+			if (c[3] > 0.5) { back = c; break; }
+		}
+		const a = lum(rgba(getComputedStyle(el).color)), b = lum(back);
+		return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+	})()`, sel), &ratio))
+	if ratio < 3 {
+		s.t.Fatalf("%s: contrast of the label on its background is %.2f, want 3 or more%s", sel, ratio, s.diag())
+	}
+}
+
 // modKey dispatches Ctrl+key on the editor and reports whether the editor
 // cancelled it. CDP cannot deliver a Ctrl chord as real keys.
 func modKey(key string, cancelled *bool) chromedp.Action {
@@ -397,6 +423,7 @@ func TestE2E_EditToolbarKeepsSelection(t *testing.T) {
 	if !out.Cancelled || out.Selected != "plain" || out.Buttons != 9 {
 		t.Fatalf("toolbar tap: %+v, want it cancelled, \"plain\" still selected, 9 buttons%s", out, s.diag())
 	}
+	s.wantLegible(`.edit-toolbar [data-editor-cmd="italic"]`)
 	s.waitDisk("_plain_ words\n- item\nlast\n")
 	// The selection is still the word, so a second tap takes the marks off.
 	s.run("tap again", chromedp.Evaluate(`document.querySelector('.edit-toolbar [data-editor-cmd="italic"]').dispatchEvent(
