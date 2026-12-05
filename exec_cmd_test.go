@@ -60,7 +60,7 @@ func TestExecCmd_ListAndAbandon(t *testing.T) {
 	if !strings.Contains(out, "RUN    "+r.ID+"   worktree "+r.Worktree+"   branch exec/"+r.ID) {
 		t.Errorf("no RUN line in:\n%s", out)
 	}
-	if !strings.Contains(out, "prereview exec resume "+r.ID) {
+	if !strings.Contains(out, "prereview exec resume --agent "+r.ID) {
 		t.Errorf("the stop does not say how to continue:\n%s", out)
 	}
 	if r.Input != "login fails after refresh" || !r.NoPlan || r.Notify != "https://ntfy.example/t" || r.Stage != execrun.StageGoalDraft {
@@ -101,7 +101,7 @@ func TestExecCmd_ResumeContinuesTheSameRun(t *testing.T) {
 	execOut(t, "--repo", repo, "fix it")
 	r := onlyRun(t)
 	out := execOut(t, "resume", r.ID)
-	if !strings.Contains(out, "goal-draft is not available") {
+	if !strings.Contains(out, "STOP   goal-draft needs an agent") {
 		t.Errorf("resume said:\n%s", out)
 	}
 	if got := onlyRun(t); got.Worktree != r.Worktree || got.Stage != execrun.StageGoalDraft {
@@ -169,11 +169,32 @@ func TestExecCmd_AbandonOfALiveRun(t *testing.T) {
 func TestExecCmd_HelpStartsNoRun(t *testing.T) {
 	execRepo(t)
 	for _, arg := range []string{"-h", "--help", "help"} {
-		if got := execOut(t, arg); !strings.Contains(got, "prereview exec resume <run-id>") {
+		if got := execOut(t, arg); !strings.Contains(got, "prereview exec next <run-id>") {
 			t.Errorf("exec %s printed %q", arg, got)
 		}
 	}
 	if got := strings.TrimSpace(execOut(t, "list", "--json")); got != "[]" {
 		t.Errorf("help started a run: %s", got)
+	}
+}
+
+// In a session the first call hands the calling agent the goal draft: a DO
+// line, the task, and the command to run when it is done.
+func TestExecCmd_AgentGetsATask(t *testing.T) {
+	repo := execRepo(t)
+	out := execOut(t, "--agent", "--repo", repo, "fix the login")
+	r := onlyRun(t)
+	for _, want := range []string{"DO     goal-draft", "## Done when", "Then run:  prereview exec next " + r.ID} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	if !r.Handed || r.Stage != execrun.StageGoalDraft {
+		t.Errorf("run = %+v", r)
+	}
+	// `next` with no goal written says so and hands the task out again.
+	out = execOut(t, "next", r.ID)
+	if !strings.Contains(out, "There is no goal at") || !strings.Contains(out, "DO     goal-draft") {
+		t.Errorf("next without a goal said:\n%s", out)
 	}
 }

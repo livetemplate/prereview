@@ -1,0 +1,95 @@
+package execrun
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"sync"
+	"text/template"
+)
+
+// Agent does one stage's work. `prereview exec` runs two ways on the same
+// stages: in a session, where the agent that called exec does the work, and
+// headless, where exec starts the agent itself.
+type Agent interface {
+	// Do carries out t. A headless agent returns nil when the work is finished.
+	// A session agent prints the task and returns ErrHandedOff at once: the
+	// calling agent does the work, then runs `prereview exec next`. Either
+	// way, exec then looks at what the agent left on disk.
+	Do(ctx context.Context, t Task) error
+}
+
+// Task is one stage's work, in words an agent can act on.
+type Task struct {
+	Run      string // the run's id
+	Stage    Stage
+	Text     string   // what to do
+	Problems []string // what was wrong with the last attempt, if this is a repeat
+}
+
+// ErrHandedOff means the task is with the calling agent, and the run waits at
+// this stage for `prereview exec next`.
+var ErrHandedOff = errors.New("task handed to the calling agent")
+
+// ErrNoAgent is why a run stops at a stage that needs an agent when the call
+// has none.
+var ErrNoAgent = errors.New("no agent to do this stage")
+
+// StopError ends the call because someone must act before the run can go on:
+// the reviewer, or the person who has to start it another way. The run is saved
+// where it is. Reason is what to tell them, with the command that continues.
+type StopError struct {
+	Reason string
+	Err    error // why, when a caller needs to tell the stops apart
+}
+
+func (e *StopError) Error() string { return e.Reason }
+func (e *StopError) Unwrap() error { return e.Err }
+
+// Session hands each task to the agent that called exec, by printing it.
+type Session struct{ Out io.Writer }
+
+// Do prints the task in the form the prereview skill teaches an agent to read:
+// a DO line naming the stage, the task indented under it, and the command to
+// run when it is done.
+func (s Session) Do(_ context.Context, t Task) error {
+	fmt.Fprintf(s.Out, "DO     %s\n", t.Stage)
+	var body strings.Builder
+	if len(t.Problems) > 0 {
+		body.WriteString("The last attempt was not accepted:\n")
+		for _, p := range t.Problems {
+			body.WriteString("- " + p + "\n")
+		}
+		body.WriteString("\n")
+	}
+	body.WriteString(strings.TrimSpace(t.Text))
+	body.WriteString("\n\nThen run:  prereview exec next " + t.Run)
+	for _, line := range strings.Split(body.String(), "\n") {
+		fmt.Fprintln(s.Out, strings.TrimRight("       "+line, " "))
+	}
+	return ErrHandedOff
+}
+
+//go:embed prompts/*.md
+var promptFS embed.FS
+
+// Parsed on first use, not at start-up: every prereview verb loads this
+// package, and most never print a task.
+var prompts = sync.OnceValue(func() *template.Template {
+	return template.Must(template.New("").Option("missingkey=error").ParseFS(promptFS, "prompts/*.md"))
+})
+
+// prompt renders prompts/<name>.md with data.
+func prompt(name string, data any) string {
+	var b bytes.Buffer
+	if err := prompts().ExecuteTemplate(&b, name+".md", data); err != nil {
+		// The templates and their data are both in this package: a failure is a
+		// bug a test catches, not something a caller can handle.
+		panic(fmt.Sprintf("execrun: prompt %s: %v", name, err))
+	}
+	return b.String()
+}

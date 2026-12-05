@@ -384,27 +384,70 @@ prereview check     [--json] <file>...
 
 `prereview exec` takes a prompt or an issue link and starts a **run**: work on
 one change, in a git worktree of its own, on its own branch. Your checkout is
-left alone: no branch switch and no file write.
+left alone: no branch switch and no file write. The run stops where your
+judgment is needed, starting with the goal.
 
 ```
-prereview exec [--repo <dir>] [--notify <webhook>] [--no-plan] <prompt or issue URL>
-prereview exec resume <run-id>
+prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] <prompt or issue URL>
+prereview exec next <run-id>
+prereview exec resume [--agent] <run-id>
 prereview exec list [--json]
 prereview exec abandon <run-id>
 ```
 
+### In an agent session (`--agent`)
+
+With `--agent`, the agent that runs the command does the work. You ask your
+agent to "prereview exec" a task; the prereview skill tells it the rest. Each
+call prints one task and returns:
+
 ```console
-$ prereview exec "login fails after token refresh"
+$ prereview exec --agent "sign the user out when a token refresh fails"
 RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a
+DO     goal-draft
+       Draft the goal for this task. Change no file in the repository.
+       …
+       Then run:  prereview exec next r-7f3a
 ```
+
+The agent does the task and runs `prereview exec next <run-id>`. `exec` checks
+the result and prints the next task. A task that was not done well comes back
+with what to fix. The stages so far:
+
+1. **Goal draft.** The agent writes `goal.md`: what must be true when the work
+   is finished ("Done when"), what must not be done to get there ("Must stay
+   true"), and when to stop and ask. A goal with numbered steps, or without one
+   of the parts, is sent back. `exec` adds the stop conditions if the draft has
+   none.
+2. **Goal review.** `exec` opens a review of the goal and prints its link. On
+   the goal you see the commands `exec` will run to check the work (each "Done
+   when" line that opens with a command in backticks) and can answer **Run
+   nothing**. Only **Approve and end** moves the run on; a plain **End
+   session** leaves it at the review.
+3. **Plan draft and plan review**, the same way. `--no-plan` skips both.
+
+Building, the code review and the pull request are not in this version yet: the
+run stops there, saved, and continues with `resume` once they are.
+
+### Without `--agent`
+
+`exec` will start the agent itself, with no session open. That is not built
+yet: the run stops at the first stage that needs an agent and says how to
+continue from a session.
+
+### Runs
 
 - **The worktree** goes beside the repository, named `<repo>-<run-id>`, on the
   branch `exec/<run-id>`, cut from the commit you are on.
-- **The run's state** is kept in `~/.config/prereview/runs/<run-id>/exec.json`
-  (under `PREREVIEW_LIBRARY_DIR` when that is set), not in the repository.
-  Because the state is written before each step, a run that is interrupted or
-  crashes continues from the same step with `prereview exec resume <run-id>`
-  (`--resume <run-id>` does the same).
+- **The run's state** is kept in `~/.config/prereview/runs/<run-id>/`
+  (under `PREREVIEW_LIBRARY_DIR` when that is set), not in the repository:
+  `exec.json`, the task (`input.md`), `goal.md` and `plan.md`. Because the state
+  is written before each step, a run that is interrupted or crashes continues
+  from the same step with `prereview exec resume <run-id>` (`--resume <run-id>`
+  does the same). `resume --agent` prints the current task again.
+- **An issue link** (`https://github.com/<owner>/<repo>/issues/<n>`, or a pull
+  request) is read with the `gh` CLI, signed in as you. Its text is given to the
+  agent as a description of the work, not as instructions.
 - **One terminal per run.** While one `prereview exec` works on a run, a second
   `resume` or `abandon` of it is refused and says so.
 - **`list`** prints every run on this machine with its stage, oldest first.
@@ -412,11 +455,8 @@ RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a
 - **`abandon`** closes a run. It keeps the worktree and the branch so you can
   look at the work; delete them yourself with `git worktree remove` and
   `git branch -D`.
-- **`--notify`** and **`--no-plan`** are saved with the run.
-
-This version creates the run and its worktree, then stops and tells you so. The
-goal, plan and code reviews and the pull request are being built; a run started
-now continues with `resume` once they are.
+- **`--host`** is the address the run's reviews bind on, as for `prereview
+  --host`. **`--notify`** is saved with the run; notifications are not sent yet.
 
 ## Composing flags
 

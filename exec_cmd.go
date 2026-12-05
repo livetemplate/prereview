@@ -17,13 +17,18 @@ import (
 )
 
 const execUsage = `Usage:
-  prereview exec [--repo <dir>] [--notify <webhook>] [--no-plan] <prompt or issue URL>
-  prereview exec resume <run-id>          (also: --resume <run-id>)
+  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] <prompt or issue URL>
+  prereview exec next <run-id>            (an agent: the task it was given is done)
+  prereview exec resume [--agent] <run-id>   (also: --resume <run-id>)
   prereview exec list [--json]
   prereview exec abandon <run-id>
 
-Drives your agent from a prompt or an issue link towards a pull request, in a
+Drives an agent from a prompt or an issue link towards a pull request, in a
 worktree of its own, and stops where your judgment is needed.
+
+With --agent the agent that runs the command does the work: each call prints
+one task (a DO line) and the agent runs "prereview exec next <run-id>" when it
+is done. Without it, exec starts the agent itself (not available yet).
 `
 
 // execRuns is where runs are kept: in the per-user library folder, beside the
@@ -56,20 +61,19 @@ func runExec(args []string, stdout io.Writer) error {
 			return execList(store, args[1:], stdout)
 		case "abandon":
 			return execAbandon(store, args[1:], stdout)
-		case "resume":
-			if len(args) != 2 {
-				return errors.New("resume takes exactly one run id (see `prereview exec list`)")
-			}
-			return execDrive(store, args[1], stdout)
+		case "resume", "next":
+			return execContinue(store, args[0], args[1:], stdout)
 		}
 	}
 
 	fs := flag.NewFlagSet("exec", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(fs.Output(), execUsage) }
+	agent := fs.Bool("agent", false, "run in an agent session: print each task for the calling agent instead of starting one")
 	repo := fs.String("repo", "", "the repository to work on (default: the current directory's)")
 	resume := fs.String("resume", "", "continue the stopped run with this id (same as `exec resume <id>`)")
 	notify := fs.String("notify", "", "webhook to POST to at each stop")
 	noPlan := fs.Bool("no-plan", false, "skip the plan review")
+	host := fs.String("host", "", "address the run's reviews bind on, as for `prereview --host` (default: prereview chooses)")
 	if err := parseInterspersedText(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -81,7 +85,7 @@ func runExec(args []string, stdout io.Writer) error {
 	case *resume != "" && input != "":
 		return errors.New("--resume continues an existing run; it takes no prompt")
 	case *resume != "":
-		return execDrive(store, *resume, stdout)
+		return execDrive(store, *resume, stdout, driveMode{agent: *agent})
 	case input == "":
 		fmt.Fprint(os.Stderr, execUsage)
 		return errors.New("give a prompt or an issue URL")
@@ -97,11 +101,11 @@ func runExec(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify})
+	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify, Host: *host})
 	if err != nil {
 		return err
 	}
-	return execDrive(store, r.ID, stdout)
+	return execDrive(store, r.ID, stdout, driveMode{agent: *agent})
 }
 
 // onlyFlagsOrOneID reports whether rest is what follows a subcommand word:
@@ -111,7 +115,7 @@ func onlyFlagsOrOneID(rest []string) bool {
 	for _, a := range rest {
 		switch {
 		case strings.HasPrefix(a, "-"):
-		case strings.HasPrefix(a, "r-") && !strings.ContainsAny(a, " \t"):
+		case execrun.IsRunID(a):
 			ids++
 		default:
 			return false
@@ -120,9 +124,32 @@ func onlyFlagsOrOneID(rest []string) bool {
 	return ids <= 1
 }
 
-// execDrive works on run id until it closes, stops for the reviewer, or is
-// interrupted. Every stop says how to continue.
-func execDrive(store execrun.Store, id string, stdout io.Writer) error {
+// execContinue is `exec resume <id>` and `exec next <id>`.
+func execContinue(store execrun.Store, verb string, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec "+verb, flag.ContinueOnError)
+	mode := driveMode{next: verb == "next"}
+	if mode.next {
+		mode.agent = true // only an agent calls next
+	} else {
+		fs.BoolVar(&mode.agent, "agent", false, "print the run's current task for the calling agent")
+	}
+	if err := parseInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return fmt.Errorf("%s takes exactly one run id (see `prereview exec list`)", verb)
+	}
+	return execDrive(store, fs.Arg(0), stdout, mode)
+}
+
+// driveMode is how one call works on a run: agent picks the session path, and
+// next means the calling agent says the task it was handed is done.
+type driveMode struct{ agent, next bool }
+
+// execDrive works on run id until it closes, hands a task to the calling
+// agent, stops for someone to act, or is interrupted. Every stop says how to
+// continue.
+func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	if r, err := store.Load(id); err != nil {
@@ -131,13 +158,21 @@ func execDrive(store execrun.Store, id string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "RUN    %s   %s; nothing to continue\n", r.ID, r.Stage)
 		return nil
 	}
-	m := execrun.Machine{Store: store, Actions: execrun.Actions(execrun.Deps{Out: stdout})}
-	r, err := m.Drive(ctx, id)
+	bin, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	deps := execrun.Deps{Store: store, Out: stdout, Forge: execrun.GH{}, Reviews: execrun.BinReviews{Bin: bin}, Next: mode.next}
+	if mode.agent {
+		deps.Agent = execrun.Session{Out: stdout}
+	}
+	r, err := execrun.Machine{Store: store, Actions: execrun.Actions(deps)}.Drive(ctx, id)
+	var stopped *execrun.StopError
 	switch {
-	case errors.Is(err, execrun.ErrNotBuilt):
-		// The run is saved at the stage it reached; a later version picks it up.
-		fmt.Fprintf(stdout, "STOP   %s is not available in this version of prereview yet. The run is saved.\n", r.Stage)
-		fmt.Fprintf(stdout, "       Continue it later:  prereview exec resume %s\n", r.ID)
+	case errors.Is(err, execrun.ErrHandedOff):
+		return nil // the DO lines are printed; the agent has the task
+	case errors.As(err, &stopped):
+		fmt.Fprintf(stdout, "STOP   %s\n", stopped.Reason)
 		return nil
 	case errors.Is(err, context.Canceled) && r != nil:
 		fmt.Fprintf(stdout, "STOP   interrupted at %s. Continue:  prereview exec resume %s\n", r.Stage, r.ID)

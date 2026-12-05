@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 1 — from a prompt to an open pull request
 
-State: `Done: Phase 1; Phase 2's goal parsing. Next: Phase 2, in a session.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 and 2. Next: Phase 3, the build in a session.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 `prereview exec` takes a prompt or an issue link and drives an agent to an open
 pull request. It stops only where the reviewer's judgment is needed: the goal,
@@ -290,36 +290,41 @@ reviewer sees what will be run on their machine before they approve.
 | `internal/execrun/worktree.go` | Create the worktree and branch; record the base commit |
 | `internal/flock/flock.go` | `TryLock`: one process per run, without waiting |
 | `internal/execrun/goal.go` | Parse the three parts, find the checks, validate, hash |
-| `internal/execrun/gate.go` new? | Start `prereview --agent` on a target, block on `watch`, read `end` |
-| `internal/execrun/agent.go`, `agent_session.go`, `agent_claude.go` new? | The `Agent` interface, the session hand-off and the Claude Code starter |
+| `internal/execrun/reviews.go` | Start `prereview --agent` on a target, read how the review ended |
+| `internal/execrun/agent.go` | The `Agent` interface and the session hand-off |
+| `internal/execrun/agent_claude.go` new? | The Claude Code starter |
 | `skill/SKILL.md`, `skill/clients/body.md` | The `exec` loop for a session agent: do the `DO` task, run `exec next` |
-| `internal/execrun/forge.go`, `forge_gh.go` new? | The code host interface and the `gh` implementation |
+| `internal/execrun/forge.go` | The code host interface and the `gh` implementation |
 | `internal/execrun/notify.go` new? | The notifier interface, webhook and terminal |
-| `internal/execrun/prompts/*.md` new? | The prompts for the goal draft, the plan draft and a comment batch |
-| `e2e/e2e_exec_test.go` new? | One browser test per stop |
+| `internal/execrun/prompts/*.md` | The prompts for the goal draft, the plan draft and a comment batch |
+| `e2e/e2e_exec_test.go` | One browser test per stop |
 | `docs/security.md` | What `exec` runs unattended, and what a notification sends off the machine |
 
 ## Contracts
 
 ```go
 // Agent does one stage's work. Two implementations: Session prints the task
-// for the calling agent and returns ErrHandedOff; Claude starts `claude -p` and
-// waits. A fake drives the tests.
+// for the calling agent and returns ErrHandedOff; Claude (Phase 5) starts
+// `claude -p`, waits and returns nil. Either way exec then checks what the
+// agent left on disk. A fake drives the tests.
 type Agent interface {
-    Do(ctx context.Context, t Task) (Result, error)
+    Do(ctx context.Context, t Task) error
 }
 type Task struct {
+    Run      string   // the run's id
     Stage    Stage    // goal-draft, plan-draft, build, or a review
-    Dir      string   // the worktree
     Text     string   // what to do, in words; the same text in both modes
-    Output   string   // file the agent must write (goal.md, plan.md), if any
-    ReadOnly bool     // a draft: change nothing in Dir
-    Goal     string   // build only: the approved goal
-    PlanPath string   // build only
-    Store    string   // a review's store, when the stage is a review
-    Limits   Limits   // headless only
+    Problems []string // what was wrong with the last attempt
 }
-type Result struct{ LastMessage string; Turns int; ExitErr error }
+
+// Reviews is the review a stage stops at. BinReviews runs a prereview server
+// and reads its store.
+type Reviews interface {
+    Open(ctx context.Context, o OpenRequest) (Review, error)   // Target, Host, Log
+    Ask(store string, set review.QuestionSet) error
+    Picked(store, id string) ([]string, error)                 // the reviewer's answer
+    State(store string) (ReviewState, error)                   // open, ended, approved
+}
 
 // Forge is the code host. Milestone 1 needs two calls.
 type Forge interface {
@@ -396,23 +401,32 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - A prompt may start with `list`, `abandon` or `resume`: those are subcommands only when followed by flags and at most one run id.
   - A smoke test of the built binary found `exec -h` starting a run for the prompt "-h": the prompt is free text, so help is handled before the flags and a prompt cannot start with a dash (`TestExecCmd_HelpStartsNoRun`).
 
-### Phase 2 — the goal and plan reviews, in a session
+### Phase 2 — the goal and plan reviews, in a session (done)
 
 - **Audit:** A8.
 - **Build:** `--agent`, `exec next`, the `DO`/`STOP`/`DONE` lines, the `Session`
   agent, issue fetch, goal draft and validation, the two reviews, `--no-plan`,
   the skill's `exec` section.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`
   - [x] `TestGoal_ParseChecks`: backticked commands found; other lines left to judgment
   - [x] `TestGoal_Validate`: rejects a missing part, numbered steps, a goal over 4,000 characters; adds "Stop and ask when" if absent
-  - [ ] `TestSession_HandOffAndNext`: a stage prints `DO` once and sets `handed`; `next` checks the output and moves on; `resume` prints the task again
-  - [ ] `TestSession_NextWithoutOutputRepeatsTheTask`: no `goal.md`, or an invalid one, prints the problems and stays
-  - [ ] `TestGate_OnlyApprovedAdvances`: `end` without `approved` leaves the stage
-  - [ ] `TestForgeGH_Issue` against a fake `gh` on `PATH`
-  - [ ] `TestSkill_ExecSection`: the installed skill for every client in `clientTargets()` carries the `exec` loop
-  - [ ] `TestE2E_ExecGoalReview`: the link opens `goal.md`, the checks are marked, **Approve and end** then `exec next` moves the run to `plan-draft`
+  - [x] `TestSession_HandOffAndNext`: a stage prints `DO` once and sets `handed`; `next` checks the output and moves on; `resume` prints the task again
+  - [x] `TestSession_NextWithoutOutputRepeatsTheTask`: no `goal.md`, or an invalid one, prints the problems and stays
+  - [x] `TestGate_OnlyApprovedAdvances`: `end` without `approved` leaves the stage
+  - [x] `TestForgeGH_Issue` against a fake `gh` on `PATH`
+  - [x] `TestSkill_ExecSection`: the installed skill for every client in `clientTargets()` carries the `exec` loop
+  - [x] `TestE2E_ExecGoalReview`: the link opens `goal.md`, the checks are marked, **Approve and end** then `exec next` moves the run to `plan-draft`
 - **Learn:**
+  - A session agent hands back nothing, so `Agent.Do` returns only an error and `exec` reads what the agent left on disk. *Contracts* shows the interface as built; fields a headless agent needs are added with it.
+  - `/simplify` found the review stage shaped the wrong way round: it checked the outcome only after `exec next`, so a headless agent returning normally would have counted as approval. Every agent stage now has one shape: do the task, then check the outcome.
+  - Every stop that waits on a person is one error kind (`StopError`) that carries what to tell them; `Drive` saves the run on it. "No agent" and "not built" are two of its reasons.
+  - The checks are marked with a question on the "Done when" line (`prereview ask`, id `exec-checks`): **Run them** or **Run nothing**. "Run nothing" is saved as `skip_checks`. The reviewer gets a say, not only a notice.
+  - A review server is started detached and outlives the `exec` call. It ends itself on **End session**; a run abandoned at a review leaves it running. `abandon` must stop it (Phase 3, with the abandon request).
+  - `exec --host` passes the bind address to the run's reviews; the browser test needs `127.0.0.1`, and so does anyone who overrides it for `prereview`.
+  - The reviewer can edit the goal during its review. `exec` reads the file again on approval and locks that text; a goal broken there goes back to the draft with the reasons.
+  - Aider's integration is a wrapper script, not a skill, so it is not taught the loop.
+  - A8 is not settled: the goal, the plan and the worktree are outside the session's working folder, and Claude Code asks before writing there. The skill tells the agent to ask the user to add the two folders. Not yet tried in a real session.
 
 ### Phase 3 — the build, in a session
 
@@ -464,7 +478,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 | A5 | Assumption | `claude -p --output-format json` returns the last message and turn count that `Result` needs. | High | Verify in Phase 5 audit |
 | R1 | Risk | The agent runs commands unattended in `auto` mode. The worktree limits what it edits, not what it runs. Stated in `docs/security.md`. | High | Accepted for milestone 1 |
 | R3 | Risk | In a session the agent reads the issue and keeps it in its context through the build, so the isolation the headless path gets from a new session per stage does not hold. The goal and plan reviews are the guard. Stated in `docs/security.md`. | Medium | Accepted for the session path |
-| A8 | Assumption | A session agent can work in the worktree beside the repository without a permission prompt per file. If not, the task tells the agent how to add the folder. | Medium | Verify in Phase 2 audit |
+| A8 | Assumption | A session agent can work in the worktree beside the repository without a permission prompt per file. If not, the task tells the agent how to add the folder. | Medium | Expected to prompt in Claude Code; the skill says to add the folders. Try it in a real session in Phase 3 |
 | A6 | Assumption | `--append-system-prompt-file` and `--max-budget-usd` behave under `/goal` as they do for a plain prompt. | Medium | Verify in Phase 5 audit |
 | A3 | Assumption | `--permission-mode plan` lets the agent read the repository and return text under `-p`. | Medium | Verify in Phase 5 audit |
 | A1 | Assumption | `~/.local/state` is right on macOS and Windows; `PREREVIEW_HOME` should move it. | Medium | Wrong: prereview already keeps per-user records in `library.Dir()` (`links.go`), which works on all three. Runs go there |

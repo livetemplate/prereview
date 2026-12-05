@@ -1,0 +1,189 @@
+package execrun
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/livetemplate/prereview/internal/review"
+)
+
+// Reviews is the review a stage stops at: opening it, asking on it, and
+// reading how it stands. The real one runs a prereview server and reads its
+// store; tests use a fake.
+type Reviews interface {
+	// Open starts a review and returns once it is reachable. It takes over a
+	// review already running for the same store, so it is safe to call again.
+	Open(ctx context.Context, o OpenRequest) (Review, error)
+	// Ask puts a question with options on the review, as `prereview ask` does.
+	Ask(store string, set review.QuestionSet) error
+	// Picked returns the option labels the reviewer chose for question set id;
+	// none when they have not answered it.
+	Picked(store, id string) ([]string, error)
+	// State reports whether the reviewer has ended the review, and how.
+	State(store string) (ReviewState, error)
+}
+
+// ReviewState is how a review stands.
+type ReviewState int
+
+const (
+	ReviewOpen            ReviewState = iota
+	ReviewEndedUnapproved             // End session
+	ReviewApproved                    // Approve and end
+)
+
+// OpenRequest says what to review and how.
+type OpenRequest struct {
+	Target string // a file, or a folder
+	Host   string // address to bind on; empty lets prereview choose
+	Log    string // file the review's output goes to
+}
+
+// Review is a running review: the links it printed and its store.
+type Review struct {
+	Ready string
+	Alt   []string
+	Store string
+}
+
+// Link is the address to give the reviewer: the readable hostname when the
+// review printed one.
+func (r Review) Link() string {
+	if len(r.Alt) > 0 {
+		return r.Alt[0]
+	}
+	return r.Ready
+}
+
+// BinReviews runs reviews with a prereview binary.
+type BinReviews struct {
+	Bin string // the prereview binary: os.Executable() in the CLI
+}
+
+// openTimeout is how long a review server may take to print its links.
+const openTimeout = 30 * time.Second
+
+func (b BinReviews) Open(ctx context.Context, o OpenRequest) (Review, error) {
+	args := []string{"--agent", "--replace"}
+	if o.Host != "" {
+		args = append(args, "--host", o.Host)
+	}
+	args = append(args, o.Target)
+	// Its output goes to a file: the links are in it, and a pipe nobody drains
+	// would stop the server. The links hold the access token, so it is private.
+	log, err := os.OpenFile(o.Log, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return Review{}, err
+	}
+	defer log.Close()
+	// Not CommandContext: the review must outlive this call, which returns as
+	// soon as the links are printed.
+	cmd := exec.Command(b.Bin, args...)
+	cmd.Stdout, cmd.Stderr = log, log
+	detach(cmd)
+	if err := cmd.Start(); err != nil {
+		return Review{}, fmt.Errorf("start the review: %w", err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+
+	deadline := time.After(openTimeout)
+	for {
+		if rv, ok := readLinks(o.Log); ok {
+			return rv, nil
+		}
+		select {
+		case err := <-exited:
+			return Review{}, fmt.Errorf("the review stopped before it was ready (%v); see %s", err, o.Log)
+		case <-deadline:
+			_ = cmd.Process.Kill()
+			return Review{}, fmt.Errorf("the review was not ready after %s; see %s", openTimeout, o.Log)
+		case <-ctx.Done():
+			_ = cmd.Process.Kill()
+			return Review{}, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+// readLinks reads the READY, ALT and STORE lines a review prints at launch.
+// It is ready once STORE, the last of them, is there.
+func readLinks(logPath string) (Review, bool) {
+	f, err := os.Open(logPath)
+	if err != nil {
+		return Review{}, false
+	}
+	defer f.Close()
+	var rv Review
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for sc.Scan() {
+		key, val, _ := strings.Cut(sc.Text(), " ")
+		switch key {
+		case "READY":
+			rv.Ready = val
+		case "ALT":
+			rv.Alt = append(rv.Alt, val)
+		case "STORE":
+			rv.Store = val
+		}
+	}
+	return rv, rv.Ready != "" && rv.Store != ""
+}
+
+// Ask validates set as `prereview ask` does and adds it to the store's
+// questions, where the running review picks it up.
+func (BinReviews) Ask(store string, set review.QuestionSet) error {
+	set = review.NormalizeQuestionSet(set)
+	if err := review.ValidateQuestionSet(set); err != nil {
+		return err
+	}
+	return review.AppendJSONL(filepath.Join(store, review.QuestionsFileName), set)
+}
+
+func (BinReviews) Picked(store, id string) ([]string, error) {
+	sets, err := review.LoadQuestions(filepath.Join(store, review.CommentsFileName), true)
+	if err != nil {
+		return nil, err
+	}
+	var picked []string
+	for _, s := range sets {
+		if s.ID != id {
+			continue
+		}
+		for _, a := range s.Answers {
+			picked = append(picked, a.Picked...)
+		}
+	}
+	return picked, nil
+}
+
+// State reads the last event in the store's log. The last one decides: a
+// review that was opened again writes a new `ready` after the old `end`.
+func (BinReviews) State(store string) (ReviewState, error) {
+	data, err := os.ReadFile(filepath.Join(store, review.EventsFileName))
+	if errors.Is(err, os.ErrNotExist) {
+		return ReviewOpen, nil
+	}
+	if err != nil {
+		return ReviewOpen, err
+	}
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	var ev review.StreamEvent
+	// A last line still being written does not parse: not ended yet.
+	if json.Unmarshal([]byte(lines[len(lines)-1]), &ev) != nil || ev.Event != "end" {
+		return ReviewOpen, nil
+	}
+	if ev.Approved {
+		return ReviewApproved, nil
+	}
+	return ReviewEndedUnapproved, nil
+}

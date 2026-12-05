@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"time"
@@ -69,13 +70,29 @@ type Run struct {
 	Input  string `json:"input"`
 	NoPlan bool   `json:"no_plan,omitempty"`
 	Notify string `json:"notify,omitempty"`
+	Host   string `json:"host,omitempty"`
 	// PausedAt is the stage that paused the run; PausedReason says why. Both
 	// are set by Pause and empty unless Stage is paused.
-	PausedAt     Stage     `json:"paused_at,omitempty"`
-	PausedReason string    `json:"paused_reason,omitempty"`
-	GoalRuns     int       `json:"goal_runs,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	PausedAt     Stage  `json:"paused_at,omitempty"`
+	PausedReason string `json:"paused_reason,omitempty"`
+	GoalRuns     int    `json:"goal_runs,omitempty"`
+	// Handed is true while a session agent holds the stage's task; `exec next`
+	// says it is done. Drive sets it when a task is handed out and clears it
+	// when the stage is settled. Problems is what was wrong with the last
+	// attempt, shown with the task when the stage repeats.
+	Handed   bool     `json:"handed,omitempty"`
+	Problems []string `json:"problems,omitempty"`
+	// ReviewStore and ReviewLink are the store and the address of the review
+	// the run is stopped at, or last was. The link holds the review's access
+	// token, which is one reason exec.json is private.
+	ReviewStore string `json:"review_store,omitempty"`
+	ReviewLink  string `json:"review_link,omitempty"`
+	// GoalHash is the approved goal's hash; a different one later means the goal
+	// changed after approval. SkipChecks: the reviewer chose to run no command.
+	GoalHash   string    `json:"goal_sha256,omitempty"`
+	SkipChecks bool      `json:"skip_checks,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 // Store is the folder that holds every run, one subfolder per run.
@@ -96,6 +113,7 @@ var ErrNoRun = errors.New("no such run")
 type Options struct {
 	NoPlan bool   // skip the plan stages
 	Notify string // webhook to tell at each stop
+	Host   string // address the run's reviews bind on; empty lets prereview choose
 }
 
 // Create starts a run at the input stage and writes it.
@@ -119,7 +137,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, Notify: o.Notify, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, Notify: o.Notify, Host: o.Host, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")
@@ -252,9 +270,14 @@ type Machine struct {
 	OnStage func(r *Run)
 }
 
-// ErrNotBuilt is returned when a run reaches a stage this version has no
-// action for. The run stays at that stage and can be resumed later.
+// ErrNotBuilt is why a run stops at a stage this version has no action for.
+// The run stays at that stage and can be resumed later.
 var ErrNotBuilt = errors.New("stage not available yet")
+
+// IsRunID reports whether s has the form of a run id.
+func IsRunID(s string) bool { return runIDRE.MatchString(s) }
+
+var runIDRE = regexp.MustCompile(`^r-[0-9a-f]+$`)
 
 // Drive runs id from its current stage until it closes or an action fails.
 //
@@ -273,12 +296,23 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 		}
 		act := m.Actions[r.Stage]
 		if act == nil {
-			return r, fmt.Errorf("%w: %s", ErrNotBuilt, r.Stage)
+			return r, &StopError{Err: ErrNotBuilt, Reason: fmt.Sprintf(
+				"%s is not available in this version of prereview yet. The run is saved. Continue it later:  prereview exec resume %s", r.Stage, r.ID)}
 		}
 		if m.OnStage != nil {
 			m.OnStage(r)
 		}
 		next, err := act(ctx, r)
+		var stop *StopError
+		if handed := errors.Is(err, ErrHandedOff); handed || errors.As(err, &stop) {
+			// The run waits here for the agent or the reviewer. What the action
+			// recorded (the review's store, say) is part of that state.
+			r.Handed = r.Handed || handed
+			if serr := m.Store.Save(r); serr != nil {
+				return r, serr
+			}
+			return r, err
+		}
 		if err != nil {
 			return r, fmt.Errorf("%s: %w", r.Stage, err)
 		}
@@ -289,7 +323,8 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 			// The reviewer has ruled; the pause is over.
 			r.PausedAt, r.PausedReason = "", ""
 		}
-		r.Stage = next
+		// The task that was handed out is settled: accepted, or to be redone.
+		r.Stage, r.Handed = next, false
 		if err := m.Store.Save(r); err != nil {
 			return r, err
 		}

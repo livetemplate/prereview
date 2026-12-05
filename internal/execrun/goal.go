@@ -21,9 +21,12 @@ import (
 //	- 20 turns have passed.
 type Goal struct {
 	Text string // as written
-	Done []string
-	Must []string
-	Stop []string
+	// DoneLine is the line of the "Done when" heading, counted from 1; 0 when
+	// the goal has none.
+	DoneLine int
+	Done     []string
+	Must     []string
+	Stop     []string
 }
 
 // MaxGoalChars is the longest condition Claude Code's /goal accepts.
@@ -59,11 +62,11 @@ var (
 func ParseGoal(text string) Goal {
 	g := Goal{Text: text}
 	var into *[]string
-	for _, line := range strings.Split(text, "\n") {
+	for i, line := range strings.Split(text, "\n") {
 		if m := headingRE.FindStringSubmatch(line); m != nil {
 			switch strings.ToLower(strings.TrimSuffix(m[1], ":")) {
 			case strings.ToLower(headDone):
-				into = &g.Done
+				into, g.DoneLine = &g.Done, i+1
 			case strings.ToLower(headMust):
 				into = &g.Must
 			case strings.ToLower(headStop):

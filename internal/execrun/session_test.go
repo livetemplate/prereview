@@ -1,0 +1,364 @@
+package execrun
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	"github.com/livetemplate/prereview/internal/review"
+)
+
+// fakeReviews stands in for the review server and its store. The test ends
+// the review, and answers its questions, by setting the fields.
+type fakeReviews struct {
+	opens  int
+	asked  []review.QuestionSet
+	state  ReviewState
+	picked []string
+}
+
+func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {
+	f.opens++
+	f.state = ReviewOpen // a review that is opened again is open
+	return Review{Ready: "http://127.0.0.1:1/?token=t", Store: filepath.Join(filepath.Dir(o.Target), ".prereview")}, nil
+}
+
+func (f *fakeReviews) Ask(_ string, set review.QuestionSet) error {
+	f.asked = append(f.asked, set)
+	return nil
+}
+
+func (f *fakeReviews) Picked(string, string) ([]string, error) { return f.picked, nil }
+func (f *fakeReviews) State(string) (ReviewState, error)       { return f.state, nil }
+
+type fakeForge struct{}
+
+func (fakeForge) Issue(context.Context, string) (string, string, error) {
+	return "Login fails after refresh", "Steps: sign in, wait an hour.", nil
+}
+
+// session is one run driven the way an agent in a session drives it.
+type session struct {
+	t       *testing.T
+	store   Store
+	reviews *fakeReviews
+	id      string
+	out     bytes.Buffer
+}
+
+func newSession(t *testing.T, input string, o Options) *session {
+	t.Helper()
+	s := &session{t: t, store: newStore(t), reviews: &fakeReviews{}}
+	r, err := s.store.Create(execruntest.GitRepo(t), input, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.id = r.ID
+	return s
+}
+
+// call is one `prereview exec` invocation: next says the task is done. It
+// returns what was printed and the run as saved.
+func (s *session) call(next bool) (string, *Run, error) {
+	s.t.Helper()
+	s.out.Reset()
+	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: fakeForge{}, Reviews: s.reviews, Next: next}
+	_, err := Machine{Store: s.store, Actions: Actions(d)}.Drive(context.Background(), s.id)
+	saved, lerr := s.store.Load(s.id)
+	if lerr != nil {
+		s.t.Fatal(lerr)
+	}
+	return s.out.String(), saved, err
+}
+
+func (s *session) write(name, text string) {
+	s.t.Helper()
+	if err := os.WriteFile(filepath.Join(s.store.Dir(s.id), name), []byte(text), 0o600); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// TestSession_HandOffAndNext: a stage prints DO once and marks the run as
+// handed; `next` checks what the agent left and moves on; a plain resume
+// prints the task again.
+func TestSession_HandOffAndNext(t *testing.T) {
+	s := newSession(t, "https://github.com/acme/app/issues/412", Options{})
+
+	out, r, err := s.call(false)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalDraft || !r.Handed {
+		t.Fatalf("first call: stage %q handed %v err %v", r.Stage, r.Handed, err)
+	}
+	if !strings.Contains(out, "DO     goal-draft") || !strings.Contains(out, "Then run:  prereview exec next "+s.id) {
+		t.Errorf("first call printed:\n%s", out)
+	}
+	// The issue was fetched into the task file the draft reads.
+	if data, _ := os.ReadFile(filepath.Join(s.store.Dir(s.id), inputFile)); !strings.Contains(string(data), "# Login fails after refresh") {
+		t.Errorf("input.md = %q", data)
+	}
+
+	// Resume, not next: the same task again, and no second worktree or run.
+	out, r, err = s.call(false)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalDraft || !strings.Contains(out, "DO     goal-draft") {
+		t.Fatalf("resume: stage %q err %v\n%s", r.Stage, err, out)
+	}
+
+	// The agent writes the goal and says so: on to the review, which opens.
+	s.write(goalFile, sampleGoal)
+	out, r, err = s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalReview || !r.Handed || r.ReviewStore == "" {
+		t.Fatalf("after the goal: %+v err %v", r, err)
+	}
+	for _, want := range []string{"READY  http://127.0.0.1:1/?token=t", "STORE  " + r.ReviewStore, "DO     goal-review"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	// The reviewer is shown the commands that will run, on the "Done when" line.
+	if len(s.reviews.asked) != 1 || s.reviews.asked[0].FromLine != 5 || !strings.Contains(s.reviews.asked[0].Steps[0].Prompt, "`go test ./auth/...`, `make lint`") {
+		t.Errorf("checks question = %+v", s.reviews.asked)
+	}
+}
+
+// TestSession_NextWithoutOutputRepeatsTheTask: `next` with no goal, or one the
+// review would refuse, prints what is wrong with the task and stays.
+func TestSession_NextWithoutOutputRepeatsTheTask(t *testing.T) {
+	s := newSession(t, "fix the login", Options{})
+	s.call(false)
+
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalDraft || !strings.Contains(out, "There is no goal at") {
+		t.Fatalf("no goal: stage %q err %v\n%s", r.Stage, err, out)
+	}
+
+	s.write(goalFile, "## Done when\n- it works\n\n1. Add a retry\n")
+	out, r, err = s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalDraft {
+		t.Fatalf("bad goal: stage %q err %v", r.Stage, err)
+	}
+	for _, want := range []string{"The last attempt was not accepted", `no "Must stay true" part`, "reads as a step"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	// The draft had no exit; one was added without touching the rest.
+	if data, _ := os.ReadFile(filepath.Join(s.store.Dir(s.id), goalFile)); !strings.Contains(string(data), "## Stop and ask when") {
+		t.Errorf("goal.md has no exit:\n%s", data)
+	}
+	if s.reviews.opens != 0 {
+		t.Error("a review opened on a goal that cannot be approved")
+	}
+}
+
+// toGoalReview takes a session to the open goal review.
+func toGoalReview(t *testing.T, o Options) *session {
+	t.Helper()
+	s := newSession(t, "fix the login", o)
+	s.call(false)
+	s.write(goalFile, sampleGoal)
+	if _, r, _ := s.call(true); r.Stage != StageGoalReview {
+		t.Fatalf("stage %q, want goal-review", r.Stage)
+	}
+	return s
+}
+
+// TestGate_OnlyApprovedAdvances: an open review, and one ended without
+// approval, both leave the run at the review.
+func TestGate_OnlyApprovedAdvances(t *testing.T) {
+	s := toGoalReview(t, Options{})
+
+	// Still open: stay, and do not open a second review over the first.
+	out, r, err := s.call(true)
+	var stop *StopError
+	if !errors.As(err, &stop) || r.Stage != StageGoalReview || !strings.Contains(stop.Reason, "still open") || s.reviews.opens != 1 {
+		t.Fatalf("open review: stage %q opens %d err %v\n%s", r.Stage, s.reviews.opens, err, out)
+	}
+
+	// Ended without approval: stop, and say how to open it again.
+	s.reviews.state = ReviewEndedUnapproved
+	_, r, err = s.call(true)
+	if !errors.As(err, &stop) || r.Stage != StageGoalReview || !strings.Contains(stop.Reason, "without approving") {
+		t.Fatalf("unapproved end: stage %q err %v", r.Stage, err)
+	}
+	// Resume opens it again; the old `end` no longer counts.
+	if _, _, err = s.call(false); !errors.Is(err, ErrHandedOff) || s.reviews.opens != 2 {
+		t.Fatalf("reopen: opens %d err %v", s.reviews.opens, err)
+	}
+	if _, r, err = s.call(true); !errors.As(err, &stop) || r.Stage != StageGoalReview {
+		t.Fatalf("reopened review read as ended: stage %q err %v", r.Stage, err)
+	}
+
+	// Approved: the goal is locked by its hash, and the plan draft is handed out.
+	s.reviews.state = ReviewApproved
+	out, r, err = s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePlanDraft || r.GoalHash != ParseGoal(sampleGoal).Hash() {
+		t.Fatalf("approved: %+v err %v", r, err)
+	}
+	if !strings.Contains(out, "GOAL   approved; 2 check(s) will be run") || !strings.Contains(out, "DO     plan-draft") {
+		t.Errorf("approved printed:\n%s", out)
+	}
+}
+
+// The plan goes through the same two steps, and --no-plan skips them.
+func TestSession_PlanReviewAndNoPlan(t *testing.T) {
+	s := toGoalReview(t, Options{})
+	s.reviews.state = ReviewApproved
+	s.call(true)
+
+	if out, r, _ := s.call(true); r.Stage != StagePlanDraft || !strings.Contains(out, "There is no plan at") {
+		t.Fatalf("no plan: stage %q\n%s", r.Stage, out)
+	}
+	s.write(planFile, "# Plan\n\n1. Add the retry.\n")
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePlanReview || !strings.Contains(out, "DO     plan-review") {
+		t.Fatalf("plan written: stage %q err %v\n%s", r.Stage, err, out)
+	}
+	s.reviews.state = ReviewApproved
+	if out, r, err = s.call(true); r.Stage != StageBuild || !errors.Is(err, ErrNotBuilt) || !strings.Contains(out, "PLAN   approved") {
+		t.Fatalf("plan approved: stage %q err %v\n%s", r.Stage, err, out)
+	}
+
+	skip := toGoalReview(t, Options{NoPlan: true})
+	skip.reviews.state = ReviewApproved
+	if _, r, err := skip.call(true); r.Stage != StageBuild || !errors.Is(err, ErrNotBuilt) {
+		t.Fatalf("--no-plan: stage %q err %v", r.Stage, err)
+	}
+}
+
+// A goal the reviewer edited into something that cannot be approved goes back
+// to the draft, with the reasons.
+func TestSession_GoalBrokenInReviewGoesBackToDraft(t *testing.T) {
+	s := toGoalReview(t, Options{})
+	s.write(goalFile, "## Done when\n- it works\n")
+	s.reviews.state = ReviewApproved
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalDraft || r.GoalHash != "" || !strings.Contains(out, `no "Must stay true" part`) {
+		t.Fatalf("stage %q hash %q err %v\n%s", r.Stage, r.GoalHash, err, out)
+	}
+}
+
+// Without an agent the run stops at the first stage that needs one.
+func TestSession_NoAgentStops(t *testing.T) {
+	s := newSession(t, "fix the login", Options{})
+	d := Deps{Store: s.store, Out: &s.out, Forge: fakeForge{}, Reviews: s.reviews}
+	r, err := Machine{Store: s.store, Actions: Actions(d)}.Drive(context.Background(), s.id)
+	if !errors.Is(err, ErrNoAgent) || r.Stage != StageGoalDraft {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+}
+
+// TestForgeGH_Issue: the issue is read through the gh CLI on PATH.
+func TestForgeGH_Issue(t *testing.T) {
+	dir := t.TempDir()
+	gh := filepath.Join(dir, "gh")
+	script := "#!/bin/sh\necho \"$@\" > " + filepath.Join(dir, "args") + "\necho '{\"title\":\"Login fails\",\"body\":\"After a refresh.\"}'\n"
+	if err := os.WriteFile(gh, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	title, body, err := GH{}.Issue(context.Background(), "https://github.com/acme/app/issues/412")
+	if err != nil || title != "Login fails" || body != "After a refresh." {
+		t.Fatalf("issue = %q, %q, %v", title, body, err)
+	}
+	if args, _ := os.ReadFile(filepath.Join(dir, "args")); strings.TrimSpace(string(args)) != "issue view https://github.com/acme/app/issues/412 --json title,body" {
+		t.Errorf("gh was called with %q", args)
+	}
+	if _, _, err := (GH{}).Issue(context.Background(), "https://github.com/acme/app/pull/7"); err != nil {
+		t.Errorf("pull request link: %v", err)
+	} else if args, _ := os.ReadFile(filepath.Join(dir, "args")); !strings.HasPrefix(string(args), "pr view ") {
+		t.Errorf("gh was called with %q", args)
+	}
+	// Any other link is refused before gh is run.
+	if _, _, err := (GH{}).Issue(context.Background(), "https://example.com/doc"); err == nil || !strings.Contains(err.Error(), "not a GitHub issue") {
+		t.Errorf("other link: %v", err)
+	}
+}
+
+func TestIsURL(t *testing.T) {
+	for in, want := range map[string]bool{
+		"https://github.com/a/b/issues/1":         true,
+		"fix https://github.com/a/b/issues/1 now": false,
+		"login fails": false,
+	} {
+		if IsURL(in) != want {
+			t.Errorf("IsURL(%q) = %v", in, !want)
+		}
+	}
+}
+
+// The reviewer's "Run nothing" is kept with the run, and no answer means the
+// commands run.
+func TestSession_RunNothingIsKept(t *testing.T) {
+	s := toGoalReview(t, Options{})
+	s.reviews.state, s.reviews.picked = ReviewApproved, []string{runNothing}
+	out, r, _ := s.call(true)
+	if !r.SkipChecks || !strings.Contains(out, "no command will be run") {
+		t.Errorf("skip %v\n%s", r.SkipChecks, out)
+	}
+}
+
+// The real store reader: how a review stands is its log's last event, and an
+// answer is read from the store `prereview ask` writes.
+func TestBinReviews_StateAndAsk(t *testing.T) {
+	store := t.TempDir()
+	b := BinReviews{}
+	logLine := func(line string) {
+		t.Helper()
+		f, err := os.OpenFile(filepath.Join(store, review.EventsFileName), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.WriteString(line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(w ReviewState) {
+		t.Helper()
+		if got, err := b.State(store); err != nil || got != w {
+			t.Errorf("state = %v, %v; want %v", got, err, w)
+		}
+	}
+	want(ReviewOpen) // no log yet
+	logLine(`{"event":"ready","seq":0}` + "\n")
+	want(ReviewOpen)
+	logLine(`{"event":"end","seq":1}` + "\n")
+	want(ReviewEndedUnapproved)
+	logLine(`{"event":"ready","seq":0}` + "\n" + `{"event":"end","seq":1,"approved":true}` + "\n")
+	want(ReviewApproved)
+	logLine(`{"event":"ready","seq":0}` + "\n" + `{"event":"en`) // opened again; a line half written
+	want(ReviewOpen)
+
+	q := checksQuestionFor(ParseGoal(sampleGoal))
+	if err := b.Ask(store, *q); err != nil {
+		t.Fatal(err)
+	}
+	if sets := review.LoadQuestionSets(filepath.Join(store, review.CommentsFileName)); len(sets) != 1 || sets[0].ID != checksQuestion {
+		t.Errorf("stored sets = %+v", sets)
+	}
+	if picked, err := b.Picked(store, checksQuestion); err != nil || len(picked) != 0 {
+		t.Errorf("unanswered: %v, %v", picked, err)
+	}
+	// A set the review would refuse is refused here too.
+	bad := *q
+	bad.Steps = nil
+	if err := b.Ask(store, bad); err == nil {
+		t.Error("a question with no steps was accepted")
+	}
+}
+
+// Every prompt renders: they are parsed on first use, so a bad one would
+// otherwise surface only when its stage runs.
+func TestPromptsRender(t *testing.T) {
+	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s"}
+	for _, name := range []string{"goal-draft", "plan-draft", "review"} {
+		if prompt(name, data) == "" {
+			t.Errorf("%s rendered empty", name)
+		}
+	}
+}

@@ -297,7 +297,7 @@ func TestWorktree_SafeToRepeat(t *testing.T) {
 	if err := EnsureWorktree(context.Background(), again); err != nil {
 		t.Fatal(err)
 	}
-	if *again != *first {
+	if !reflect.DeepEqual(again, first) {
 		t.Errorf("retry = %+v, want %+v", again, first)
 	}
 	if n := strings.Count(execruntest.Git(t, repo, "worktree", "list"), "\n") + 1; n != 2 {
