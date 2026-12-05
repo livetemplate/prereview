@@ -249,6 +249,21 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 	if math.Abs(typing.Bottom-(typing.Height-300)) > 1 {
 		t.Fatalf("with a keyboard 300px tall the toolbar's bottom is at %.0f of %.0f: want it on top of the keyboard%s", typing.Bottom, typing.Height, diag())
 	}
+	// iOS can move the visible area with no event from the visual viewport:
+	// a page scroll is then the only signal, and the toolbar must follow it.
+	var followed float64
+	s.run("the visible area moves on a scroll", chromedp.Evaluate(`(() => {
+		const kept = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height');
+		Object.defineProperty(visualViewport, 'height', {get: () => innerHeight - 250, configurable: true});
+		document.querySelector('.code.editing').dispatchEvent(new Event('scroll'));
+		const bottom = document.querySelector('.edit-toolbar').getBoundingClientRect().bottom;
+		Object.defineProperty(visualViewport, 'height', kept);
+		visualViewport.dispatchEvent(new Event('resize'));
+		return innerHeight - bottom;
+	})()`, &followed))
+	if math.Abs(followed-250) > 1 {
+		t.Fatalf("after a scroll with 250px covered the toolbar sits %.0fpx above the bottom of the screen%s", followed, diag())
+	}
 	if typing.Hidden != 2 || typing.Back != 2 {
 		t.Fatalf("the app toolbar and the file header: %d of 2 hidden while the keyboard is open, %d of 2 back after it closed%s", typing.Hidden, typing.Back, diag())
 	}

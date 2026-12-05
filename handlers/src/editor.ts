@@ -857,8 +857,25 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     document.documentElement.toggleAttribute(TYPING_ATTR, covered > 150);
   }
   trackKeyboard();
-  window.visualViewport?.addEventListener("resize", trackKeyboard);
-  window.visualViewport?.addEventListener("scroll", trackKeyboard);
+  // iOS does not report every change of the visible area through the visual
+  // viewport's own events: a page scroll, a focus or the end of a touch can
+  // move it too, and the keyboard's last frames arrive after its resize. So
+  // each of those measures again, now and once things have settled.
+  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  const measureKeyboard = () => {
+    trackKeyboard();
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(trackKeyboard, 350);
+  };
+  const keyboardSignals: [EventTarget | null | undefined, string][] = [
+    [window.visualViewport, "resize"],
+    [window.visualViewport, "scroll"],
+    [window, "resize"],
+    [window, "scroll"],
+    [document, "focusin"],
+    [document, "touchend"],
+  ];
+  for (const [target, type] of keyboardSignals) target?.addEventListener(type, measureKeyboard, { capture: true, passive: true });
 
   const onCompositionStart = (e: Event) => ownEvent(e) && (composing = true);
   const onCompositionEnd = (e: Event) => ownEvent(e) && (composing = false);
@@ -948,8 +965,8 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       host.removeEventListener("contextmenu", onContextMenu);
       host.removeEventListener("pointerdown", onMenuPointerDown);
       document.removeEventListener("pointerdown", onDocPointerDown);
-      window.visualViewport?.removeEventListener("resize", trackKeyboard);
-      window.visualViewport?.removeEventListener("scroll", trackKeyboard);
+      for (const [target, type] of keyboardSignals) target?.removeEventListener(type, measureKeyboard, { capture: true });
+      clearTimeout(settleTimer);
       document.documentElement.style.removeProperty(KEYBOARD_VAR);
       document.documentElement.removeAttribute(TYPING_ATTR);
       armed.delete(host);
