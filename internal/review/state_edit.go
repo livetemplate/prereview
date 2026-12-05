@@ -134,10 +134,16 @@ func (s PrereviewState) AcceptOff() map[string]bool {
 	return out
 }
 
-// EditToolbar reports whether the Markdown toolbar shows: a Markdown file open
-// in the editor, and the reviewer may type.
+// EditToolbar reports whether the editor's toolbar shows: a file open in the
+// editor, and the reviewer may type. Every file gets Undo and Redo there, which
+// a phone has no keys for.
 func (s PrereviewState) EditToolbar() bool {
-	return s.ShowEdit() && !s.EditLocked() && gitdiff.IsMarkdownPath(s.SelectedFile)
+	return s.ShowEdit() && !s.EditLocked()
+}
+
+// EditMarkdownTools reports whether the toolbar also has the Markdown buttons.
+func (s PrereviewState) EditMarkdownTools() bool {
+	return gitdiff.IsMarkdownPath(s.SelectedFile)
 }
 
 // EditMenuShortcuts is the shortcuts the editor's right-click menu lists under

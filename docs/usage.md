@@ -195,7 +195,8 @@ These work in every file:
 | `(` `[` `"` `` ` `` over a selection | Wrap the selection |
 | `Esc`, then `Tab` | Move the focus out of the editor |
 
-A Markdown file also gets a toolbar under the file header, and these keys:
+A toolbar under the file header has **Undo** and **Redo**, for a phone, which has
+no keys for them. A Markdown file gets more buttons there, and these keys:
 
 | Key | What it does |
 | --- | --- |

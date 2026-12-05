@@ -208,6 +208,23 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 	}
 	s.wantLegible(`.edit-comment-btn`)
 	s.run("tap Comment", chromedp.Click(`.edit-comment-btn`, chromedp.ByQuery))
+	// The box takes the focus and is in view: on a phone it opens under its
+	// line, where the keyboard is.
+	var box struct {
+		Focused      bool
+		Top, Bottom  float64
+		ViewT, ViewB float64
+	}
+	s.run("the comment box shows",
+		chromedp.WaitVisible(`.code.editing .edit-cards .composer textarea`, chromedp.ByQuery),
+		chromedp.Sleep(200*time.Millisecond),
+		chromedp.Evaluate(`(() => { const c = document.querySelector('.code.editing .edit-cards .composer');
+			const r = c.getBoundingClientRect(), v = visualViewport;
+			return {Focused: document.activeElement === c.querySelector('textarea'), Top: r.top, Bottom: r.bottom,
+				ViewT: v.offsetTop, ViewB: v.offsetTop + v.height}; })()`, &box))
+	if !box.Focused || box.Top < box.ViewT || box.Bottom > box.ViewB {
+		t.Fatalf("comment box %+v: want the focus in it and all of it in view%s", box, diag())
+	}
 	s.saveComment("touch comment")
 	row := s.commentRow("touch comment")
 	from := strings.Index(editLine4, "world")
@@ -420,8 +437,8 @@ func TestE2E_EditToolbarKeepsSelection(t *testing.T) {
 			const ok = b.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true}));
 			return {Cancelled: !ok, Selected: getSelection().toString(), Buttons: document.querySelectorAll('.edit-toolbar button').length};
 		})()`, &out))
-	if !out.Cancelled || out.Selected != "plain" || out.Buttons != 9 {
-		t.Fatalf("toolbar tap: %+v, want it cancelled, \"plain\" still selected, 9 buttons%s", out, s.diag())
+	if !out.Cancelled || out.Selected != "plain" || out.Buttons != 11 {
+		t.Fatalf("toolbar tap: %+v, want it cancelled, \"plain\" still selected, 11 buttons%s", out, s.diag())
 	}
 	s.wantLegible(`.edit-toolbar [data-editor-cmd="italic"]`)
 	s.waitDisk("_plain_ words\n- item\nlast\n")
@@ -429,17 +446,26 @@ func TestE2E_EditToolbarKeepsSelection(t *testing.T) {
 	s.run("tap again", chromedp.Evaluate(`document.querySelector('.edit-toolbar [data-editor-cmd="italic"]').dispatchEvent(
 		new PointerEvent('pointerdown', {bubbles: true, cancelable: true}))`, new(bool)))
 	s.waitDisk(keysMarkdown)
+	// A phone has no Ctrl+Z: Undo and Redo are buttons.
+	tap := func(cmd string) chromedp.Action {
+		return chromedp.Evaluate(`document.querySelector('.edit-toolbar [data-editor-cmd="`+cmd+`"]').dispatchEvent(
+			new PointerEvent('pointerdown', {bubbles: true, cancelable: true}))`, new(bool))
+	}
+	s.run("tap Undo", tap("undo"))
+	s.waitDisk("_plain_ words\n- item\nlast\n")
+	s.run("tap Redo", tap("redo"))
+	s.waitDisk(keysMarkdown)
 }
 
 func TestE2E_EditTabUsesFileIndent(t *testing.T) {
-	t.Run("a Go file gets a tab, and has no Markdown toolbar", func(t *testing.T) {
+	t.Run("a Go file gets a tab, and only Undo and Redo in the toolbar", func(t *testing.T) {
 		s := openEditorOn(t, "edited.go")
 		var buttons int
 		s.run("Tab", s.caret(3, 0), chromedp.KeyEvent(kb.Tab),
 			chromedp.Evaluate(`document.querySelectorAll('.edit-toolbar button').length`, &buttons))
 		s.waitDisk(strings.Replace(editFixture, "\treturn", "\t\treturn", 1))
-		if buttons != 0 {
-			t.Fatalf("a Go file shows %d Markdown toolbar buttons%s", buttons, s.diag())
+		if buttons != 2 {
+			t.Fatalf("a Go file shows %d toolbar buttons, want Undo and Redo%s", buttons, s.diag())
 		}
 		// Esc then Tab leaves the editor and changes no text.
 		var inEditor bool

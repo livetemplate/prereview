@@ -498,10 +498,15 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   // pointerdown and cancels it, so the selection (and a phone's keyboard) stay.
   function onToolbarPointerDown(e: Event): void {
     const item = e.target instanceof Element ? e.target.closest<HTMLElement>(".edit-toolbar [data-editor-cmd]") : null;
-    const cmd = item ? commands[item.dataset.editorCmd ?? ""] : undefined;
-    if (!cmd) return;
+    if (!item) return;
+    const name = item.dataset.editorCmd ?? "";
+    const cmd = commands[name];
+    if (!cmd && name !== "undo" && name !== "redo") return;
     e.preventDefault();
-    if (!locked()) runCommand(cmd);
+    if (locked()) return;
+    if (name === "undo") undo(undoStack, redoStack);
+    else if (name === "redo") undo(redoStack, undoStack);
+    else runCommand(cmd);
   }
 
   // A card inside a row holds its own inputs (a reply box). Their events bubble
@@ -740,6 +745,24 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     send({ action: "selectText", data: { ...target, side: "new", ...(shortcut ? { shortcut } : {}) } });
   }
 
+  // The comment box opens under its line, which on a phone is under the
+  // keyboard. The focus moves into the box, and the box comes into view. A
+  // browser that refuses the focus gets the editor blurred, so the keyboard
+  // closes and the next key cannot land in the file.
+  function showComposer(box: HTMLElement): void {
+    const input = box.querySelector<HTMLElement>("textarea");
+    input?.focus({ preventScroll: true });
+    if (document.activeElement !== input) host.blur();
+    // The selection now belongs to the box: putting the editor's one back
+    // would leave the focus in the box and the typing nowhere.
+    selectionToRestore = null;
+    const view = window.visualViewport;
+    const top = view?.offsetTop ?? 0;
+    const bottom = top + (view?.height ?? window.innerHeight);
+    const r = box.getBoundingClientRect();
+    if (r.top < top || r.bottom > bottom) box.scrollIntoView({ block: "start" });
+  }
+
   // Where the caret goes back to when the comment box closes (Esc, or Save).
   let returnTo: SavedSelection | null = null;
   let composerOpen = false;
@@ -863,8 +886,10 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       // The comment box closed (Esc, or Save): the caret goes back to where the
       // reviewer was writing.
       // Only a comment started from here has a caret to give back.
-      const open = !!returnTo && !!host.querySelector(".edit-cards .composer");
+      const box = returnTo ? host.querySelector<HTMLElement>(".edit-cards .composer") : null;
+      const open = !!box;
       const closed = composerOpen && !open;
+      if (box && !composerOpen) showComposer(box);
       composerOpen = open;
       if (closed && returnTo) {
         selectionToRestore = returnTo;

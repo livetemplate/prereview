@@ -146,11 +146,14 @@
          editor). Always in the page, empty when there is nothing to say (CSS
          hides it), so it never shifts the nodes after it. It sticks to the top
          of the file while the reviewer scrolls. */ -}}
-  {{- /* One sticky strip for the turn line and the Markdown toolbar. Both stay in
+  {{- /* One sticky strip for the turn line and the editing toolbar. Both stay in
          the page and empty when they have nothing to show: a node that comes and
          goes in front of the editor makes the morph rebuild it. */ -}}
-  <div class="file-sticky" data-key="file-sticky"><div class="edit-toolbar" role="toolbar" aria-label="Markdown" data-key="edit-toolbar">
+  <div class="file-sticky" data-key="file-sticky"><div class="edit-toolbar" role="toolbar" aria-label="Editing" data-key="edit-toolbar">
     {{- if $.EditToolbar -}}
+    <button type="button" data-editor-cmd="undo" title="Undo (⌘/Ctrl + Z)">Undo</button>
+    <button type="button" data-editor-cmd="redo" title="Redo (⌘/Ctrl + Shift + Z)">Redo</button>
+    {{- if $.EditMarkdownTools -}}
     <button type="button" data-editor-cmd="bold" title="Bold (⌘/Ctrl + B)" aria-label="Bold"><b>B</b></button>
     <button type="button" data-editor-cmd="italic" title="Italic (⌘/Ctrl + I)" aria-label="Italic"><i>I</i></button>
     <button type="button" data-editor-cmd="code" title="Code (⌘/Ctrl + E)" aria-label="Code"><code>&lt;&gt;</code></button>
@@ -160,5 +163,6 @@
     <button type="button" data-editor-cmd="numbered" title="Numbered list">1. List</button>
     <button type="button" data-editor-cmd="task" title="Task list">☐ Task</button>
     <button type="button" data-editor-cmd="quote" title="Quote">❝ Quote</button>
+    {{- end -}}
     {{- end -}}
   </div><div class="file-turn{{if $.AgentWorks}} is-locked{{end}}" role="status" data-key="file-turn">{{$.TurnNote}}{{if and $.TurnNote $.AgentWorks}} <form method="POST" class="file-turn-unlock"><button type="submit" name="askUnlock" class="outline">Unlock</button></form>{{end}}</div></div>{{end}}{{end}}

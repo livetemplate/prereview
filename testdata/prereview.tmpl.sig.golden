@@ -564,7 +564,8 @@
     </div>
     {{end}}
     </span>
-  </header><div class="file-sticky" data-key="file-sticky"><div class="edit-toolbar" role="toolbar" aria-label="Markdown" data-key="edit-toolbar">{{if $.EditToolbar}}<button type="button" data-editor-cmd="bold" title="Bold (⌘/Ctrl + B)" aria-label="Bold"><b>B</b></button>
+  </header><div class="file-sticky" data-key="file-sticky"><div class="edit-toolbar" role="toolbar" aria-label="Editing" data-key="edit-toolbar">{{if $.EditToolbar}}<button type="button" data-editor-cmd="undo" title="Undo (⌘/Ctrl + Z)">Undo</button>
+    <button type="button" data-editor-cmd="redo" title="Redo (⌘/Ctrl + Shift + Z)">Redo</button>{{if $.EditMarkdownTools}}<button type="button" data-editor-cmd="bold" title="Bold (⌘/Ctrl + B)" aria-label="Bold"><b>B</b></button>
     <button type="button" data-editor-cmd="italic" title="Italic (⌘/Ctrl + I)" aria-label="Italic"><i>I</i></button>
     <button type="button" data-editor-cmd="code" title="Code (⌘/Ctrl + E)" aria-label="Code"><code>&lt;&gt;</code></button>
     <button type="button" data-editor-cmd="link" title="Link (⌘/Ctrl + K)">Link</button>
@@ -572,7 +573,7 @@
     <button type="button" data-editor-cmd="list" title="List">• List</button>
     <button type="button" data-editor-cmd="numbered" title="Numbered list">1. List</button>
     <button type="button" data-editor-cmd="task" title="Task list">☐ Task</button>
-    <button type="button" data-editor-cmd="quote" title="Quote">❝ Quote</button>{{end}}</div><div class="file-turn{{if $.AgentWorks}} is-locked{{end}}" role="status" data-key="file-turn">{{$.TurnNote}}{{if and $.TurnNote $.AgentWorks}} <form method="POST" class="file-turn-unlock"><button type="submit" name="askUnlock" class="outline">Unlock</button></form>{{end}}</div></div>{{end}}
+    <button type="button" data-editor-cmd="quote" title="Quote">❝ Quote</button>{{end}}{{end}}</div><div class="file-turn{{if $.AgentWorks}} is-locked{{end}}" role="status" data-key="file-turn">{{$.TurnNote}}{{if and $.TurnNote $.AgentWorks}} <form method="POST" class="file-turn-unlock"><button type="submit" name="askUnlock" class="outline">Unlock</button></form>{{end}}</div></div>{{end}}
 === fileRow ===
 <li class="tree-file" data-key="{{.Path}}"{{if .Reveal}} lvt-fx:scroll="into-view"{{end}}>
   <div class="file-row{{if .IsViewed}} is-viewed{{end}}" style="{{.DepthStyle}}">
