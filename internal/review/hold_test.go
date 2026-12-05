@@ -1,0 +1,468 @@
+package review
+
+// #304: the reviewer and the agent take turns. Driven through the real
+// watcher (settleHarness) and asserted on the event log the agent reads.
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/livetemplate/livetemplate"
+
+	"github.com/livetemplate/prereview/csv"
+)
+
+// turnHarness is a settle harness whose controller can also persist comments
+// and emit snapshots, with the turn timings shrunk.
+func turnHarness(t *testing.T, hold, idle time.Duration) (*settleHarness, PrereviewState) {
+	t.Helper()
+	oldHold, oldIdle, oldDebounce := EditHold, AgentIdle, emitDebounce
+	EditHold, AgentIdle, emitDebounce = hold, idle, 10*time.Millisecond
+	h := newSettleHarness(t, time.Hour)
+	// Registered after the harness, so it runs before the watcher stops. The hold
+	// timer and a pending emit read these values: stop both, then restore.
+	t.Cleanup(func() {
+		h.c.endHold()
+		h.c.stopPendingEmit()
+		EditHold, AgentIdle, emitDebounce = oldHold, oldIdle, oldDebounce
+	})
+	h.c.CSVWriter = csv.NewWriter(h.c.CSVPath)
+	state := PrereviewState{SelectedFile: "doc.md"}
+	h.c.reloadLiveDiff(&state)
+	h.c.setEditing(&state, true)
+	return h, state
+}
+
+func (h *settleHarness) outsideNote() string {
+	_, _, note := h.c.turnView()
+	return note
+}
+
+// lockForBatch puts an agent in watch and sends it a batch: the editor locks.
+func (h *settleHarness) lockForBatch() {
+	h.t.Helper()
+	h.watching()
+	h.queueComment("c1") // saving it schedules the snapshot
+	h.waitFor("the batch to lock the editor", 2*time.Second, h.c.agentHasTurn)
+}
+
+// agentTook stamps a watch that left with the batch.
+func (h *settleHarness) agentTook() {
+	h.t.Helper()
+	err := WriteAgentCursor(filepath.Dir(h.c.CSVPath), AgentCursor{Mode: AgentCursorWatch, State: AgentCursorDelivered, DeliveredSeq: h.c.Emitter.LastSeq()})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *settleHarness) events() []StreamEvent {
+	h.t.Helper()
+	b, err := os.ReadFile(EventsPath(h.c.CSVPath))
+	if err != nil && !os.IsNotExist(err) {
+		h.t.Fatal(err)
+	}
+	return decodeEvents(h.t, b)
+}
+
+// queueComment saves one comment for the agent, as the reviewer's Save does.
+func (h *settleHarness) queueComment(id string) {
+	h.t.Helper()
+	if err := h.c.persist([]Comment{{ID: id, File: "doc.md", FromLine: 1, ToLine: 1, Side: "new", Body: "please fix", Created: fixedTS}}); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func (h *settleHarness) typeLine(state PrereviewState, seq int, text string) (PrereviewState, error) {
+	h.t.Helper()
+	return h.c.Edit(state, editCtx("doc.md", map[string]any{"seq": seq, "set": state.EditIDs[0], "text": text}))
+}
+
+// agentBack stamps a `watch` that is blocked again, past every event so far.
+func (h *settleHarness) agentBack() {
+	h.t.Helper()
+	err := WriteAgentCursor(filepath.Dir(h.c.CSVPath), AgentCursor{Mode: AgentCursorWatch, State: AgentCursorWaiting, DeliveredSeq: h.c.Emitter.LastSeq()})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func TestHold_StartsOnFirstEdit(t *testing.T) {
+	h, state := turnHarness(t, 300*time.Millisecond, time.Hour)
+	state, err := h.typeLine(state, 1, "typed by the reviewer")
+	if err != nil || !h.c.reviewerHasTurn() {
+		t.Fatalf("first edit: err=%v holding=%v", err, h.c.reviewerHasTurn())
+	}
+	// The edit's own reply carries the note: the tab that typed does not depend
+	// on the fan-out to learn that the agent now waits.
+	if !state.HoldOn || state.TurnNote() == "" {
+		t.Fatalf("the reply to the first edit: HoldOn=%v note=%q", state.HoldOn, state.TurnNote())
+	}
+	// A comment saved during the hold makes no snapshot.
+	h.queueComment("c1")
+	h.c.emitSnapshot()
+	if evs := h.events(); len(evs) != 0 {
+		t.Fatalf("events during the hold: %+v", evs)
+	}
+	// A second edit restarts the clock.
+	time.Sleep(200 * time.Millisecond)
+	if _, err := h.typeLine(state, 2, "typed more"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond)
+	if !h.c.reviewerHasTurn() {
+		t.Fatal("the hold ended 400 ms after the first edit although an edit came at 200 ms")
+	}
+
+	h.waitFor("the hold to end and the queue to go out", 3*time.Second, func() bool { return len(h.events()) >= 2 })
+	evs := h.events()
+	first, second := evs[0], evs[1]
+	if first.Event != "files_changed" || first.Cause != FilesChangedReviewerEdit || !first.HoldEnded ||
+		!reflect.DeepEqual(first.Files, []string{"doc.md"}) || !reflect.DeepEqual(first.Ranges, map[string][][2]int{"doc.md": {{1, 1}}}) {
+		t.Fatalf("first event after the hold: %+v", first)
+	}
+	if got := second.CommentList(); second.Event != "snapshot" || len(got) != 1 || got[0].ID != "c1" {
+		t.Fatalf("second event after the hold: %+v", second)
+	}
+	if h.c.reviewerHasTurn() {
+		t.Fatal("still holding")
+	}
+}
+
+func TestHold_DoneReleasesAtOnce(t *testing.T) {
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	state, err := h.typeLine(state, 1, "typed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.c.setAgentPaused(true) // the reviewer's own Pause, set before Done
+	h.queueComment("c1")
+	h.c.setEditing(&state, false)
+	if h.c.reviewerHasTurn() || state.HoldOn {
+		t.Fatal("Done did not end the hold")
+	}
+	evs := h.events()
+	if len(evs) != 1 || evs[0].Cause != FilesChangedReviewerEdit {
+		t.Fatalf("events after Done: %+v", evs)
+	}
+	// Pause is the reviewer's own switch: the hold's end does not flip it, and
+	// the queue stays with the reviewer.
+	time.Sleep(100 * time.Millisecond)
+	if !h.c.isPaused() || len(h.events()) != 1 {
+		t.Fatalf("paused=%v events=%d: the hold's end released a paused queue", h.c.isPaused(), len(h.events()))
+	}
+}
+
+func TestLock_WhileBatchOpen(t *testing.T) {
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	h.lockForBatch()
+	if _, err := h.typeLine(state, 1, "typed under the agent"); !errors.Is(err, errAgentHasTurn) {
+		t.Fatalf("edit while locked: %v", err)
+	}
+	if data, _ := os.ReadFile(h.doc); string(data) != "v0" {
+		t.Fatalf("the locked edit reached the file: %q", data)
+	}
+	// The agent comes back for more: the lock opens.
+	h.agentBack()
+	h.waitFor("the lock to open", 2*time.Second, func() bool { return !h.c.agentHasTurn() })
+	if _, err := h.typeLine(state, 2, "typed after the agent"); err != nil {
+		t.Fatalf("edit after the lock opened: %v", err)
+	}
+}
+
+func TestLock_NoAgentNoLock(t *testing.T) {
+	h, _ := turnHarness(t, time.Hour, time.Hour)
+	h.queueComment("c1")
+	h.waitFor("the snapshot", 2*time.Second, func() bool { return len(h.events()) == 1 })
+	if h.c.agentHasTurn() {
+		t.Fatal("a batch with no agent attached locked the editor")
+	}
+}
+
+func TestLock_BatchAndFirstEditRace(t *testing.T) {
+	h, _ := turnHarness(t, time.Hour, time.Hour)
+	for round := 0; round < 200; round++ {
+		h.c.turns.mu.Lock()
+		h.c.turns.turn = turnIdle
+		h.c.turns.mu.Unlock()
+		var edited, sent bool
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); edited = h.c.beginEdit("doc.md", h.doc) }()
+		go func() { defer wg.Done(); sent, _ = h.c.claimBatch(true, true, round) }()
+		wg.Wait()
+		if edited && sent {
+			t.Fatalf("round %d: the reviewer got the turn and the batch went out", round)
+		}
+		if !edited && !sent {
+			t.Fatalf("round %d: nobody got the turn", round)
+		}
+		if h.c.reviewerHasTurn() == h.c.agentHasTurn() {
+			t.Fatalf("round %d: holding=%v working=%v", round, h.c.reviewerHasTurn(), h.c.agentHasTurn())
+		}
+	}
+}
+
+func TestLock_OpensOnAgentIdle(t *testing.T) {
+	h, _ := turnHarness(t, time.Hour, 600*time.Millisecond)
+	h.lockForBatch()
+	// The agent took the batch: its watch is gone.
+	h.agentTook()
+	// A sign of work at 300 ms moves the deadline.
+	time.Sleep(300 * time.Millisecond)
+	h.status(`{"state":"working","message":"on it"}`)
+	time.Sleep(450 * time.Millisecond)
+	if !h.c.agentHasTurn() {
+		t.Fatal("the lock opened 750 ms after the batch although the agent signalled at 300 ms")
+	}
+	h.waitFor("the lock to open on idle", 2*time.Second, func() bool { return !h.c.agentHasTurn() })
+}
+
+func TestLock_ClosesOnLateWrite(t *testing.T) {
+	lockThenIdle := func(t *testing.T) (*settleHarness, PrereviewState) {
+		h, state := turnHarness(t, time.Hour, 200*time.Millisecond)
+		h.watching()
+		h.queueComment("c1")
+		h.waitFor("the batch to lock the editor", 2*time.Second, h.c.agentHasTurn)
+		h.agentTook()
+		h.waitFor("the lock to open on idle", 2*time.Second, func() bool { return !h.c.agentHasTurn() })
+		return h, state
+	}
+	t.Run("the reviewer did not type", func(t *testing.T) {
+		h, _ := lockThenIdle(t)
+		h.edit("the agent writes late")
+		h.waitFor("the lock to close again", 2*time.Second, h.c.agentHasTurn)
+	})
+	t.Run("the reviewer typed", func(t *testing.T) {
+		h, state := lockThenIdle(t)
+		if _, err := h.typeLine(state, 1, "typed by the reviewer"); err != nil {
+			t.Fatal(err)
+		}
+		h.edit("the agent writes late")
+		time.Sleep(300 * time.Millisecond)
+		if h.c.agentHasTurn() || !h.c.reviewerHasTurn() {
+			t.Fatalf("working=%v holding=%v: the reviewer's turn was taken", h.c.agentHasTurn(), h.c.reviewerHasTurn())
+		}
+	})
+}
+
+// A hold keeps the queue from the agent; it does not keep the agent's
+// suggestions from the reviewer, because a suggestion writes no file.
+func TestHold_SuggestionsPass(t *testing.T) {
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	state, err := h.typeLine(state, 1, "typed by the reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := `{"id":"sg1","file":"doc.md","from_line":1,"to_line":1,"side":"new","original":"typed by the reviewer","proposed":"written by the reviewer"}` + "\n"
+	if err := os.WriteFile(h.c.suggestionsPath(), []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	state, err = h.c.LLMStatusChanged(state, livetemplate.NewContext(context.TODO(), "LLMStatusChanged", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Suggestions) != 1 || state.Suggestions[0].ID != "sg1" || !state.HoldOn || !h.c.reviewerHasTurn() {
+		t.Fatalf("suggestions=%+v holdOn=%v holding=%v", state.Suggestions, state.HoldOn, h.c.reviewerHasTurn())
+	}
+	if lines := state.EditLines(); len(lines) != 1 || !lines[0].HasCards {
+		t.Fatalf("the suggestion has no card on its line in the editor: %+v", lines)
+	}
+}
+
+// The writer whose lines did not stay learns of it at once, hold or not.
+func TestClash_TellsTheAgent(t *testing.T) {
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	state, err := h.typeLine(state, 1, "typed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.edit("written by the agent")
+	if _, err := h.c.Edit(state, editCtx("doc.md", map[string]any{"seq": 2, "set": state.EditIDs[0], "text": "typed again", "was": "typed"})); err != nil {
+		t.Fatal(err)
+	}
+	evs := h.events()
+	if len(evs) != 1 || evs[0].Event != "files_changed" || evs[0].Cause != FilesChangedClash ||
+		!reflect.DeepEqual(evs[0].Ranges, map[string][][2]int{"doc.md": {{1, 1}}}) {
+		t.Fatalf("events after a clash during a hold: %+v", evs)
+	}
+}
+
+func TestChangedRanges(t *testing.T) {
+	got := changedRanges("f.md", []byte("a\nb\nc\nd\ne\n"), []byte("a\nB\nC\nd\ne\nf\n"))
+	if want := [][2]int{{2, 3}, {6, 6}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ranges %v, want %v", got, want)
+	}
+	if got := changedRanges("f.md", []byte("a\n"), []byte("a\n")); got != nil {
+		t.Fatalf("no change gave %v", got)
+	}
+}
+
+// A save from another editor is the reviewer's edit when the agent cannot have
+// made it: it starts the hold, becomes a reviewer-edit version, and raises no
+// refresh notice. The same write while the agent has the turn is the agent's.
+func TestWriter_OutsideEditIsReviewer(t *testing.T) {
+	t.Run("agent blocked in watch", func(t *testing.T) {
+		h, state := turnHarness(t, 400*time.Millisecond, time.Hour)
+		h.c.setEditing(&state, false)
+		h.watching()
+		h.edit("saved in vim")
+		h.waitFor("the hold to start", 2*time.Second, h.c.reviewerHasTurn)
+		if note := h.outsideNote(); note == "" || h.c.editsSettling.Load() || h.c.reviewedGen.Load() != 0 {
+			t.Fatalf("note=%q settling=%v gen=%d: the save was not taken as the reviewer's", note, h.c.editsSettling.Load(), h.c.reviewedGen.Load())
+		}
+		// A tab in Reviewing mode shows the new text with no notice.
+		state, _ = h.c.LLMStatusChanged(state, livetemplate.NewContext(context.TODO(), "LLMStatusChanged", nil))
+		if state.PendingRefresh || state.OutsideEditNote == "" || state.CurrentDiff == nil || len(state.CurrentDiff.Lines) == 0 || state.CurrentDiff.Lines[len(state.CurrentDiff.Lines)-1].Content != "saved in vim" {
+			t.Fatalf("tab after the save: refresh=%v note=%q diff=%+v", state.PendingRefresh, state.OutsideEditNote, state.CurrentDiff)
+		}
+		// When the hold ends the agent gets the ranges, as for an edit in prereview.
+		h.waitFor("the hold to end", 3*time.Second, func() bool { return len(h.events()) >= 1 })
+		if ev := h.events()[0]; ev.Cause != FilesChangedReviewerEdit || !reflect.DeepEqual(ev.Ranges, map[string][][2]int{"doc.md": {{1, 1}}}) {
+			t.Fatalf("event at the end of the hold: %+v", ev)
+		}
+		if h.outsideNote() != "" {
+			t.Fatal("the note outlived the hold")
+		}
+	})
+	t.Run("no agent in watch", func(t *testing.T) {
+		// An agent that never runs watch edits files too: with none attached
+		// the writer is unknown, and the edit settles toward a refresh notice.
+		h, state := turnHarness(t, time.Hour, time.Hour)
+		h.c.setEditing(&state, false)
+		h.edit("written by someone")
+		h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)
+		if h.c.reviewerHasTurn() {
+			t.Fatal("a write with no agent in watch started the reviewer's hold")
+		}
+	})
+	t.Run("the agent has the turn", func(t *testing.T) {
+		h, state := turnHarness(t, time.Hour, time.Hour)
+		h.c.setEditing(&state, false)
+		h.watching()
+		h.queueComment("c1")
+		h.waitFor("the batch to lock the editor", 2*time.Second, h.c.agentHasTurn)
+		h.edit("written by the agent")
+		h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)
+		if h.c.reviewerHasTurn() || h.outsideNote() != "" {
+			t.Fatal("the agent's write started the reviewer's hold")
+		}
+	})
+	t.Run("the agent took a batch and is not in watch", func(t *testing.T) {
+		h, state := turnHarness(t, time.Hour, time.Hour)
+		h.c.setEditing(&state, false)
+		if err := WriteAgentCursor(filepath.Dir(h.c.CSVPath), AgentCursor{Mode: AgentCursorWatch, State: AgentCursorDelivered, DeliveredSeq: 3}); err != nil {
+			t.Fatal(err)
+		}
+		h.waitFor("the watcher to see the cursor", time.Second, func() bool { p := h.c.presence.Load(); return p != nil && p.PickedUp })
+		h.edit("written by the agent")
+		h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)
+		if h.c.reviewerHasTurn() {
+			t.Fatal("a write with the agent out of watch started the reviewer's hold")
+		}
+	})
+}
+
+// One write that is too large for a person, or touches too many files, starts
+// no hold: a checkout or a formatter is not the reviewer writing.
+func TestWriter_BulkChangeIsUnknown(t *testing.T) {
+	t.Run("250 lines", func(t *testing.T) {
+		h, state := turnHarness(t, time.Hour, time.Hour)
+		h.c.setEditing(&state, false)
+		h.watching() // a small save would now be the reviewer's
+		h.edit(strings.Repeat("a line\n", 250))
+		h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)
+		if h.c.reviewerHasTurn() {
+			t.Fatal("a 250-line write started a hold")
+		}
+	})
+	t.Run("four files", func(t *testing.T) {
+		h := newSettleHarness(t, time.Hour, "a.md", "b.md", "c.md")
+		h.watching()
+		for _, name := range []string{"doc.md", "a.md", "b.md", "c.md"} {
+			if err := os.WriteFile(filepath.Join(h.c.RepoPath, name), []byte("changed by a checkout\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)
+		if h.c.reviewerHasTurn() {
+			t.Fatal("a write to four files started a hold")
+		}
+	})
+}
+
+func TestFileEditorURL_Line(t *testing.T) {
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	h.c.setEditing(&state, false)
+	state.RepoPath = h.c.RepoPath
+	if got := state.FileEditorURL(); got != "" {
+		t.Fatalf("with no editor chosen: %q", got)
+	}
+	state.Editor = EditorVSCode
+	abs := filepath.Join(h.c.RepoPath, "doc.md")
+	if got, want := string(state.FileEditorURL()), "vscode://file"+abs+":1"; got != want {
+		t.Fatalf("no cursor: %q, want %q", got, want)
+	}
+	state.CursorKey = "L7-12"
+	if got, want := string(state.FileEditorURL()), "vscode://file"+abs+":12"; got != want {
+		t.Fatalf("at the cursor line: %q, want %q", got, want)
+	}
+	state.CursorKey, state.ViewMid = "", viewMid{File: "doc.md", Line: 40}
+	if got, want := string(state.FileEditorURL()), "vscode://file"+abs+":40"; got != want {
+		t.Fatalf("at the middle of the view: %q, want %q", got, want)
+	}
+	state.EditorSSHHost = "devbox"
+	if got, want := string(state.FileEditorURL()), "vscode://vscode-remote/ssh-remote+devbox"+abs+":40"; got != want {
+		t.Fatalf("over SSH: %q, want %q", got, want)
+	}
+	state.ViewingVersion = true
+	if got := state.FileEditorURL(); got != "" {
+		t.Fatalf("for a past version: %q", got)
+	}
+}
+
+// The lock button's question: "Pause and edit" pauses the queue, opens the
+// editor at once, and the next edit lands. "Keep waiting" changes nothing.
+func TestLock_UnlockPausesTheAgent(t *testing.T) {
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	ctx := func(name string) *livetemplate.Context { return livetemplate.NewContext(context.TODO(), name, nil) }
+	h.c.setEditing(&state, false)
+
+	// With no lock there is nothing to ask.
+	state, _ = h.c.AskUnlock(state, ctx("askUnlock"))
+	if state.UnlockAsk {
+		t.Fatal("the question opened with no lock on")
+	}
+
+	h.lockForBatch()
+	state, _ = h.c.AskUnlock(state, ctx("askUnlock"))
+	if !state.UnlockAsk || !state.AgentWorks {
+		t.Fatalf("ask: UnlockAsk=%v AgentWorks=%v", state.UnlockAsk, state.AgentWorks)
+	}
+	state, _ = h.c.CancelUnlock(state, ctx("cancelUnlock"))
+	if state.UnlockAsk || !h.c.agentHasTurn() || h.c.isPaused() {
+		t.Fatalf("keep waiting: ask=%v locked=%v paused=%v", state.UnlockAsk, h.c.agentHasTurn(), h.c.isPaused())
+	}
+
+	state, _ = h.c.AskUnlock(state, ctx("askUnlock"))
+	state, _ = h.c.UnlockAndPause(state, ctx("unlockAndPause"))
+	if h.c.agentHasTurn() || !h.c.isPaused() || !state.AgentPaused || state.UnlockAsk || state.AgentWorks || !state.ShowEdit() {
+		t.Fatalf("pause and edit: locked=%v paused=%v ask=%v works=%v editor=%v", h.c.agentHasTurn(), h.c.isPaused(), state.UnlockAsk, state.AgentWorks, state.ShowEdit())
+	}
+	if _, err := h.typeLine(state, 1, "typed after the unlock"); err != nil {
+		t.Fatalf("edit after the unlock: %v", err)
+	}
+	// Paused: a new comment makes no snapshot, so the lock cannot come back.
+	before := len(h.events())
+	h.queueComment("c2")
+	time.Sleep(150 * time.Millisecond)
+	if h.c.agentHasTurn() || len(h.events()) != before {
+		t.Fatalf("after the unlock: locked=%v, %d new events", h.c.agentHasTurn(), len(h.events())-before)
+	}
+}

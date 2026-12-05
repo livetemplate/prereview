@@ -70,7 +70,7 @@ var templateOrder = []string{
 	"toc.tmpl", "banners.tmpl", "external.tmpl", "livestage.tmpl", "moremenu.tmpl",
 	"filedrawer.tmpl", "filetree.tmpl", "allcomments.tmpl", "understand.tmpl", "checks.tmpl", "library.tmpl",
 	// the {{with .CurrentDiff}} file-view sub-views
-	"fileheader.tmpl", "binaryview.tmpl", "htmlview.tmpl", "markdownview.tmpl", "diffview.tmpl",
+	"fileheader.tmpl", "binaryview.tmpl", "htmlview.tmpl", "markdownview.tmpl", "diffview.tmpl", "editview.tmpl",
 	// shared comment/region partials + SVG icons
 	"partials.tmpl", "icons.tmpl",
 }

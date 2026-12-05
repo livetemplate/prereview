@@ -38,6 +38,7 @@ func TestE2E_FilesChangedEvent(t *testing.T) {
 		settle   = 2 * time.Second
 	)
 	t.Setenv("PREREVIEW_EDIT_SETTLE", settle.String())
+	t.Setenv("PREREVIEW_EDIT_HOLD", settle.String())
 	repo := setupFixtureRepo(t)
 	seedVersionStore(t, repo, "edited.go", original, working)
 
@@ -68,6 +69,9 @@ func TestE2E_FilesChangedEvent(t *testing.T) {
 	}
 
 	// (b) The reviewer edits the file on disk while the agent is blocked in watch.
+	// The agent cannot have made that edit, so it is the reviewer's own, saved in
+	// another editor (#304): the agent waits, and when the reviewer stops it gets
+	// one event with the lines they changed.
 	stampCursor(t, p, review.AgentCursor{Mode: review.AgentCursorWatch, State: review.AgentCursorWaiting, DeliveredSeq: evs[0].Seq})
 	time.Sleep(time.Second) // the watcher reads the cursor on its next tick
 	if err := os.WriteFile(filepath.Join(repo, "edited.go"), []byte(original+"// reviewer note\n"), 0o644); err != nil {
@@ -75,8 +79,8 @@ func TestE2E_FilesChangedEvent(t *testing.T) {
 	}
 	waitEvents(t, "events.jsonl", log, nChanged(2), "a files_changed for the edit", diag)
 	evs = filesChanged(parseStreamEvents(log()))
-	if ev := evs[1]; ev.Cause != review.FilesChangedEdit || !ev.AgentWatching || fmt.Sprint(ev.Files) != "[edited.go]" || ev.Version <= evs[0].Version {
-		t.Fatalf("edit event %+v, want cause=edit agent_watching files=[edited.go], a newer version%s", ev, diag())
+	if ev := evs[1]; ev.Cause != review.FilesChangedReviewerEdit || !ev.HoldEnded || fmt.Sprint(ev.Files) != "[edited.go]" || fmt.Sprint(ev.Ranges) != "map[edited.go:[[6 6]]]" {
+		t.Fatalf("edit event %+v, want cause=reviewer_edit hold_ended files=[edited.go] ranges=[[6 6]]%s", ev, diag())
 	}
 
 	// One event per change: nothing further arrives once things are quiet.

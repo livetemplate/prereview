@@ -156,6 +156,23 @@ type PrereviewController struct {
 	// settled). Drives the non-actionable "editing" notice. Written by the watcher.
 	editsSettling atomic.Bool
 
+	// editMu guards buffers and ownWrites (#304). buffers holds the files open in
+	// Editing mode by absolute path. ownWrites maps a path to its fingerprint
+	// right after this server wrote it, which is how the watcher tells the
+	// reviewer's own edit from a write by the agent or another program.
+	editMu    sync.Mutex
+	buffers   map[string]*FileBuffer
+	ownWrites map[string]string
+	bufferGen int
+	// outsideSeq counts the reviewer's saves from another editor (hold.go). A tab
+	// that has not seen the newest one reloads its file, with no notice to tap.
+	outsideSeq atomic.Int64
+	// turns is who may write now: the reviewer, the agent, or anyone (hold.go).
+	turns turnState
+	// bufferFP maps a path to the file's fingerprint when its buffer last read or
+	// wrote it; a match means the buffer is in step with the disk.
+	bufferFP map[string]string
+
 	// presence is the watcher's latest AgentPresence (#194): server-wide, computed
 	// once per tick, copied into each tab by applyAgentCursor.
 	presence atomic.Pointer[AgentPresence]
@@ -467,6 +484,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// up to the current reviewedGen. A later reviewed-file edit bumps the gen past
 	// this and re-arms the refresh nudge in LLMStatusChanged.
 	state.SeenReviewedGen = c.reviewedGen.Load()
+	state.SeenOutsideSeq = c.outsideSeq.Load()
 
 	// Refresh the agent's inbound status (.prereview/llm-status.json) on every
 	// connect so a newly-opened or reconnecting tab renders current status

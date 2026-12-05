@@ -2110,7 +2110,9 @@ header.file-head .file-head-comment button svg { display: block; }
 }
 .code .mech-row .mech-fold:hover { background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 @media (pointer: coarse) { .code .mech-row .mech-fold { min-height: 44px; } }
-.code .line-row:not(:has(.composer)):not(.has-line-marks):not(:has(.finding-card)):not(:has(.step-mark)):not(:has(.move-mark)) {
+/* Not in the editor (#304): auto brings style containment, and WebKit then
+   keeps each row's counter to itself, so every line number read 0 on an iPhone. */
+.code:not(.editing) .line-row:not(:has(.composer)):not(.has-line-marks):not(:has(.finding-card)):not(:has(.step-mark)):not(:has(.move-mark)) {
   content-visibility: auto;
   contain-intrinsic-size: auto 1lh;
 }
@@ -4525,5 +4527,55 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 /* The file header's actions go icon-only when the header is too narrow for
    the view controls and the actions with their words on one row. */
 @container filehead (max-width: 1080px) {
-  .file-head-comment-label, .versions-trigger-label, .checks-trigger-label, .file-head-resume .resume-label { display: none; }
+  .file-head-comment-label, .versions-trigger-label, .checks-trigger-label, .file-head-resume .resume-label, .file-head-edit-label { display: none; }
+}
+
+/* #304 Editing mode: the open file as an editor (templates/editview.tmpl).
+   A row is the flex line itself here (no inner .line), and its number comes
+   from a counter, so adding a line above changes no markup below it. */
+.code.editing { counter-reset: edit-line; outline: none; cursor: text; }
+/* The rows' content-visibility: auto is off in the editor; see that rule. */
+.code.editing .line-row { display: flex; counter-increment: edit-line; }
+.code.editing .gutter::before { content: counter(edit-line); }
+.code.editing .content { caret-color: var(--accent); }
+/* A row with cards wraps: the cards take the full width under the line's text. */
+.code.editing .line-row { flex-wrap: wrap; }
+.code.editing .edit-cards { flex: 0 0 100%; cursor: auto; font-family: var(--pico-font-family); }
+/* Who has the turn: a line under the file header, in both modes. It sticks to
+   the top of the file, so it stays in view while the reviewer scrolls. */
+.file-turn {
+  position: sticky; top: 0; z-index: 3;
+  font-size: 0.82rem; padding: 0.3rem 0.6rem; color: var(--pico-color);
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border-bottom: 1px solid var(--pico-muted-border-color);
+}
+.file-turn:empty { display: none; }
+/* The unlock question: two buttons of one size, side by side, never wrapping
+   their words. */
+.unlock-prompt {
+  background: linear-gradient(color-mix(in srgb, var(--accent) 12%, transparent), color-mix(in srgb, var(--accent) 12%, transparent)), var(--surface);
+  color: var(--pico-color); border-color: var(--accent);
+}
+.unlock-prompt .unlock-actions { display: inline-flex; gap: 0.4rem; flex: none; align-items: center; }
+.unlock-prompt .unlock-actions button { white-space: nowrap; margin: 0; width: auto; }
+.unlock-prompt .unlock-wait { color: var(--pico-muted-color); border-color: var(--pico-muted-border-color); }
+.file-turn-unlock { display: inline; margin: 0 0 0 0.4rem; }
+.file-turn-unlock button { width: auto; margin: 0; padding: 0.1rem 0.55rem; font-size: 0.78rem; line-height: 1.3; }
+.file-turn.is-locked { background: color-mix(in srgb, var(--pr-del) 18%, var(--surface)); font-weight: 600; }
+.code.editing.is-locked { cursor: default; opacity: 0.85; }
+/* The Edit / Done chip in the file header's action group: the size of its
+   neighbours (.file-head-resume). */
+.file-head-edit, .file-head-open { margin: 0; flex-shrink: 0; }
+.file-head-edit button, a.file-head-open {
+  display: inline-flex; align-items: center; gap: 0.3rem; width: auto; margin: 0;
+  padding: 0.15rem 0.6rem; font-size: 0.8rem; line-height: 1.3; white-space: nowrap;
+}
+/* On a phone the chip is the icon alone: a pencil, or a check while editing. */
+@media (max-width: 899px) {
+  .file-head-edit-label, .file-head-edit .kbd-hint { display: none; }
+}
+.file-head-edit button svg, a.file-head-open svg { display: block; flex: none; }
+/* iOS zooms the page when focus enters editable text under 16px. */
+@media (pointer: coarse) {
+  .code.editing { font-size: 16px; }
 }
