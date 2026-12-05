@@ -503,8 +503,17 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     // Esc may close the editor (twice leaves Editing mode). Send what is typed
     // first: this listener runs before the page's Esc binding sends its action.
     if (e.key === "Escape") return flush();
-    if (!ownEvent(e) || locked()) return;
-    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "z") return;
+    if (!ownEvent(e)) return;
+    hideMenu();
+    const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
+    // Mod+Shift+M: comment on the selection, or on the caret's line. It works
+    // while the editor is locked too: a comment is not an edit.
+    if (mod && e.shiftKey && e.key.toLowerCase() === "m") {
+      e.preventDefault();
+      return commentOn(liveTarget());
+    }
+    if (locked()) return;
+    if (!mod || e.key.toLowerCase() !== "z") return;
     e.preventDefault();
     if (e.shiftKey) undo(redoStack, undoStack);
     else undo(undoStack, redoStack);
@@ -557,6 +566,130 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     lastTyped = { at: 0, id: "" }; // typing after it is a new undo step
   }
 
+  // ---- Comment from the editor ----
+
+  // What a comment is on: lines by id, and for a text comment its rune columns
+  // and the text itself. An empty text means the whole lines.
+  interface Target {
+    fromId: string;
+    toId: string;
+    fromCol: number;
+    toCol: number;
+    text: string;
+  }
+
+  const runes = (s: string) => Array.from(s).length;
+
+  // The selection as a comment target, or the caret's line when nothing is
+  // selected. Null when the selection is not in the editor's text.
+  function liveTarget(): Target | null {
+    const sel = document.getSelection();
+    if (!sel || !sel.rangeCount || !host.contains(sel.anchorNode)) return null;
+    const r = sel.getRangeAt(0);
+    const all = rows();
+    const a = pos(r.startContainer, r.startOffset, all);
+    const b = pos(r.endContainer, r.endOffset, all);
+    if (!a || !b) return null;
+    const lines = all.slice(a.i, b.i + 1).map(textOf);
+    let text = "";
+    if (a.i !== b.i || a.col !== b.col) {
+      const last = lines.length - 1;
+      lines[last] = lines[last].slice(0, b.col);
+      lines[0] = lines[0].slice(a.col);
+      text = lines.join("\n");
+    }
+    return {
+      fromId: idOf(all[a.i]),
+      toId: idOf(all[b.i]),
+      fromCol: runes(textOf(all[a.i]).slice(0, a.col)),
+      toCol: runes(textOf(all[b.i]).slice(0, b.col)),
+      text,
+    };
+  }
+
+  // Asks the server to open the comment box for target. Typed text goes first,
+  // so the server compares the selection with the text the reviewer sees.
+  function commentOn(target: Target | null, shortcut?: string): void {
+    if (!target) return;
+    flush();
+    returnTo = savedSelection();
+    hideCommentButton();
+    const action = host.getAttribute("data-comment-action") ?? "selectText";
+    send({ action, data: { ...target, side: "new", ...(shortcut ? { shortcut } : {}) } });
+  }
+
+  // Where the caret goes back to when the comment box closes (Esc, or Save).
+  let returnTo: SavedSelection | null = null;
+  let composerOpen = false;
+
+  // The right-click menu is server markup at the end of the host. A mouse
+  // right-click shows it at the pointer; Shift + right-click, and a long press
+  // on a touch screen, keep the browser's own menu.
+  const menu = () => host.querySelector<HTMLElement>(":scope > .edit-menu");
+  let menuTarget: Target | null = null;
+
+  function hideMenu(): void {
+    const m = menu();
+    if (m && !m.hidden) m.hidden = true;
+  }
+
+  function onContextMenu(e: MouseEvent): void {
+    const m = menu();
+    const pointer = (e as PointerEvent).pointerType;
+    if (!m || e.shiftKey || (pointer && pointer !== "mouse")) return;
+    if (!(e.target instanceof Element) || !e.target.closest(".line-row") || e.target.closest(".edit-cards")) return;
+    menuTarget = liveTarget();
+    if (!menuTarget) return;
+    e.preventDefault();
+    const box = host.getBoundingClientRect();
+    m.hidden = false;
+    m.style.left = `${Math.min(e.clientX - box.left, box.width - m.offsetWidth - 4)}px`;
+    m.style.top = `${e.clientY - box.top}px`;
+  }
+
+  function onMenuPointerDown(e: Event): void {
+    const item = (e.target as Element).closest<HTMLElement>("[data-editor-cmd]");
+    if (!item || !menu()?.contains(item)) return;
+    e.preventDefault(); // keep the selection the menu was opened for
+    hideMenu();
+    commentOn(menuTarget, item.dataset.shortcut);
+  }
+
+  const onDocPointerDown = (e: Event) => {
+    if (!(e.target instanceof Node) || !menu()?.contains(e.target)) hideMenu();
+  };
+
+  // On a touch screen there is no chord and no right-click: a Comment button
+  // shows at the bottom of the viewport while text is selected. It commits the
+  // range it was shown for, because iOS clears the selection on the tap.
+  const coarse = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
+  let commentButton: HTMLButtonElement | null = null;
+  let buttonTarget: Target | null = null;
+  let selectionTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function hideCommentButton(): void {
+    commentButton?.remove();
+    commentButton = null;
+  }
+
+  function onSelectionChange(): void {
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(() => {
+      const target = coarse?.matches ? liveTarget() : null;
+      if (!target || !target.text) return hideCommentButton();
+      buttonTarget = target;
+      if (commentButton) return;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "edit-comment-btn";
+      b.textContent = "Comment";
+      b.addEventListener("pointerdown", (e) => e.preventDefault());
+      b.addEventListener("click", () => commentOn(buttonTarget));
+      document.body.append(b);
+      commentButton = b;
+    }, 150);
+  }
+
   const onCompositionStart = (e: Event) => ownEvent(e) && (composing = true);
   const onCompositionEnd = (e: Event) => ownEvent(e) && (composing = false);
   const onDrop = (e: Event) => e.preventDefault();
@@ -569,6 +702,10 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   host.addEventListener("compositionend", onCompositionEnd);
   host.addEventListener("drop", onDrop);
   host.addEventListener("lvt:before-update", onBeforeUpdate);
+  host.addEventListener("contextmenu", onContextMenu);
+  host.addEventListener("pointerdown", onMenuPointerDown);
+  document.addEventListener("pointerdown", onDocPointerDown);
+  document.addEventListener("selectionchange", onSelectionChange);
 
   return {
     action,
@@ -577,6 +714,16 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     sync: () => {
       serverChangeNoted = false;
       settle(Number(host.getAttribute("data-ack") ?? 0));
+      // The comment box closed (Esc, or Save): the caret goes back to where the
+      // reviewer was writing.
+      const open = !!host.querySelector(".edit-cards .composer");
+      const closed = composerOpen && !open;
+      composerOpen = open;
+      if (closed && returnTo) {
+        selectionToRestore = returnTo;
+        returnTo = null;
+        host.focus({ preventScroll: true });
+      }
       const want = selectionToRestore;
       selectionToRestore = null;
       if (!want) return;
@@ -617,6 +764,12 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       host.removeEventListener("compositionend", onCompositionEnd);
       host.removeEventListener("drop", onDrop);
       host.removeEventListener("lvt:before-update", onBeforeUpdate);
+      host.removeEventListener("contextmenu", onContextMenu);
+      host.removeEventListener("pointerdown", onMenuPointerDown);
+      document.removeEventListener("pointerdown", onDocPointerDown);
+      document.removeEventListener("selectionchange", onSelectionChange);
+      clearTimeout(selectionTimer);
+      hideCommentButton();
       armed.delete(host);
     },
   };

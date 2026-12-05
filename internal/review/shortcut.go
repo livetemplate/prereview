@@ -230,12 +230,19 @@ func (c *PrereviewController) OpenShortcutLibrary(state PrereviewState, ctx *liv
 // composer: livetemplate never writes into the focused textarea it would otherwise
 // patch.
 func (c *PrereviewController) UseShortcut(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
-	slug := ctx.GetString("value")
+	c.fillShortcut(&state, ctx.GetString("value"), ctx.GetString("body"))
+	return state, nil
+}
+
+// fillShortcut puts the shortcut slug's text into the comment box, after what
+// the reviewer typed, and counts the use. An unknown slug (a stale chip)
+// changes nothing.
+func (c *PrereviewController) fillShortcut(state *PrereviewState, slug, typed string) {
 	i := slices.IndexFunc(state.Shortcuts, func(s Shortcut) bool { return s.Slug == slug })
 	if i < 0 {
-		return state, nil // a stale chip
+		return
 	}
-	typed := strings.TrimRight(ctx.GetString("body"), " \t\n")
+	typed = strings.TrimRight(typed, " \t\n")
 	if typed == "" {
 		state.DraftBody = state.Shortcuts[i].Body
 	} else {
@@ -247,5 +254,4 @@ func (c *PrereviewController) UseShortcut(state PrereviewState, ctx *livetemplat
 			slog.Warn("record shortcut use", "err", err)
 		}
 	}
-	return state, nil
 }

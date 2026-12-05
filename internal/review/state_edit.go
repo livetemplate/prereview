@@ -23,6 +23,8 @@ type EditLine struct {
 	// the client can update in place.
 	Num      int
 	HasCards bool
+	// Composer is true on the row under which the comment box is open.
+	Composer bool
 }
 
 // EditLines lists the open file's lines for the edit view: the buffer's ids
@@ -36,7 +38,15 @@ func (s PrereviewState) EditLines() []EditLine {
 		return nil
 	}
 	comments, suggestions := s.CommentsByEndLine(), s.SuggestionsByEndLine()
+	// The comment box opens under the last selected line, as in the diff view.
+	composerAt := 0
+	if s.SelectionSide != "old" && (s.CommentMode == "" || s.CommentMode == commentKindText) {
+		composerAt = s.SelectionEndMax()
+	}
 	hasCards := func(n int) bool {
+		if n == composerAt {
+			return true
+		}
 		for _, c := range comments[n] {
 			if c.Side != "old" {
 				return true
@@ -61,7 +71,7 @@ func (s PrereviewState) EditLines() []EditLine {
 		if out[i].Num == 0 { // the diff has no line with this text here
 			out[i].HTML = template.HTML(template.HTMLEscapeString(s.EditTexts[i]))
 		}
-		out[i].ID, out[i].Num, out[i].HasCards = id, i+1, hasCards(i+1)
+		out[i].ID, out[i].Num, out[i].HasCards, out[i].Composer = id, i+1, hasCards(i+1), i+1 == composerAt
 	}
 	return out
 }
@@ -97,6 +107,21 @@ func (s PrereviewState) EditorLabel() string {
 	}
 	return ""
 }
+
+// EditMenuShortcuts is the shortcuts the editor's right-click menu lists under
+// Comment: the same first few a new comment box shows.
+func (s PrereviewState) EditMenuShortcuts() []Shortcut {
+	var out []Shortcut
+	for _, sc := range s.Shortcuts {
+		if sc.Scope == ScopeLine && len(out) < chipsShown {
+			out = append(out, sc)
+		}
+	}
+	return out
+}
+
+// EditCommentKey is how the help and the menu show the comment chord.
+func (s PrereviewState) EditCommentKey() string { return "⌘/Ctrl + Shift + M" }
 
 // EditLocked reports that the editor is on screen but read-only: the agent has
 // the turn. It opens again by itself.

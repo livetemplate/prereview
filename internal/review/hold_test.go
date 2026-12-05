@@ -466,3 +466,43 @@ func TestLock_UnlockPausesTheAgent(t *testing.T) {
 		t.Fatalf("after the unlock: locked=%v, %d new events", h.c.agentHasTurn(), len(h.events())-before)
 	}
 }
+
+// The editor's selectText names lines by id. The server turns them into line
+// numbers, refuses a selection that is not the line's text, and opens a
+// whole-line comment when there is no text.
+func TestSelectText_FromTheEditor(t *testing.T) {
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	state, err := h.typeLine(state, 1, "a😀b phrase here")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := state.EditIDs[0]
+	sel := func(data map[string]any) (PrereviewState, error) {
+		return h.c.SelectText(state, livetemplate.NewContext(context.TODO(), "selectText", data))
+	}
+	st, err := sel(map[string]any{"fromId": id, "toId": id, "fromCol": 4, "toCol": 10, "text": "phrase", "side": "new"})
+	if err != nil || st.SelectionAnchor != 1 || st.SelectionEnd != 1 || st.SelectionFromCol != 4 || st.SelectionToCol != 10 ||
+		st.SelectionText != "phrase" || st.CommentMode != commentKindText || st.SelectionSide != "new" {
+		t.Fatalf("text selection: err=%v state=%+v", err, st.SelectionText)
+	}
+	if lines := st.EditLines(); len(lines) != 1 || !lines[0].Composer || !lines[0].HasCards {
+		t.Fatalf("the comment box is not on the selected line: %+v", lines)
+	}
+	// Columns that do not hold that text: the editor and the server disagree.
+	if _, err := sel(map[string]any{"fromId": id, "toId": id, "fromCol": 5, "toCol": 11, "text": "phrase"}); err == nil {
+		t.Fatal("a selection that is not the line's text was accepted")
+	}
+	if _, err := sel(map[string]any{"fromId": "gone", "toId": "gone", "text": "x"}); err == nil {
+		t.Fatal("an unknown line id was accepted")
+	}
+	// No text: a comment on the caret's line.
+	st, err = sel(map[string]any{"fromId": id, "toId": id, "fromCol": 2, "toCol": 2, "text": ""})
+	if err != nil || st.SelectionAnchor != 1 || st.CommentMode != "" || st.SelectionText != "" || st.SelectionFromCol != 0 {
+		t.Fatalf("line comment: err=%v mode=%q text=%q", err, st.CommentMode, st.SelectionText)
+	}
+	// Outside Editing mode an id means nothing.
+	state.Editing = false
+	if _, err := sel(map[string]any{"fromId": id, "toId": id, "text": ""}); err == nil {
+		t.Fatal("ids were accepted with the editor closed")
+	}
+}
