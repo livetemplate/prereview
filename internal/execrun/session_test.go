@@ -474,3 +474,24 @@ func TestGate_ChangedCommandsAreAskedAgain(t *testing.T) {
 		t.Fatalf("stage %q, want plan-draft", r.Stage)
 	}
 }
+
+// workState is what a review of the run's work records when it is approved:
+// each changed path with the hash of what is on disk, or deleted. It reads the
+// disk, links followed, as the review server does.
+func workState(ctx context.Context, r *Run) (map[string]string, error) {
+	files, err := changedFiles(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	work := map[string]string{}
+	for _, rel := range files {
+		data, err := os.ReadFile(filepath.Join(r.Worktree, filepath.FromSlash(rel)))
+		switch {
+		case err == nil:
+			work[rel] = hashBytes(data)
+		case errors.Is(err, os.ErrNotExist):
+			work[rel] = review.ApprovedDeleted
+		}
+	}
+	return work, nil
+}

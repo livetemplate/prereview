@@ -436,22 +436,90 @@ func TestGate_Deletions(t *testing.T) {
 	}
 }
 
-// A review store an earlier commit put in the branch is not part of the
-// approved work, so the commit is not the approved tree: nothing is pushed.
-func TestOpenPR_CommittedStoreIsNotPushed(t *testing.T) {
+// One commit is pushed: the approved work on top of where the run started.
+// Commits the agent made along the way, and a review store one of them
+// tracked, do not reach the remote.
+func TestOpenPR_PushesOneCommitOfTheApprovedWork(t *testing.T) {
 	s, r := toCodeReview(t)
 	bare := origin(t, r)
 	work(t, r, ".prereview/comments.csv", "id,body\n")
+	work(t, r, "secret.txt", "a key the agent wrote, then removed\n")
 	execruntest.Git(t, r.Worktree, "add", "-A", "-f")
 	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "the agent committed everything")
+	os.Remove(filepath.Join(r.Worktree, "secret.txt"))
+	execruntest.Git(t, r.Worktree, "commit", "-q", "-am", "the agent removed the key")
 	s.approve()
 	s.call(true)
 	s.write(prFile, "Retry the login once\n")
-	out, r, err := s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || len(s.forge.prs) != 0 || !strings.Contains(out, "not the work the reviewer approved") {
-		t.Fatalf("stage %q err %v prs %d\n%s", r.Stage, err, len(s.forge.prs), out)
+	if _, r, err := s.call(true); err != nil || r.Stage != StageDone {
+		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
-	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
-		t.Errorf("the branch was pushed: %q", pushed)
+	if n := execruntest.Git(t, bare, "rev-list", "--count", r.Base+".."+r.Branch); n != "1" {
+		t.Errorf("%s commits were pushed, want 1", n)
+	}
+	if parent := execruntest.Git(t, bare, "rev-parse", r.Branch+"^"); parent != r.Base {
+		t.Errorf("the pushed commit's parent is %s, want the run's base", parent)
+	}
+	files := execruntest.Git(t, bare, "ls-tree", "-r", "--name-only", r.Branch)
+	if strings.Contains(files, ".prereview") || strings.Contains(files, "secret.txt") || !strings.Contains(files, "login.go") {
+		t.Errorf("pushed files:\n%s", files)
+	}
+	// The key is in no pushed commit, not only absent from the last one.
+	if out := execruntest.Git(t, bare, "log", "--all", "--format=%H", "--", "secret.txt"); out != "" {
+		t.Errorf("secret.txt is in the pushed history: %s", out)
+	}
+	// The review's files are still on disk for the reviewer; only the commit left them out.
+	if _, err := os.Stat(filepath.Join(r.Worktree, ".prereview", "comments.csv")); err != nil {
+		t.Errorf("the store was deleted from the worktree: %v", err)
+	}
+}
+
+// A link cannot be approved through a review: the review reads through it and
+// would vouch for the text behind it, which is not what a commit records.
+func TestGate_ALinkIsNotVouchedFor(t *testing.T) {
+	s, r := toCodeReview(t)
+	if err := os.Symlink("a.txt", filepath.Join(r.Worktree, "alias.txt")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	s.approve() // the review hashes a.txt's text for alias.txt
+	var stop *StopError
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageCodeReview || !strings.Contains(stop.Reason, "does not vouch for alias.txt") {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+}
+
+// The worktree was switched to another branch: nothing is committed there.
+func TestOpenPR_WrongBranchStops(t *testing.T) {
+	s, r, _ := toPR(t)
+	s.write(prFile, "Retry the login once\n")
+	execruntest.Git(t, r.Worktree, "checkout", "-q", "-b", "elsewhere")
+	var stop *StopError
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageOpenPR || !strings.Contains(stop.Reason, "not on the run's branch") {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+}
+
+// A failed push, then a resume: the same work is committed again and pushed,
+// and one pull request is opened.
+func TestOpenPR_ResumeAfterAFailedPush(t *testing.T) {
+	s, r := toCodeReview(t)
+	execruntest.Git(t, r.Repo, "config", "user.name", "t")
+	execruntest.Git(t, r.Repo, "config", "user.email", "t@example.com")
+	s.approve()
+	s.call(true)
+	s.write(prFile, "Retry the login once\n")
+	var stop *StopError
+	if _, _, err := s.call(true); !errors.As(err, &stop) {
+		t.Fatalf("no remote: err %v", err)
+	}
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	execruntest.Git(t, t.TempDir(), "init", "-q", "--bare", bare)
+	execruntest.Git(t, r.Repo, "remote", "add", "origin", bare)
+	s.call(false) // resume: the text is asked for again
+	if _, r, err := s.call(true); err != nil || r.Stage != StageDone || len(s.forge.prs) != 1 {
+		t.Fatalf("after the resume: stage %q err %v prs %d", r.Stage, err, len(s.forge.prs))
+	}
+	if n := execruntest.Git(t, bare, "rev-list", "--count", r.Base+".."+r.Branch); n != "1" {
+		t.Errorf("%s commits were pushed, want 1", n)
 	}
 }

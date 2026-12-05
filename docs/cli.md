@@ -451,8 +451,10 @@ with what to fix. The stages so far:
    the approval does not count and the review opens again. `exec` then runs the
    checks once more on what you approved. A failure goes back to the agent, and
    the fixed work comes back to you.
-7. **Pull request.** The agent writes the title and description. `exec` commits
-   the approved work with that text, pushes the branch `exec/<run-id>`, and
+7. **Pull request.** The agent writes the title and description. `exec` makes
+   one commit of the approved work with that text, on top of the commit the run
+   started from. Commits the agent made along the way are not pushed, so the
+   pull request holds what you saw and nothing else. `exec` pushes it to the branch `exec/<run-id>`, and
    opens the pull request with the `gh` CLI. The branch goes to the
    repository's `remote.pushDefault`, else its only remote, else `origin`. It prints
    `DONE <address>`. Your repository's commit hooks run as usual. Work that
