@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="handcar">
+<rect width="64" height="64" rx="14" fill="#cb4b16"/>
+<g transform="translate(10.5 10.5) scale(.672)">
+<path d="M4 59H60" stroke="#fdf6e3" stroke-width="3"/>
+<rect x="8" y="37" width="48" height="6" rx="3" fill="#fdf6e3"/>
+<circle cx="19" cy="50" r="6.5" stroke="#fdf6e3" stroke-width="4"/>
+<circle cx="45" cy="50" r="6.5" stroke="#fdf6e3" stroke-width="4"/>
+<path d="M25 37L32 20L39 37" stroke="#fdf6e3" stroke-width="4"/>
+<path d="M11 26L53 14" stroke="#fdf6e3" stroke-width="4"/>
+<circle cx="11" cy="26" r="5" fill="#fdf6e3"/>
+<circle cx="53" cy="14" r="5" fill="#073642"/>
+</g>
+</svg>

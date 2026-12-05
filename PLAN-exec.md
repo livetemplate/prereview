@@ -241,10 +241,28 @@ they take turns until the change ships. "prereview" names only the second half.
   suggestions, questions, checks, the learning loop).
 - **What stays true:** local, no API key, no model call from the tool itself.
 
-A draft icon and landing-page hero exist outside this repository. The icon is a
-side-on handcar with two handles on one lever, blue for the agent and orange
-for the reviewer's mark, in the existing Solarized colours. The hero shows the
-review page, not an illustration.
+### Design artifacts
+
+Drafts, in `mockups/handcar/`. Static, not shipped; they use the shipped
+Solarized tokens and the bundled Geist and JetBrains Mono fonts.
+
+| File | What it is |
+|---|---|
+| [`icon.svg`](mockups/handcar/icon.svg), [`icon-on-dark.svg`](mockups/handcar/icon-on-dark.svg) | The mark: a side-on handcar with two handles on one lever, blue for the agent and orange for the reviewer's mark |
+| [`icon-tile-light.svg`](mockups/handcar/icon-tile-light.svg), [`icon-tile-dark.svg`](mockups/handcar/icon-tile-dark.svg), [`icon-tile-mark.svg`](mockups/handcar/icon-tile-mark.svg) | App-icon tiles |
+| [`icon-mono.svg`](mockups/handcar/icon-mono.svg) | One colour, takes `currentColor` |
+| [`icon-sheet.html`](mockups/handcar/icon-sheet.html) | Tiles, size ramp from 96 px to 16 px, and the wordmark |
+| [`hero-light.html`](mockups/handcar/hero-light.html), [`hero-dark.html`](mockups/handcar/hero-dark.html) | Landing-page hero. The hero image is the review page: a diff, the reviewer's queued comment, the agent's reply, and the hand-off and approve buttons |
+
+![Handcar icon sheet](mockups/handcar/icon-sheet.png)
+
+![Landing-page hero, light](mockups/handcar/hero-light.png)
+
+![Landing-page hero, dark](mockups/handcar/hero-dark.png)
+
+The agent's reply, the goal line in the hero's footer and the example prompt
+are sample copy. At 16 px the two handles are barely visible; the favicon may
+need a simplified cut.
 
 ### Name check (December 2026)
 

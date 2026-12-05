@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="handcar">
+<g>
+<path d="M4 59H60" stroke="currentColor" stroke-width="3"/>
+<rect x="8" y="37" width="48" height="6" rx="3" fill="currentColor"/>
+<circle cx="19" cy="50" r="6.5" stroke="currentColor" stroke-width="4"/>
+<circle cx="45" cy="50" r="6.5" stroke="currentColor" stroke-width="4"/>
+<path d="M25 37L32 20L39 37" stroke="currentColor" stroke-width="4"/>
+<path d="M11 26L53 14" stroke="currentColor" stroke-width="4"/>
+<circle cx="11" cy="26" r="5" fill="currentColor"/>
+<circle cx="53" cy="14" r="5" fill="currentColor"/>
+</g>
+</svg>
