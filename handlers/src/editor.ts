@@ -774,6 +774,19 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   let menuTarget: Target | null = null;
 
   let menuOpen = false; // spares a scan of the host on every key and tap
+  // Where the open menu sits. The menu is server markup, hidden in the
+  // template, so every render closes it; sync() puts it back from this.
+  let menuPlace = { sheet: false, left: "", top: "", bottom: "" };
+
+  function placeMenu(): void {
+    const m = menu();
+    if (!m || !menuOpen) return;
+    m.hidden = false;
+    m.classList.toggle("is-sheet", menuPlace.sheet);
+    m.style.left = menuPlace.left;
+    m.style.top = menuPlace.top;
+    m.style.bottom = menuPlace.bottom;
+  }
 
   function hideMenu(): void {
     if (!menuOpen) return;
@@ -792,11 +805,9 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     const m = menu();
     if (!m || !commentButton) return commentOn(buttonTarget);
     menuTarget = buttonTarget;
-    m.style.left = m.style.top = "";
-    m.style.bottom = commentButton.style.bottom;
-    m.classList.add("is-sheet");
-    m.hidden = false;
+    menuPlace = { sheet: true, left: "", top: "", bottom: commentButton.style.bottom };
     menuOpen = true;
+    placeMenu();
     hideCommentButton();
   }
 
@@ -809,10 +820,15 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     if (!menuTarget) return;
     e.preventDefault();
     const box = host.getBoundingClientRect();
-    m.hidden = false;
+    m.hidden = false; // shown first: its width is measured below
     menuOpen = true;
-    m.style.left = `${Math.min(e.clientX - box.left, box.width - m.offsetWidth - 4)}px`;
-    m.style.top = `${e.clientY - box.top}px`;
+    menuPlace = {
+      sheet: false,
+      left: `${Math.min(e.clientX - box.left, box.width - m.offsetWidth - 4)}px`,
+      top: `${e.clientY - box.top}px`,
+      bottom: "",
+    };
+    placeMenu();
   }
 
   function onMenuPointerDown(e: Event): void {
@@ -921,6 +937,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       // The comment box closed (Esc, or Save): the caret goes back to where the
       // reviewer was writing.
       // Only a comment started from here has a caret to give back.
+      placeMenu();
       const box = returnTo ? host.querySelector<HTMLElement>(".edit-cards .composer") : null;
       const open = !!box;
       const closed = composerOpen && !open;
