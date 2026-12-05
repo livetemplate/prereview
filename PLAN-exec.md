@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 1 — from a prompt to an open pull request
 
-State: `Done: Phases 1 to 3. Next: Phase 4, the code review, the pull request and notifications.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 to 4, except Phase 4's dogfood criterion. Next: use it on a real change, then Phase 5, headless.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 `prereview exec` takes a prompt or an issue link and drives an agent to an open
 pull request. It stops only where the reviewer's judgment is needed: the goal,
@@ -273,7 +273,7 @@ reviewer sees what will be run on their machine before they approve.
 - A notification carries the stage, a one-line summary and the run id. It carries
   the review link only when the review address is private: `127.0.0.1` or a
   tailnet address. For a public address the message names the run, and
-  `prereview exec list` prints the link.
+  `prereview links` prints the link.
   alternative: always send the link, or never send it.
   because: the link holds the access token and the webhook is another party's
   server. A private address answers nobody else, so one tap from the phone is safe.
@@ -286,7 +286,7 @@ reviewer sees what will be run on their machine before they approve.
 | `docs/cli.md` | The `exec` verb, its flags and the three subcommands |
 | `exec_cmd.go` | Flags, `list`, `abandon`, `resume`; the terminal lines shown above |
 | `internal/execrun/run.go` | The stage machine and `exec.json`; a transition is written before it is acted on |
-| `internal/execrun/actions.go` | What each stage does, given `Deps` (the agent, the code host, the notifier) |
+| `internal/execrun/actions.go`, `build.go`, `ship.go` | What each stage does, given `Deps` (the agent, the code host, the notifier) |
 | `internal/execrun/worktree.go` | Create the worktree and branch; record the base commit |
 | `internal/flock/flock.go` | `TryLock`: one process per run, without waiting |
 | `internal/execrun/goal.go` | Parse the three parts, find the checks, validate, hash |
@@ -295,7 +295,7 @@ reviewer sees what will be run on their machine before they approve.
 | `internal/execrun/agent_claude.go` new? | The Claude Code starter |
 | `skill/SKILL.md`, `skill/clients/body.md` | The `exec` loop for a session agent: do the `DO` task, run `exec next` |
 | `internal/execrun/forge.go` | The code host interface and the `gh` implementation |
-| `internal/execrun/notify.go` new? | The notifier interface, webhook and terminal |
+| `internal/execrun/notify.go` | The notifier interface, webhook and terminal |
 | `internal/execrun/prompts/*.md` | The prompts for the goal draft, the plan draft and a comment batch |
 | `e2e/e2e_exec_test.go` | One browser test per stop |
 | `docs/security.md` | What `exec` runs unattended, and what a notification sends off the machine |
@@ -326,14 +326,15 @@ type Reviews interface {
     State(store string) (ReviewState, error)                   // open, ended, approved
 }
 
-// Forge is the code host. Milestone 1 needs two calls.
+// Forge is the code host. Milestone 1 needs two calls. OpenPR returns the
+// existing pull request when the branch already has one.
 type Forge interface {
     Issue(ctx context.Context, url string) (title, body string, err error)
     OpenPR(ctx context.Context, dir, branch, title, body string) (url string, err error)
 }
 
 type Notifier interface{ Notify(ctx context.Context, n Notice) error }
-type Notice struct{ Run, Stage, Summary, URL string }   // JSON body of the webhook POST; URL empty for a public address
+type Notice struct{ Run, Stage, Summary, URL, Text string }   // JSON body of the webhook POST; URL empty for a public review address
 ```
 
 Stages, in order: `input`, `goal-draft`, `goal-review`, `plan-draft`,
@@ -450,20 +451,31 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - `abandon` stops the review the run was waiting at, with the same owner check `--replace` uses.
   - A8 is still not tried in a real session.
 
-### Phase 4 — the code review, the pull request and notifications
+### Phase 4 — the code review, the pull request and notifications (done, one criterion open)
 
-- **Audit:** A7.
-- **Build:** code review with `--base`, one build task per comment batch, commit, push, `OpenPR`, `--notify`.
+- **Audit:** A7 does not arise in a session: the agent works the review itself, and no `exec` process holds it. It belongs to Phase 5.
+- **Build:** code review with `--base`, the agent answering comments in it, a last check of the approved work, commit, push, `OpenPR`, `--notify`.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestGate_CodeReviewUsesRecordedBase`: an agent commit does not empty the diff
-  - [ ] `TestGate_BatchBecomesBuildTask`: the task's goal is the original plus "every open review comment is marked done"
-  - [ ] `TestNotifyWebhook_Body`: stage, summary and run id; no code and no comment text
-  - [ ] `TestNotify_LinkOnlyForPrivateAddress`: a `127.0.0.1` or tailnet address gets the link, a public one gets none
-  - [ ] `TestForgeGH_OpenPR` against a fake `gh`
-  - [ ] `TestE2E_ExecCodeReview`: comment, batch runs, **Approve and end**, the fake forge receives one pull request
+  - [x] `/simplify` (one review across the four angles; findings applied, see Learn)
+  - [x] `TestGate_CodeReviewUsesRecordedBase`: an agent commit does not empty the diff
+  - [x] `TestGate_CodeReviewTaskKeepsTheGoal`: the review task names the goal and tells the agent the approval covers only what the page shows (was `TestGate_BatchBecomesGoalRun`; see Learn)
+  - [x] `TestGate_CodeApproval`: unapproved, edited after approval, and approved-but-failing work all stay out of the pull request
+  - [x] `TestOpenPR_CommitsPushesAndOpens`, `TestOpenPR_ChangedWorkGoesBackToReview`, `TestOpenPR_NoRemoteStops`, `TestOpenPR_ReviewStoreIsNotWork`
+  - [x] `TestNotifyWebhook_Body`: stage, summary and run id; no code and no comment text
+  - [x] `TestNotify_LinkOnlyForPrivateAddress`: a `127.0.0.1` or tailnet address gets the link, a public one gets none
+  - [x] `TestForgeGH_OpenPR` against a fake `gh`
+  - [x] `TestE2E_ExecCodeReview`: comment, the agent answers, refresh, **Approve and end**, the fake `gh` receives one pull request for the pushed branch
   - [ ] This repository's next change is made with `prereview exec --agent`, start to pull request
 - **Learn:**
+  - In a session there is no separate build task per comment batch: the agent is in the review and answers each comment there. Batches become goal runs only headless (Phase 5), so the criterion was renamed.
+  - The checks run again after the code is approved, on exactly the approved files, because answering comments changes the work. A failure sends it to the agent and then back to the reviewer.
+  - The agent writes only the pull request's text (`pr.md`). `exec` commits, pushes and opens it, so what is pushed is what was approved.
+  - The browser test found the code review's own store in the worktree, counted as work and about to be committed. A run's reviews now keep their store in the run's folder (`--out`), and a store folder is never work.
+  - The webhook body has a fifth field, `text`: the notice as one line, which a chat webhook shows.
+  - A pause sends "The run is paused and needs you." without its reason, since a reason can hold a check's output.
+  - `/simplify` findings applied: the "private address" rule is `netaddr.PrivateHost`, shared; one list of the run's changed files, which reads non-ASCII names correctly (they had dropped out of the approval); a file deleted after approval stops the run; the work is checked against the approval again after the commit, since a commit hook can rewrite files (`TestOpenPR_HookRewriteGoesBackToReview`); the branch goes to the repository's push default, else its only remote, else `origin`.
+  - A notice that cannot carry the link says to run `prereview links`, which prints the links of every running review. The decision above said `prereview exec list`; `links` is the command that has them.
+  - For Phase 5: headless, nobody is in the review to answer comments, and a stop with no review (a refused commit, a failed push) notifies no one. `exec` must watch the review itself and turn each batch of comments into a goal run, and `Machine.Drive` needs a hook that notifies on every stop.
 
 ### Phase 5 — headless, on Claude Code
 

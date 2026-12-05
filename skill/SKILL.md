@@ -875,6 +875,13 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
   If you reach one of the goal's "Stop and ask when" conditions, stop and run
   `prereview exec pause <run-id> --reason "<which condition, and what you
   tried>"`. Do not work around it.
+- **The code review** is an ordinary review of your work: answer each comment
+  in the worktree and mark it done. The reviewer's approval counts only for
+  what their page shows, so after your last edit tell them to refresh before
+  they approve.
+- **The pull request task** asks only for its title and description. prereview
+  commits, pushes and opens it, and prints `DONE` with its address: give that
+  to the user. Do not commit, push or open a pull request yourself.
 - **`STOP`** means the user must act before the run can go on. Tell them what it
   says, and do nothing more on the run until they answer.
 - **The run's files are outside the repository**: the worktree, and the goal and

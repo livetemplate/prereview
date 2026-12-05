@@ -26,6 +26,9 @@ type Deps struct {
 	Agent   Agent
 	Forge   Forge
 	Reviews Reviews
+	// Notifier tells the reviewer at each stop. Nil sends nothing; the stop is
+	// printed at the terminal either way.
+	Notifier Notifier
 	// Next is true for `prereview exec next`: the calling agent says it has
 	// finished the task it was handed.
 	Next bool
@@ -39,6 +42,7 @@ const (
 	inputFile = "input.md"
 	goalFile  = "goal.md"
 	planFile  = "plan.md"
+	prFile    = "pr.md"
 	// checksQuestion starts the id of the question that shows the reviewer
 	// which commands exec will run; runNothing is its second option.
 	checksQuestion = "exec-checks-"
@@ -55,6 +59,8 @@ func Actions(d Deps) map[Stage]Action {
 		StagePlanReview: d.planReview,
 		StageBuild:      d.build,
 		StageCheck:      d.check,
+		StageCodeReview: d.codeReview,
+		StageOpenPR:     d.openPR,
 		StagePaused:     d.paused,
 	}
 }
@@ -247,18 +253,31 @@ func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *r
 	if err != nil {
 		return "", err
 	}
-	reopen := " `prereview exec resume --agent " + r.ID + "` opens the review again."
-	if out.State != ReviewApproved {
-		return "", &StopError{Reason: "The reviewer ended the review of " + what + " without approving it. Ask them what should change." + reopen}
-	}
 	data, err := os.ReadFile(file)
 	if err != nil {
 		return "", err
 	}
-	if out.Files[filepath.Base(file)] != hashBytes(data) {
-		return "", &StopError{Reason: "The review does not vouch for " + filepath.Base(file) + " as it is now: it changed after the reviewer last saw it. They must look at it again." + reopen}
+	if err := approved(r, out, what, map[string]string{filepath.Base(file): hashBytes(data)}); err != nil {
+		return "", err
 	}
 	return string(data), nil
+}
+
+// approved returns nil when the reviewer approved, and the review vouches for
+// every file in current (path to content hash) as it is now. It also holds the
+// other way round: a file the review vouched for must still be that file.
+// Anything else stops the run with what to tell the reviewer.
+func approved(r *Run, out ReviewOutcome, what string, current map[string]string) error {
+	reopen := " `prereview exec resume --agent " + r.ID + "` opens the review again."
+	if out.State != ReviewApproved {
+		return &StopError{Reason: "The reviewer ended the review of " + what + " without approving it. Ask them what should change." + reopen}
+	}
+	for file, hash := range current {
+		if out.Files[file] != hash {
+			return &StopError{Reason: "The review does not vouch for " + file + " as it is now: it changed after the reviewer last saw it. They must look at it again." + reopen}
+		}
+	}
+	return nil
 }
 
 // review stops the run at a review, and returns how the reviewer ended it.
@@ -286,6 +305,7 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 			r.AskedQuestion = ask.ID
 		}
 		d.printLinks(rv)
+		d.notifyReview(ctx, r, rv)
 	}
 	data["Link"], data["Store"] = r.ReviewLink, r.ReviewStore
 	if err := d.do(ctx, r, prompt(promptName, data)); err != nil {
@@ -296,6 +316,15 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 		err = &StopError{Reason: "The review is still open. Keep working it until its end event, then run `prereview exec next " + r.ID + "`."}
 	}
 	return out, err
+}
+
+// reviewSummary is what a notification says for each review a run stops at.
+// It names the stop and nothing from the work.
+var reviewSummary = map[Stage]string{
+	StageGoalReview: "The goal is ready for your review.",
+	StagePlanReview: "The plan is ready for your review.",
+	StageCodeReview: "The code is ready for your review.",
+	StagePaused:     "The run is paused and needs you.",
 }
 
 // printLinks prints a review's links the way a review prints them at launch.

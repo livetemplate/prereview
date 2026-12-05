@@ -178,10 +178,12 @@ type driveMode struct{ agent, next bool }
 func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if r, err := store.Load(id); err != nil {
+	saved, err := store.Load(id)
+	if err != nil {
 		return err
-	} else if r.Stage.Closed() {
-		fmt.Fprintf(stdout, "RUN    %s   %s; nothing to continue\n", r.ID, r.Stage)
+	}
+	if saved.Stage.Closed() {
+		fmt.Fprintf(stdout, "RUN    %s   %s; nothing to continue\n", saved.ID, saved.Stage)
 		return nil
 	}
 	bin, err := os.Executable()
@@ -189,6 +191,9 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 		return err
 	}
 	deps := execrun.Deps{Store: store, Out: stdout, Forge: execrun.GH{}, Reviews: execrun.BinReviews{Bin: bin}, Next: mode.next}
+	if saved.Notify != "" {
+		deps.Notifier = execrun.Webhook{URL: saved.Notify}
+	}
 	if mode.agent {
 		deps.Agent = execrun.Session{Out: stdout}
 	}
@@ -233,6 +238,9 @@ func execList(store execrun.Store, args []string, stdout io.Writer) error {
 			stage = "paused at " + string(r.PausedAt)
 		}
 		fmt.Fprintf(stdout, "%s  %-22s  %s  %s\n", r.ID, stage, r.UpdatedAt.Local().Format("2006-01-02 15:04"), oneLine(r.Input, 60))
+		if r.PR != "" {
+			fmt.Fprintf(stdout, "        %s\n", r.PR)
+		}
 	}
 	return nil
 }

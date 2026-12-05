@@ -33,7 +33,11 @@ func toBuild(t *testing.T, goal string) (*session, *Run) {
 
 func work(t *testing.T, r *Run, name, text string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(r.Worktree, name), []byte(text), 0o644); err != nil {
+	path := filepath.Join(r.Worktree, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

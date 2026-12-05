@@ -41,6 +41,7 @@ type execRun struct {
 	env    []string
 	repo   string
 	runs   string // the folder the runs are kept in
+	goal   string // what the "agent" writes when asked for the goal
 	id     string
 	ctx    context.Context
 }
@@ -49,7 +50,7 @@ func newExecRun(t *testing.T) *execRun {
 	t.Helper()
 	chromium := findChromium(t)
 	repo := execruntest.GitRepo(t)
-	e := &execRun{t: t, binary: prereviewBinary(t), env: prefsIsolatedEnv(repo), repo: repo, runs: filepath.Join(libraryDirFor(repo), "runs")}
+	e := &execRun{t: t, binary: prereviewBinary(t), env: prefsIsolatedEnv(repo), repo: repo, goal: execGoal, runs: filepath.Join(libraryDirFor(repo), "runs")}
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.ExecPath(chromium), chromedp.Flag("headless", true), chromedp.Flag("disable-gpu", true),
 		chromedp.Flag("no-sandbox", true), chromedp.WindowSize(1200, 800))...)
@@ -146,7 +147,7 @@ func (e *execRun) start(args ...string) string {
 	if !strings.Contains(out, "DO     goal-draft") {
 		e.t.Fatalf("no goal-draft task:\n%s", out)
 	}
-	if err := os.WriteFile(filepath.Join(e.runs, e.id, "goal.md"), []byte(execGoal), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(e.runs, e.id, "goal.md"), []byte(e.goal), 0o600); err != nil {
 		e.t.Fatal(err)
 	}
 	out = e.exec("next", e.id)
@@ -259,5 +260,118 @@ func TestE2E_ExecPaused(t *testing.T) {
 	}
 	if r := e.listed(); r.Stage != execrun.StageBuild || r.PausedReason != "" {
 		t.Errorf("run = %+v", r)
+	}
+}
+
+// TestE2E_ExecCodeReview: a run from a prompt to a pull request. The agent
+// builds; the reviewer comments on the work; the agent answers the comment;
+// the reviewer refreshes and approves; exec checks the approved work, commits
+// it, pushes the branch and opens one pull request.
+func TestE2E_ExecCodeReview(t *testing.T) {
+	e := newExecRun(t)
+	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- `a.txt` stays as it is.\n"
+
+	// A remote to push to, an identity to commit with, and a gh that records
+	// what it is asked instead of calling GitHub.
+	tools := t.TempDir()
+	bare := filepath.Join(tools, "origin.git")
+	runCmd(t, tools, "git", "init", "-q", "--bare", bare)
+	runCmd(t, e.repo, "git", "remote", "add", "origin", bare)
+	runCmd(t, e.repo, "git", "config", "user.name", "t")
+	runCmd(t, e.repo, "git", "config", "user.email", "t@example.com")
+	gh := "#!/bin/sh\necho \"$*\" >> \"" + filepath.Join(tools, "gh-calls") + "\"\n" +
+		"if [ \"$2\" = create ]; then cat > /dev/null; echo https://github.com/acme/app/pull/431; else exit 1; fi\n"
+	if err := os.WriteFile(filepath.Join(tools, "gh"), []byte(gh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	// Goal approved; the agent builds, and the checks pass.
+	out := e.start("--no-plan", "--repo", e.repo, "retry the login once")
+	p, diag := e.review(out, "goal-review.log")
+	e.open(p, checksCard, diag)
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     build") || !strings.Contains(out, "a change to these pauses the run: a.txt") {
+		t.Fatalf("build not handed out:\n%s", out)
+	}
+	r := e.listed()
+	mustWrite(t, r.Worktree, "done.txt", "ok\n")
+	mustWrite(t, r.Worktree, "login.go", "package login\n\nfunc Login() {}\n")
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "CHECK  test -f done.txt   ok") || !strings.Contains(out, "DO     code-review") {
+		t.Fatalf("code review not opened:\n%s", out)
+	}
+
+	// The reviewer sees the work and comments on it.
+	p, diag = e.review(out, "code-review.log")
+	e.open(p, `#files-drawer button.file-btn`, diag)
+	p.clickFile("login.go")
+	addLineComment(t, p, 0, 3, "retry once before giving up")
+
+	// The agent answers the comment the way the skill says, then says so.
+	agent := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command(e.binary, args...)
+		cmd.Env = e.env
+		b, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("prereview %v: %v\n%s%s", args, err, b, diag())
+		}
+		return string(b)
+	}
+	var comments []struct {
+		ID string `json:"id"`
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for len(comments) == 0 {
+		if err := json.Unmarshal([]byte(agent("comments", "--out", p.store, "--json")), &comments); err != nil {
+			t.Fatalf("comments: %v", err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the comment never reached the agent%s", diag())
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	agent("status", "--out", p.store, "working", "Adding the retry")
+	mustWrite(t, r.Worktree, "login.go", "package login\n\nfunc Login() { retry() }\n\nfunc retry() {}\n")
+	agent("done", "--out", p.store, comments[0].ID)
+	agent("status", "--out", p.store, "done", "Login retries once")
+
+	// The reviewer refreshes to see the change, and approves what they see.
+	ctx, cancel := within(p, 30*time.Second)
+	defer cancel()
+	if err := chromedp.Run(ctx,
+		chromedp.WaitVisible(`button[name='refreshDiff']`, chromedp.ByQuery),
+		chromedp.Click(`button[name='refreshDiff']`, chromedp.ByQuery),
+		chromedp.WaitNotPresent(`button[name='refreshDiff']`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("refresh to see the agent's change: %v%s", err, diag())
+	}
+	if ended := e.end(p, "approveAndEnd", execrun.ReviewApproved, diag); ended.Files["login.go"] == "" {
+		t.Fatalf("the approval names no login.go: %v%s", ended.Files, diag())
+	}
+
+	// exec checks the approved work again and asks for the pull request's text.
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "CODE   approved") || !strings.Contains(out, "CHECK  test -f done.txt   ok") || !strings.Contains(out, "DO     open-pr") {
+		t.Fatalf("after the code approval:\n%s%s", out, diag())
+	}
+	mustWrite(t, filepath.Join(e.runs, e.id), "pr.md", "Retry the login once\n\nA failed login now retries.\n")
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "DONE   https://github.com/acme/app/pull/431") {
+		t.Fatalf("no pull request:\n%s", out)
+	}
+
+	// One pull request, for the pushed branch that holds the approved work.
+	calls, _ := os.ReadFile(filepath.Join(tools, "gh-calls"))
+	if n := strings.Count(string(calls), "pr create"); n != 1 || !strings.Contains(string(calls), "--head exec/"+e.id+" --title Retry the login once") {
+		t.Errorf("gh was called %d time(s): %q", n, calls)
+	}
+	pushed, err := exec.Command("git", "-C", bare, "show", "exec/"+e.id+":login.go").Output()
+	if err != nil || !strings.Contains(string(pushed), "retry()") {
+		t.Errorf("the pushed branch does not hold the approved work: %q, %v", pushed, err)
+	}
+	if got := e.listed(); got.Stage != execrun.StageDone || got.PR == "" {
+		t.Errorf("run = %+v", got)
 	}
 }

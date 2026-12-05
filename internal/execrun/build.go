@@ -58,6 +58,8 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 	if !(r.Handed && d.Next) {
 		// A request left over from an earlier round does not pause this one.
 		d.Store.takePauseRequest(r.ID)
+		// The agent is about to change the work: what was approved no longer stands.
+		r.CodeApproved = nil
 	}
 	if err := d.do(ctx, r, prompt("build", data)); err != nil {
 		return "", err
@@ -103,6 +105,10 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 	switch {
 	case len(failures) == 0:
 		r.SendBacks = 0
+		if r.CodeApproved != nil {
+			// The reviewer approved this code and it still passes: on to the pull request.
+			return StageOpenPR, nil
+		}
 		return StageCodeReview, nil
 	case r.SendBacks < maxSendBacks:
 		// A failing check is work the agent can do: once, without the reviewer.
@@ -241,7 +247,7 @@ func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
 		ask = &q
 	}
 	// Any end of the review will do: the answer, not an approval, decides.
-	if _, err := d.review(ctx, r, OpenRequest{Target: r.Worktree, Base: r.Base}, ask, "paused", map[string]string{"Reason": r.PausedReason}); err != nil {
+	if _, err := d.review(ctx, r, d.workReview(r), ask, "paused", map[string]string{"Reason": r.PausedReason}); err != nil {
 		return "", err
 	}
 	picked, typed, err := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion)
@@ -288,18 +294,19 @@ func pausedQuestionFor(id, file, reason string) review.QuestionSet {
 // anchorFile is a file in the review of the work so far to put the pause
 // question on: the first one the run changed, or any file when it changed none.
 func anchorFile(ctx context.Context, r *Run) (string, error) {
-	for _, args := range [][]string{
-		{"diff", "--name-only", r.Base},
-		{"ls-files", "--others", "--exclude-standard"},
-		{"ls-files"},
-	} {
-		out, err := git(ctx, r.Worktree, args...)
-		if err != nil {
-			return "", err
-		}
-		if first, _, _ := strings.Cut(out, "\n"); first != "" {
-			return first, nil
-		}
+	changed, err := changedFiles(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	if len(changed) > 0 {
+		return changed[0], nil
+	}
+	out, err := git(ctx, r.Worktree, "-c", "core.quotepath=off", "ls-files")
+	if err != nil {
+		return "", err
+	}
+	if first, _, _ := strings.Cut(out, "\n"); first != "" {
+		return first, nil
 	}
 	return "", errors.New("the worktree has no file to review")
 }

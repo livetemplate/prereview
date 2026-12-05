@@ -1,0 +1,391 @@
+package execrun
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+)
+
+// toCodeReview takes a session to the open code review, with the work done and
+// the checks passing.
+func toCodeReview(t *testing.T) (*session, *Run) {
+	t.Helper()
+	s, r := toBuild(t, buildGoal)
+	work(t, r, "done.txt", "ok\n")
+	work(t, r, "login.go", "package login\n")
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || !strings.Contains(out, "DO     code-review") {
+		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
+	}
+	return s, r
+}
+
+// origin gives the run's repository a remote to push to, and returns it.
+func origin(t *testing.T, r *Run) string {
+	t.Helper()
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	execruntest.Git(t, t.TempDir(), "init", "-q", "--bare", bare)
+	execruntest.Git(t, r.Repo, "remote", "add", "origin", bare)
+	// The worktree commits as the reviewer would; give the test an identity.
+	execruntest.Git(t, r.Repo, "config", "user.name", "t")
+	execruntest.Git(t, r.Repo, "config", "user.email", "t@example.com")
+	return bare
+}
+
+// TestGate_CodeReviewUsesRecordedBase: the code review diffs against the
+// commit the run started from, so a commit by the agent does not empty it.
+func TestGate_CodeReviewUsesRecordedBase(t *testing.T) {
+	s, r := toBuild(t, buildGoal)
+	work(t, r, "done.txt", "ok\n")
+	execruntest.Git(t, r.Worktree, "add", "-A")
+	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "the agent committed")
+	if _, r, _ = s.call(true); r.Stage != StageCodeReview {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	if base := s.reviews.bases[len(s.reviews.bases)-1]; base == "" || base != r.Base {
+		t.Errorf("code review base = %q, want the run's base %q", base, r.Base)
+	}
+	// The committed work still counts as the run's work.
+	if w, _ := workHashes(context.Background(), r); w["done.txt"] == "" {
+		t.Errorf("work after a commit = %v", w)
+	}
+}
+
+// TestGate_CodeReviewTaskKeepsTheGoal: the agent works the reviewer's comments
+// in the review, against the same goal, and is told the approval counts only
+// for what the reviewer's page shows.
+func TestGate_CodeReviewTaskKeepsTheGoal(t *testing.T) {
+	s, r := toCodeReview(t)
+	out, _, _ := s.call(false)
+	for _, want := range []string{filepath.Join(s.store.Dir(s.id), goalFile), r.Worktree, "mark each comment done", "refresh before they approve"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+}
+
+// Approval covers what the reviewer saw. Work that changed since stops the
+// run; approved work is checked once more, and a failing check sends it back
+// to the agent and then to the reviewer again.
+func TestGate_CodeApproval(t *testing.T) {
+	s, r := toCodeReview(t)
+	var stop *StopError
+
+	s.reviews.state = ReviewEndedUnapproved
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageCodeReview || !strings.Contains(stop.Reason, "without approving") {
+		t.Fatalf("unapproved: stage %q err %v", r.Stage, err)
+	}
+
+	s.call(false) // the review opens again
+	s.approve()
+	work(t, r, "login.go", "package login\n\nfunc Backdoor() {}\n")
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageCodeReview || !strings.Contains(stop.Reason, "does not vouch for login.go") {
+		t.Fatalf("edited after approval: stage %q err %v", r.Stage, err)
+	}
+
+	// Approved as it is now, but the agent's last change broke a check: back
+	// to the agent, and the approval is gone.
+	s.call(false)
+	os.Remove(filepath.Join(r.Worktree, "done.txt"))
+	s.approve()
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageBuild || r.CodeApproved != nil || !strings.Contains(out, "CODE   approved") || !strings.Contains(out, "CHECK  test -f done.txt   FAILED") {
+		t.Fatalf("approved but failing: %+v err %v\n%s", r, err, out)
+	}
+	work(t, r, "done.txt", "ok\n")
+	if _, r, _ = s.call(true); r.Stage != StageCodeReview {
+		t.Fatalf("fixed work must be reviewed again; stage %q", r.Stage)
+	}
+}
+
+// toPR takes a session to the pull request text being asked for.
+func toPR(t *testing.T) (*session, *Run, string) {
+	t.Helper()
+	s, r := toCodeReview(t)
+	bare := origin(t, r)
+	s.approve()
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "DO     open-pr") || !strings.Contains(out, "CHECK  test -f done.txt   ok") {
+		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
+	}
+	return s, r, bare
+}
+
+// The approved work is committed with the agent's text, pushed, and a pull
+// request is opened: once.
+func TestOpenPR_CommitsPushesAndOpens(t *testing.T) {
+	s, r, bare := toPR(t)
+
+	if out, r, _ := s.call(true); r.Stage != StageOpenPR || !strings.Contains(out, "There is no pull request text") {
+		t.Fatalf("no text: stage %q\n%s", r.Stage, out)
+	}
+	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n\nChecked with `test -f done.txt`.\n")
+	out, r, err := s.call(true)
+	if err != nil || r.Stage != StageDone || r.PR != "https://github.com/acme/app/pull/431" || !strings.Contains(out, "DONE   https://github.com/acme/app/pull/431") {
+		t.Fatalf("open: %+v err %v\n%s", r, err, out)
+	}
+	if len(s.forge.prs) != 1 || s.forge.prs[0] != r.Branch+"\x00Retry the login once\x00A failed refresh now retries.\n\nChecked with `test -f done.txt`." {
+		t.Errorf("pull requests = %q", s.forge.prs)
+	}
+	// The branch on the remote holds the work, committed under the title.
+	if subject := execruntest.Git(t, bare, "log", "-1", "--format=%s", r.Branch); subject != "Retry the login once" {
+		t.Errorf("pushed commit = %q", subject)
+	}
+	if files := execruntest.Git(t, bare, "ls-tree", "--name-only", r.Branch); !strings.Contains(files, "login.go") || !strings.Contains(files, "done.txt") {
+		t.Errorf("pushed files = %q", files)
+	}
+	// The reviewer's checkout is where it was.
+	if branch := execruntest.Git(t, r.Repo, "rev-parse", "--abbrev-ref", "HEAD"); branch != "main" {
+		t.Errorf("the checkout moved to %q", branch)
+	}
+	// The reviewer was told at each stop, and never sent the work itself.
+	var stages []Stage
+	for _, n := range s.notes.notices {
+		stages = append(stages, n.Stage)
+		if strings.Contains(n.Summary+n.Text, "login") || strings.Contains(n.Summary+n.Text, "done.txt") {
+			t.Errorf("a notice carries the work: %+v", n)
+		}
+	}
+	if len(stages) != 3 || stages[0] != StageGoalReview || stages[1] != StageCodeReview || stages[2] != StageOpenPR {
+		t.Errorf("notified at %v", stages)
+	}
+	if last := s.notes.notices[2]; last.URL != r.PR {
+		t.Errorf("the last notice does not carry the pull request: %+v", last)
+	}
+}
+
+// Work changed after the approval is not pushed: it goes back to the reviewer.
+func TestOpenPR_ChangedWorkGoesBackToReview(t *testing.T) {
+	s, r, bare := toPR(t)
+	s.write(prFile, "Retry the login once\n")
+	work(t, r, "login.go", "package login\n\nfunc Late() {}\n")
+	_, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || r.CodeApproved != nil || len(s.forge.prs) != 0 {
+		t.Fatalf("stage %q err %v prs %d", r.Stage, err, len(s.forge.prs))
+	}
+	if out := execruntest.Git(t, bare, "branch", "--list", r.Branch); out != "" {
+		t.Errorf("the branch was pushed: %q", out)
+	}
+}
+
+// With nowhere to push, the run stops with the work committed and says so.
+func TestOpenPR_NoRemoteStops(t *testing.T) {
+	s, r := toCodeReview(t)
+	execruntest.Git(t, r.Repo, "config", "user.name", "t")
+	execruntest.Git(t, r.Repo, "config", "user.email", "t@example.com")
+	s.approve()
+	s.call(true)
+	s.write(prFile, "Retry the login once\n")
+	_, r, err := s.call(true)
+	var stop *StopError
+	if !errors.As(err, &stop) || r.Stage != StageOpenPR || !strings.Contains(stop.Reason, "could not be pushed") {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+	if subject := execruntest.Git(t, r.Worktree, "log", "-1", "--format=%s"); subject != "Retry the login once" {
+		t.Errorf("the work was not committed: %q", subject)
+	}
+}
+
+// TestNotifyWebhook_Body: the webhook gets the stage, a summary and the run's
+// id as JSON, with a one-line text for chat tools, and nothing from the work.
+func TestNotifyWebhook_Body(t *testing.T) {
+	var got map[string]string
+	var contentType string
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, req *http.Request) {
+		contentType = req.Header.Get("Content-Type")
+		body, _ := io.ReadAll(req.Body)
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Errorf("body %q: %v", body, err)
+		}
+	}))
+	defer srv.Close()
+	d := Deps{Out: io.Discard, Notifier: Webhook{URL: srv.URL}}
+	d.notifyReview(context.Background(), &Run{ID: "r-7f3a", Stage: StageCodeReview}, Review{Ready: "http://127.0.0.1:4100/?token=abc"})
+	want := map[string]string{
+		"run": "r-7f3a", "stage": "code-review", "summary": "The code is ready for your review.",
+		"url":  "http://127.0.0.1:4100/?token=abc",
+		"text": "prereview r-7f3a: The code is ready for your review. http://127.0.0.1:4100/?token=abc",
+	}
+	if contentType != "application/json" || len(got) != len(want) {
+		t.Fatalf("content type %q, body %v", contentType, got)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+
+	// A webhook that fails is said, and does not stop the run.
+	var out strings.Builder
+	down := Deps{Out: &out, Notifier: Webhook{URL: "http://127.0.0.1:1/"}}
+	down.notify(context.Background(), &Run{ID: "r-1"}, "x", "", "")
+	if !strings.Contains(out.String(), "NOTE   the notification was not sent") {
+		t.Errorf("printed %q", out.String())
+	}
+}
+
+// TestNotify_LinkOnlyForPrivateAddress: a review's link holds its token, so it
+// leaves the machine only when the address answers nobody else.
+func TestNotify_LinkOnlyForPrivateAddress(t *testing.T) {
+	for link, private := range map[string]bool{
+		"http://127.0.0.1:4100/?token=t":                true,
+		"http://localhost:4100/?token=t":                true,
+		"http://[::1]:4100/?token=t":                    true,
+		"http://100.123.67.113:4100/?token=t":           true,
+		"http://devbox.tail262784.ts.net:4100/?token=t": true,
+		"http://192.168.1.20:4100/?token=t":             false, // a shared network
+		"http://203.0.113.9:4100/?token=t":              false,
+		"https://vm.exe.xyz:4799/?token=t":              false,
+		"http://100.63.255.255:4100/?token=t":           false, // just outside the tailnet range
+		"http://evil.example/?x=.ts.net":                false,
+		"::not a url":                                   false,
+	} {
+		if PrivateLink(link) != private {
+			t.Errorf("PrivateLink(%q) = %v, want %v", link, !private, private)
+		}
+		n := &fakeNotifier{}
+		d := Deps{Out: io.Discard, Notifier: n}
+		d.notifyReview(context.Background(), &Run{ID: "r-1", Stage: StageGoalReview}, Review{Ready: link})
+		got := n.notices[0]
+		if private && (got.URL != link || !strings.Contains(got.Text, link)) {
+			t.Errorf("%s: a private link was held back: %+v", link, got)
+		}
+		if !private && (got.URL != "" || strings.Contains(got.Text, "token") || !strings.Contains(got.Text, "prereview links")) {
+			t.Errorf("%s: a public link was sent: %+v", link, got)
+		}
+	}
+}
+
+// TestForgeGH_OpenPR: the pull request is opened with the gh CLI from the
+// worktree, and a branch that already has one gets that one back.
+func TestForgeGH_OpenPR(t *testing.T) {
+	dir := t.TempDir()
+	script := `#!/bin/sh
+echo "$PWD|$*" >> "` + filepath.Join(dir, "calls") + `"
+if [ "$2" = "create" ]; then
+  if [ -f "` + filepath.Join(dir, "exists") + `" ]; then echo "a pull request already exists" >&2; exit 1; fi
+  cat > "` + filepath.Join(dir, "body") + `"
+  echo "Creating pull request"; echo "https://github.com/acme/app/pull/431"
+else
+  echo "https://github.com/acme/app/pull/431"
+fi
+`
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	work := t.TempDir()
+
+	url, err := GH{}.OpenPR(context.Background(), work, "exec/r-7f3a", "Retry once", "The body.\n")
+	if err != nil || url != "https://github.com/acme/app/pull/431" {
+		t.Fatalf("url %q err %v", url, err)
+	}
+	calls, _ := os.ReadFile(filepath.Join(dir, "calls"))
+	if want := "|pr create --head exec/r-7f3a --title Retry once --body-file -"; !strings.Contains(string(calls), want) || !strings.Contains(string(calls), filepath.Base(work)) {
+		t.Errorf("gh calls = %q", calls)
+	}
+	if body, _ := os.ReadFile(filepath.Join(dir, "body")); string(body) != "The body.\n" {
+		t.Errorf("body = %q", body)
+	}
+
+	// Called again after the pull request exists: the same one, not an error.
+	if err := os.WriteFile(filepath.Join(dir, "exists"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if url, err := (GH{}).OpenPR(context.Background(), work, "exec/r-7f3a", "Retry once", "x"); err != nil || url != "https://github.com/acme/app/pull/431" {
+		t.Errorf("second call: url %q err %v", url, err)
+	}
+}
+
+// A review store is never the run's work: not vouched for, not committed. The
+// run's own reviews keep theirs outside the worktree, but one made there by
+// hand must not reach the pull request.
+func TestOpenPR_ReviewStoreIsNotWork(t *testing.T) {
+	s, r, bare := toPR(t)
+	if out := s.reviews.outs[len(s.reviews.outs)-1]; out == "" || strings.HasPrefix(out, r.Worktree) {
+		t.Errorf("the code review's store is in the worktree: %q", out)
+	}
+	work(t, r, ".prereview/comments.csv", "id,body\n")
+	s.write(prFile, "Retry the login once\n")
+	if _, r, err := s.call(true); err != nil || r.Stage != StageDone {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+	if files := execruntest.Git(t, bare, "ls-tree", "-r", "--name-only", r.Branch); strings.Contains(files, ".prereview") {
+		t.Errorf("a review store was pushed:\n%s", files)
+	}
+}
+
+// A file with a non-ASCII name is part of the work like any other.
+func TestWorkHashes_NonASCIIName(t *testing.T) {
+	_, r := toBuild(t, buildGoal)
+	work(t, r, "naïve résumé.txt", "x\n")
+	w, err := workHashes(context.Background(), r)
+	if err != nil || w["naïve résumé.txt"] == "" {
+		t.Errorf("work = %v, %v", w, err)
+	}
+}
+
+// A file the reviewer approved and that was deleted afterwards is a change
+// after the approval, although it is no longer among the work's files.
+func TestGate_DeletedAfterApprovalStops(t *testing.T) {
+	s, r := toCodeReview(t)
+	s.approve()
+	os.Remove(filepath.Join(r.Worktree, "login.go"))
+	var stop *StopError
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageCodeReview || !strings.Contains(stop.Reason, "does not vouch for login.go") {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+}
+
+// A commit hook that rewrites a file makes the commit differ from what was
+// approved: nothing is pushed, and the work goes back to the reviewer.
+func TestOpenPR_HookRewriteGoesBackToReview(t *testing.T) {
+	s, r, bare := toPR(t)
+	hooks := filepath.Join(t.TempDir(), "hooks")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hook := "#!/bin/sh\necho '// formatted' >> login.go\ngit add login.go\n"
+	if err := os.WriteFile(filepath.Join(hooks, "pre-commit"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	execruntest.Git(t, r.Repo, "config", "core.hooksPath", hooks)
+	s.write(prFile, "Retry the login once\n")
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || len(s.forge.prs) != 0 || !strings.Contains(out, "commit hook") {
+		t.Fatalf("stage %q err %v prs %d\n%s", r.Stage, err, len(s.forge.prs), out)
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("the rewritten commit was pushed: %q", pushed)
+	}
+}
+
+// The branch goes to the repository's push default, or its only remote.
+func TestPushRemote(t *testing.T) {
+	_, r := toBuild(t, buildGoal)
+	ctx := context.Background()
+	if _, err := pushRemote(ctx, r); err == nil {
+		t.Error("no remote, no error")
+	}
+	execruntest.Git(t, r.Repo, "remote", "add", "upstream", t.TempDir())
+	if got, _ := pushRemote(ctx, r); got != "upstream" {
+		t.Errorf("only remote: %q", got)
+	}
+	execruntest.Git(t, r.Repo, "remote", "add", "origin", t.TempDir())
+	if got, _ := pushRemote(ctx, r); got != "origin" {
+		t.Errorf("origin among several: %q", got)
+	}
+	execruntest.Git(t, r.Repo, "config", "remote.pushDefault", "upstream")
+	if got, _ := pushRemote(ctx, r); got != "upstream" {
+		t.Errorf("push default: %q", got)
+	}
+}

@@ -53,8 +53,11 @@ const (
 type OpenRequest struct {
 	Target string // a file, or a folder
 	Base   string // the git base to diff a folder against; empty for the default
-	Host   string // address to bind on; empty lets prereview choose
-	Log    string // file the review's output goes to
+	// Out is the folder the review's store goes under; empty puts it in the
+	// target, as prereview does by default.
+	Out  string
+	Host string // address to bind on; empty lets prereview choose
+	Log  string // file the review's output goes to
 }
 
 // Review is a running review: the links it printed and its store.
@@ -85,6 +88,9 @@ func (b BinReviews) Open(ctx context.Context, o OpenRequest) (Review, error) {
 	args := []string{"--agent", "--replace"}
 	if o.Base != "" {
 		args = append(args, "--base", o.Base)
+	}
+	if o.Out != "" {
+		args = append(args, "--out", o.Out)
 	}
 	if o.Host != "" {
 		args = append(args, "--host", o.Host)

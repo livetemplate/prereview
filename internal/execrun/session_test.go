@@ -3,8 +3,6 @@ package execrun
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -25,11 +23,13 @@ type fakeReviews struct {
 	picked   []string
 	typed    string
 	bases    []string // the git base each review was opened with
+	outs     []string // where each review was told to keep its store
 }
 
 func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {
 	f.opens++
 	f.bases = append(f.bases, o.Base)
+	f.outs = append(f.outs, o.Out)
 	f.state, f.picked, f.typed = ReviewOpen, nil, "" // a review that is opened again is open and unanswered
 	return Review{Ready: "http://127.0.0.1:1/?token=t", Store: filepath.Join(filepath.Dir(o.Target), ".prereview")}, nil
 }
@@ -46,10 +46,24 @@ func (f *fakeReviews) Outcome(string) (ReviewOutcome, error) {
 	return ReviewOutcome{State: f.state, Files: f.approved}, nil
 }
 
-type fakeForge struct{}
+// fakeForge records the pull requests it is asked to open.
+type fakeForge struct{ prs []string }
 
-func (fakeForge) Issue(context.Context, string) (string, string, error) {
+func (*fakeForge) Issue(context.Context, string) (string, string, error) {
 	return "Login fails after refresh", "Steps: sign in, wait an hour.", nil
+}
+
+func (f *fakeForge) OpenPR(_ context.Context, _, branch, title, body string) (string, error) {
+	f.prs = append(f.prs, branch+"\x00"+title+"\x00"+body)
+	return "https://github.com/acme/app/pull/431", nil
+}
+
+// fakeNotifier records what the reviewer would be told.
+type fakeNotifier struct{ notices []Notice }
+
+func (f *fakeNotifier) Notify(_ context.Context, n Notice) error {
+	f.notices = append(f.notices, n)
+	return nil
 }
 
 // session is one run driven the way an agent in a session drives it.
@@ -57,13 +71,15 @@ type session struct {
 	t       *testing.T
 	store   Store
 	reviews *fakeReviews
+	forge   *fakeForge
+	notes   *fakeNotifier
 	id      string
 	out     bytes.Buffer
 }
 
 func newSession(t *testing.T, input string, o Options) *session {
 	t.Helper()
-	s := &session{t: t, store: newStore(t), reviews: &fakeReviews{}}
+	s := &session{t: t, store: newStore(t), reviews: &fakeReviews{}, forge: &fakeForge{}, notes: &fakeNotifier{}}
 	r, err := s.store.Create(execruntest.GitRepo(t), input, o)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +93,7 @@ func newSession(t *testing.T, input string, o Options) *session {
 func (s *session) call(next bool) (string, *Run, error) {
 	s.t.Helper()
 	s.out.Reset()
-	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: fakeForge{}, Reviews: s.reviews, Next: next}
+	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next}
 	_, err := Machine{Store: s.store, Actions: Actions(d)}.Drive(context.Background(), s.id)
 	saved, lerr := s.store.Load(s.id)
 	if lerr != nil {
@@ -87,14 +103,26 @@ func (s *session) call(next bool) (string, *Run, error) {
 }
 
 // approve is the reviewer choosing Approve and end: the review records the
-// content of the run's files as they are at that moment.
+// content of the files it shows as they are at that moment. A code review
+// shows the work; the goal and plan reviews show their one file.
 func (s *session) approve() {
 	s.t.Helper()
 	s.reviews.state, s.reviews.approved = ReviewApproved, map[string]string{}
+	r, err := s.store.Load(s.id)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	if r.Stage == StageCodeReview {
+		work, err := workHashes(context.Background(), r)
+		if err != nil {
+			s.t.Fatal(err)
+		}
+		s.reviews.approved = work
+		return
+	}
 	for _, name := range []string{goalFile, planFile} {
 		if data, err := os.ReadFile(filepath.Join(s.store.Dir(s.id), name)); err == nil {
-			sum := sha256.Sum256(data)
-			s.reviews.approved[name] = hex.EncodeToString(sum[:])
+			s.reviews.approved[name] = hashBytes(data)
 		}
 	}
 }
@@ -267,7 +295,7 @@ func TestSession_GoalBrokenInReviewGoesBackToDraft(t *testing.T) {
 // Without an agent the run stops at the first stage that needs one.
 func TestSession_NoAgentStops(t *testing.T) {
 	s := newSession(t, "fix the login", Options{})
-	d := Deps{Store: s.store, Out: &s.out, Forge: fakeForge{}, Reviews: s.reviews}
+	d := Deps{Store: s.store, Out: &s.out, Forge: s.forge, Reviews: s.reviews}
 	r, err := Machine{Store: s.store, Actions: Actions(d)}.Drive(context.Background(), s.id)
 	if !errors.Is(err, ErrNoAgent) || r.Stage != StageGoalDraft {
 		t.Fatalf("stage %q err %v", r.Stage, err)

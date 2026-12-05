@@ -444,8 +444,22 @@ with what to fix. The stages so far:
    End the review either way once you have answered. A paused run never
    restarts by itself.
 
-The code review and the pull request are not in this version yet: a run whose
-checks pass stops there, saved, and continues with `resume` once they are.
+6. **Code review.** When the checks pass, `exec` opens a review of the work:
+   the worktree against the commit the run started from. The agent answers
+   your comments there, as in any review. **Approve and end** approves the files
+   as your page shows them: if the agent edited one after you last refreshed,
+   the approval does not count and the review opens again. `exec` then runs the
+   checks once more on what you approved. A failure goes back to the agent, and
+   the fixed work comes back to you.
+7. **Pull request.** The agent writes the title and description. `exec` commits
+   the approved work with that text, pushes the branch `exec/<run-id>`, and
+   opens the pull request with the `gh` CLI. The branch goes to the
+   repository's `remote.pushDefault`, else its only remote, else `origin`. It prints
+   `DONE <address>`. Your repository's commit hooks run as usual. Work that
+   changed after your approval, by the agent or by a commit hook, is not
+   pushed: it goes back to the code review.
+
+Approving the code is what sends it: there is no further stop before the push.
 
 ### Without `--agent`
 
@@ -474,7 +488,22 @@ continue from a session.
   the worktree and the branch so you can look at the work; delete them yourself with `git worktree remove` and
   `git branch -D`.
 - **`--host`** is the address the run's reviews bind on, as for `prereview
-  --host`. **`--notify`** is saved with the run; notifications are not sent yet.
+  --host`.
+- **`--notify <webhook>`** tells you when a run needs you: at each review, at a
+  pause, and when the pull request is open. It POSTs JSON to the address, which
+  ntfy and Slack's incoming webhooks both accept:
+
+  ```json
+  {"run":"r-7f3a","stage":"code-review","summary":"The code is ready for your review.",
+   "url":"http://100.64.0.7:41950/?token=…","text":"prereview r-7f3a: The code is ready for your review. http://…"}
+  ```
+
+  The notice names the stop and nothing from the work: no code, no comment, no
+  check output. A review's link holds its access token, so `url` is sent only
+  when the review is on `127.0.0.1` or your tailnet, where nobody else can open
+  it. Otherwise the notice says to run `prereview links`.
+- **A run's reviews keep their comments with the run**, under its folder, not
+  in the worktree, so they are never part of the pull request.
 
 ## Composing flags
 
