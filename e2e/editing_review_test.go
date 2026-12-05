@@ -525,3 +525,62 @@ func TestE2E_EditTabUsesFileIndent(t *testing.T) {
 		s.waitDisk("a:\n  b: 1\n  c: 2\n  d: 3\n")
 	})
 }
+
+// On a phone the open-items bar sticks to the top of the file, and so does the
+// editor's toolbar. With both in the page the toolbar sits under the bar: it
+// must not slide behind it when the file scrolls.
+func TestE2E_EditPhoneToolbarWithStepper(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 390, 844)
+	diag := captureDiag(t, p)
+	p.waitReadyAt(390, 844)
+	p.clickFile("edited.go")
+	p.clickLine(0, 4)
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(p.repo, "edited.go")}
+	s.run("comment on line 4",
+		chromedp.WaitVisible(`.composer textarea`, chromedp.ByQuery),
+		chromedp.SendKeys(`.composer textarea`, "an open item", chromedp.ByQuery),
+		chromedp.Click(`button[name='addComment']`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.inline-comment`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.ann-nav`, chromedp.ByQuery),
+		chromedp.Click(`.file-head-actions button[name="toggleEditing"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery),
+	)
+	// CDP cannot fill the clipboard, so the test fires the paste event itself.
+	paste := fmt.Sprintf(`(() => {
+		const dt = new DataTransfer();
+		dt.setData('text/plain', %q);
+		document.querySelector('.code.editing').dispatchEvent(
+			new InputEvent('beforeinput', {inputType: 'insertFromPaste', dataTransfer: dt, cancelable: true, bubbles: true}));
+		return true;
+	})()`, strings.Repeat("// more\n", 120))
+	s.run("paste 120 lines", s.caret(1, 0), chromedp.Evaluate(paste, new(bool)),
+		chromedp.Poll(`document.querySelectorAll('.code.editing > .line-row').length > 100`, new(bool)))
+	var seen struct {
+		Scrolled           float64
+		Undo, Stepper      bool
+		UndoTop, NavBottom float64
+	}
+	s.run("scroll the file",
+		chromedp.Evaluate(`(() => {
+			let e = document.querySelector('.code.editing');
+			while (e && !(e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY))) e = e.parentElement;
+			(e || document.scrollingElement).scrollTop = 600;
+		})()`, nil),
+		chromedp.Sleep(300*time.Millisecond),
+		chromedp.Evaluate(`(() => {
+			let e = document.querySelector('.code.editing');
+			while (e && !(e.scrollTop > 0)) e = e.parentElement;
+			const hit = (el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); };
+			const undo = document.querySelector('.edit-toolbar [data-editor-cmd="undo"]');
+			const nav = document.querySelector('.ann-nav');
+			return {Scrolled: e ? e.scrollTop : 0, Undo: hit(undo), Stepper: hit(nav.querySelector('button')),
+				UndoTop: undo.getBoundingClientRect().top, NavBottom: nav.getBoundingClientRect().bottom};
+		})()`, &seen))
+	if seen.Scrolled < 300 {
+		t.Fatalf("the file did not scroll (%.0f)%s", seen.Scrolled, diag())
+	}
+	if !seen.Undo || !seen.Stepper || seen.UndoTop < seen.NavBottom-1 {
+		t.Fatalf("after a scroll: Undo can be tapped=%v, the stepper can be tapped=%v, Undo top %.0f, bar bottom %.0f%s",
+			seen.Undo, seen.Stepper, seen.UndoTop, seen.NavBottom, diag())
+	}
+}
