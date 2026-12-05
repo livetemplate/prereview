@@ -71,3 +71,29 @@ func TestApprovedFiles_Scope(t *testing.T) {
 		t.Errorf("a scope over the limit listed %d files", len(got))
 	}
 }
+
+// The server vouches only for what the tab showed. With an edit the reviewer
+// has not refreshed to see, or the agent mid-batch, the approval ends the
+// review but names no file.
+func TestApproveAndEnd_StaleViewNamesNoFile(t *testing.T) {
+	for name, stale := range map[string]func(*PrereviewController, *PrereviewState){
+		"refresh pending": func(_ *PrereviewController, s *PrereviewState) { s.PendingRefresh = true },
+		"agent working":   func(_ *PrereviewController, s *PrereviewState) { s.LLMState = LLMStateWorking },
+		"edit not seen":   func(c *PrereviewController, _ *PrereviewState) { c.reviewedGen.Add(1) },
+	} {
+		c, buf, _ := newStreamController(t)
+		c.RepoPath = t.TempDir()
+		if err := os.WriteFile(filepath.Join(c.RepoPath, "plan.md"), []byte("# Plan\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		state := PrereviewState{SingleFile: "plan.md"}
+		stale(c, &state)
+		if _, err := c.ApproveAndEnd(state, regionCtx("approveAndEnd", nil)); err != nil {
+			t.Fatal(err)
+		}
+		evs := decodeEvents(t, buf.Bytes())
+		if end := evs[len(evs)-1]; !end.Approved || end.ApprovedFiles != nil {
+			t.Errorf("%s: end = %+v", name, end)
+		}
+	}
+}

@@ -40,9 +40,9 @@ const (
 	inputFile = "input.md"
 	goalFile  = "goal.md"
 	planFile  = "plan.md"
-	// checksQuestion is the id of the question that shows the reviewer which
-	// commands exec will run; runNothing is its second option.
-	checksQuestion = "exec-checks"
+	// checksQuestion starts the id of the question that shows the reviewer
+	// which commands exec will run; runNothing is its second option.
+	checksQuestion = "exec-checks-"
 	runNothing     = "Run nothing"
 )
 
@@ -155,12 +155,23 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 		r.Problems = problems
 		return StageGoalDraft, nil
 	}
-	picked, err := d.Reviews.Picked(r.ReviewStore, checksQuestion)
-	if err != nil {
-		// Not knowing the answer must not turn into running the commands.
-		return "", err
+	// The question the reviewer saw listed the draft's commands. If the goal
+	// they approved names different ones (it was edited during the review),
+	// they have not been shown that list: open the review again, which asks
+	// about the new one. Its id differs, so the old answer does not carry over.
+	r.SkipChecks = false
+	if q := checksQuestionFor(g); q != nil {
+		if q.ID != r.AskedQuestion {
+			return "", &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `prereview exec resume --agent " + r.ID + "` opens the review again with the new list."}
+		}
+		picked, err := d.Reviews.Picked(r.ReviewStore, q.ID)
+		if err != nil {
+			// Not knowing the answer must not turn into running the commands.
+			return "", err
+		}
+		r.SkipChecks = slices.Contains(picked, runNothing)
 	}
-	r.GoalHash, r.SkipChecks = g.Hash(), slices.Contains(picked, runNothing)
+	r.GoalHash = g.Hash()
 	if checks := g.Checks(); len(checks) > 0 && !r.SkipChecks {
 		fmt.Fprintf(d.Out, "GOAL   approved; %d check(s) will be run: `%s`\n", len(checks), strings.Join(checks, "`, `"))
 	} else {
@@ -180,9 +191,12 @@ func checksQuestionFor(g Goal) *review.QuestionSet {
 	if len(checks) == 0 {
 		return nil
 	}
+	// The id names this exact list, so an answer belongs to the commands it
+	// was given for.
+	sum := sha256.Sum256([]byte(strings.Join(checks, "\n")))
 	rec := 0
 	return &review.QuestionSet{
-		ID: checksQuestion, File: goalFile, Kind: review.QuestionKindLine, FromLine: g.DoneLine, ToLine: g.DoneLine, Side: "new",
+		ID: checksQuestion + hex.EncodeToString(sum[:4]), File: goalFile, Kind: review.QuestionKindLine, FromLine: g.DoneLine, ToLine: g.DoneLine, Side: "new",
 		Steps: []review.QuestionStep{{
 			ID: "run", Header: "Checks",
 			Prompt: "After each round of work, prereview will run these commands on this machine to check the goal: `" +
@@ -234,11 +248,12 @@ func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *r
 		if err != nil {
 			return "", err
 		}
-		r.ReviewStore, r.ReviewLink = rv.Store, rv.Link()
+		r.ReviewStore, r.ReviewLink, r.AskedQuestion = rv.Store, rv.Link(), ""
 		if ask != nil {
 			if err := d.Reviews.Ask(rv.Store, *ask); err != nil {
 				return "", err
 			}
+			r.AskedQuestion = ask.ID
 		}
 		fmt.Fprintf(d.Out, "READY  %s\n", rv.Ready)
 		for _, a := range rv.Alt {
@@ -269,7 +284,7 @@ func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *r
 	}
 	sum := sha256.Sum256(data)
 	if approved := out.Files[filepath.Base(file)]; approved != hex.EncodeToString(sum[:]) {
-		return "", &StopError{Reason: filepath.Base(file) + " is not the text the reviewer approved: it changed after they approved it. They must look at it again." + reopen}
+		return "", &StopError{Reason: "The review does not vouch for " + filepath.Base(file) + " as it is now: it changed after the reviewer last saw it. They must look at it again." + reopen}
 	}
 	return string(data), nil
 }

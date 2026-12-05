@@ -127,7 +127,8 @@ type StreamEvent struct {
 	// Approve and end. A consumer that acts on the approval compares it with
 	// what it is about to use, so an edit that lands after the approval is not
 	// taken as approved. Omitted when the review covers more than
-	// MaxApprovedFiles files.
+	// MaxApprovedFiles files, and when the reviewer's page was not showing the
+	// files as they are on disk (an edit they had not refreshed to see).
 	ApprovedFiles map[string]string `json:"approved_files,omitempty"` // end
 }
 

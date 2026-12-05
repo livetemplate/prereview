@@ -87,6 +87,8 @@ type Run struct {
 	// token, which is one reason exec.json is private.
 	ReviewStore string `json:"review_store,omitempty"`
 	ReviewLink  string `json:"review_link,omitempty"`
+	// AskedQuestion is the id of the question that review was opened with.
+	AskedQuestion string `json:"asked_question,omitempty"`
 	// GoalHash is the approved goal's hash; a different one later means the goal
 	// changed after approval. SkipChecks: the reviewer chose to run no command.
 	GoalHash   string    `json:"goal_sha256,omitempty"`

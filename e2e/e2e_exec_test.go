@@ -99,7 +99,7 @@ func TestE2E_ExecGoalReview(t *testing.T) {
 	diag := func() string { return pageDiag() + serverLog() }
 
 	// The link opens the goal, with the commands exec would run shown on it.
-	const card = `#qs-exec-checks`
+	const card = `[id^="qs-exec-checks-"]`
 	var body, question string
 	wctx, wcancel := within(p, 30*time.Second)
 	defer wcancel()
