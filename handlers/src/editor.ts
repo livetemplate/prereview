@@ -832,11 +832,15 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   // keyboard covers goes into a variable the CSS adds to `bottom`. It is set on
   // the root element: a render rewrites the toolbar's own attributes.
   const KEYBOARD_VAR = "--edit-covered";
+  const TYPING_ATTR = "data-edit-typing";
   function trackKeyboard(): void {
     const view = window.visualViewport;
     if (!view) return;
     const covered = Math.max(0, window.innerHeight - view.offsetTop - view.height);
     document.documentElement.style.setProperty(KEYBOARD_VAR, `${Math.round(covered)}px`);
+    // While the keyboard is open the strips above the text hide (CSS), so more
+    // of the file shows. No keyboard is this short; a browser bar can be.
+    document.documentElement.toggleAttribute(TYPING_ATTR, covered > 150);
   }
   trackKeyboard();
   window.visualViewport?.addEventListener("resize", trackKeyboard);
@@ -933,6 +937,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       window.visualViewport?.removeEventListener("resize", trackKeyboard);
       window.visualViewport?.removeEventListener("scroll", trackKeyboard);
       document.documentElement.style.removeProperty(KEYBOARD_VAR);
+      document.documentElement.removeAttribute(TYPING_ATTR);
       armed.delete(host);
     },
   };

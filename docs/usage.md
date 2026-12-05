@@ -197,7 +197,8 @@ These work in every file:
 
 A toolbar under the file header has **Undo** and **Redo**. On a phone the toolbar
 sits on top of the keyboard, and at the bottom of the screen when the keyboard is
-closed. A Markdown file gets more buttons there, and these keys:
+closed. While the keyboard is open, the bars above the text hide to leave room
+for the file; close the keyboard to get them back. A Markdown file gets more buttons there, and these keys:
 
 | Key | What it does |
 | --- | --- |

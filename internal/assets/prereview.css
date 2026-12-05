@@ -4632,6 +4632,14 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   /* Room for the last lines of the file above the toolbar. */
   .code.editing { padding-bottom: 4.5rem; }
 }
+/* While the phone's keyboard is open (data-edit-typing, set by the editor) the
+   strips above the text hide: the keyboard and the toolbar leave a few lines,
+   and these took half of them. They come back when the keyboard closes. The
+   turn line stays while the editor is locked: it holds the unlock question. */
+html[data-edit-typing] header.bar,
+html[data-edit-typing] main.viewer > article > .file-sticky > header.file-head,
+html[data-edit-typing] .file-turn:not(.is-locked),
+html[data-edit-typing] .ann-nav { display: none; }
 /* The Edit / Done chip in the file header's action group: the size of its
    neighbours (.file-head-resume). */
 .file-head-edit, .file-head-open { margin: 0; flex-shrink: 0; }

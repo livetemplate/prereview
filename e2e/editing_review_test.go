@@ -230,18 +230,27 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 	s.wantLegible(barComment)
 	// A keyboard covers the bottom of the screen without moving a fixed
 	// element. CDP has no keyboard, so the visible height is cut by hand.
-	var typing struct{ Bottom, Height float64 }
+	var typing struct {
+		Bottom, Height float64
+		Hidden, Back   int
+	}
 	s.run("a keyboard opens", chromedp.Evaluate(`(() => {
 		const kept = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height');
 		Object.defineProperty(visualViewport, 'height', {get: () => innerHeight - 300, configurable: true});
 		visualViewport.dispatchEvent(new Event('resize'));
-		const at = {Bottom: document.querySelector('.edit-toolbar').getBoundingClientRect().bottom, Height: innerHeight};
+		// The strips above the text: the app toolbar and the file header.
+		const strips = () => ['header.bar', 'header.file-head'].filter(q => document.querySelector(q).getClientRects().length > 0).length;
+		const at = {Bottom: document.querySelector('.edit-toolbar').getBoundingClientRect().bottom, Height: innerHeight, Hidden: 2 - strips()};
 		Object.defineProperty(visualViewport, 'height', kept);
 		visualViewport.dispatchEvent(new Event('resize'));
+		at.Back = strips();
 		return at;
 	})()`, &typing))
 	if math.Abs(typing.Bottom-(typing.Height-300)) > 1 {
 		t.Fatalf("with a keyboard 300px tall the toolbar's bottom is at %.0f of %.0f: want it on top of the keyboard%s", typing.Bottom, typing.Height, diag())
+	}
+	if typing.Hidden != 2 || typing.Back != 2 {
+		t.Fatalf("the app toolbar and the file header: %d of 2 hidden while the keyboard is open, %d of 2 back after it closed%s", typing.Hidden, typing.Back, diag())
 	}
 	// Comment opens the box at once: its shortcut chips are the one-tap
 	// choices, so there is no menu in between. The target is read on the
