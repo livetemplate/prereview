@@ -293,6 +293,18 @@ describe("lvt-fx:editor", () => {
     expect(sent[0].data.ops).toEqual([{ seq: 1, set: "s2", text: "cd", was: "changed by the agent" }]);
   });
 
+  it("drops its undo steps when prereview wrote an accepted suggestion into the file", () => {
+    const { host } = mount(["ab", "second"]);
+    type(host, 0, 2, "c");
+    jest.advanceTimersByTime(1000);
+    expect(texts(host)[0]).toBe("abc");
+    // The render after the server's own write carries a new data-writes.
+    host.setAttribute("data-writes", "1");
+    handleEditorDirectives(document.body, () => {});
+    host.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(texts(host)[0]).toBe("abc");
+  });
+
   describe("comment from the editor", () => {
     const chord = (host: HTMLElement) =>
       host.dispatchEvent(new KeyboardEvent("keydown", { key: "M", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));

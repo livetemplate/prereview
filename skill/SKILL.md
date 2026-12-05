@@ -197,6 +197,11 @@ Track this as a checklist; run it until you see the `end` event.
    - **`cause:"clash"`** means the reviewer was typing in lines you wrote. Their
      text stayed and yours did not. Re-read the `ranges` and do not write your
      lines again: the reviewer has your text on a card and decides.
+   - **`cause:"accept"`** means the reviewer accepted a suggestion and prereview
+     wrote it into the file itself. It is applied: no snapshot hands it to you,
+     so do not apply it and do not run `prereview applied`. **`cause:"revert"`**
+     is the same for a Revert: prereview put the original text back. For both,
+     re-read the `ranges` before your next edit of that file.
 4. **Advance the cursor.** Set `n` to the highest `seq` in the batch and re-run
    `watch --since "$n"`. Because the log is durable and `--since` resumes from the
    cursor, anything that lands between rounds comes back instantly — no missed events.
@@ -458,8 +463,9 @@ On each snapshot, `suggestions[]` is a full snapshot of every decided suggestion
 
 After processing, run `prereview status --out "<STORE>" done` and go read the next event.
 
-**Never finish while an `accept` is unapplied.** prereview does not write the user's
-files — you do. An accepted edit that you don't apply and ack leaves the document
+**Never finish while an `accept` is unapplied.** An `accept` in a snapshot is one
+prereview could not write itself, so you write it. (One it could write never reaches
+you as a verdict: see `cause:"accept"` under *The agent loop*.) An accepted edit that you don't apply and ack leaves the document
 inconsistent with the review, and once you stop watching, nothing else will ever apply
 it. Before you end your turn, drain every `accept` in the latest snapshot: apply it, then
 `prereview applied "<id>"`. The reviewer's Queue shows an amber "accepted, awaiting apply"

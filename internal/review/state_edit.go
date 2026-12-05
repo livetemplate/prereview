@@ -3,6 +3,9 @@ package review
 import (
 	"html/template"
 	"path/filepath"
+	"strings"
+
+	"github.com/livetemplate/prereview/gitdiff"
 )
 
 // viewMid is the source line at the middle of the viewport of one file.
@@ -108,20 +111,44 @@ func (s PrereviewState) EditorLabel() string {
 	return ""
 }
 
-// EditMenuShortcuts is the shortcuts the editor's right-click menu lists under
-// Comment: the same first few a new comment box shows.
-func (s PrereviewState) EditMenuShortcuts() []Shortcut {
-	var out []Shortcut
-	for _, sc := range s.Shortcuts {
-		if sc.Scope == ScopeLine && len(out) < chipsShown {
-			out = append(out, sc)
+// AcceptOff names the suggestions whose Accept is off in the editor: their lines
+// no longer hold the original text, so prereview cannot write them, and the
+// agent does not edit while the reviewer writes.
+func (s PrereviewState) AcceptOff() map[string]bool {
+	if !s.ShowEdit() {
+		return nil
+	}
+	var out map[string]bool
+	for _, sg := range s.inlineSuggestions() {
+		if sg.Origin == suggestionOriginClash || sg.Side == "old" {
+			continue // a clash card has its own buttons; an old-side one is not in the editor
+		}
+		if !sg.directWritable() || sg.FromLine < 1 || sg.ToLine > len(s.EditTexts) || sg.ToLine < sg.FromLine ||
+			strings.Join(s.EditTexts[sg.FromLine-1:sg.ToLine], "\n") != sg.OriginalText {
+			if out == nil {
+				out = map[string]bool{}
+			}
+			out[sg.ID] = true
 		}
 	}
 	return out
 }
 
+// EditToolbar reports whether the Markdown toolbar shows: a Markdown file open
+// in the editor, and the reviewer may type.
+func (s PrereviewState) EditToolbar() bool {
+	return s.ShowEdit() && !s.EditLocked() && gitdiff.IsMarkdownPath(s.SelectedFile)
+}
+
+// EditMenuShortcuts is the shortcuts the editor's right-click menu lists under
+// Comment: the same first few a new comment box shows.
+func (s PrereviewState) EditMenuShortcuts() []Shortcut {
+	all := s.shortcutsIn(ScopeLine)
+	return all[:min(len(all), chipsShown)]
+}
+
 // EditCommentKey is how the help and the menu show the comment chord.
-func (s PrereviewState) EditCommentKey() string { return "⌘/Ctrl + Shift + M" }
+func (s PrereviewState) EditCommentKey() string { return editCommentKey }
 
 // EditLocked reports that the editor is on screen but read-only: the agent has
 // the turn. It opens again by itself.

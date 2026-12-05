@@ -175,10 +175,14 @@ func (s PrereviewState) ShowShortcuts() bool {
 // composerScope is every chip for the open comment box: whole-file ones for the
 // file composer, line ones for the rest, most used first.
 func (s PrereviewState) composerScope() []Shortcut {
-	scope := ScopeLine
 	if s.CommentMode == "file" {
-		scope = ScopeFile
+		return s.shortcutsIn(ScopeFile)
 	}
+	return s.shortcutsIn(ScopeLine)
+}
+
+// shortcutsIn is the shortcuts of one scope, most used first.
+func (s PrereviewState) shortcutsIn(scope string) []Shortcut {
 	var out []Shortcut
 	for _, sc := range s.Shortcuts {
 		if sc.Scope == scope {

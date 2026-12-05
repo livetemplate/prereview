@@ -349,6 +349,10 @@ type PrereviewState struct {
 	// EditEscArmed is set by one Esc in Editing mode with nothing else to
 	// close; a second Esc then leaves the mode. An edit in between disarms it.
 	EditEscArmed bool `json:"-"`
+	// EditWrites counts the writes prereview made into the open file for an
+	// accepted or reverted suggestion. The editor drops its undo steps when it
+	// changes: undo must not take back such a write (Revert on the card does).
+	EditWrites int `json:"-"`
 	// EditAck is the seq of the last edit op the server applied for this tab
 	// (#304). The editor keeps a row it typed in until the ack reaches its op.
 	EditAck int `json:"edit_ack"`
