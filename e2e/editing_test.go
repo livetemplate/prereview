@@ -649,7 +649,17 @@ func TestE2E_EditCommentFollows(t *testing.T) {
 		chromedp.Click(`button[name='addComment']`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.inline-comment`, chromedp.ByQuery),
 	)
+	// A card is laid out in the editor as in the review view. The editor's
+	// plain-text field keeps the white space of its text, and a card that
+	// inherits that shows the line breaks of its own markup.
+	const cardHeight = `Math.round(document.querySelector('.inline-comment').getBoundingClientRect().height)`
+	var reviewHeight, editHeight int
+	s.run("measure the card in the review view", chromedp.Evaluate(cardHeight, &reviewHeight))
 	p.viewAction("toggleEditing")
+	s.run("measure the card in the editor", chromedp.WaitVisible(`.code.editing .edit-cards .inline-comment`, chromedp.ByQuery), chromedp.Evaluate(cardHeight, &editHeight))
+	if editHeight > reviewHeight+4 {
+		t.Fatalf("the card is %dpx tall in the editor and %dpx in the review view: its layout broke%s", editHeight, reviewHeight, diag())
+	}
 
 	// cardRow is the text of the row that holds the card, and its position.
 	const cardRow = `(() => {
