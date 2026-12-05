@@ -16,6 +16,13 @@ prereview exec --resume            # pick a stopped run back up
 
 Status: design only. Nothing here is built.
 
+**The product is renamed to `handcar` as part of this work** (see
+[Rename](#rename-prereview-becomes-handcar)). With `exec`, the tool no longer
+only reviews; it runs the whole build-and-review loop, and the name should say
+so. This document keeps the current names (`prereview exec`, `.prereview/`) so
+it can be checked against today's code. After the rename every command here
+reads `handcar …`.
+
 ## Scope
 
 1. **Input**: a prompt, or a URL to an issue, a pull request or a doc.
@@ -217,7 +224,94 @@ Checked against the code on this branch.
   First transport is a webhook POST (works with ntfy and Slack incoming webhooks).
   With no `--notify`, it prints to the terminal.
 
+## Rename: prereview becomes handcar
+
+A handcar is the rail cart that two people drive by pumping one lever in turns.
+That is the loop `exec` creates: the agent builds, the reviewer reviews, and
+they take turns until the change ships. "prereview" names only the second half.
+
+### Positioning
+
+- **Tagline:** Your agent builds. You review. Take turns until it ships.
+- **One line:** `handcar` takes a prompt or an issue link and drives your coding
+  agent to a merged pull request, stopping only where your judgment is needed.
+- **What stays the core:** the review page. Every judgment point in the
+  lifecycle is a review session, and the README, the landing page and the icon
+  lead with it. The existing review features keep their names (comments,
+  suggestions, questions, checks, the learning loop).
+- **What stays true:** local, no API key, no model call from the tool itself.
+
+A draft icon and landing-page hero exist outside this repository. The icon is a
+side-on handcar with two handles on one lever, blue for the agent and orange
+for the reviewer's mark, in the existing Solarized colours. The hero shows the
+review page, not an illustration.
+
+### Name check (December 2026)
+
+- No AI or developer product named Handcar was found in web search.
+- The name is free on Homebrew, Scoop, npm, PyPI, RubyGems, crates.io and the
+  Go module index.
+- The GitHub account `handcar` is taken, so the repository stays under
+  `livetemplate/` as `livetemplate/handcar`.
+- `handcar.com`, `handcar.co` and `handcar.app` are in use by unrelated
+  businesses. Other endings did not resolve; none has been checked with a
+  registrar.
+- No trademark search has been done. It is a blocker for the public rename.
+
+### What changes
+
+The name appears about 3,200 times in about 480 files. Most are mechanical; the
+rows below are the ones that users, agents or packagers depend on.
+
+| Surface | Today | After | Compatibility |
+|---|---|---|---|
+| Binary | `prereview` | `handcar` | Ship a `prereview` shim for two minor releases that runs `handcar` and prints one line naming the new command |
+| Review command | bare `prereview [target]` | `handcar review [target]`; bare `handcar [target]` keeps working | See open decision 4 |
+| Repository and Go module | `github.com/livetemplate/prereview` | `github.com/livetemplate/handcar` | GitHub redirects the old repository URL; `go install` of the old path keeps resolving to the last pre-rename tag |
+| Install script | `raw.githubusercontent.com/livetemplate/prereview/main/install.sh` | same path under `handcar` | Verify the raw URL redirects after the repository rename; if not, keep a stub repository |
+| Homebrew | `Formula/prereview.rb`, tap `livetemplate/prereview` | `Formula/handcar.rb`, tap `livetemplate/handcar` | Keep `prereview.rb` as a deprecated formula that depends on `handcar` |
+| Scoop | `bucket/prereview.json` | `bucket/handcar.json` | Keep the old manifest pointing at the last pre-rename release, with a deprecation note |
+| Release archives | `prereview_<version>_<os>_<arch>` | `handcar_<version>_<os>_<arch>` | The self-updater in old binaries must still find an asset; publish both names for the first renamed release |
+| Environment variables | `PREREVIEW_*` (`_HOME`, `_LIBRARY_DIR`, `_CHECKS_DIR`, `_PROMPTS_DIR`, `_PUBLIC_URL`, `_AUTO_UPDATE`, `_NO_UPDATE`, `_INSTALL_DIR`, `_UI_PREFS_PATH`, `_EDIT_SETTLE`, `_EDIT_HOLD`, `_SCAN_HOME`) | `HANDCAR_*` | Read the old name when the new one is unset |
+| Store directory | `.prereview/` in the reviewed repository | `.handcar/` | Use an existing `.prereview/` when `.handcar/` is absent; never move a user's `comments.csv` without being asked. Both names stay excluded from diffs |
+| Repository config | `.prereview.yml` | `.handcar.yml` | Read the old file when the new one is absent |
+| Agent skill | installed as `skills/prereview` for each client in `clientTargets()` | `skills/handcar` | Installing the new skill removes the old one; the startup sync does the same. An agent holding the old skill calls `prereview`, which the shim serves |
+| Agent setup doc | `docs/agent-setup.md` tells an agent to "set up prereview" | "set up handcar" | The old raw URL is covered by the repository redirect |
+| Page title and footer | `prereview · <repo>`, `prereview vX · built with livetemplate` | `handcar …` | A content change: regenerate the render goldens and the template signature, and read the diff (`CLAUDE.md`) |
+| Docs, README, GIFs | "prereview" throughout | "handcar"; README intro rewritten around the loop | Re-record the GIFs where the name is on screen |
+
+Left alone in the first pass, because nothing outside the repository sees
+them: the `"prereview"` template entry name, `prereview.css`, the
+`PrereviewState` type, test and golden file names. They can follow in a
+separate, purely internal change.
+
+### Order of work
+
+1. Trademark search and domain choice. Stop here if either fails.
+2. Compatibility first, under the old name: `HANDCAR_*` variables, `.handcar/`
+   and `.handcar.yml` accepted alongside the old ones. Release it.
+3. Rename the binary, module, formula, bucket, skill and docs in one change,
+   with the shim and the deprecated packages. Rename the GitHub repository in
+   the same hour as the release, so no install path is broken in between.
+4. New README intro, icon and landing page.
+5. Two minor releases later, remove the shim and the old-name fallbacks that
+   cost anything to keep. The `.prereview/` fallback stays.
+
+`exec` ships under the new name. Phase 1 below can be built before step 3 lands,
+but it is not announced or documented as `prereview exec`.
+
 ## Implementation phases — progress tracker
+
+### Phase 0 — rename to handcar
+- [ ] Trademark search; pick and register a domain
+- [ ] `HANDCAR_*` variables with `PREREVIEW_*` fallback
+- [ ] `.handcar/` and `.handcar.yml` with fallback to the old names
+- [ ] Binary, Go module, repository, Homebrew formula, Scoop manifest, release archive names
+- [ ] `prereview` shim and deprecated packages
+- [ ] Skill renamed for every client; old skill removed on install and on sync
+- [ ] `handcar review` verb
+- [ ] Title, footer, README, docs; goldens and signature regenerated
+- [ ] Icon, landing page, re-recorded GIFs
 
 ### Phase 1 — `exec` to an open pull request (Claude Code only)
 - [ ] `exec` verb, prompt or URL input, URL fetch for GitHub issues
@@ -291,6 +385,17 @@ Checked against the code on this branch.
 - **Notification content.** A webhook body leaves the machine. It should carry
   the stage and a count, not code or comment text.
 
+- **The rename breaks installs that nobody is watching.** A cron job, a CI step
+  or an agent skill that calls `prereview` keeps working only while the shim
+  ships. The shim's notice goes to stderr so it cannot corrupt `--json` output
+  or the `READY`/`STORE` lines an agent parses.
+- **Two store directories in one repository.** If both `.prereview/` and
+  `.handcar/` exist, comments could split between them. The rule is fixed:
+  `.handcar/` wins when present, and the tool says so once.
+- **The name is common in one other field.** "Handcar" is also a component of
+  the FORCE-RISCV simulator and a few small GitHub projects. None is an agent
+  tool, but search results will be mixed at first.
+
 ## Open decisions
 
 1. **Where runs live when the machine sleeps.** A laptop that closes mid-run
@@ -300,3 +405,10 @@ Checked against the code on this branch.
    from the size of the goal.
 3. **Merge method.** Squash, merge commit or rebase; default to the repository's
    own setting if `gh` exposes it.
+4. **The bare command.** `prereview [target]` opens a review today. Either bare
+   `handcar [target]` keeps doing that for good, or it prints help and
+   `handcar review` becomes the only way in. Keeping it is the smaller break.
+5. **Whether "prereview" survives as a word.** It could remain the name of the
+   review page inside handcar ("the prereview"), or be dropped entirely.
+6. **Rename timing.** Before Phase 1 ships, as written here, or after `exec`
+   has proved itself under the old name.
