@@ -27,8 +27,16 @@ type Reviews interface {
 	// Picked returns the option labels the reviewer chose for question set id;
 	// none when they have not answered it.
 	Picked(store, id string) ([]string, error)
-	// State reports whether the reviewer has ended the review, and how.
-	State(store string) (ReviewState, error)
+	// Outcome reports whether the reviewer has ended the review, and how.
+	Outcome(store string) (ReviewOutcome, error)
+}
+
+// ReviewOutcome is how a review stands. For an approved review, Files is what
+// was approved: each file's path in the review and its content's SHA-256 at the
+// moment of approval.
+type ReviewOutcome struct {
+	State ReviewState
+	Files map[string]string
 }
 
 // ReviewState is how a review stands.
@@ -166,24 +174,24 @@ func (BinReviews) Picked(store, id string) ([]string, error) {
 	return picked, nil
 }
 
-// State reads the last event in the store's log. The last one decides: a
+// Outcome reads the last event in the store's log. The last one decides: a
 // review that was opened again writes a new `ready` after the old `end`.
-func (BinReviews) State(store string) (ReviewState, error) {
+func (BinReviews) Outcome(store string) (ReviewOutcome, error) {
 	data, err := os.ReadFile(filepath.Join(store, review.EventsFileName))
 	if errors.Is(err, os.ErrNotExist) {
-		return ReviewOpen, nil
+		return ReviewOutcome{}, nil
 	}
 	if err != nil {
-		return ReviewOpen, err
+		return ReviewOutcome{}, err
 	}
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
 	var ev review.StreamEvent
 	// A last line still being written does not parse: not ended yet.
 	if json.Unmarshal([]byte(lines[len(lines)-1]), &ev) != nil || ev.Event != "end" {
-		return ReviewOpen, nil
+		return ReviewOutcome{}, nil
 	}
 	if ev.Approved {
-		return ReviewApproved, nil
+		return ReviewOutcome{State: ReviewApproved, Files: ev.ApprovedFiles}, nil
 	}
-	return ReviewEndedUnapproved, nil
+	return ReviewOutcome{State: ReviewEndedUnapproved}, nil
 }

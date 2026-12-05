@@ -1,9 +1,14 @@
 package review
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
-	"github.com/livetemplate/livetemplate"
+	"os"
+	"path/filepath"
 	"time"
+
+	"github.com/livetemplate/livetemplate"
 )
 
 // flushSnapshot re-anchors every commented file, persists the CSV (state.Comments is
@@ -66,7 +71,13 @@ func (c *PrereviewController) endSession(state PrereviewState, approved bool) (P
 		return state, err
 	}
 	if c.Emitter != nil {
-		if err := c.Emitter.EmitEnd(time.Now(), approved); err != nil {
+		var err error
+		if approved {
+			err = c.Emitter.EmitApproved(time.Now(), c.approvedFiles(state))
+		} else {
+			err = c.Emitter.EmitEnd(time.Now(), false)
+		}
+		if err != nil {
 			return state, fmt.Errorf("emit end event: %w", err)
 		}
 	}
@@ -75,6 +86,34 @@ func (c *PrereviewController) endSession(state PrereviewState, approved bool) (P
 	clearUndo(&state)
 	c.requestShutdown()
 	return state, nil
+}
+
+// approvedFiles is the content hash of each file in the review's scope, as it
+// is on disk now: what the reviewer is approving. A file that cannot be read
+// (deleted in the change) is left out. Nil when the scope is larger than
+// MaxApprovedFiles.
+func (c *PrereviewController) approvedFiles(state PrereviewState) map[string]string {
+	var paths []string
+	if state.SingleFile != "" {
+		paths = []string{state.SingleFile}
+	} else {
+		for _, f := range scopeFiles(state.Files, false) {
+			paths = append(paths, f.Path)
+		}
+	}
+	if len(paths) > MaxApprovedFiles {
+		return nil
+	}
+	files := make(map[string]string, len(paths))
+	for _, p := range paths {
+		data, err := os.ReadFile(filepath.Join(c.RepoPath, filepath.FromSlash(p)))
+		if err != nil {
+			continue
+		}
+		sum := sha256.Sum256(data)
+		files[p] = hex.EncodeToString(sum[:])
+	}
+	return files
 }
 
 // Quit gracefully shuts the HTTP server down. The actual shutdown is

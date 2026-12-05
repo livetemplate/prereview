@@ -255,7 +255,10 @@ Four event types:
   terminator: stop consuming. The server shuts down right after (so a backgrounded
   launch's job completes too). **`approved: true`** means the reviewer chose Approve
   and end: they approved the plan or change. Without it, ask them (SKILL.md, agent
-  loop step 6).
+  loop step 6). With it comes **`approved_files`**: each reviewed file's path and
+  the SHA-256 of its content when they approved. If you change a file after that,
+  it is no longer what they approved. (Left out when the review covers more than
+  500 files.)
 
 Every event has `event`, a monotonic `seq`, and an RFC-3339 `ts`. Each comment in a
 `snapshot` mirrors the CSV columns **minus** the opaque `anchor` fingerprint and
@@ -287,7 +290,7 @@ interpret them.
 ]}
 {"event":"files_changed","seq":2,"ts":"…","files":["docs/readme.md"],"version":3,"cause":"edit","agent_watching":true}
 {"event":"files_changed","seq":3,"ts":"…","files":["docs/readme.md"],"cause":"reviewer_edit","ranges":{"docs/readme.md":[[12,14],[40,40]]},"hold_ended":true}
-{"event":"end","seq":4,"ts":"…","approved":true}
+{"event":"end","seq":4,"ts":"…","approved":true,"approved_files":{"docs/readme.md":"9f86d0…"}}
 ```
 
 `events.jsonl` is append-only and reset on each fresh launch. The CSV stays the

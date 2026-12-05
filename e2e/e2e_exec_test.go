@@ -134,7 +134,11 @@ func TestE2E_ExecGoalReview(t *testing.T) {
 	}
 	deadline := time.Now().Add(15 * time.Second)
 	for {
-		if state, _ := (execrun.BinReviews{}).State(store); state == execrun.ReviewApproved {
+		if out, _ := (execrun.BinReviews{}).Outcome(store); out.State == execrun.ReviewApproved {
+			// The review recorded exactly what was approved.
+			if out.Files["goal.md"] == "" {
+				t.Fatalf("the end event names no approved goal: %v%s", out.Files, diag())
+			}
 			break
 		}
 		if time.Now().After(deadline) {

@@ -122,7 +122,18 @@ type StreamEvent struct {
 	// approved the reviewed plan or change. A plain End session omits it, so that
 	// `end` line is the same as before; the agent then asks the reviewer.
 	Approved bool `json:"approved,omitempty"` // end
+	// ApprovedFiles says exactly what was approved: each reviewed file's path
+	// (relative to REPO) and the SHA-256 of its content when the reviewer chose
+	// Approve and end. A consumer that acts on the approval compares it with
+	// what it is about to use, so an edit that lands after the approval is not
+	// taken as approved. Omitted when the review covers more than
+	// MaxApprovedFiles files.
+	ApprovedFiles map[string]string `json:"approved_files,omitempty"` // end
 }
+
+// MaxApprovedFiles bounds the `end` event: a review of more files than this
+// carries no ApprovedFiles.
+const MaxApprovedFiles = 500
 
 // files_changed causes (#213).
 const (
@@ -487,4 +498,9 @@ func (e *EventStream) EmitClash(file string, ranges [][2]int, ts time.Time) erro
 // loop should treat as "stop". approved marks Approve and end (#278).
 func (e *EventStream) EmitEnd(ts time.Time, approved bool) error {
 	return e.emit(StreamEvent{Event: "end", Approved: approved}, ts)
+}
+
+// EmitApproved is EmitEnd for Approve and end, with what was approved.
+func (e *EventStream) EmitApproved(ts time.Time, files map[string]string) error {
+	return e.emit(StreamEvent{Event: "end", Approved: true, ApprovedFiles: files}, ts)
 }

