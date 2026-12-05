@@ -178,7 +178,7 @@ You can comment without leaving the editor:
 - **Mouse**: right-click the text and choose **Comment**, or one of your
   shortcuts. `Shift` + right-click opens the browser's own menu.
 - **Phone**: select text, then tap the **Comment** button at the bottom of the
-  screen.
+  screen. It opens the same menu: **Comment**, or one of your shortcuts.
 
 The comment box opens under the line. `Esc` or **Save** puts the caret back
 where it was.

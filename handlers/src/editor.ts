@@ -779,7 +779,25 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     if (!menuOpen) return;
     menuOpen = false;
     const m = menu();
-    if (m) m.hidden = true;
+    if (!m) return;
+    m.hidden = true;
+    m.classList.remove("is-sheet");
+    m.style.bottom = "";
+  }
+
+  // On a touch screen the Comment button opens the same menu, as a sheet where
+  // the button was: Comment, then the shortcuts, each one tap. It comments on
+  // the range the button was shown for, which iOS has cleared by now.
+  function openSheet(): void {
+    const m = menu();
+    if (!m || !commentButton) return commentOn(buttonTarget);
+    menuTarget = buttonTarget;
+    m.style.left = m.style.top = "";
+    m.style.bottom = commentButton.style.bottom;
+    m.classList.add("is-sheet");
+    m.hidden = false;
+    menuOpen = true;
+    hideCommentButton();
   }
 
   function onContextMenu(e: MouseEvent): void {
@@ -843,6 +861,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       const selecting = !!coarse?.matches && !!sel && !sel.isCollapsed && host.contains(sel.anchorNode);
       const target = selecting ? liveTarget() : null;
       if (!target || !target.text) return hideCommentButton();
+      if (menuOpen) return; // the sheet took the button's place
       buttonTarget = target;
       if (commentButton) return;
       const b = document.createElement("button");
@@ -850,15 +869,15 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       b.className = "edit-comment-btn";
       b.textContent = "Comment";
       b.addEventListener("pointerdown", (e) => e.preventDefault());
-      // A touch commits on its release inside the button: iOS can drop the click
-      // after it clears the selection (#243). commentOn removes the button, so
+      // A touch acts on its release inside the button: iOS can drop the click
+      // after it clears the selection (#243). openSheet removes the button, so
       // the click that may follow finds nothing to do.
       b.addEventListener("pointerup", (e) => {
         const r = b.getBoundingClientRect();
         const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
-        if (e.pointerType !== "mouse" && inside) commentOn(buttonTarget);
+        if (e.pointerType !== "mouse" && inside) openSheet();
       });
-      b.addEventListener("click", () => commentOn(buttonTarget));
+      b.addEventListener("click", openSheet);
       document.body.append(b);
       commentButton = b;
       placeCommentButton();

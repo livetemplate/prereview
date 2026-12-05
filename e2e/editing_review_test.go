@@ -222,7 +222,24 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 	if !above {
 		t.Fatalf("the Comment button stayed under the keyboard%s", diag())
 	}
-	s.run("tap Comment", chromedp.Click(`.edit-comment-btn`, chromedp.ByQuery))
+	// The button opens a sheet: Comment, then the shortcuts. Its items are
+	// inside the screen, and the first one opens the box.
+	var sheet struct {
+		Items                     int
+		Left, Right, Bottom, W, H float64
+	}
+	const item = `.code.editing > .edit-menu.is-sheet button[data-editor-cmd="comment"]`
+	s.run("tap Comment",
+		chromedp.Click(`.edit-comment-btn`, chromedp.ByQuery),
+		chromedp.WaitVisible(item, chromedp.ByQuery),
+		chromedp.Evaluate(`(() => { const m = document.querySelector('.edit-menu.is-sheet'), r = m.getBoundingClientRect();
+			return {Items: m.querySelectorAll('button').length, Left: r.left, Right: r.right, Bottom: r.bottom, W: innerWidth, H: innerHeight}; })()`, &sheet))
+	if sheet.Items < 2 || sheet.Left < 0 || sheet.Right > sheet.W || sheet.Bottom > sheet.H || commentButtonLeft(s) {
+		t.Fatalf("the sheet %+v: want Comment and shortcuts, inside the screen, and no Comment button left%s", sheet, diag())
+	}
+	s.wantLegible(item)
+	s.run("choose Comment", chromedp.Evaluate(`document.querySelector('`+item+`').dispatchEvent(
+		new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerType: 'touch'}))`, new(bool)))
 	// The box takes the focus and is in view: on a phone it opens under its
 	// line, where the keyboard is.
 	var box struct {
@@ -380,6 +397,13 @@ func openEditorOn(t *testing.T, name string) *editSession {
 	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(dir, name)}
 	s.run("the editor opens", chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery))
 	return s
+}
+
+// commentButtonLeft reports whether the touch Comment button is still on the page.
+func commentButtonLeft(s *editSession) bool {
+	var left bool
+	s.run("look for the Comment button", chromedp.Evaluate(`!!document.querySelector('.edit-comment-btn')`, &left))
+	return left
 }
 
 // wantLegible fails when the label of the element at sel does not stand out

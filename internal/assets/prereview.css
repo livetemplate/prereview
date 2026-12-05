@@ -4592,6 +4592,13 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   font-family: var(--pico-font-family); font-size: 0.85rem; cursor: default;
 }
 .edit-menu[hidden] { display: none; }
+/* The same menu on a touch screen: a sheet where the Comment button was. */
+.edit-menu.is-sheet {
+  position: fixed; left: 50%; top: auto; bottom: 1.2rem; transform: translateX(-50%); z-index: 40;
+  min-width: 15rem; max-width: calc(100vw - 1.5rem); font-size: 1rem;
+}
+.edit-menu.is-sheet button { padding: 0.6rem 0.8rem; }
+.edit-menu.is-sheet .kbd-hint { display: none; }
 .edit-menu button {
   display: flex; justify-content: space-between; align-items: center; gap: 1rem;
   width: 100%; margin: 0; padding: 0.3rem 0.55rem; text-align: left;
