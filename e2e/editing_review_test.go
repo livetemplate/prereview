@@ -136,7 +136,9 @@ func TestE2E_EditEscReturnsCaret(t *testing.T) {
 }
 
 func TestE2E_EditContextMenu(t *testing.T) {
-	s := openEditor(t, 1200, 800)
+	// An agent session: the server then shows a suggestion live, which the
+	// test uses as a render that arrives while the menu is open.
+	s := openEditorAgent(t)
 	// rightClick fires contextmenu on line 4 and reports whether the page
 	// cancelled it (its own menu) and whether that menu shows.
 	rightClick := func(shift bool) (cancelled, shown bool) {
@@ -161,6 +163,15 @@ func TestE2E_EditContextMenu(t *testing.T) {
 	var items []string
 	s.run("read the menu", chromedp.Evaluate(`Array.from(document.querySelectorAll('.code.editing > .edit-menu button')).map(b => b.firstChild.textContent.trim())`, &items))
 	s.wantLegible(`.code.editing > .edit-menu button[data-editor-cmd="comment"]`)
+	// A render that arrives now must leave the menu open. The menu is server
+	// markup, hidden in the template, and a live review renders often.
+	submitSuggestions(t, s.binary, s.repo, `[{"id":"s9","file":"edited.go","from_line":1,"to_line":1,"original":"package other","proposed":"package x","note":"a render"}]`)
+	var open bool
+	s.run("a render arrives", chromedp.WaitVisible(`.code.editing .edit-cards .inline-suggestion`, chromedp.ByQuery),
+		chromedp.Evaluate(`(() => { const m = document.querySelector('.code.editing > .edit-menu'); return !m.hidden && m.getClientRects().length > 0 && m.style.left !== ''; })()`, &open))
+	if !open {
+		t.Fatalf("a render closed the menu%s", s.diag())
+	}
 	if len(items) < 1 || items[0] != "Comment" || len(items) > 5 {
 		t.Fatalf("menu items %v: want Comment first, then at most four shortcuts%s", items, s.diag())
 	}
@@ -183,9 +194,7 @@ func TestE2E_EditContextMenu(t *testing.T) {
 // iOS clears the selection on the tap, so the button must save the range it
 // was shown for.
 func TestE2E_EditCommentTouch(t *testing.T) {
-	// --agent: the server then shows a suggestion live, which the test uses
-	// as a render that arrives while the menu is open.
-	p := bootChromeAgainstPrereview(t, 1200, 800, "--agent")
+	p := bootChromeAgainstPrereview(t, 1200, 800)
 	diag := captureDiag(t, p)
 	p.waitReady()
 	p.clickFile("edited.go")
@@ -234,34 +243,10 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 	if math.Abs(typing.Bottom-(typing.Height-300)) > 1 {
 		t.Fatalf("with a keyboard 300px tall the toolbar's bottom is at %.0f of %.0f: want it on top of the keyboard%s", typing.Bottom, typing.Height, diag())
 	}
-	// Comment opens a sheet above the toolbar: Comment, then the shortcuts.
-	// Its items are inside the screen, and the first one opens the box.
-	var sheet struct {
-		Items                          int
-		Left, Right, Bottom, W, BarTop float64
-	}
-	const item = `.code.editing > .edit-menu.is-sheet button[data-editor-cmd="comment"]`
-	s.run("tap Comment",
-		chromedp.Evaluate(`document.querySelector('`+barComment+`').dispatchEvent(
-			new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerType: 'touch'}))`, new(bool)),
-		chromedp.WaitVisible(item, chromedp.ByQuery),
-		chromedp.Evaluate(`(() => { const m = document.querySelector('.edit-menu.is-sheet'), r = m.getBoundingClientRect();
-			return {Items: m.querySelectorAll('button').length, Left: r.left, Right: r.right, Bottom: r.bottom, W: innerWidth,
-				BarTop: document.querySelector('.edit-toolbar').getBoundingClientRect().top}; })()`, &sheet))
-	if sheet.Items < 2 || sheet.Left < 0 || sheet.Right > sheet.W || sheet.Bottom > sheet.BarTop {
-		t.Fatalf("the sheet %+v: want Comment and shortcuts, inside the screen, above the toolbar%s", sheet, diag())
-	}
-	s.wantLegible(item)
-	// A render that arrives now must leave the menu open. The menu is server
-	// markup, hidden in the template, and a live review renders often.
-	submitSuggestions(t, p.binary, p.repo, `[{"id":"s9","file":"edited.go","from_line":1,"to_line":1,"original":"package other","proposed":"package x","note":"a render"}]`)
-	var open bool
-	s.run("a render arrives", chromedp.WaitVisible(`.code.editing .edit-cards .inline-suggestion`, chromedp.ByQuery),
-		chromedp.Evaluate(`(() => { const m = document.querySelector('.code.editing > .edit-menu'); return !m.hidden && m.classList.contains('is-sheet') && m.getBoundingClientRect().height > 0; })()`, &open))
-	if !open {
-		t.Fatalf("a render closed the menu%s", diag())
-	}
-	s.run("choose Comment", chromedp.Evaluate(`document.querySelector('`+item+`').dispatchEvent(
+	// Comment opens the box at once: its shortcut chips are the one-tap
+	// choices, so there is no menu in between. The target is read on the
+	// tap's pointerdown, before iOS clears the selection.
+	s.run("tap Comment", chromedp.Evaluate(`document.querySelector('`+barComment+`').dispatchEvent(
 		new PointerEvent('pointerdown', {bubbles: true, cancelable: true, pointerType: 'touch'}))`, new(bool)))
 	// The box takes the focus and is in view: on a phone it opens under its
 	// line, where the keyboard is.
@@ -281,6 +266,11 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 				SaveRight: c.querySelector('button[name=addComment]').getBoundingClientRect().right, ViewWide: innerWidth}; })()`, &box))
 	if !box.Focused || box.Top < box.ViewT || box.Bottom > box.ViewB || box.SaveRight > box.ViewWide {
 		t.Fatalf("comment box %+v: want the focus in it and all of it in view, Save included%s", box, diag())
+	}
+	var chips int
+	s.run("count the shortcut chips", chromedp.Evaluate(`document.querySelectorAll('.code.editing .edit-cards .composer .sc-chip').length`, &chips))
+	if chips < 1 {
+		t.Fatalf("the comment box has no shortcut chips: they are the phone's one-tap comments%s", diag())
 	}
 	s.saveComment("touch comment")
 	row := s.commentRow("touch comment")

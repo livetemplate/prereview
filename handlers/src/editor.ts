@@ -504,7 +504,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     if (!cmd && name !== "undo" && name !== "redo" && name !== "comment") return;
     e.preventDefault();
     // A comment is not an edit: it works while the editor is locked too.
-    if (name === "comment") return openSheet(liveTarget());
+    if (name === "comment") return commentOn(liveTarget());
     if (locked()) return;
     if (name === "undo") undo(undoStack, redoStack);
     else if (name === "redo") undo(redoStack, undoStack);
@@ -777,13 +777,12 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   let menuOpen = false; // spares a scan of the host on every key and tap
   // Where the open menu sits. The menu is server markup, hidden in the
   // template, so every render closes it; sync() puts it back from this.
-  let menuPlace = { sheet: false, left: "", top: "" };
+  let menuPlace = { left: "", top: "" };
 
   function placeMenu(): void {
     const m = menu();
     if (!m || !menuOpen) return;
     m.hidden = false;
-    m.classList.toggle("is-sheet", menuPlace.sheet);
     m.style.left = menuPlace.left;
     m.style.top = menuPlace.top;
   }
@@ -794,19 +793,6 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     const m = menu();
     if (!m) return;
     m.hidden = true;
-    m.classList.remove("is-sheet");
-  }
-
-  // On a touch screen the toolbar's Comment button opens the same menu, as a
-  // sheet above the toolbar: Comment, then the shortcuts, each one tap. The
-  // target is read on the tap's pointerdown, before iOS clears the selection.
-  function openSheet(target: Target | null): void {
-    if (!target) return;
-    if (!menu()) return commentOn(target);
-    menuTarget = target;
-    menuPlace = { sheet: true, left: "", top: "" };
-    menuOpen = true;
-    placeMenu();
   }
 
   function onContextMenu(e: MouseEvent): void {
@@ -821,7 +807,6 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     m.hidden = false; // shown first: its width is measured below
     menuOpen = true;
     menuPlace = {
-      sheet: false,
       left: `${Math.min(e.clientX - box.left, box.width - m.offsetWidth - 4)}px`,
       top: `${e.clientY - box.top}px`,
     };
@@ -837,7 +822,6 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   }
 
   const onDocPointerDown = (e: Event) => {
-    // The menu closes first: the toolbar's Comment button may open it again.
     if (menuOpen && (!(e.target instanceof Node) || !menu()?.contains(e.target))) hideMenu();
     onToolbarPointerDown(e);
   };
