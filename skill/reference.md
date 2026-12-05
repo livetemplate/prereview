@@ -258,8 +258,9 @@ Four event types:
   loop step 6). With it comes **`approved_files`**: each reviewed file's path and
   the SHA-256 of its content when they approved. If you change a file after that,
   it is no longer what they approved. It is left out when the review covers more
-  than 500 files, and when the reviewer's page was not showing the files as they
-  are on disk: then nothing is vouched for, and you ask them to look again.
+  than 500 files. It is also left out when the reviewer's page was not showing
+  the files as they are on disk. Then nothing is vouched for: ask them to look
+  again.
 
 Every event has `event`, a monotonic `seq`, and an RFC-3339 `ts`. Each comment in a
 `snapshot` mirrors the CSV columns **minus** the opaque `anchor` fingerprint and
