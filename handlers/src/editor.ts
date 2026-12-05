@@ -22,6 +22,9 @@
 
 type SendFn = (message: { action: string; data: Record<string, unknown> }) => void;
 
+import { runeLen } from "./directives";
+import { Command, Options, Pos, commands, enter, indentUnit, link, move, outdent, pairs, selected, tab, wrap } from "./editor-commands";
+
 export interface EditOp {
   seq: number;
   set?: string;
@@ -34,10 +37,6 @@ export interface EditOp {
   remove?: string[];
 }
 
-interface Pos {
-  i: number; // row index
-  col: number; // UTF-16 offset in the line
-}
 
 type SnapLine = [id: string, text: string];
 
@@ -123,6 +122,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   // One undo step per render that changes text the reviewer did not type, so
   // Undo also takes back another writer's change.
   let serverChangeNoted = false;
+  let writes = host.getAttribute("data-writes") ?? "0";
 
   const rows = (): HTMLElement[] =>
     Array.from(host.querySelectorAll<HTMLElement>(":scope > .line-row"));
@@ -240,6 +240,18 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     const head = textOf(all[a.i]).slice(0, a.col);
     const tail = textOf(all[b.i]).slice(b.col);
     const lines = (head + text + tail).split("\n");
+    if (lines.length === b.i - a.i + 1 && lines.length > 1) {
+      // As many lines as before: each keeps its row and its id, so a comment
+      // on a line that is only indented stays on it.
+      lines.forEach((line, k) => {
+        const row = all[a.i + k];
+        if (line === textOf(row)) return;
+        setText(row, line);
+        dirty.add(idOf(row));
+      });
+      setCaret(all[b.i], lines[lines.length - 1].length - tail.length);
+      return;
+    }
     if (lines[0] !== textOf(all[a.i])) {
       setText(all[a.i], lines[0]);
       dirty.add(idOf(all[a.i]));
@@ -399,10 +411,97 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   function structural(e: InputEvent, a: Pos, b: Pos, text: string): void {
     e.preventDefault();
     if (!e.cancelable) return;
+    change(a, b, text);
+  }
+
+  // One edit made by the handler, not the browser: its own undo step, sent at
+  // once.
+  function change(a: Pos, b: Pos, text: string): void {
     pushUndo();
     lastTyped = { at: 0, id: "" };
     replace(a, b, text);
-    flush(); // a structural edit goes out at once
+    flush();
+  }
+
+  // ---- Keys and toolbar ----
+
+  const markdown = () => /\.(md|markdown)$/i.test(host.getAttribute("data-path") ?? "");
+
+  function options(lines: string[]): Options {
+    const path = host.getAttribute("data-path") ?? "";
+    const tabs = /\.go$|(^|\/)makefile$|\.mk$/i.test(path);
+    return {
+      // Read only by Tab and outdent, so Enter does not scan the file for it.
+      get indent() {
+        return indentUnit(lines, tabs ? "\t" : "  ");
+      },
+      markdown: markdown(),
+    };
+  }
+
+  // Runs a command on the selection. False when the selection is not in the
+  // text or the command has nothing to change.
+  function runCommand(cmd: Command, range?: { a: Pos; b: Pos }): boolean {
+    const all = rows();
+    let sel = range;
+    if (!sel) {
+      const live = document.getSelection();
+      if (!live || !live.rangeCount || !host.contains(live.anchorNode)) return false;
+      const r = live.getRangeAt(0);
+      const a = pos(r.startContainer, r.startOffset, all);
+      const b = pos(r.endContainer, r.endOffset, all);
+      if (!a || !b) return false;
+      sel = { a, b };
+    }
+    const lines = all.map(textOf);
+    const ch = cmd(lines, sel, options(lines));
+    if (!ch) return false;
+    change(ch.from, ch.to, ch.text);
+    const now = rows();
+    const [an, ao] = locate(now[ch.sel.a.i], ch.sel.a.col);
+    const [bn, bo] = locate(now[ch.sel.b.i], ch.sel.b.col);
+    document.getSelection()?.setBaseAndExtent(an, ao, bn, bo);
+    return true;
+  }
+
+  const modOf = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && !e.altKey;
+
+  // The key chords that run a command. Markdown ones act in Markdown files only.
+  function commandFor(e: KeyboardEvent): Command | null {
+    const mod = modOf(e);
+    if (e.key === "Tab" && !mod && !e.altKey) return e.shiftKey ? outdent : tab;
+    if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+      if (e.key === "ArrowUp") return move(-1);
+      if (e.key === "ArrowDown") return move(1);
+    }
+    if (!mod || e.shiftKey || !markdown()) return null;
+    const name = { b: "bold", i: "italic", e: "code", k: "link" }[e.key.toLowerCase()];
+    return name ? commands[name] : null;
+  }
+
+  // Esc then Tab leaves the editor: Tab alone indents, so the keyboard needs
+  // another way out.
+  let escaped = false;
+
+  // Moves the focus to the next control after the editor, or the one before it.
+  function leave(back: boolean): void {
+    const all = Array.from(
+      document.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')
+    ).filter((el) => !host.contains(el) && el.getClientRects().length > 0);
+    const after = (el: Element) => !!(host.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const next = back ? all.filter((el) => !after(el)).pop() : all.find(after);
+    if (next) next.focus();
+    else host.blur();
+  }
+
+  // The toolbar sits outside the host, under the file header. A button acts on
+  // pointerdown and cancels it, so the selection (and a phone's keyboard) stay.
+  function onToolbarPointerDown(e: Event): void {
+    const item = e.target instanceof Element ? e.target.closest<HTMLElement>(".edit-toolbar [data-editor-cmd]") : null;
+    const cmd = item ? commands[item.dataset.editorCmd ?? ""] : undefined;
+    if (!cmd) return;
+    e.preventDefault();
+    if (!locked()) runCommand(cmd);
   }
 
   // A card inside a row holds its own inputs (a reply box). Their events bubble
@@ -428,10 +527,26 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     if (!rg) return;
     const { a, b } = rg;
     const spans = a.i !== b.i;
-    if (t === "insertParagraph" || t === "insertLineBreak") return structural(e, a, b, "\n");
+    if (t === "insertParagraph" || t === "insertLineBreak") {
+      e.preventDefault();
+      if (e.cancelable) runCommand(enter, { a, b });
+      return;
+    }
     if (t === "insertFromPaste" || t === "insertFromDrop") {
       const raw = e.dataTransfer ? e.dataTransfer.getData("text/plain") : "";
+      // A URL pasted over selected words in Markdown makes them a link.
+      if (markdown() && !rg.collapsed && !spans && /^https?:\/\/\S+$/.test(raw.trim()) && e.cancelable) {
+        e.preventDefault();
+        runCommand(link(raw.trim()), { a, b });
+        return;
+      }
       return structural(e, a, b, raw.replace(/\r\n?/g, "\n"));
+    }
+    // An opening bracket or quote typed over a selection wraps it.
+    if (t === "insertText" && !rg.collapsed && e.data && pairs[e.data] && e.cancelable) {
+      e.preventDefault();
+      runCommand(wrap(e.data, pairs[e.data], false), { a, b });
+      return;
     }
     const all = rows();
     if (t.startsWith("delete")) {
@@ -502,9 +617,32 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   function onKeyDown(e: KeyboardEvent): void {
     // Esc may close the editor (twice leaves Editing mode). Send what is typed
     // first: this listener runs before the page's Esc binding sends its action.
+    const wasEscaped = escaped;
+    escaped = e.key === "Escape";
     if (e.key === "Escape") return flush();
-    if (!ownEvent(e) || locked()) return;
-    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "z") return;
+    if (!ownEvent(e)) return;
+    hideMenu();
+    const mod = modOf(e);
+    // Mod+Shift+M: comment on the selection, or on the caret's line. It works
+    // while the editor is locked too: a comment is not an edit.
+    if (mod && e.shiftKey && e.key.toLowerCase() === "m") {
+      e.preventDefault();
+      return commentOn(liveTarget());
+    }
+    if (locked()) return;
+    if (e.key === "Tab" && wasEscaped) {
+      // Esc, Tab: focus moves on. The browser would type a tab here, so the
+      // handler moves the focus itself.
+      e.preventDefault();
+      return leave(e.shiftKey);
+    }
+    const cmd = commandFor(e);
+    if (cmd) {
+      e.preventDefault();
+      runCommand(cmd);
+      return;
+    }
+    if (!mod || e.key.toLowerCase() !== "z") return;
     e.preventDefault();
     if (e.shiftKey) undo(redoStack, undoStack);
     else undo(undoStack, redoStack);
@@ -517,7 +655,10 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     // the selection as ids and columns, from the first event of the render (the
     // host's, in a full morph: a row moved later has already lost it); sync()
     // puts it back if it moved.
-    if (!selectionToRestore) selectionToRestore = savedSelection();
+    // Only while the editor has the focus: a selection can stay in the text
+    // after the focus moved to a button, and putting it back would take the
+    // focus back too.
+    if (!selectionToRestore && document.activeElement === host) selectionToRestore = savedSelection();
     if (from === host) {
       settle(Number(to.getAttribute("data-ack") ?? 0));
       if (!structurePending()) {
@@ -557,6 +698,136 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     lastTyped = { at: 0, id: "" }; // typing after it is a new undo step
   }
 
+  // ---- Comment from the editor ----
+
+  // What a comment is on: lines by id, and for a text comment its rune columns
+  // and the text itself. An empty text means the whole lines.
+  interface Target {
+    fromId: string;
+    toId: string;
+    fromCol: number;
+    toCol: number;
+    text: string;
+  }
+
+  // The selection as a comment target, or the caret's line when nothing is
+  // selected. Null when the selection is not in the editor's text.
+  function liveTarget(): Target | null {
+    const sel = document.getSelection();
+    if (!sel || !sel.rangeCount || !host.contains(sel.anchorNode)) return null;
+    const r = sel.getRangeAt(0);
+    const all = rows();
+    const a = pos(r.startContainer, r.startOffset, all);
+    const b = pos(r.endContainer, r.endOffset, all);
+    if (!a || !b) return null;
+    const lines = all.map(textOf);
+    return {
+      fromId: idOf(all[a.i]),
+      toId: idOf(all[b.i]),
+      fromCol: runeLen(lines[a.i].slice(0, a.col)),
+      toCol: runeLen(lines[b.i].slice(0, b.col)),
+      text: selected(lines, { a, b }),
+    };
+  }
+
+  // Asks the server to open the comment box for target. Typed text goes first,
+  // so the server compares the selection with the text the reviewer sees.
+  function commentOn(target: Target | null, shortcut?: string): void {
+    if (!target) return;
+    flush();
+    returnTo = savedSelection();
+    hideCommentButton();
+    send({ action: "selectText", data: { ...target, side: "new", ...(shortcut ? { shortcut } : {}) } });
+  }
+
+  // Where the caret goes back to when the comment box closes (Esc, or Save).
+  let returnTo: SavedSelection | null = null;
+  let composerOpen = false;
+
+  // The right-click menu is server markup at the end of the host. A mouse
+  // right-click shows it at the pointer; Shift + right-click, and a long press
+  // on a touch screen, keep the browser's own menu.
+  const menu = () => host.querySelector<HTMLElement>(":scope > .edit-menu");
+  let menuTarget: Target | null = null;
+
+  let menuOpen = false; // spares a scan of the host on every key and tap
+
+  function hideMenu(): void {
+    if (!menuOpen) return;
+    menuOpen = false;
+    const m = menu();
+    if (m) m.hidden = true;
+  }
+
+  function onContextMenu(e: MouseEvent): void {
+    const m = menu();
+    const pointer = (e as PointerEvent).pointerType;
+    if (!m || e.shiftKey || (pointer && pointer !== "mouse")) return;
+    if (!(e.target instanceof Element) || !e.target.closest(".line-row") || e.target.closest(".edit-cards")) return;
+    menuTarget = liveTarget();
+    if (!menuTarget) return;
+    e.preventDefault();
+    const box = host.getBoundingClientRect();
+    m.hidden = false;
+    menuOpen = true;
+    m.style.left = `${Math.min(e.clientX - box.left, box.width - m.offsetWidth - 4)}px`;
+    m.style.top = `${e.clientY - box.top}px`;
+  }
+
+  function onMenuPointerDown(e: Event): void {
+    const item = (e.target as Element).closest<HTMLElement>("[data-editor-cmd]");
+    if (!item || !menu()?.contains(item)) return;
+    e.preventDefault(); // keep the selection the menu was opened for
+    hideMenu();
+    commentOn(menuTarget, item.dataset.shortcut);
+  }
+
+  const onDocPointerDown = (e: Event) => {
+    onToolbarPointerDown(e);
+    if (menuOpen && (!(e.target instanceof Node) || !menu()?.contains(e.target))) hideMenu();
+  };
+
+  // On a touch screen there is no chord and no right-click: a Comment button
+  // shows at the bottom of the viewport while text is selected. It commits the
+  // range it was shown for, because iOS clears the selection on the tap.
+  const coarse = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
+  let commentButton: HTMLButtonElement | null = null;
+  let buttonTarget: Target | null = null;
+  let selectionTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function hideCommentButton(): void {
+    commentButton?.remove();
+    commentButton = null;
+  }
+
+  function onSelectionChange(): void {
+    clearTimeout(selectionTimer);
+    selectionTimer = setTimeout(() => {
+      const sel = document.getSelection();
+      const selecting = !!coarse?.matches && !!sel && !sel.isCollapsed && host.contains(sel.anchorNode);
+      const target = selecting ? liveTarget() : null;
+      if (!target || !target.text) return hideCommentButton();
+      buttonTarget = target;
+      if (commentButton) return;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "edit-comment-btn";
+      b.textContent = "Comment";
+      b.addEventListener("pointerdown", (e) => e.preventDefault());
+      // A touch commits on its release inside the button: iOS can drop the click
+      // after it clears the selection (#243). commentOn removes the button, so
+      // the click that may follow finds nothing to do.
+      b.addEventListener("pointerup", (e) => {
+        const r = b.getBoundingClientRect();
+        const inside = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        if (e.pointerType !== "mouse" && inside) commentOn(buttonTarget);
+      });
+      b.addEventListener("click", () => commentOn(buttonTarget));
+      document.body.append(b);
+      commentButton = b;
+    }, 150);
+  }
+
   const onCompositionStart = (e: Event) => ownEvent(e) && (composing = true);
   const onCompositionEnd = (e: Event) => ownEvent(e) && (composing = false);
   const onDrop = (e: Event) => e.preventDefault();
@@ -569,6 +840,10 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
   host.addEventListener("compositionend", onCompositionEnd);
   host.addEventListener("drop", onDrop);
   host.addEventListener("lvt:before-update", onBeforeUpdate);
+  host.addEventListener("contextmenu", onContextMenu);
+  host.addEventListener("pointerdown", onMenuPointerDown);
+  document.addEventListener("pointerdown", onDocPointerDown);
+  document.addEventListener("selectionchange", onSelectionChange);
 
   return {
     action,
@@ -577,6 +852,25 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     sync: () => {
       serverChangeNoted = false;
       settle(Number(host.getAttribute("data-ack") ?? 0));
+      // prereview wrote an accepted suggestion into the file: undo does not take
+      // that back (Revert on the card does), so the steps before it go.
+      const w = host.getAttribute("data-writes") ?? "0";
+      if (w !== writes) {
+        writes = w;
+        undoStack.length = 0;
+        redoStack.length = 0;
+      }
+      // The comment box closed (Esc, or Save): the caret goes back to where the
+      // reviewer was writing.
+      // Only a comment started from here has a caret to give back.
+      const open = !!returnTo && !!host.querySelector(".edit-cards .composer");
+      const closed = composerOpen && !open;
+      composerOpen = open;
+      if (closed && returnTo) {
+        selectionToRestore = returnTo;
+        returnTo = null;
+        host.focus({ preventScroll: true });
+      }
       const want = selectionToRestore;
       selectionToRestore = null;
       if (!want) return;
@@ -617,6 +911,12 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
       host.removeEventListener("compositionend", onCompositionEnd);
       host.removeEventListener("drop", onDrop);
       host.removeEventListener("lvt:before-update", onBeforeUpdate);
+      host.removeEventListener("contextmenu", onContextMenu);
+      host.removeEventListener("pointerdown", onMenuPointerDown);
+      document.removeEventListener("pointerdown", onDocPointerDown);
+      document.removeEventListener("selectionchange", onSelectionChange);
+      clearTimeout(selectionTimer);
+      hideCommentButton();
       armed.delete(host);
     },
   };

@@ -269,3 +269,22 @@ func TestSkill_HoldAndLock(t *testing.T) {
 		}
 	}
 }
+
+// #304 M2: the skill tells the agent that prereview applies an exact suggestion
+// itself, so the agent does not apply it a second time.
+func TestSkill_AcceptAppliedByPrereview(t *testing.T) {
+	for path, wants := range map[string][]string{
+		"skill/SKILL.md":     {`cause:"accept"`, `cause:"revert"`, "do not apply it and do not run `prereview applied`", "could not write itself"},
+		"skill/reference.md": {"`accept` and `revert`: prereview wrote the file itself", `"by":"prereview"`, "`clash`, `accept` or `revert`"},
+	} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s lacks %q", path, want)
+			}
+		}
+	}
+}

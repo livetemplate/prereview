@@ -559,10 +559,11 @@
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="useDiskText" class="outline sg-accept-btn">Use the text from disk</button></form>
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="dismissClash" class="outline sg-reject-btn">Dismiss</button></form>
     {{- else -}}
-    <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn">Accept</button></form>
+    <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn"{{if index $.AcceptOff .ID}} disabled{{end}}>Accept</button></form>
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="rejectSuggestion" class="outline sg-reject-btn">Reject</button></form>
     {{- end}}
   </div>
+  {{- if index $.AcceptOff .ID}}<small class="sg-off-note">prereview cannot write this one itself. Leave Editing mode to accept it, and the agent applies it.</small>{{end -}}
   {{- end -}}
   {{- end -}}
 </div>

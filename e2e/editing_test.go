@@ -585,7 +585,7 @@ func TestE2E_EditTouch(t *testing.T) {
 	}
 
 	s.run("type and press Enter", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"), chromedp.KeyEvent(kb.Enter))
-	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big\n world", 1))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big\n\t world", 1))
 
 	// Select a word in another line, then let the reply to one more edit land.
 	const selectWordJS = `(() => {

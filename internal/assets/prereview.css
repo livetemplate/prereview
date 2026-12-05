@@ -4543,8 +4543,22 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 .code.editing .edit-cards { flex: 0 0 100%; cursor: auto; font-family: var(--pico-font-family); }
 /* Who has the turn: a line under the file header, in both modes. It sticks to
    the top of the file, so it stays in view while the reviewer scrolls. */
+.file-sticky { position: sticky; top: 0; z-index: 3; }
+/* The Markdown toolbar of the editor: one row, which scrolls sideways on a phone. */
+.edit-toolbar {
+  display: flex; gap: 0.25rem; padding: 0.25rem 0.5rem; overflow-x: auto; white-space: nowrap;
+  background: var(--surface); border-bottom: 1px solid var(--pico-muted-border-color);
+  scrollbar-width: none;
+}
+.edit-toolbar:empty { display: none; }
+.edit-toolbar button {
+  flex: none; width: auto; min-width: 2.1rem; margin: 0; padding: 0.2rem 0.55rem;
+  font-size: 0.82rem; line-height: 1.4; color: var(--pico-color);
+  background: transparent; border: 1px solid var(--pico-muted-border-color); border-radius: 5px;
+}
+.edit-toolbar button:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.edit-toolbar code { padding: 0; background: none; font-size: inherit; color: inherit; }
 .file-turn {
-  position: sticky; top: 0; z-index: 3;
   font-size: 0.82rem; padding: 0.3rem 0.6rem; color: var(--pico-color);
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
   border-bottom: 1px solid var(--pico-muted-border-color);
@@ -4563,6 +4577,32 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 .file-turn-unlock button { width: auto; margin: 0; padding: 0.1rem 0.55rem; font-size: 0.78rem; line-height: 1.3; }
 .file-turn.is-locked { background: color-mix(in srgb, var(--pr-del) 18%, var(--surface)); font-weight: 600; }
 .code.editing.is-locked { cursor: default; opacity: 0.85; }
+.sg-off-note { display: block; margin-top: 0.3rem; color: var(--pico-muted-color); }
+/* The editor's right-click menu (server markup, shown at the pointer). */
+.code.editing { position: relative; }
+.edit-menu {
+  position: absolute; z-index: 9; min-width: 11rem; padding: 0.25rem;
+  display: flex; flex-direction: column; gap: 1px;
+  background: var(--surface-card, var(--surface)); border: 1px solid var(--pico-muted-border-color);
+  border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.18);
+  font-family: var(--pico-font-family); font-size: 0.85rem; cursor: default;
+}
+.edit-menu[hidden] { display: none; }
+.edit-menu button {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem;
+  width: 100%; margin: 0; padding: 0.3rem 0.55rem; text-align: left;
+  background: transparent; color: var(--pico-color); border: 0; border-radius: 4px;
+  font-size: inherit; line-height: 1.3; white-space: nowrap;
+}
+.edit-menu button:hover, .edit-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+/* The Comment button a touch selection gets: bottom centre, clear of the OS's
+   own selection callout, as in the review view. */
+.edit-comment-btn {
+  position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%); z-index: 40;
+  width: auto; margin: 0; padding: 0.55rem 1.2rem; font-size: 1rem; font-weight: 600;
+  background: var(--accent); color: var(--pico-primary-inverse, #fff); border: 0; border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(0,0,0,.25);
+}
 /* The Edit / Done chip in the file header's action group: the size of its
    neighbours (.file-head-resume). */
 .file-head-edit, .file-head-open { margin: 0; flex-shrink: 0; }
