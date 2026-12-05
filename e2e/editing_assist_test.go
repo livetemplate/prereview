@@ -1,0 +1,131 @@
+//go:build browser
+
+// Browser tests for #304 M3: Checks and agent suggestions while you write.
+//
+// Run: go test -tags=browser -run 'TestE2E_Edit(Checks|Finding|Judge)' ./e2e/...
+
+package e2e
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chromedp/chromedp"
+)
+
+// The marks of the selected check, in the editor.
+const editFindingMarks = `.code.editing mark.check-finding`
+
+// openEditorOnFinding opens notes.md of the Checks fixture in Editing mode with
+// the filler-intensifiers check selected. That check's one finding is "very"
+// on line 40, and only a selected check draws its marks in the text.
+func openEditorOnFinding(t *testing.T) *editSession {
+	t.Helper()
+	repo := setupFixtureRepoChecks(t, "notes.md")
+	p := bootChromeAgainstRepo(t, repo, 1200, 800)
+	diag := captureDiag(t, p)
+	p.waitReady()
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(repo, "notes.md")}
+	row := pageRow("filler-intensifiers")
+	s.run("show the check in the file",
+		chromedp.Click(`.library-trigger`, chromedp.ByQuery),
+		chromedp.Click(checksTab, chromedp.ByQuery),
+		chromedp.WaitVisible(row, chromedp.ByQuery),
+		chromedp.Click(row+` .ckp-row-head`, chromedp.ByQuery),
+		chromedp.WaitVisible(row+` .ckp-file[data-key="ckp-file-notes.md"]`, chromedp.ByQuery),
+		chromedp.Click(row+` .ckp-file[data-key="ckp-file-notes.md"] .ckp-show button`, chromedp.ByQuery),
+		chromedp.WaitNotPresent(`.library`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.ck-strip:not(.is-idle)`, chromedp.ByQuery),
+	)
+	p.viewAction("toggleEditing")
+	s.run("open the editor", chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery),
+		chromedp.WaitVisible(editFindingMarks, chromedp.ByQuery))
+	return s
+}
+
+// markedLines lists the text of each editor line that holds a finding mark.
+func (s *editSession) markedLines() []string {
+	s.t.Helper()
+	var out []string
+	s.run("read the marked lines", chromedp.Evaluate(`Array.from(document.querySelectorAll('`+editFindingMarks+`')).map(m => m.closest('.line-row').querySelector('.content').textContent)`, &out))
+	return out
+}
+
+// Checks run on what the reviewer typed, a moment after the typing stops: the
+// new finding is marked in the editor and the strip counts it.
+func TestE2E_EditChecksAfterTyping(t *testing.T) {
+	s := openEditorOnFinding(t)
+	if got := s.markedLines(); len(got) != 1 || got[0] != "This is very good." {
+		t.Fatalf("marks before typing: %q, want the one on line 40%s", got, s.diag())
+	}
+	s.run("type a word the check flags", s.caret(1, len("Plain line 2")), chromedp.KeyEvent(", very plain"))
+	typed := time.Now()
+	waitJSTrue(t, s.ctx, `document.querySelectorAll('`+editFindingMarks+`').length === 2`, time.Second, "the typed word is marked within a second")
+	if took := time.Since(typed); took > 1500*time.Millisecond {
+		t.Errorf("the mark took %v%s", took, s.diag())
+	}
+	if got := s.markedLines(); len(got) != 2 || got[0] != "Plain line 2, very plain." {
+		t.Fatalf("marks after typing: %q%s", got, s.diag())
+	}
+	if got := textOf(t, s.runningPrereview, `.ck-strip .ck-pos-long`); !strings.HasSuffix(got, "of 2 in this file") {
+		t.Fatalf("the strip counts %q, want 2 findings%s", got, s.diag())
+	}
+}
+
+// Between two runs a finding stays on its line when lines are added above it,
+// and a line the reviewer changed shows no finding until the next run.
+func TestE2E_EditFindingFollowsLine(t *testing.T) {
+	// No run in this test: every result on screen is the last run's.
+	t.Setenv("PREREVIEW_EDIT_CHECKS_QUIET", "5m")
+	s := openEditorOnFinding(t)
+	s.run("add two lines above the finding, one with a flagged word", s.caret(1, 0),
+		chromedp.KeyEvent("A very new line."), chromedp.KeyEvent("\r"), chromedp.KeyEvent("\r"))
+	var at struct {
+		Row  int
+		Text string
+		N    int
+	}
+	s.run("find the mark", chromedp.Sleep(400*time.Millisecond), chromedp.Evaluate(`(() => {
+		const marks = document.querySelectorAll('`+editFindingMarks+`');
+		const row = marks.length ? marks[0].closest('.line-row') : null;
+		return {N: marks.length, Row: row ? Array.from(row.parentElement.children).indexOf(row) + 1 : 0, Text: row ? row.querySelector('.content').textContent : ''};
+	})()`, &at))
+	if at.N != 1 || at.Row != 42 || at.Text != "This is very good." {
+		t.Fatalf("the mark: %+v, want one mark on line 42 (was 40), and none on the new line before a run%s", at, s.diag())
+	}
+	s.run("change the line of the finding", s.caret(41, 0), chromedp.KeyEvent("So: "))
+	waitJSTrue(t, s.ctx, `document.querySelectorAll('`+editFindingMarks+`').length === 0`, 3*time.Second, "a changed line shows no finding until the next run")
+}
+
+// A judge's verdict is about the text it read. The first edit makes it out of
+// date, and nothing asks the agent for a new one: a judge run costs tokens, so
+// only the reviewer starts it.
+func TestE2E_EditJudgeOutOfDate(t *testing.T) {
+	repo := setupFixtureRepoChecks(t, "notes.md")
+	writeRule(t, repo, "reader-first.md", readerFirstJudge)
+	p := bootChromeAgainstRepo(t, repo, 1200, 800, "--agent")
+	diag := captureDiag(t, p)
+	p.waitReady()
+	s := &editSession{runningPrereview: p, diag: diag, file: filepath.Join(repo, "notes.md")}
+	s.run("ask for the judge", runJudges(), chromedp.WaitVisible(judgesWaiting, chromedp.ByQuery))
+	request := onlyComment(t, p)
+	playJudge(t, p, repo, request.Body, "--file", "notes.md", "--judge", "reader-first", "--verdict", "pass",
+		"--critique", "Leads with the action.", "--model", "test-model")
+	waitJSTrue(t, p.ctx, `!document.querySelector('`+judgesWaiting+`')`, 10*time.Second, "the verdict arrives")
+
+	p.viewAction("toggleEditing")
+	s.run("edit the file", chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery),
+		s.caret(1, len("Plain line 2")), chromedp.KeyEvent(" again"))
+	s.run("open the Checks menu", chromedp.Click(`.checks-dropdown .checks-trigger`, chromedp.ByQuery))
+	waitJSTrue(t, p.ctx, `(() => { const b = document.querySelector('`+runJudgesBtn+`'); return !!b && b.textContent.trim() === 'Re-run judges (1 stale)' })()`,
+		5*time.Second, "one edit makes the verdict out of date (Re-run judges (1 stale))")
+	// Still the one request from before the edit, and nothing waits on the agent.
+	if after := onlyComment(t, p); after.ID != request.ID {
+		t.Fatalf("a new request was queued: %+v%s", after, diag())
+	}
+	if n := countSel(t, p, judgesWaiting); n != 0 {
+		t.Fatalf("the Checks button waits on the agent after an edit%s", diag())
+	}
+}

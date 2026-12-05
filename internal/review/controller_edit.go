@@ -74,6 +74,11 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 		}
 		c.applySuggestions(&state)
 	}
+	// Checks run when the typing stops. Until then the findings of the last
+	// run follow their lines; the wait starts before showDiff, which would
+	// otherwise run them now.
+	c.deferChecks(req.Path)
+	state.Checks = carryFindings(state.Checks, pre, post)
 	// Not reloadLiveDiff: an edit changes no version, so the version list stays.
 	c.showDiff(&state, diff)
 	c.relocateSelected(&state)

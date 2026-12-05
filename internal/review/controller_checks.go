@@ -379,8 +379,13 @@ func valeNotice(mode string) string {
 // inline (RE2, linear time); commands and vale run once per content in the
 // background and land via ChecksUpdated.
 func (c *PrereviewController) applyChecks(state *PrereviewState) {
-	state.Checks = nil
 	d := state.CurrentDiff
+	if d != nil && c.checksDeferred(d.Path) {
+		// The reviewer is typing in this file, here or in another tab: the
+		// results on screen stay until the quiet period ends (edit_checks.go).
+		return
+	}
+	state.Checks = nil
 	if c.ExternalMode || d == nil || d.IsBinary || state.ViewingVersion || len(d.Lines) == 0 {
 		return
 	}

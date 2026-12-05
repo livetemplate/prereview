@@ -28,6 +28,8 @@ type EditLine struct {
 	HasCards bool
 	// Composer is true on the row under which the comment box is open.
 	Composer bool
+	// Row is the key of the per-row maps, as in the diff view ("<n>-new").
+	Row string
 }
 
 // EditLines lists the open file's lines for the edit view: the buffer's ids
@@ -41,6 +43,8 @@ func (s PrereviewState) EditLines() []EditLine {
 		return nil
 	}
 	comments, suggestions := s.CommentsByEndLine(), s.SuggestionsByEndLine()
+	// The selected check's findings: their marks in the text and their cards.
+	marks, findings := s.findingMarksByLine(), s.FindingsByRow()
 	// The comment box opens under the last selected line, as in the diff view.
 	composerAt := 0
 	if s.SelectionSide != "old" && (s.CommentMode == "" || s.CommentMode == commentKindText) {
@@ -60,7 +64,7 @@ func (s PrereviewState) EditLines() []EditLine {
 				return true
 			}
 		}
-		return false
+		return len(findings[rowKeysFor(n, "new")[0]]) > 0
 	}
 	out := make([]EditLine, len(s.EditIDs))
 	for _, line := range s.CurrentDiff.Lines {
@@ -68,13 +72,14 @@ func (s PrereviewState) EditLines() []EditLine {
 		if line.Kind == "del" || line.Folded() || n < 1 || n > len(out) || line.Content != s.EditTexts[n-1] {
 			continue
 		}
-		out[n-1].HTML, out[n-1].Num = s.markedLineContent(line, nil), n
+		out[n-1].HTML, out[n-1].Num = s.markedLineContent(line, marks[n]), n
 	}
 	for i, id := range s.EditIDs {
 		if out[i].Num == 0 { // the diff has no line with this text here
 			out[i].HTML = template.HTML(template.HTMLEscapeString(s.EditTexts[i]))
 		}
 		out[i].ID, out[i].Num, out[i].HasCards, out[i].Composer = id, i+1, hasCards(i+1), i+1 == composerAt
+		out[i].Row = rowKeysFor(i+1, "new")[0]
 	}
 	return out
 }
