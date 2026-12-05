@@ -226,9 +226,10 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 	// The box takes the focus and is in view: on a phone it opens under its
 	// line, where the keyboard is.
 	var box struct {
-		Focused      bool
-		Top, Bottom  float64
-		ViewT, ViewB float64
+		Focused             bool
+		Top, Bottom         float64
+		ViewT, ViewB        float64
+		SaveRight, ViewWide float64
 	}
 	s.run("the comment box shows",
 		chromedp.WaitVisible(`.code.editing .edit-cards .composer textarea`, chromedp.ByQuery),
@@ -236,9 +237,10 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 		chromedp.Evaluate(`(() => { const c = document.querySelector('.code.editing .edit-cards .composer');
 			const r = c.getBoundingClientRect(), v = visualViewport;
 			return {Focused: document.activeElement === c.querySelector('textarea'), Top: r.top, Bottom: r.bottom,
-				ViewT: v.offsetTop, ViewB: v.offsetTop + v.height}; })()`, &box))
-	if !box.Focused || box.Top < box.ViewT || box.Bottom > box.ViewB {
-		t.Fatalf("comment box %+v: want the focus in it and all of it in view%s", box, diag())
+				ViewT: v.offsetTop, ViewB: v.offsetTop + v.height,
+				SaveRight: c.querySelector('button[name=addComment]').getBoundingClientRect().right, ViewWide: innerWidth}; })()`, &box))
+	if !box.Focused || box.Top < box.ViewT || box.Bottom > box.ViewB || box.SaveRight > box.ViewWide {
+		t.Fatalf("comment box %+v: want the focus in it and all of it in view, Save included%s", box, diag())
 	}
 	s.saveComment("touch comment")
 	row := s.commentRow("touch comment")
