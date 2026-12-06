@@ -103,6 +103,25 @@ func TestE2E_EditLearnToggleOff(t *testing.T) {
 // `prereview learn ask` for it about edit record id, with two reasons.
 func (s *editSession) learnAsk(id string) {
 	s.t.Helper()
+	s.queueTestJob()
+	s.learn("ask", "--job", "jtest1", "--edit", id, "--option", "Shorter is better", "--option", "Say how big")
+}
+
+// learn runs `prereview learn` against the test's own library.
+func (s *editSession) learn(args ...string) string {
+	s.t.Helper()
+	cmd := exec.Command(s.binary, append([]string{"learn"}, args...)...)
+	cmd.Env = prefsIsolatedEnv(s.repo)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		s.t.Fatalf("prereview learn %s: %v: %s%s", args[0], err, out, s.diag())
+	}
+	return string(out)
+}
+
+// queueTestJob queues the learning job jtest1 for the review's store, by hand.
+func (s *editSession) queueTestJob() {
+	s.t.Helper()
 	lib := libraryDirFor(s.repo)
 	if err := os.MkdirAll(lib, 0o755); err != nil {
 		s.t.Fatal(err)
@@ -110,11 +129,6 @@ func (s *editSession) learnAsk(id string) {
 	job, _ := json.Marshal(map[string]any{"id": "jtest1", "op": "queued", "stores": []string{s.store}, "at": time.Now().UTC().Format(time.RFC3339), "machine": "test"})
 	if err := os.WriteFile(filepath.Join(lib, "learn-jobs.jsonl"), append(job, '\n'), 0o644); err != nil {
 		s.t.Fatal(err)
-	}
-	cmd := exec.Command(s.binary, "learn", "ask", "--job", "jtest1", "--edit", id, "--option", "Shorter is better", "--option", "Say how big")
-	cmd.Env = prefsIsolatedEnv(s.repo)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		s.t.Fatalf("prereview learn ask: %v: %s%s", err, out, s.diag())
 	}
 }
 
@@ -156,6 +170,13 @@ func TestLearnAsk_CardOnEditedLine(t *testing.T) {
 	}
 	if len(got.Options) != 3 || !strings.Contains(got.Options[0], "Shorter is better") || !strings.Contains(got.Options[1], "Say how big") || !strings.Contains(got.Options[2], "A one-time fix, no rule") {
 		t.Fatalf("the options: %q, want the two reasons, then the one-time fix%s", got.Options, s.diag())
+	}
+	// The two texts are coloured as a suggestion's are, not plain.
+	var painted bool
+	s.run("read the colours", chromedp.Evaluate(`(() => { const bg = (q) => getComputedStyle(document.querySelector('`+card+` ' + q)).backgroundColor;
+		return bg('.sg-old') !== bg('.sg-new') && bg('.sg-old') !== 'rgba(0, 0, 0, 0)'; })()`, &painted))
+	if !painted {
+		t.Fatalf("the before and after texts have no colour of their own%s", s.diag())
 	}
 	if got.Row != 4 {
 		t.Fatalf("the card is on line %d, want the edited line 4%s", got.Row, s.diag())
@@ -199,4 +220,36 @@ func TestE2E_LearnAskArrivesClosed(t *testing.T) {
 	s.run("Show opens the card", chromedp.Click(closed+` button[name="openSuggestion"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.code.editing .question-card .sg-old`, chromedp.ByQuery),
 		chromedp.WaitNotPresent(closed, chromedp.ByQuery))
+}
+
+// A learning that cites an edit shows the edit in its evidence list, as the
+// text before and after.
+func TestE2E_LearningShowsEditEvidence(t *testing.T) {
+	s := openEditor(t, 1200, 800)
+	s.run("rewrite a line", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
+	s.viewAction("toggleEditing")
+	rec := s.waitRecord()
+	s.queueTestJob()
+	if out := s.learn("propose", "--job", "jtest1", "--text", "Say how big a thing is.", "--evidence", s.store+":"+rec.ID); !strings.Contains(out, "1 evidence") {
+		t.Fatalf("learn propose: %q, want one piece of evidence%s", out, s.diag())
+	}
+	const row = `.lc-evidence li`
+	var got struct{ Where, Old, New string }
+	s.run("open the learning",
+		chromedp.Click(`.library-trigger`, chromedp.ByQuery),
+		chromedp.WaitVisible(`button[name="setLibraryTab"]`, chromedp.ByQuery),
+		chromedp.Evaluate(`(() => { const i = document.querySelector('input[name="tab"][value="learnings"]'); i.form.querySelector('button[name="setLibraryTab"]').click(); return true; })()`, new(bool)),
+		chromedp.WaitReady(row+` .ev-edit .sg-old`, chromedp.ByQuery),
+		chromedp.Evaluate(`(() => { const li = document.querySelector('`+row+`'); li.closest('details').open = true;
+			return {Where: li.querySelector('.ev-where').textContent, Old: li.querySelector('.sg-old').textContent, New: li.querySelector('.sg-new').textContent}; })()`, &got))
+	if got.Old != "\treturn \"hello world\"" || got.New != "\treturn \"hello big world\"" || !strings.Contains(got.Where, "your edit") || !strings.Contains(got.Where, "edited.go") {
+		t.Fatalf("the evidence row: %+v, want the edit's text before and after, and where it was made%s", got, s.diag())
+	}
+	var painted bool
+	s.run("read the colours", chromedp.Evaluate(`(() => { const bg = (q) => getComputedStyle(document.querySelector('`+row+` ' + q)).backgroundColor;
+		return bg('.sg-old') !== bg('.sg-new') && bg('.sg-old') !== 'rgba(0, 0, 0, 0)'; })()`, &painted))
+	if !painted {
+		t.Fatalf("the before and after texts have no colour of their own%s", s.diag())
+	}
 }

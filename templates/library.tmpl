@@ -153,7 +153,7 @@
       </form>{{else}}<p class="lc-text">{{.Text}}</p>{{end}}
       {{with .Conflict}}<div class="lc-conflict"><b>Replaces an older learning</b>: {{.}}. Newer wins: accepting this keeps the old one as superseded, so you can restore it.</div>{{end}}
       {{if .Evidence}}<details{{if eq .Status "proposed"}} open{{end}}><summary>Evidence ({{len .Evidence}})</summary><ul class="lc-evidence">
-        {{range .Evidence}}<li><span class="ev-where">{{.Where}}</span>{{with .Quote}}<br><q>{{.}}</q>{{end}}</li>
+        {{range .Evidence}}<li><span class="ev-where">{{.Where}}</span>{{with .Quote}}<br><q>{{.}}</q>{{end}}{{if .Before}}<div class="sg-diff ev-edit{{if .Deleted}} is-deletion{{end}}"><pre class="sg-old">{{- .Before -}}</pre>{{if .Deleted}}<p class="sg-del-note">you deleted this</p>{{else}}<pre class="sg-new">{{- .After -}}</pre>{{end}}</div>{{end}}</li>
         {{end}}</ul></details>{{end}}
       {{$accepted := eq .Status "accepted"}}{{with .Produces}}<div class="lc-row"><span>{{if $accepted}}became{{else}}would become{{end}}: <b>{{.}}</b></span></div>{{end}}
       {{with .Checker}}<details class="lc-drafted"><summary>Checker it adds</summary><pre>{{.}}</pre></details>{{end}}

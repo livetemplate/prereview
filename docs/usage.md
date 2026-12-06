@@ -239,6 +239,35 @@ review of it began.
 Quiz questions, walkthrough steps and the agent's questions stay on their
 lines when you add or delete lines above them.
 
+### Your edits teach the agent
+
+When you rewrite text that was already in the file, prereview keeps the text
+before and after. Your agent reads these pairs with your comments and proposes
+learnings from them, such as:
+
+```text
+Write "to", not "in order to".
+Evidence: 3 edits in docs/usage.md, 1 comment
+```
+
+Text that you type new is not kept. Neither is a change of white space, a
+block of more than 20 lines, or a suggestion that you accept: your decision
+on it is evidence already. An edit that you undo before you stop leaves
+nothing.
+
+The records are written when your edits settle, when you leave Editing mode,
+and at End session. They stay in the review's store on this machine, in
+`reviewer-edits.jsonl`, beside your comments.
+
+When the agent cannot tell why you made an edit, it asks. A card on the edited
+line shows the text before and after, with two or three reasons to tap. Pick
+**A one-time fix, no rule** when the edit teaches nothing, and it is never
+counted again. You can also type your own reason.
+
+A learning in **Library → Learnings** lists each edit it rests on as a before
+and after pair. **Learn from my edits** on that page turns the records off;
+the ones already written stay.
+
 ### You and the agent take turns
 
 You and the agent never write at the same moment.
