@@ -153,3 +153,48 @@ func TestStream_LearnerQuestionNotInSnapshot(t *testing.T) {
 		t.Fatal("an answered learner question is not done")
 	}
 }
+
+// Leaving Editing mode after a rewrite starts a learning job at once, with one
+// signal and not five: the learner may ask why, and the reviewer still knows.
+// A sitting that rewrote nothing starts none, and neither does one with
+// "Learn after each review" off.
+func TestLearn_DoneAfterARewriteStartsAJob(t *testing.T) {
+	c, state := recordHarness(t, recordDoc)
+	c.LibraryDir = filepath.Join(t.TempDir(), "library")
+	store := filepath.Dir(c.CSVPath)
+	open := func() []library.Job { return library.OpenJobs(c.LibraryDir) }
+
+	// New text only: no record, so no job.
+	state = editOps(t, c, state, map[string]any{"seq": 1, "after": state.EditIDs[4], "insert": []any{map[string]any{"id": "n1", "text": "A new line."}}})
+	c.setEditing(&state, false)
+	if jobs := open(); len(jobs) != 0 {
+		t.Fatalf("a sitting with no rewrite started a job: %+v", jobs)
+	}
+
+	// One rewrite, recorded when the edits settle and not at Done: still a job at Done.
+	c.setEditing(&state, true)
+	state = editOps(t, c, state, map[string]any{"seq": 2, "set": state.EditIDs[2], "text": "Run it to start the review."})
+	c.closeEditWindows() // as the watcher does when the edits settle
+	if jobs := open(); len(jobs) != 0 {
+		t.Fatalf("a job started before the reviewer left Editing mode: %+v", jobs)
+	}
+	c.setEditing(&state, false)
+	jobs := open()
+	if len(jobs) != 1 || len(jobs[0].Stores) != 1 || jobs[0].Stores[0] != store {
+		t.Fatalf("jobs after Done: %+v, want one for this review", jobs)
+	}
+	if err := library.FinishJob(c.LibraryDir, jobs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// The same with "Learn after each review" off: no job.
+	if err := saveUIPrefs(c.UIPrefsPath, UIPrefs{AutoLearnOff: true}); err != nil {
+		t.Fatal(err)
+	}
+	c.setEditing(&state, true)
+	state = editOps(t, c, state, map[string]any{"seq": 3, "set": state.EditIDs[4], "text": "The second paragraph changed."})
+	c.setEditing(&state, false)
+	if jobs := open(); len(jobs) != 0 {
+		t.Fatalf("a job started with the setting off: %+v", jobs)
+	}
+}

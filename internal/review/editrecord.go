@@ -190,5 +190,7 @@ func (c *PrereviewController) closeEditWindows() {
 	}
 	if err := library.AppendEditRecords(filepath.Dir(c.CSVPath), records); err != nil {
 		slog.Warn("write reviewer edit records", "err", err)
+		return
 	}
+	c.editsSinceLearn.Add(int32(len(records)))
 }

@@ -166,6 +166,7 @@ func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 	if !on {
 		c.endHold()          // Done gives the turn back at once
 		c.closeEditWindows() // and the rewrites of this sitting are recorded
+		c.learnFromSitting() // while the reviewer still knows why they made them
 	}
 	c.applyTurn(state)
 	c.syncEditing(state)

@@ -259,6 +259,10 @@ The records are written when your edits settle, when you leave Editing mode,
 and at End session. They stay in the review's store on this machine, in
 `reviewer-edits.jsonl`, beside your comments.
 
+Leaving Editing mode after a rewrite starts a learning pass at once, so a
+question about your edit reaches you while you still know the reason. **Learn
+after each review** in Library → Learnings turns that off.
+
 When the agent cannot tell why you made an edit, it asks. A card on the edited
 line shows the text before and after, with two or three reasons to tap. Pick
 **A one-time fix, no rule** when the edit teaches nothing, and it is never
