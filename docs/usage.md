@@ -209,6 +209,31 @@ for the file; close the keyboard to get them back. A Markdown file gets more but
 The toolbar has the same four, plus heading, list, numbered list, task list and
 quote. A second tap takes the marks off.
 
+### Checks and suggestions while you write
+
+Checks run on your text 300 ms after you stop typing. With a check selected,
+its marks and finding cards show in the editor as they do in the review. Until
+the next run, a finding stays on its line when you add lines above it, and a
+line that you changed shows no finding. A judge's verdict goes out of date on
+your first edit; run the judges again when you want a new one.
+
+With an agent attached, it can suggest edits as you go. Five seconds after you
+stop typing, it gets the lines that you changed. A suggestion arrives as one
+line under its text, **Agent suggests · Show**, so it does not push the text
+you are reading. **Show** opens the card.
+
+**Suggestions on** in the editing toolbar turns the asking off, for you in every
+review. The agent then still learns which lines changed, and sends no
+suggestions for them.
+
+The gutter shows how the file differs from the base. A new line has a green
+bar, and a changed line has a bar in the accent colour. A short red line marks
+where lines were deleted. With no git, the base is the file as it was when the
+review of it began.
+
+Quiz questions, walkthrough steps and the agent's questions stay on their
+lines when you add or delete lines above them.
+
 ### You and the agent take turns
 
 You and the agent never write at the same moment.
