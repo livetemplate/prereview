@@ -883,3 +883,15 @@ func TestPushTarget_NoRewriteAndNoHelper(t *testing.T) {
 		t.Errorf("a transport helper was accepted: %q", url)
 	}
 }
+
+func TestPlainTransport(t *testing.T) {
+	for url, ok := range map[string]bool{
+		"https://github.com/a/b.git": true, "ssh://git@host/a.git": true, "git@github.com:a/b.git": true,
+		"/srv/git/b.git": true, "ssh://[::1]/a.git": true, "file:///srv/b.git": true,
+		"ext::sh -c id": false, "fd::7": false, "myhelper://x": false,
+	} {
+		if plainTransport(url) != ok {
+			t.Errorf("plainTransport(%q) = %v, want %v", url, !ok, ok)
+		}
+	}
+}

@@ -267,7 +267,7 @@ func pushTarget(ctx context.Context, r *Run) (name, url string, err error) {
 	// A transport helper ("ext::…") runs a program; and git rewrites an address
 	// it is given by its url.*.insteadOf settings, which would send the push
 	// somewhere the review did not show.
-	if transportHelper.MatchString(url) {
+	if !plainTransport(url) {
 		return "", "", fmt.Errorf("the push remote %s has no usable address", name)
 	}
 	if prefix, err := rewritePrefix(ctx, r, url); err != nil {
@@ -276,6 +276,17 @@ func pushTarget(ctx context.Context, r *Run) (name, url string, err error) {
 		return "", "", fmt.Errorf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so where the push goes cannot be shown", url, prefix)
 	}
 	return name, url, nil
+}
+
+// plainTransport reports whether git sends to url itself: over https, http,
+// ssh or git, to an scp-style "host:path", or to a path on this machine. Any
+// other form names a helper program ("ext::…", "name://…") to run.
+func plainTransport(url string) bool {
+	if transportHelper.MatchString(url) {
+		return false
+	}
+	scheme, _, hasScheme := strings.Cut(url, "://")
+	return !hasScheme || slices.Contains([]string{"https", "http", "ssh", "git", "file"}, scheme)
 }
 
 var transportHelper = regexp.MustCompile(`^[A-Za-z0-9+.-]+::`)
@@ -583,7 +594,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	if err == nil {
 		// Forced, to this run's own branch: after a failed attempt the agent may
 		// have amended a commit that an earlier push left there.
-		_, err = git(ctx, r.Worktree, "push", "--force", "--end-of-options", target, commit+":refs/heads/"+r.Branch)
+		_, err = git(ctx, r.Worktree, "-c", "protocol.ext.allow=never", "-c", "protocol.fd.allow=never", "push", "--force", "--end-of-options", target, commit+":refs/heads/"+r.Branch)
 	}
 	if err != nil {
 		return "", &StopError{Reason: fmt.Sprintf("The work could not be pushed: %v. It is committed on %s in %s. Once pushing works, run `%s`.", err, r.Branch, r.Worktree, r.resume)}
