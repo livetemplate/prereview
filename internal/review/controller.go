@@ -164,6 +164,8 @@ type PrereviewController struct {
 	buffers   map[string]*FileBuffer
 	ownWrites map[string]string
 	bufferGen int
+	// agentAnchors is where the agent's line-bound items are now (agentanchor.go).
+	agentAnchors agentAnchorStore
 	// checksQuiet delays Checks on a file the reviewer is typing in
 	// (edit_checks.go).
 	checksQuiet editChecksQuiet

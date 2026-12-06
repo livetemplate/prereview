@@ -68,6 +68,8 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 			slog.Warn("edit: persist retracked comments", "err", perr)
 		}
 	}
+	// The agent's cards (quiz, walkthrough, questions) follow their lines too.
+	agentItemsMoved := c.retrackAgentAnchors(req.Path, pre, post, diff)
 	if len(clashes) > 0 {
 		if err := c.recordClashes(req.Path, post, clashes); err != nil {
 			slog.Warn("edit: record clash", "file", req.Path, "err", err)
@@ -82,6 +84,9 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	// Not reloadLiveDiff: an edit changes no version, so the version list stays.
 	c.showDiff(&state, diff)
 	c.relocateSelected(&state)
+	if agentItemsMoved {
+		c.replaceAgentItems(&state)
+	}
 	return state, nil
 }
 
