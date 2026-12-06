@@ -72,23 +72,9 @@ flowchart LR
   because: a review server binds one store for its life. If Phase 2's audit shows this cannot work, it stops and comes back to the reviewer.
 - The page is a timeline: what happened, what is waiting for you, what comes next, and what your last answer did.
 
-```text
-┌──────────────────────────────┐
-│ r-7f3a · token refresh       │
-│                              │
-│ ✔ Plan and goal   approved   │
-│ ✔ Build           11 turns   │
-│ ✔ Checks          3 passed   │
-│ ● Code review     WAITING    │
-│   [ Open the review ]        │
-│ ○ Commit                     │
-│ ○ Last review                │
-│ ○ Pull request               │
-│                              │
-│ Goal · Plan · Decisions      │
-│ [ Change the goal ]          │
-└──────────────────────────────┘
-```
+The run page at phone width, drawn with prereview's own styles ([HTML mockup](mockups/run-page/run-page.html)):
+
+![The run page: a timeline with the code review waiting](mockups/run-page/run-page.png)
 
 ### The pull request
 
