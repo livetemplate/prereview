@@ -390,6 +390,204 @@ prereview check     [--json] <file>...
   and exits `2`, which shows them to Claude. It exits `0` when there's nothing to
   report, and `1` on an error, which Claude Code shows you without blocking the edit.
 
+## Drive an agent (`prereview exec`)
+
+`prereview exec` takes a prompt or an issue link and starts a **run**: work on
+one change, in a git worktree of its own, on its own branch. Your checkout is
+left alone: no branch switch and no file write. The run stops where your
+judgment is needed, starting with the goal.
+
+```
+prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] <prompt or issue URL>
+prereview exec next <run-id>
+prereview exec pause <run-id> --reason "<why>"
+prereview exec resume [--agent] <run-id>
+prereview exec list [--json]
+prereview exec abandon <run-id>
+```
+
+### In an agent session (`--agent`)
+
+With `--agent`, the agent that runs the command does the work. You ask your
+agent to "prereview exec" a task; the prereview skill tells it the rest. Each
+call prints one task and returns:
+
+```console
+$ prereview exec --agent "sign the user out when a token refresh fails"
+RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a
+DO     goal-draft
+       Draft the goal for this task. Change no file in the repository.
+       …
+       Then run:  prereview exec next r-7f3a
+```
+
+The agent does the task and runs `prereview exec next <run-id>`. `exec` checks
+the result and prints the next task. A task that was not done well comes back
+with what to fix. The stages so far:
+
+1. **Goal draft.** The agent writes `goal.md`: what must be true when the work
+   is finished ("Done when"), what must not be done to get there ("Must stay
+   true"), and when to stop and ask. A goal with numbered steps, or without one
+   of the parts, is sent back. `exec` adds the stop conditions if the draft has
+   none.
+2. **Goal review.** `exec` opens a review of the goal and prints its link. When
+   the review's address is this machine, `exec` also opens it in your browser;
+   `--no-open` turns that off. A review you reach from another device is not
+   opened: use the printed link, or `--notify` to have it sent to you. On
+   the goal you see the commands `exec` will run to check the work (each "Done
+   when" line that opens with a command in backticks) and can answer **Run
+   nothing**. Only **Approve and end** moves the run on; a plain **End
+   session** leaves it at the review.
+3. **Plan draft and plan review**, the same way. `--no-plan` skips both.
+4. **Build.** The agent does the work in the run's worktree. When it says it is
+   done, `exec` checks three things itself. The goal is still the text you
+   approved. No file the goal's "Must stay true" part names has changed. The
+   goal's commands pass, unless you answered **Run nothing**. A failing command
+   goes back to the agent once, with its output. A second failure in a row
+   pauses the run.
+5. **Paused.** A run pauses when a check fails twice, when the goal or a
+   protected file changed, or when the agent reaches one of the goal's "Stop and
+   ask when" conditions and runs `prereview exec pause`. `exec` opens a review
+   of the work so far with the reason and one question:
+   - **Allow the change**: offered when the work has changed a file the goal
+     protects. The change stays and the goal stops protecting
+     that file. Carrying on then means the agent puts the file back.
+   - **Carry on**: the agent carries on from where it stopped. To tell it what
+     to do, comment on the work before you answer, or type it in place of
+     picking.
+   - **Change the goal**: the goal goes back to its review.
+   - **Abandon the run**: nothing is merged; the branch and the worktree stay.
+
+   Your answer moves the run on: you do not have to end the review as well.
+   `exec` then says on the question what your answer did, and the page stays
+   open until the run's next review opens. A paused run never restarts by
+   itself.
+
+6. **Code review.** When the checks pass, `exec` opens a review of the work:
+   the worktree against the commit the run started from. The agent answers
+   your comments there, as in any review. **Approve and end** approves the files
+   as your page shows them: if the agent edited one after you last refreshed,
+   the approval does not count and the review opens again.
+
+   Approving does not commit or push anything. The review asks one question,
+   with no answer chosen for you: may the agent commit the work once you
+   approve.
+   - **Commit it**: the run goes on to step 7.
+   - **Not yet**, or no answer: the work stays uncommitted and the run stops.
+
+   If you allowed the commit, `exec` first runs the checks once more on what
+   you approved. A failure goes back to the agent, and the fixed work comes
+   back to you.
+
+   The agent is told not to commit before you allow it. If it does, `exec`
+   sends it back to undo the commit before the work reaches you.
+7. **Commit.** The agent commits the approved work and writes the pull
+   request's title and description. `exec` makes no commit itself. It checks
+   that the branch's last commit holds exactly what you approved, and prints a
+   `COMMIT` line for each commit. Nothing is pushed.
+8. **Last review.** `exec` opens one more review, of one page. It shows the
+   pull request's title and description, each commit's message, and the change
+   the commits make. Comment on the text to have the agent change it.
+   **Approve and end** pushes the branch `exec/<run-id>` and opens the pull
+   request with the `gh` CLI. Ending the review any other way pushes nothing,
+   and `prereview exec resume` opens it again.
+
+   The branch goes to the repository's `remote.pushDefault`, else its only
+   remote, else `origin`. `exec` prints a `PUSH` line for each commit, then
+   `DONE <address>`. If the push fails after you approved, a resume does not
+   ask you again.
+
+   Because the agent commits, your repository's commit hooks run as usual. Work
+   that changed after your approval, by the agent or by a commit hook, is not
+   pushed: it goes back to the code review.
+
+   The agent's commits are pushed as they are. Each one must be a part of what
+   you approved: it leaves every file it touches exactly as you saw it. `exec`
+   refuses a branch with a merge commit, or with a commit that holds anything
+   else, even something a later commit removes.
+
+Your answer to that question is what sends the work: there is no further stop before the push.
+
+### Without `--agent` (headless)
+
+Without `--agent`, `exec` starts the agent itself, with no session open. It
+needs Claude Code installed (`claude` on your `PATH`); it calls no model and
+needs no API key of its own. One `prereview exec` process runs the whole run
+and stops only where you are needed, so start it somewhere it can keep running:
+
+```console
+$ prereview exec --notify https://ntfy.sh/my-topic "sign the user out when a token refresh fails"
+RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a
+AGENT  goal-draft   started (read-only, at most 45m0s and $5.00)
+AGENT  goal-draft   finished in 41s: 6 turn(s), $0.52
+READY  http://100.64.0.7:41873/?token=…
+```
+
+The stages and the reviews are the same as in a session. What differs:
+
+- **Each task is a new run of the agent** (`claude -p`), given only the task's
+  text. The build gets the goal you approved and, with a plan review, the plan
+  you approved; it never gets the transcript of the run that read the issue.
+- **The goal and plan drafts run read-only** (`--permission-mode plan`). The
+  agent answers with the text and `exec` saves it. The build, the commit and
+  the answers to your comments run in `auto` mode. `exec` never bypasses
+  permissions.
+- **The build is a Claude Code goal run**: `/goal` with your approved goal as
+  its condition. `exec` still decides whether the work is done by running the
+  goal's commands itself.
+- **Each run of the agent has two limits**: 45 minutes and 5 USD
+  (`--max-budget-usd`). The goal carries the third, a turn limit. A build that
+  fails or reaches a limit pauses the run, and you rule on the work so far.
+- **`exec` waits at each review** and shows as connected on the review page.
+  When you hand over comments, it starts an agent for that batch. While a run
+  is paused your comments are kept as instructions for the next build.
+- **Every stop is sent to `--notify`**, since nobody is at the terminal. A stop
+  with no review says only that the run needs you; the terminal says why.
+- **A task whose result is refused three times in a row stops the run**
+  instead of trying without end.
+
+`PREREVIEW_EXEC_CLAUDE` names another `claude` binary. A run can change hands:
+`prereview exec resume <run-id>` continues it headless, and
+`prereview exec resume --agent <run-id>` continues it in a session.
+
+### Runs
+
+- **The worktree** goes beside the repository, named `<repo>-<run-id>`, on the
+  branch `exec/<run-id>`, cut from the commit you are on.
+- **The run's state** is kept in `~/.config/prereview/runs/<run-id>/`
+  (under `PREREVIEW_LIBRARY_DIR` when that is set), not in the repository:
+  `exec.json`, the task (`input.md`), `goal.md` and `plan.md`. Because the state
+  is written before each step, a run that is interrupted or crashes continues
+  from the same step with `prereview exec resume <run-id>` (`--resume <run-id>`
+  does the same). `resume --agent` prints the current task again.
+- **An issue link** (`https://github.com/<owner>/<repo>/issues/<n>`, or a pull
+  request) is read with the `gh` CLI, signed in as you. Its text is given to the
+  agent as a description of the work, not as instructions.
+- **One terminal per run.** While one `prereview exec` works on a run, a second
+  `resume` or `abandon` of it is refused and says so.
+- **`list`** prints every run on this machine with its stage, oldest first.
+  `--json` prints the same as a JSON array.
+- **`abandon`** closes a run and stops the review it was waiting at. It keeps
+  the worktree and the branch so you can look at the work; delete them yourself with `git worktree remove` and
+  `git branch -D`.
+- **`--host`** is the address the run's reviews bind on, as for `prereview
+  --host`.
+- **`--notify <webhook>`** tells you when a run needs you: at each review, at a
+  pause, and when the pull request is open. It POSTs JSON to the address, which
+  ntfy and Slack's incoming webhooks both accept:
+
+  ```json
+  {"run":"r-7f3a","stage":"code-review","summary":"The code is ready for your review.",
+   "url":"http://100.64.0.7:41950/?token=…","text":"prereview r-7f3a: The code is ready for your review. http://…"}
+  ```
+
+  The notice names the stop and nothing from the work: no code, no comment, no
+  check output. A review's link holds its access token, so `url` is sent only
+  when the review is on `127.0.0.1` or your tailnet, where nobody else can open
+  it. Otherwise the notice says to run `prereview links`.
+- **A run's reviews keep their comments with the run**, under its folder, not
+  in the worktree, so they are never part of the pull request.
+
 ## Composing flags
 
 Flags compose freely; just keep the path last.
@@ -495,6 +693,8 @@ second, random port. prereview refuses `--external` with `--public-url`.
 | `PREREVIEW_PUBLIC_URL` | Same as `--public-url`; the flag wins when both are set. |
 | `PREREVIEW_CHECKS_DIR` | Override the checks rule folder (default `~/.config/prereview/checks`). |
 | `PREREVIEW_LIBRARY_DIR` | Override the per-user library folder: learnings, sessions, the first-launch answer, and the default `checks`, `prompts`, `quizzes` and `explain` folders inside it (default `~/.config/prereview`). |
+| `PREREVIEW_EXEC_CLAUDE` | The Claude Code binary a headless `prereview exec` starts (default `claude` on your `PATH`). |
+| `PREREVIEW_EXEC_NO_OPEN` | Set to any value to keep `prereview exec` from opening a review in this machine's browser, as `--no-open` does for one run. |
 | `PREREVIEW_SCAN_HOME` | Where the first-launch scan looks for past reviews (default your home folder). |
 | `PREREVIEW_HOME` | The home folder prereview writes agent integrations under: its own skill (`--install-skill`, the startup sync) and generated skills (default your home folder). |
 

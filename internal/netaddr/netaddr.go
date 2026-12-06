@@ -36,6 +36,22 @@ var tailscaleCGNAT = func() *net.IPNet {
 	return n
 }()
 
+// PrivateHost reports whether host (a hostname or an IP literal, no port)
+// names an address only this machine or its own tailnet can reach: localhost,
+// a loopback address, an address in the tailnet's range, or a MagicDNS name.
+// A link to such a host is no use to anyone who cannot reach it.
+//
+// A MagicDNS name that Tailscale Funnel exposes is public; nothing in the
+// name says so, and this cannot tell.
+func PrivateHost(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if host == "localhost" || strings.HasSuffix(host, ".ts.net") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && (ip.IsLoopback() || tailscaleCGNAT.Contains(ip))
+}
+
 // TailscaleIPv4 returns this host's Tailscale IPv4 address and, when
 // discoverable, its MagicDNS hostname (trailing dot stripped). Either
 // may be empty:

@@ -1,0 +1,423 @@
+package execrun
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/prereview/internal/review"
+)
+
+// Deps is what the stage actions work with. The agent differs between the two
+// ways to run; everything else is shared, so a rule holds on both.
+type Deps struct {
+	Store Store
+	// Out receives the lines each stage prints for the person, or the agent,
+	// at the terminal.
+	Out io.Writer
+	// Agent does the agent stages. Nil stops the run at the first of them.
+	Agent   Agent
+	Forge   Forge
+	Reviews Reviews
+	// Notifier tells the reviewer at each stop. Nil sends nothing; the stop is
+	// printed at the terminal either way.
+	Notifier Notifier
+	// Browser opens a link in the browser of the machine exec runs on. It is
+	// called for a review whose address is this machine. Nil opens nothing.
+	Browser func(link string) error
+	// StopReview stops the review server running for store, if one is. It is
+	// called for a review that a stop left open. Nil leaves the server running.
+	StopReview func(store string)
+	// Next is true for `prereview exec next`: the calling agent says it has
+	// finished the task it was handed.
+	Next bool
+}
+
+// session reports whether the calling agent does the work.
+func (d Deps) session() bool {
+	_, ok := d.Agent.(Session)
+	return ok
+}
+
+// ResumeCommand is the command that continues run id the way d runs it.
+func (d Deps) ResumeCommand(id string) string {
+	if d.session() {
+		return Command + " exec resume --agent " + id
+	}
+	return Command + " exec resume " + id
+}
+
+// DefaultTurns is the turn limit a goal's exit conditions get when its draft
+// names none.
+const DefaultTurns = 20
+
+const (
+	inputFile = "input.md"
+	goalFile  = "goal.md"
+	planFile  = "plan.md"
+	prFile    = "pr.md"
+	pushFile  = "push.md"
+	// decisionsFile is where the agent notes, while it builds, each decision
+	// it made that the reviewer has not. The code review puts them to the reviewer.
+	decisionsFile = "decisions.md"
+	// checksQuestion starts the id of the question that shows the reviewer
+	// which commands exec will run; runNothing is its second option.
+	// ownQuestion opens the id of every question a run asks for itself.
+	ownQuestion    = "exec-"
+	checksQuestion = ownQuestion + "checks-"
+	runNothing     = "Run nothing"
+)
+
+// Actions is what each stage does. A stage with no action here stops the run.
+func Actions(d Deps) map[Stage]Action {
+	acts := map[Stage]Action{
+		StageInput:      d.input,
+		StageGoalDraft:  d.goalDraft,
+		StageGoalReview: d.goalReview,
+		StagePlanDraft:  d.planDraft,
+		StagePlanReview: d.planReview,
+		StageBuild:      d.build,
+		StageCheck:      d.check,
+		StageCodeReview: d.codeReview,
+		StageCommit:     d.openPR,
+		StagePushReview: d.pushReview,
+		StagePaused:     d.paused,
+	}
+	return acts
+}
+
+func (d Deps) path(r *Run, name string) string { return filepath.Join(d.Store.Dir(r.ID), name) }
+
+// input gives the run its worktree and writes the task to a file the agent
+// reads: the prompt as given, or the issue a link points at.
+func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
+	if err := EnsureWorktree(ctx, r); err != nil {
+		return "", err
+	}
+	text := r.Input + "\n"
+	if IsURL(r.Input) {
+		title, body, err := d.Forge.Issue(ctx, r.Input)
+		if err != nil {
+			return "", err
+		}
+		text = "# " + title + "\n\n" + strings.TrimSpace(body) + "\n\nSource: " + r.Input + "\n"
+	}
+	if err := library.WriteFileAtomic(d.path(r, inputFile), []byte(text), 0o600); err != nil {
+		return "", err
+	}
+	fmt.Fprintf(d.Out, "RUN    %s   worktree %s   branch %s\n", r.ID, r.Worktree, r.Branch)
+	return StageGoalDraft, nil
+}
+
+// do has the agent carry out the stage's task t, unless the calling agent says
+// it already has (`exec next` on a task that was handed out). It returns nil
+// when the work is done and what it left can be checked. In a session the
+// first call returns ErrHandedOff, which ends the call. An agent prereview
+// started that did not finish stops the run, with an AgentError inside.
+func (d Deps) do(ctx context.Context, r *Run, t Task) error {
+	if r.Handed && d.Next {
+		return nil
+	}
+	if d.Agent == nil {
+		return &StopError{Err: ErrNoAgent, Reason: fmt.Sprintf(
+			"%s needs an agent. Without --agent prereview starts Claude Code itself, and `claude` was not found. The run is saved. Install Claude Code, or from an agent session:  %s exec resume --agent %s", r.Stage, Command, r.ID)}
+	}
+	t.Run, t.Stage, t.Notes, t.Dir, t.RunDir = r.ID, r.Stage, r.Notes, r.Worktree, d.Store.Dir(r.ID)
+	r.Notes = nil
+	err := d.Agent.Do(ctx, t)
+	var failed *AgentError
+	if errors.As(err, &failed) {
+		// The notes were not acted on: the next attempt gets them again.
+		r.Notes = t.Notes
+		return &StopError{Err: failed, Reason: fmt.Sprintf("The agent did not finish %s: %s Continue with `%s`.", r.Stage, failed.Reason, r.resume)}
+	}
+	return err
+}
+
+// again repeats the stage with what was wrong, for the agent to fix.
+func again(r *Run, problems ...string) (Stage, error) {
+	r.Notes = append([]string{"The last attempt was not accepted:"}, problems...)
+	return r.Stage, nil
+}
+
+// draft has the agent write the run's file name from the prompt, and returns
+// its text: empty when the agent left none. kind is TaskDraft when the task
+// only reads, and TaskWork when it also changes the worktree.
+func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind TaskKind) (string, error) {
+	out := d.path(r, name)
+	t := Task{Kind: kind, Output: out, Text: prompt(promptName, map[string]string{
+		"InputPath": d.path(r, inputFile), "GoalPath": d.path(r, goalFile), "Dir": r.Worktree, "Output": out,
+	})}
+	if err := d.do(ctx, r, t); err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(out)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", nil
+	}
+	return strings.TrimSpace(string(data)), err
+}
+
+func (d Deps) goalDraft(ctx context.Context, r *Run) (Stage, error) {
+	text, err := d.draft(ctx, r, goalFile, "goal-draft", TaskDraft)
+	if err != nil {
+		return "", err
+	}
+	if text == "" {
+		return again(r, "There is no goal at "+d.path(r, goalFile)+".")
+	}
+	// Every goal has a way out, even when its draft named none.
+	g := ParseGoal(text + "\n").WithStop(DefaultTurns)
+	if err := library.WriteFileAtomic(d.path(r, goalFile), []byte(g.Text), 0o600); err != nil {
+		return "", err
+	}
+	if problems := g.Validate(); problems != nil {
+		return again(r, problems...)
+	}
+	return StageGoalReview, nil
+}
+
+func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
+	path := d.path(r, goalFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	// The reviewer may edit the goal in the review, so the goal from here on is
+	// the text they approved, not the draft read above.
+	approved, err := d.reviewStage(ctx, r, path, "the goal", checksQuestionFor(ParseGoal(string(data))), "")
+	if err != nil {
+		return "", err
+	}
+	g := ParseGoal(approved)
+	if problems := g.Validate(); problems != nil {
+		r.Notes = append([]string{"The goal the reviewer approved cannot be used:"}, problems...)
+		return StageGoalDraft, nil
+	}
+	// The question the reviewer saw listed the draft's commands. If the goal
+	// they approved names different ones (it was edited during the review),
+	// they have not been shown that list: open the review again, which asks
+	// about the new one. Its id differs, so the old answer does not carry over.
+	r.SkipChecks = false
+	if q := checksQuestionFor(g); q != nil {
+		if q.ID != r.AskedQuestion {
+			return "", &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `" + r.resume + "` opens the review again with the new list."}
+		}
+		picked, _, err := d.Reviews.Answer(r.ReviewStore, q.ID)
+		if err != nil {
+			// Not knowing the answer must not turn into running the commands.
+			return "", err
+		}
+		r.SkipChecks = slices.Contains(picked, runNothing)
+	}
+	r.GoalHash, r.Locked = g.Hash(), lockedFiles(g, r.Worktree)
+	if len(r.Locked) > 0 {
+		// Said out loud: the lock is read from the goal's wording, and the
+		// reviewer should see what it caught.
+		fmt.Fprintf(d.Out, "GOAL   a change to these pauses the run: %s\n", strings.Join(slices.Sorted(maps.Keys(r.Locked)), ", "))
+	}
+	if checks := g.Checks(); len(checks) > 0 && !r.SkipChecks {
+		fmt.Fprintf(d.Out, "GOAL   approved; %d check(s) will be run: `%s`\n", len(checks), strings.Join(checks, "`, `"))
+	} else {
+		fmt.Fprintln(d.Out, "GOAL   approved; no command will be run to check it")
+	}
+	if r.NoPlan {
+		return StageBuild, nil
+	}
+	return StagePlanDraft, nil
+}
+
+// checksQuestionFor is the question that shows the reviewer, on the goal
+// itself, which commands exec will run on their machine once they approve, and
+// lets them say no. Nil when the goal has no command to run.
+func checksQuestionFor(g Goal) *review.QuestionSet {
+	checks := g.Checks()
+	if len(checks) == 0 {
+		return nil
+	}
+	// The id names this exact list, so an answer belongs to the commands it
+	// was given for.
+	rec := 0
+	return &review.QuestionSet{
+		ID: checksQuestion + hashBytes([]byte(strings.Join(checks, "\n")))[:8], File: goalFile, NoWork: true, Kind: review.QuestionKindLine, FromLine: g.DoneLine, ToLine: g.DoneLine, Side: "new",
+		Steps: []review.QuestionStep{{
+			ID: "run", Header: "Checks",
+			Prompt: "After each round of work, prereview will run these commands on this machine to check the goal: `" +
+				strings.Join(checks, "`, `") + "`. Run them?",
+			Options: []review.QuestionOption{
+				{Label: "Run them", Detail: "The work reaches you only when they pass."},
+				{Label: runNothing, Detail: "No command is run. You judge the work at the code review."},
+			},
+			Recommended: &rec,
+		}},
+	}
+}
+
+func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
+	text, err := d.draft(ctx, r, planFile, "plan-draft", TaskDraft)
+	if err != nil {
+		return "", err
+	}
+	if text == "" {
+		return again(r, "There is no plan at "+d.path(r, planFile)+".")
+	}
+	return StagePlanReview, nil
+}
+
+func (d Deps) planReview(ctx context.Context, r *Run) (Stage, error) {
+	if _, err := d.reviewStage(ctx, r, d.path(r, planFile), "the plan", nil, ""); err != nil {
+		return "", err
+	}
+	fmt.Fprintln(d.Out, "PLAN   approved")
+	return StageBuild, nil
+}
+
+// reviewStage stops the run at a review of file, and returns the text the
+// reviewer approved.
+//
+// What they approved is what the review recorded at the moment of approval,
+// not whatever the file holds when exec next looks: an edit that lands after
+// the approval (the agent applying one more comment, say) is not approved, and
+// the run stops instead of taking it.
+//
+// extra is added to what the agent is told about working the review.
+func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet, extra string) (string, error) {
+	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", map[string]string{"What": what, "Output": file, "Extra": extra},
+		map[string]string{"Where": file, "Code": ""}, false)
+	if err != nil {
+		return "", err
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	if err := approved(r, out, what, map[string]string{filepath.Base(file): hashBytes(data)}); err != nil {
+		return "", err
+	}
+	return string(data), nil
+}
+
+// approved returns nil when the reviewer approved, and the review vouches for
+// every file in current (path to content hash) as it is now. It also holds the
+// other way round: a file the review vouched for must still be that file.
+// Anything else stops the run with what to tell the reviewer.
+func approved(r *Run, out ReviewOutcome, what string, current map[string]string) error {
+	reopen := " `" + r.resume + "` opens the review again."
+	if out.State != ReviewApproved {
+		return &StopError{Reason: "The reviewer ended the review of " + what + " without approving it. Ask them what should change." + reopen}
+	}
+	for file, hash := range current {
+		if out.Files[file] != hash {
+			return &StopError{Reason: "The review does not vouch for " + file + " as it is now: it changed after the reviewer last saw it. They must look at it again." + reopen}
+		}
+	}
+	return nil
+}
+
+// review stops the run at a review, and returns how the reviewer ended it.
+//
+// It has the shape of every agent stage: have the agent do the task, then look
+// at the outcome. The task is to work the review until it ends. A session
+// agent is handed that task and the call ends; `exec next` skips the task and
+// reads the outcome. A review that is still open is not opened again, so the
+// reviewer's link keeps working.
+//
+// o says what to review; ask is a question to put on it, or nil. The prompt
+// gets data, plus the review's Link and Store.
+//
+// batch is the data for what an agent prereview starts is told for each batch
+// of the reviewer's comments; nil when comments are not worked during the review.
+//
+// answerEnds says the reviewer's answer to ask is the whole decision: the stop
+// is over once they answer, with the review still open. That review stays up
+// to show them what their answer did, until the run's next review opens.
+func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.QuestionSet, promptName string, data, batch map[string]string, answerEnds bool) (ReviewOutcome, error) {
+	if !(r.Handed && d.Next) {
+		o.Host, o.Log = r.Host, d.path(r, string(r.Stage)+".log")
+		rv, err := d.Reviews.Open(ctx, o)
+		if err != nil {
+			return ReviewOutcome{}, err
+		}
+		// A stop that ended on an answer left its review open: close it now.
+		if r.ReviewStore != "" && r.ReviewStore != rv.Store {
+			d.stopReview(r.ReviewStore)
+		}
+		r.ReviewStore, r.ReviewLink, r.AskedQuestion = rv.Store, rv.Link(), ""
+		if ask != nil {
+			if err := d.Reviews.Ask(rv.Store, *ask); err != nil {
+				return ReviewOutcome{}, err
+			}
+			r.AskedQuestion = ask.ID
+		}
+		d.printLinks(rv)
+		d.openReview(r, rv)
+		d.notifyReview(ctx, r, rv)
+	}
+	data["Link"], data["Store"] = r.ReviewLink, r.ReviewStore
+	t := Task{Kind: TaskReview, Store: r.ReviewStore, Text: prompt(promptName, data)}
+	if answerEnds {
+		t.Until = r.AskedQuestion
+	}
+	if batch != nil {
+		batch["Store"], batch["Cmd"] = r.ReviewStore, Command
+		t.Batch = prompt("batch", batch)
+	}
+	if err := d.do(ctx, r, t); err != nil {
+		return ReviewOutcome{}, err
+	}
+	out, err := d.Reviews.Outcome(r.ReviewStore)
+	if err == nil && out.State == ReviewOpen && answerEnds {
+		if picked, typed, aerr := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion); aerr == nil && (len(picked) > 0 || typed != "") {
+			return out, nil
+		}
+	}
+	if err == nil && out.State == ReviewOpen {
+		err = &StopError{Reason: "The review is still open. Keep working it until its end event, then run `" + Command + " exec next " + r.ID + "`."}
+	}
+	return out, err
+}
+
+// reviewSummary is what a notification says for each review a run stops at.
+// It names the stop and nothing from the work.
+var reviewSummary = map[Stage]string{
+	StageGoalReview: "The goal is ready for your review.",
+	StagePlanReview: "The plan is ready for your review.",
+	StageCodeReview: "The code is ready for your review.",
+	StagePushReview: "The commits and the pull request text are ready for your last review. Nothing is pushed yet.",
+	StagePaused:     "The run is paused and needs you.",
+}
+
+func (d Deps) stopReview(store string) {
+	if d.StopReview != nil {
+		d.StopReview(store)
+	}
+}
+
+// openReview opens a new review in the browser when its address is this
+// machine: the reviewer is then sitting at it. A review at any other address
+// is reached from another device, which exec cannot open a browser on; its
+// link is printed, and sent by the run's notifier.
+func (d Deps) openReview(r *Run, rv Review) {
+	if d.Browser == nil || r.NoOpen || !LocalLink(rv.Ready) {
+		return
+	}
+	if err := d.Browser(rv.Ready); err == nil {
+		fmt.Fprintln(d.Out, "OPENED the review in your browser")
+	}
+}
+
+// printLinks prints a review's links the way a review prints them at launch.
+func (d Deps) printLinks(rv Review) {
+	fmt.Fprintf(d.Out, "READY  %s\n", rv.Ready)
+	for _, a := range rv.Alt {
+		fmt.Fprintf(d.Out, "ALT    %s\n", a)
+	}
+	fmt.Fprintf(d.Out, "STORE  %s\n", rv.Store)
+}

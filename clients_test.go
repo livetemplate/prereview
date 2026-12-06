@@ -314,3 +314,25 @@ func TestSkillBodiesCarryForkGuidance(t *testing.T) {
 		t.Error("skill/clients/body.md must not offer `prereview suggest`: `comments --json` never returns the reviewer's pick")
 	}
 }
+
+// TestSkill_ExecSection: every agent that reads a skill is taught the
+// `prereview exec` loop, so a run in a session works whichever agent it is.
+// Aider is the exception: its integration is a wrapper script that runs one
+// review, not instructions an agent follows.
+func TestSkill_ExecSection(t *testing.T) {
+	for _, target := range clientTargets() {
+		if target.id == "aider" {
+			continue
+		}
+		for _, f := range target.files {
+			if !strings.HasSuffix(f.rel, "SKILL.md") && len(target.files) > 1 {
+				continue // a reference file beside the skill
+			}
+			for _, want := range []string{"prereview exec --agent", "prereview exec next", "`STOP`", "never in the user's checkout"} {
+				if !strings.Contains(f.body, want) {
+					t.Errorf("%s: %s has no %q", target.id, f.rel, want)
+				}
+			}
+		}
+	}
+}

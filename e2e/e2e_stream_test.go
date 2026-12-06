@@ -160,14 +160,21 @@ func waitEvents(t *testing.T, name string, src func() string, pred func([]review
 // confirm dialog (#58), so this fires the real endSession action.
 func endSession(t *testing.T, p *runningPrereview, diag func() string) {
 	t.Helper()
+	endSessionWith(t, p, "endSession", diag)
+}
+
+// endSessionWith is endSession with the dialog button named: endSession, or
+// approveAndEnd (#278).
+func endSessionWith(t *testing.T, p *runningPrereview, button string, diag func() string) {
+	t.Helper()
 	if err := chromedp.Run(p.ctx,
 		chromedp.Click(`.queue-dropdown .queue-trigger`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.queue-panel button[commandfor='confirm-end-session']`, chromedp.ByQuery),
 		chromedp.Click(`.queue-panel button[commandfor='confirm-end-session']`, chromedp.ByQuery),
-		chromedp.WaitVisible(`#confirm-end-session[open] button[name='endSession']`, chromedp.ByQuery),
-		chromedp.Click(`#confirm-end-session button[name='endSession']`, chromedp.ByQuery),
+		chromedp.WaitVisible(`#confirm-end-session[open] button[name='`+button+`']`, chromedp.ByQuery),
+		chromedp.Click(`#confirm-end-session button[name='`+button+`']`, chromedp.ByQuery),
 	); err != nil {
-		t.Fatalf("confirm End session: %v%s", err, diag())
+		t.Fatalf("confirm End session with %s: %v%s", button, err, diag())
 	}
 }
 
