@@ -182,6 +182,12 @@ func (c *PrereviewController) OnConnect(state PrereviewState, ctx *livetemplate.
 	// them from the per-user file so the connect render matches the initial
 	// GET/SSR (the durable choice, not the default).
 	c.applyUIPrefs(&state)
+	// A site that attached, or a question about running one, between the page's
+	// first render and this connect had no connection to broadcast to (the
+	// session above is set only now). Take it from the controller here, as Mount
+	// does, or the tab shows neither until it is reloaded.
+	c.applyLive(&state, ctx)
+	state.SiteRunAsk = c.pendingSiteRun()
 	return state, nil
 }
 
