@@ -521,7 +521,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - [x] `TestRun_ChangesHands`: a run started with the session agent finishes with the fake headless one, and the reverse
   - [x] `TestE2E_ExecHeadless`: with a fake `claude` on `PATH`, a run reaches a pull request with no `exec next` call
   - [x] `PREREVIEW_REAL_CLAUDE=1 go test -run TestHeadless_RealClaude ./internal/execrun/`: the installed Claude Code drafts the goal, builds, commits and writes the pull request text (run once, 2026-12-06: 54 seconds, about 1.43 USD)
-  - [ ] `GOWORK=off go test ./...` and the full browser suite, once, on the final code
+  - [x] `GOWORK=off go test ./...` and the full browser suite, once, on the final code (`9fef5c8`)
 - **Learn:**
   - A read-only agent cannot write `goal.md`. Headless, the draft's reply is the file: `exec` saves it. The task gained a kind (`TaskDraft`, `TaskGoal`, `TaskWork`, `TaskReview`) so one text serves both paths.
   - The goal evaluator reads only the transcript. In the audit it could not confirm a file's content and the agent used all its turns. The real run finished in 3 turns because the agent showed the evidence. `exec`'s own checks decide either way, as planned.
