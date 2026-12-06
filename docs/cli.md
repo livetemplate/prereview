@@ -451,15 +451,20 @@ with what to fix. The stages so far:
    the approval does not count and the review opens again. `exec` then runs the
    checks once more on what you approved. A failure goes back to the agent, and
    the fixed work comes back to you.
-7. **Pull request.** The agent writes the title and description. `exec` makes
-   one commit of the approved work with that text, on top of the commit the run
-   started from. Commits the agent made along the way are not pushed, so the
-   pull request holds what you saw and nothing else. `exec` pushes it to the branch `exec/<run-id>`, and
-   opens the pull request with the `gh` CLI. The branch goes to the
-   repository's `remote.pushDefault`, else its only remote, else `origin`. It prints
-   `DONE <address>`. Your repository's commit hooks run as usual. Work that
-   changed after your approval, by the agent or by a commit hook, is not
+7. **Pull request.** The agent commits the approved work and writes the title
+   and description. `exec` makes no commit itself. It checks that the branch's
+   last commit holds exactly what you approved, pushes the branch
+   `exec/<run-id>`, and opens the pull request with the `gh` CLI. The branch
+   goes to the repository's `remote.pushDefault`, else its only remote, else
+   `origin`. It prints a `PUSH` line for each commit, then `DONE <address>`.
+
+   Because the agent commits, your repository's commit hooks run as usual. Work
+   that changed after your approval, by the agent or by a commit hook, is not
    pushed: it goes back to the code review.
+
+   The agent's commits are pushed as they are. Your approval covers the files
+   as the last commit leaves them, not each commit before it: a file one commit
+   added and a later one removed is in the pushed history.
 
 Approving the code is what sends it: there is no further stop before the push.
 

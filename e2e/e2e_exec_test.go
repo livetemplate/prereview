@@ -265,8 +265,8 @@ func TestE2E_ExecPaused(t *testing.T) {
 
 // TestE2E_ExecCodeReview: a run from a prompt to a pull request. The agent
 // builds; the reviewer comments on the work; the agent answers the comment;
-// the reviewer refreshes and approves; exec checks the approved work, commits
-// it, pushes the branch and opens one pull request.
+// the reviewer refreshes and approves; exec checks the approved work; the agent
+// commits it; exec pushes the branch and opens one pull request.
 func TestE2E_ExecCodeReview(t *testing.T) {
 	e := newExecRun(t)
 	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- `a.txt` stays as it is.\n"
@@ -356,6 +356,10 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	if !strings.Contains(out, "CODE   approved") || !strings.Contains(out, "CHECK  test -f done.txt   ok") || !strings.Contains(out, "DO     open-pr") {
 		t.Fatalf("after the code approval:\n%s%s", out, diag())
 	}
+	// The agent commits the approved work and writes the text. exec commits nothing.
+	runCmd(t, r.Worktree, "git", "add", "-A")
+	runCmd(t, r.Worktree, "git", "commit", "-q", "-m", "Retry the login once")
+	head, _ := exec.Command("git", "-C", r.Worktree, "rev-parse", "HEAD").Output()
 	mustWrite(t, filepath.Join(e.runs, e.id), "pr.md", "Retry the login once\n\nA failed login now retries.\n")
 	out = e.exec("next", e.id)
 	if !strings.Contains(out, "DONE   https://github.com/acme/app/pull/431") {
@@ -370,6 +374,9 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	pushed, err := exec.Command("git", "-C", bare, "show", "exec/"+e.id+":login.go").Output()
 	if err != nil || !strings.Contains(string(pushed), "retry()") {
 		t.Errorf("the pushed branch does not hold the approved work: %q, %v", pushed, err)
+	}
+	if tip, _ := exec.Command("git", "-C", bare, "rev-parse", "exec/"+e.id).Output(); len(head) == 0 || string(tip) != string(head) {
+		t.Errorf("pushed %q, want the agent's commit %s", tip, head)
 	}
 	if got := e.listed(); got.Stage != execrun.StageDone || got.PR == "" {
 		t.Errorf("run = %+v", got)

@@ -41,6 +41,13 @@ func origin(t *testing.T, r *Run) string {
 	return bare
 }
 
+// commit plays the agent committing the run's work, review stores left out.
+func commit(t *testing.T, r *Run, subject string) {
+	t.Helper()
+	execruntest.Git(t, r.Worktree, "add", "-A", "--", ".", ":(exclude).prereview")
+	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", subject)
+}
+
 // TestGate_CodeReviewUsesRecordedBase: the code review diffs against the
 // commit the run started from, so a commit by the agent does not empty it.
 func TestGate_CodeReviewUsesRecordedBase(t *testing.T) {
@@ -120,10 +127,12 @@ func toPR(t *testing.T) (*session, *Run, string) {
 	return s, r, bare
 }
 
-// The approved work is committed with the agent's text, pushed, and a pull
-// request is opened: once.
-func TestOpenPR_CommitsPushesAndOpens(t *testing.T) {
+// The agent commits the approved work and writes the text. prereview pushes
+// the agent's commit and opens a pull request: once, with no commit of its own.
+func TestOpenPR_PushesAndOpens(t *testing.T) {
 	s, r, bare := toPR(t)
+	commit(t, r, "Retry the login once")
+	head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD")
 
 	if out, r, _ := s.call(true); r.Stage != StageOpenPR || !strings.Contains(out, "There is no pull request text") {
 		t.Fatalf("no text: stage %q\n%s", r.Stage, out)
@@ -136,9 +145,12 @@ func TestOpenPR_CommitsPushesAndOpens(t *testing.T) {
 	if len(s.forge.prs) != 1 || s.forge.prs[0] != r.Branch+"\x00Retry the login once\x00A failed refresh now retries.\n\nChecked with `test -f done.txt`." {
 		t.Errorf("pull requests = %q", s.forge.prs)
 	}
-	// The branch on the remote holds the work, committed under the title.
-	if subject := execruntest.Git(t, bare, "log", "-1", "--format=%s", r.Branch); subject != "Retry the login once" {
-		t.Errorf("pushed commit = %q", subject)
+	// The branch on the remote is the agent's commit, and the worktree has no other.
+	if pushed := execruntest.Git(t, bare, "rev-parse", r.Branch); pushed != head || execruntest.Git(t, r.Worktree, "rev-parse", "HEAD") != head {
+		t.Errorf("pushed %s, want the agent's commit %s", pushed, head)
+	}
+	if !strings.Contains(out, "PUSH   "+head[:7]) || !strings.Contains(out, "Retry the login once") {
+		t.Errorf("the pushed commit is not listed:\n%s", out)
 	}
 	if files := execruntest.Git(t, bare, "ls-tree", "--name-only", r.Branch); !strings.Contains(files, "login.go") || !strings.Contains(files, "done.txt") {
 		t.Errorf("pushed files = %q", files)
@@ -177,21 +189,75 @@ func TestOpenPR_ChangedWorkGoesBackToReview(t *testing.T) {
 	}
 }
 
-// With nowhere to push, the run stops with the work committed and says so.
+// With nowhere to push, the run stops and says so.
 func TestOpenPR_NoRemoteStops(t *testing.T) {
 	s, r := toCodeReview(t)
 	execruntest.Git(t, r.Repo, "config", "user.name", "t")
 	execruntest.Git(t, r.Repo, "config", "user.email", "t@example.com")
 	s.approve()
 	s.call(true)
+	commit(t, r, "Retry the login once")
 	s.write(prFile, "Retry the login once\n")
 	_, r, err := s.call(true)
 	var stop *StopError
 	if !errors.As(err, &stop) || r.Stage != StageOpenPR || !strings.Contains(stop.Reason, "could not be pushed") {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
-	if subject := execruntest.Git(t, r.Worktree, "log", "-1", "--format=%s"); subject != "Retry the login once" {
-		t.Errorf("the work was not committed: %q", subject)
+	if n := execruntest.Git(t, r.Worktree, "rev-list", "--count", r.Base+"..HEAD"); n != "1" {
+		t.Errorf("%s commits on the branch, want the agent's one", n)
+	}
+}
+
+// Approved work the agent has not committed is not committed for it: the stage
+// is asked for again, and the branch is where it was.
+func TestOpenPR_MakesNoCommit(t *testing.T) {
+	s, r, bare := toPR(t)
+	s.write(prFile, "Retry the login once\n")
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "is not all committed") || len(s.forge.prs) != 0 {
+		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
+	}
+	if head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD"); head != r.Base {
+		t.Errorf("a commit was made: HEAD is %s, the run's base %s", head, r.Base)
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("the branch was pushed: %q", pushed)
+	}
+	// Committed, it goes through.
+	commit(t, r, "Retry the login once")
+	if _, r, err := s.call(true); err != nil || r.Stage != StageDone {
+		t.Fatalf("after the commit: stage %q err %v", r.Stage, err)
+	}
+}
+
+// A commit that tracks a review store is not the approved work.
+func TestOpenPR_CommittedStoreIsRefused(t *testing.T) {
+	s, r, bare := toPR(t)
+	work(t, r, ".prereview/comments.csv", "id,body\n")
+	execruntest.Git(t, r.Worktree, "add", "-A", "-f")
+	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "everything, the store too")
+	s.write(prFile, "Retry the login once\n")
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, ".prereview folder") {
+		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("the branch was pushed: %q", pushed)
+	}
+}
+
+// A branch moved off the commit the run started from is not pushed.
+func TestOpenPR_BranchOffItsBaseStops(t *testing.T) {
+	s, r, bare := toPR(t)
+	commit(t, r, "Retry the login once")
+	orphan := execruntest.Git(t, r.Worktree, "commit-tree", "-m", "no parent", "HEAD^{tree}")
+	execruntest.Git(t, r.Worktree, "reset", "-q", "--soft", orphan)
+	s.write(prFile, "Retry the login once\n")
+	var stop *StopError
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageOpenPR || !strings.Contains(stop.Reason, "no longer starts from") {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("the branch was pushed: %q", pushed)
 	}
 }
 
@@ -306,7 +372,7 @@ fi
 	}
 }
 
-// A review store is never the run's work: not vouched for, not committed. The
+// A review store is never the run's work: not vouched for, not pushed. The
 // run's own reviews keep theirs outside the worktree, but one made there by
 // hand must not reach the pull request.
 func TestOpenPR_ReviewStoreIsNotWork(t *testing.T) {
@@ -315,6 +381,7 @@ func TestOpenPR_ReviewStoreIsNotWork(t *testing.T) {
 		t.Errorf("the code review's store is in the worktree: %q", out)
 	}
 	work(t, r, ".prereview/comments.csv", "id,body\n")
+	commit(t, r, "Retry the login once")
 	s.write(prFile, "Retry the login once\n")
 	if _, r, err := s.call(true); err != nil || r.Stage != StageDone {
 		t.Fatalf("stage %q err %v", r.Stage, err)
@@ -346,8 +413,8 @@ func TestGate_DeletedAfterApprovalStops(t *testing.T) {
 	}
 }
 
-// A commit hook that rewrites a file makes the commit differ from what was
-// approved: nothing is pushed, and the work goes back to the reviewer.
+// A commit hook that rewrites a file makes the agent's commit differ from what
+// was approved: nothing is pushed, and the work goes back to the reviewer.
 func TestOpenPR_HookRewriteGoesBackToReview(t *testing.T) {
 	s, r, bare := toPR(t)
 	hooks := filepath.Join(t.TempDir(), "hooks")
@@ -359,9 +426,10 @@ func TestOpenPR_HookRewriteGoesBackToReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	execruntest.Git(t, r.Repo, "config", "core.hooksPath", hooks)
+	commit(t, r, "Retry the login once")
 	s.write(prFile, "Retry the login once\n")
 	out, r, err := s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || len(s.forge.prs) != 0 || !strings.Contains(out, "commit hook") {
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || len(s.forge.prs) != 0 || !strings.Contains(out, "changed after the reviewer approved") {
 		t.Fatalf("stage %q err %v prs %d\n%s", r.Stage, err, len(s.forge.prs), out)
 	}
 	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
@@ -436,41 +504,35 @@ func TestGate_Deletions(t *testing.T) {
 	}
 }
 
-// One commit is pushed: the approved work on top of where the run started.
-// Commits the agent made along the way, and a review store one of them
-// tracked, do not reach the remote.
-func TestOpenPR_PushesOneCommitOfTheApprovedWork(t *testing.T) {
+// The agent's commits are pushed as they are, however many. Only the last
+// one's tree is what the reviewer approved: a file an earlier commit added and
+// a later one removed is in the pushed history. That is a known limit.
+func TestOpenPR_PushesTheAgentsCommits(t *testing.T) {
 	s, r := toCodeReview(t)
 	bare := origin(t, r)
-	work(t, r, ".prereview/comments.csv", "id,body\n")
-	work(t, r, "secret.txt", "a key the agent wrote, then removed\n")
-	execruntest.Git(t, r.Worktree, "add", "-A", "-f")
-	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "the agent committed everything")
-	os.Remove(filepath.Join(r.Worktree, "secret.txt"))
-	execruntest.Git(t, r.Worktree, "commit", "-q", "-am", "the agent removed the key")
+	work(t, r, "scratch.txt", "written, then removed\n")
+	commit(t, r, "the agent committed along the way")
+	os.Remove(filepath.Join(r.Worktree, "scratch.txt"))
+	commit(t, r, "the agent removed its scratch file")
+	head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD")
 	s.approve()
 	s.call(true)
 	s.write(prFile, "Retry the login once\n")
-	if _, r, err := s.call(true); err != nil || r.Stage != StageDone {
+	out, r, err := s.call(true)
+	if err != nil || r.Stage != StageDone {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
-	if n := execruntest.Git(t, bare, "rev-list", "--count", r.Base+".."+r.Branch); n != "1" {
-		t.Errorf("%s commits were pushed, want 1", n)
+	if pushed := execruntest.Git(t, bare, "rev-parse", r.Branch); pushed != head {
+		t.Errorf("pushed %s, want the agent's last commit %s", pushed, head)
 	}
-	if parent := execruntest.Git(t, bare, "rev-parse", r.Branch+"^"); parent != r.Base {
-		t.Errorf("the pushed commit's parent is %s, want the run's base", parent)
+	if n := execruntest.Git(t, bare, "rev-list", "--count", r.Base+".."+r.Branch); n != "2" {
+		t.Errorf("%s commits were pushed, want the agent's 2", n)
 	}
-	files := execruntest.Git(t, bare, "ls-tree", "-r", "--name-only", r.Branch)
-	if strings.Contains(files, ".prereview") || strings.Contains(files, "secret.txt") || !strings.Contains(files, "login.go") {
+	if strings.Count(out, "PUSH   ") != 2 {
+		t.Errorf("the pushed commits are not listed:\n%s", out)
+	}
+	if files := execruntest.Git(t, bare, "ls-tree", "-r", "--name-only", r.Branch); strings.Contains(files, "scratch.txt") || !strings.Contains(files, "login.go") {
 		t.Errorf("pushed files:\n%s", files)
-	}
-	// The key is in no pushed commit, not only absent from the last one.
-	if out := execruntest.Git(t, bare, "log", "--all", "--format=%H", "--", "secret.txt"); out != "" {
-		t.Errorf("secret.txt is in the pushed history: %s", out)
-	}
-	// The review's files are still on disk for the reviewer; only the commit left them out.
-	if _, err := os.Stat(filepath.Join(r.Worktree, ".prereview", "comments.csv")); err != nil {
-		t.Errorf("the store was deleted from the worktree: %v", err)
 	}
 }
 
@@ -488,7 +550,7 @@ func TestGate_ALinkIsNotVouchedFor(t *testing.T) {
 	}
 }
 
-// The worktree was switched to another branch: nothing is committed there.
+// The worktree was switched to another branch: nothing is pushed from there.
 func TestOpenPR_WrongBranchStops(t *testing.T) {
 	s, r, _ := toPR(t)
 	s.write(prFile, "Retry the login once\n")
@@ -499,14 +561,15 @@ func TestOpenPR_WrongBranchStops(t *testing.T) {
 	}
 }
 
-// A failed push, then a resume: the same work is committed again and pushed,
-// and one pull request is opened.
+// A failed push, then a resume: the same commit is pushed, and one pull
+// request is opened.
 func TestOpenPR_ResumeAfterAFailedPush(t *testing.T) {
 	s, r := toCodeReview(t)
 	execruntest.Git(t, r.Repo, "config", "user.name", "t")
 	execruntest.Git(t, r.Repo, "config", "user.email", "t@example.com")
 	s.approve()
 	s.call(true)
+	commit(t, r, "Retry the login once")
 	s.write(prFile, "Retry the login once\n")
 	var stop *StopError
 	if _, _, err := s.call(true); !errors.As(err, &stop) {

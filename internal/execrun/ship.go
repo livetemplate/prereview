@@ -19,7 +19,7 @@ import (
 //
 // The approval is tied to one snapshot of the work: its git tree. The tree is
 // taken first, the reviewer's approval is checked against the files in that
-// tree, and the same tree is what a later commit must be. There is no second
+// tree, and the same tree is what the pushed commit must hold. There is no second
 // look at the working files in between for a change to slip through.
 func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 	out, err := d.review(ctx, r, d.workReview(r), nil, "code-review",
@@ -170,15 +170,16 @@ func pushRemote(ctx context.Context, r *Run) (string, error) {
 	return "origin", nil
 }
 
-// openPR commits the approved work, pushes it and opens the pull request. The
-// agent writes the text; prereview does the rest, so that what is pushed is
-// what the reviewer approved.
+// openPR pushes the approved work and opens the pull request. The agent writes
+// the text and commits the work; prereview makes no commit of its own. It
+// checks that the branch's last commit holds exactly the tree the reviewer
+// approved, then pushes that commit by its id, not by the branch's name, so
+// what was checked is what is sent.
 //
-// It pushes one commit, made here: its tree is the approved tree and its
-// parent is the commit the run started from. Commits the agent made along the
-// way are not pushed, so nothing reaches the remote that was in the branch's
-// history but not in the work the reviewer saw. The commit is pushed by its
-// id, not by the branch's name, so what was verified is what is sent.
+// The agent's commits are pushed as they are. Only the last one's tree was
+// approved: a file an earlier commit added and a later one removed is in the
+// pushed history without the reviewer having seen it. The commits are listed
+// when they are pushed.
 func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 	text, err := d.draft(ctx, r, prFile, "open-pr")
 	if err != nil {
@@ -189,50 +190,39 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 	if title == "" {
 		return again(r, "There is no pull request text at "+d.path(r, prFile)+": its first line is the title.")
 	}
-	backToReview := func(why string) (Stage, error) {
-		r.CodeApproved, r.Notes = "", []string{why + " It goes back to the reviewer as it is now."}
-		return StageCodeReview, nil
-	}
 	if tree, err := workTree(ctx, d.path(r, "approval.index"), r); err != nil {
 		return "", err
 	} else if tree != r.CodeApproved {
-		return backToReview("The work changed after the reviewer approved it.")
+		// By the agent, or by a commit hook that rewrote files.
+		r.CodeApproved, r.Notes = "", []string{"The work changed after the reviewer approved it. It goes back to the reviewer as it is now."}
+		return StageCodeReview, nil
 	}
 	if head, err := git(ctx, r.Worktree, "symbolic-ref", "--quiet", "HEAD"); err != nil || head != "refs/heads/"+r.Branch {
 		return "", &StopError{Reason: fmt.Sprintf("The worktree %s is not on the run's branch %s. Switch it back, then run `prereview exec resume --agent %s`.", r.Worktree, r.Branch, r.ID)}
-	}
-	// One commit on top of where the run started: the branch is moved back to
-	// that commit with the files left as they are, and everything is committed
-	// again. The repository's own commit hooks run, as they would for the reviewer.
-	for _, args := range [][]string{
-		{"reset", "--soft", r.Base},
-		{"add", "-A", "--", ".", ":(exclude)" + library.StoreDir},
-		// A store an earlier commit tracked is still in the index after the
-		// reset: take it out, without touching the files.
-		{"rm", "-r", "--cached", "--quiet", "--ignore-unmatch", "--", library.StoreDir},
-	} {
-		if _, err := git(ctx, r.Worktree, args...); err != nil {
-			return "", err
-		}
-	}
-	if _, err := git(ctx, r.Worktree, "commit", "-m", title, "-m", body); err != nil {
-		return "", &StopError{Reason: fmt.Sprintf("The commit was refused: %v. Fix it in %s, then run `prereview exec resume --agent %s`; a change to the work goes back to the reviewer.", err, r.Worktree, r.ID)}
 	}
 	commit, err := git(ctx, r.Worktree, "rev-parse", "HEAD")
 	if err != nil {
 		return "", err
 	}
-	// The commit itself must be the approved tree on the run's base. It is not
-	// when a commit hook rewrote files.
-	if got, err := git(ctx, r.Worktree, "rev-parse", commit+"^{tree}", commit+"^"); err != nil {
+	if tree, err := git(ctx, r.Worktree, "rev-parse", commit+"^{tree}"); err != nil {
 		return "", err
-	} else if got != r.CodeApproved+"\n"+r.Base {
-		return backToReview("The commit is not the work the reviewer approved: a commit hook changed files.")
+	} else if tree != r.CodeApproved {
+		return again(r, fmt.Sprintf("The approved work is not all committed on %s. Commit it in %s, every changed file as it is now, and no %s folder: that is a review's store, not the work.", r.Branch, r.Worktree, library.StoreDir))
+	}
+	if _, err := git(ctx, r.Worktree, "merge-base", "--is-ancestor", r.Base, commit); err != nil {
+		return "", &StopError{Reason: fmt.Sprintf("The branch %s no longer starts from the commit the run started from (%s), so its commits cannot be pushed as this run's work. Put it back on that commit, then run `prereview exec resume --agent %s`.", r.Branch, r.Base, r.ID)}
+	}
+	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.Base+".."+commit)
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(commits, "\n") {
+		fmt.Fprintf(d.Out, "PUSH   %s\n", line)
 	}
 	remote, err := pushRemote(ctx, r)
 	if err == nil {
-		// Forced, to this run's own branch: a resumed run pushes a new commit of
-		// the same tree over the one a failed attempt left there.
+		// Forced, to this run's own branch: after a failed attempt the agent may
+		// have amended a commit that an earlier push left there.
 		_, err = git(ctx, r.Worktree, "push", "--force", remote, commit+":refs/heads/"+r.Branch)
 	}
 	if err != nil {

@@ -1,9 +1,15 @@
-The reviewer approved the work. Write the pull request's text. Change no file
-in the worktree: a change now would need their review again.
+The reviewer approved the work. Commit it and write the pull request's text.
+Change no file in the worktree: a change now would need their review again.
 
-Write {{.Output}}. Its first line is the pull request's title. After a blank
-line comes the description: what changed and why, and how it was checked.
-The goal is in {{.GoalPath}} and the task in {{.InputPath}}; the work is in {{.Dir}}.
+Commit the work in {{.Dir}}, on the branch it is on: every changed file as it
+is now, in one commit or several. Leave out any .prereview folder; it is a
+review's store, not the work. If a commit hook changes a file, the work goes
+back to the reviewer.
 
-prereview then commits the work with that text, pushes the branch and opens
-the pull request.
+Then write {{.Output}}. Its first line is the pull request's title. After a
+blank line comes the description: what changed and why, and how it was checked.
+The goal is in {{.GoalPath}} and the task in {{.InputPath}}.
+
+prereview makes no commit itself. It checks that the last commit holds exactly
+what the reviewer approved, pushes the branch and opens the pull request. Do
+not push or open a pull request yourself.

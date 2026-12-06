@@ -67,7 +67,8 @@ at a pause.
 | 6 | Build until the goal is met or an exit condition is hit | Agent | Only when the run pauses |
 | 7 | Run the goal's checks | `exec` | |
 | 8 | **Review the code**; each batch of comments is a new goal run, then back to 7 | Reviewer, agent | Code ready; batch done |
-| 9 | Commit, push, open the pull request | `exec` | Pull request open |
+| 9 | Commit the approved work; write the pull request text | Agent | |
+| 10 | Check the commit, push, open the pull request | `exec` | Pull request open |
 
 ```mermaid
 flowchart TD
@@ -84,11 +85,12 @@ flowchart TD
   P -->|changes the goal| C
   P -->|abandons| X[Run closed, branch kept]
   H -->|comments| F
-  H -->|approved| I[exec commits, pushes, opens the pull request]
+  H -->|approved| J[Agent commits the approved work]
+  J --> I[exec checks the commit, pushes, opens the pull request]
   classDef agent fill:#268bd2,stroke:#268bd2,color:#fff
   classDef reviewer fill:#cb4b16,stroke:#cb4b16,color:#fff
   classDef tool fill:#586e75,stroke:#586e75,color:#fff
-  class B,D,F agent
+  class B,D,F,J agent
   class C,E,H,P reviewer
   class A,G,I,X tool
 ```
@@ -233,6 +235,14 @@ reviewer sees what will be run on their machine before they approve.
   because: a run has three stores (goal, plan, worktree), a path with a
   `.prereview` segment is read as a store (`hasStoreSegment`, `store_dir.go:57`),
   and the worktree's store goes when the worktree is removed.
+- `exec` makes no commit. The agent commits the approved work; `exec` pushes
+  only when the branch's last commit holds exactly the approved tree, and pushes
+  the agent's commits as they are.
+  alternative: `exec` makes one commit of the approved tree itself and drops the
+  agent's commits; or `exec` refuses a branch with more than one commit.
+  because: decided by the user on 2026-12-06. The history is the agent's work
+  and the repository's hooks and conventions apply to it as to any commit. The
+  cost is R5.
 - `exec` records the commit the worktree was cut from and reviews the code with
   `--base <that commit>`.
   alternative: the default base.
@@ -454,13 +464,14 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 ### Phase 4 — the code review, the pull request and notifications (done, one criterion open)
 
 - **Audit:** A7 does not arise in a session: the agent works the review itself, and no `exec` process holds it. It belongs to Phase 5.
-- **Build:** code review with `--base`, the agent answering comments in it, a last check of the approved work, commit, push, `OpenPR`, `--notify`.
+- **Build:** code review with `--base`, the agent answering comments in it, a last check of the approved work, the agent's commit, push, `OpenPR`, `--notify`.
 - **Acceptance:**
   - [x] `/simplify` (one review across the four angles; findings applied, see Learn)
   - [x] `TestGate_CodeReviewUsesRecordedBase`: an agent commit does not empty the diff
   - [x] `TestGate_CodeReviewTaskKeepsTheGoal`: the review task names the goal and tells the agent the approval covers only what the page shows (was `TestGate_BatchBecomesGoalRun`; see Learn)
   - [x] `TestGate_CodeApproval`: unapproved, edited after approval, and approved-but-failing work all stay out of the pull request
-  - [x] `TestOpenPR_CommitsPushesAndOpens`, `TestOpenPR_ChangedWorkGoesBackToReview`, `TestOpenPR_NoRemoteStops`, `TestOpenPR_ReviewStoreIsNotWork`
+  - [x] `TestOpenPR_PushesAndOpens`, `TestOpenPR_ChangedWorkGoesBackToReview`, `TestOpenPR_NoRemoteStops`, `TestOpenPR_ReviewStoreIsNotWork`
+  - [x] `TestOpenPR_MakesNoCommit`, `TestOpenPR_PushesTheAgentsCommits`, `TestOpenPR_CommittedStoreIsRefused`, `TestOpenPR_BranchOffItsBaseStops`: `exec` commits nothing and pushes only a branch whose last commit is the approved tree
   - [x] `TestNotifyWebhook_Body`: stage, summary and run id; no code and no comment text
   - [x] `TestNotify_LinkOnlyForPrivateAddress`: a `127.0.0.1` or tailnet address gets the link, a public one gets none
   - [x] `TestForgeGH_OpenPR` against a fake `gh`
@@ -469,15 +480,15 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 - **Learn:**
   - In a session there is no separate build task per comment batch: the agent is in the review and answers each comment there. Batches become goal runs only headless (Phase 5), so the criterion was renamed.
   - The checks run again after the code is approved, on exactly the approved files, because answering comments changes the work. A failure sends it to the agent and then back to the reviewer.
-  - The agent writes only the pull request's text (`pr.md`). `exec` commits, pushes and opens it, so what is pushed is what was approved.
   - The browser test found the code review's own store in the worktree, counted as work and about to be committed. A run's reviews now keep their store in the run's folder (`--out`), and a store folder is never work.
   - The webhook body has a fifth field, `text`: the notice as one line, which a chat webhook shows.
   - A pause sends "The run is paused and needs you." without its reason, since a reason can hold a check's output.
-  - `/simplify` findings applied. The "private address" rule is `netaddr.PrivateHost`, shared. One list of the run's changed files reads non-ASCII names correctly; they had dropped out of the approval. A file deleted after approval stops the run. The commit is checked against the approval, since a commit hook can rewrite files (`TestOpenPR_HookRewriteGoesBackToReview`). The branch goes to the repository's push default, else its only remote, else `origin`.
+  - `/simplify` findings applied. The "private address" rule is `netaddr.PrivateHost`, shared. One list of the run's changed files reads non-ASCII names correctly; they had dropped out of the approval. A file deleted after approval stops the run. A commit hook can rewrite files, so work that differs from the approval after the commit goes back to the reviewer (`TestOpenPR_HookRewriteGoesBackToReview`). The branch goes to the repository's push default, else its only remote, else `origin`.
   - A notice that cannot carry the link says to run `prereview links`, which prints the links of every running review. The decision above said `prereview exec list`; `links` is the command that has them.
-  - The security review of this phase's commit found the approval covered only regular files' contents: a deletion, a file mode or a link changed after approval would have been committed unseen. The approval is now held as the git tree of the work, and the commit that is pushed must be that tree (`TestOpenPR_OnlyTheApprovedTreeIsPushed`, `TestOpenPR_CommittedStoreIsNotPushed`). The review's `approved_files` records a deleted file as `"deleted"`, so a deletion the reviewer saw is vouched for and one made later is not.
-  - A further pass tightened this to one snapshot. The tree is taken first and the approval is checked against the files in that tree, not against a second read of the disk. `exec` pushes one commit it makes itself, whose tree is the approved tree and whose parent is the run's base, by commit id. The agent's own commits are not pushed, so history cannot carry something the reviewer never saw (`TestOpenPR_PushesOneCommitOfTheApprovedWork`). A link or a submodule in the change is refused: a review reads through a link and would vouch for the wrong text.
-  - For Phase 5: headless, nobody is in the review to answer comments, and a stop with no review (a refused commit, a failed push) notifies no one. `exec` must watch the review itself and turn each batch of comments into a goal run, and `Machine.Drive` needs a hook that notifies on every stop.
+  - The security review of this phase's commit found the approval covered only regular files' contents: a deletion, a file mode or a link changed after approval would have been committed unseen. The approval is now held as the git tree of the work, and the commit that is pushed must be that tree (`TestOpenPR_OnlyTheApprovedTreeIsPushed`). The review's `approved_files` records a deleted file as `"deleted"`, so a deletion the reviewer saw is vouched for and one made later is not.
+  - A further pass tightened this to one snapshot. The tree is taken first and the approval is checked against the files in that tree, not against a second read of the disk. The commit is pushed by its id. A link or a submodule in the change is refused: a review reads through a link and would vouch for the wrong text.
+  - `exec` first made the pushed commit itself, to keep the agent's history off the remote. The user decided on 2026-12-06 that `exec` makes no commit: the agent commits after the approval, and `exec` checks the last commit's tree and that the branch still starts from the run's base. See the decision above and R5.
+  - For Phase 5: headless, nobody is in the review to answer comments, and a stop with no review (work not committed, a failed push) notifies no one. `exec` must watch the review itself and turn each batch of comments into a goal run, and `Machine.Drive` needs a hook that notifies on every stop.
 
 ### Phase 5 — headless, on Claude Code
 
@@ -504,6 +515,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 | R3 | Risk | In a session the agent reads the issue and keeps it in its context through the build, so the isolation the headless path gets from a new session per stage does not hold. The goal and plan reviews are the guard. Stated in `docs/security.md`. | Medium | Accepted for the session path |
 | A8 | Assumption | A session agent can work in the worktree beside the repository without a permission prompt per file. If not, the task tells the agent how to add the folder. | Medium | Expected to prompt in Claude Code; the skill says to add the folders. Try it in a real session in Phase 3 |
 | R4 | Risk | The agent runs as the user, so it can write the review's approval record or the run's state. `exec` guards against an agent's mistakes, not a hostile one; the agent's own permission settings are the limit. Stated in `docs/security.md`. | High | Accepted; no fix inside prereview |
+| R5 | Risk | The agent's commits are pushed as they are, and the approval covers only the last one's tree. A file an earlier commit added and a later one removed reaches the remote unseen. `exec` lists the commits as it pushes them. Stated in `docs/cli.md` and `docs/security.md`. | Medium | Accepted 2026-12-06 by the user's decision |
 | Q4 | Question | The commands in an approved goal run unless the reviewer answers **Run nothing**. Should they need an explicit **Run them** instead? | Medium | Decided 2026-12-05: they run unless the reviewer says no. Approving the goal approves its commands, and the approval is bound to the exact text |
 | A6 | Assumption | `--append-system-prompt-file` and `--max-budget-usd` behave under `/goal` as they do for a plain prompt. | Medium | Verify in Phase 5 audit |
 | A3 | Assumption | `--permission-mode plan` lets the agent read the repository and return text under `-p`. | Medium | Verify in Phase 5 audit |
