@@ -101,12 +101,9 @@ flowchart LR
 - A **bot** is a login on an allowlist in the run's settings, empty by default. `user.type == "Bot"` alone is not enough.
   alternative: trust every account GitHub marks as a bot.
   because: anyone can install a bot that comments on a public repository, and this is the door to an unreviewed push.
-- A bot fix is pushed by itself only when all of these hold. If one fails, it comes to the reviewer:
-  - it changes only files the pull request already changes
-  - it edits or deletes no existing test, and changes no CI or hook file
-  - it is at most 40 changed lines
-  - the goal is unchanged, its checks pass and no locked file changed
-  - the agent made no decision between two real designs
+- A listed bot's fix is pushed by itself when the goal is unchanged, its checks pass and no locked file changed. Its size and files are not limited. If one of the three fails, it comes to the reviewer.
+  alternative: also limit it to the pull request's files, no test or CI edits, and 40 lines.
+  because: decided by the user.
 - The run ends when the reviewer merges from the run page, or the pull request is merged or closed elsewhere. A GitHub approval is shown, not required.
   alternative: end when GitHub shows an approval.
   because: an author cannot approve their own pull request, and the test pull request never showed a review decision.
@@ -184,7 +181,7 @@ flowchart TD
 - **Implementation:** `Forge` reads and replies, `exec watch`, the bot rule, the round limit.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestWatch_BotRule`: one case per condition; a login off the list is never auto-pushed
+  - [ ] `TestWatch_BotRule`: a changed goal, a failing check or a changed locked file stops the push; a login off the list is never auto-pushed
   - [ ] `TestWatch_ReplyNeedsApproval`
   - [ ] `TestWatch_RoundLimit` and `TestWatch_ResumeReadsAgain`: no comment is handled twice
   - [ ] `TestE2E_ExecWatch` against a fake `gh`
@@ -218,7 +215,6 @@ flowchart TD
 | Setting | Default |
 |---|---|
 | Bot allowlist | empty: every bot fix is reviewed until you add a login |
-| Largest bot fix pushed by itself | 40 changed lines |
 | Rounds on a pull request | 5, then the run pauses and asks |
 | Poll interval | 2 minutes |
 | Quiet time before the run pauses and asks | 72 hours |
@@ -226,5 +222,5 @@ flowchart TD
 
 ## Risks
 
-- **Prompt injection through a comment.** Comment text reaches an agent that can edit and, for a listed bot, push. The allowlist, the size and file limits and the checks are the bound. A listed bot that quotes a stranger's text carries it in.
+- **Prompt injection through a comment.** Comment text reaches an agent that can edit and, for a listed bot, push any file. The bounds are the allowlist, the goal's checks and its locked files. Checks cannot see a weakened test or a changed CI workflow, so both can reach the remote unreviewed. A listed bot that quotes a stranger's text carries it in.
 - **A long-lived address is a long-lived token.** It dies with the run, and only listens on loopback or the tailnet.
