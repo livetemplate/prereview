@@ -482,11 +482,47 @@ with what to fix. The stages so far:
 
 Your answer to that question is what sends the work: there is no further stop before the push.
 
-### Without `--agent`
+### Without `--agent` (headless)
 
-`exec` will start the agent itself, with no session open. That is not built
-yet: the run stops at the first stage that needs an agent and says how to
-continue from a session.
+Without `--agent`, `exec` starts the agent itself, with no session open. It
+needs Claude Code installed (`claude` on your `PATH`); it calls no model and
+needs no API key of its own. One `prereview exec` process runs the whole run
+and stops only where you are needed, so start it somewhere it can keep running:
+
+```console
+$ prereview exec --notify https://ntfy.sh/my-topic "sign the user out when a token refresh fails"
+RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a
+AGENT  goal-draft   started (read-only, at most 45m0s and $5.00)
+AGENT  goal-draft   finished in 41s: 6 turn(s), $0.52
+READY  http://100.64.0.7:41873/?token=…
+```
+
+The stages and the reviews are the same as in a session. What differs:
+
+- **Each task is a new run of the agent** (`claude -p`), given only the task's
+  text. The build gets the goal you approved and, with a plan review, the plan
+  you approved; it never gets the transcript of the run that read the issue.
+- **The goal and plan drafts run read-only** (`--permission-mode plan`). The
+  agent answers with the text and `exec` saves it. The build, the commit and
+  the answers to your comments run in `auto` mode. `exec` never bypasses
+  permissions.
+- **The build is a Claude Code goal run**: `/goal` with your approved goal as
+  its condition. `exec` still decides whether the work is done by running the
+  goal's commands itself.
+- **Each run of the agent has two limits**: 45 minutes and 5 USD
+  (`--max-budget-usd`). The goal carries the third, a turn limit. A build that
+  fails or reaches a limit pauses the run, and you rule on the work so far.
+- **`exec` waits at each review** and shows as connected on the review page.
+  When you hand over comments, it starts an agent for that batch. While a run
+  is paused your comments are kept as instructions for the next build.
+- **Every stop is sent to `--notify`**, since nobody is at the terminal. A stop
+  with no review says only that the run needs you; the terminal says why.
+- **A task whose result is refused three times in a row stops the run**
+  instead of trying without end.
+
+`PREREVIEW_EXEC_CLAUDE` names another `claude` binary. A run can change hands:
+`prereview exec resume <run-id>` continues it headless, and
+`prereview exec resume --agent <run-id>` continues it in a session.
 
 ### Runs
 
@@ -631,6 +667,7 @@ second, random port. prereview refuses `--external` with `--public-url`.
 | `PREREVIEW_PUBLIC_URL` | Same as `--public-url`; the flag wins when both are set. |
 | `PREREVIEW_CHECKS_DIR` | Override the checks rule folder (default `~/.config/prereview/checks`). |
 | `PREREVIEW_LIBRARY_DIR` | Override the per-user library folder: learnings, sessions, the first-launch answer, and the default `checks`, `prompts`, `quizzes` and `explain` folders inside it (default `~/.config/prereview`). |
+| `PREREVIEW_EXEC_CLAUDE` | The Claude Code binary a headless `prereview exec` starts (default `claude` on your `PATH`). |
 | `PREREVIEW_SCAN_HOME` | Where the first-launch scan looks for past reviews (default your home folder). |
 | `PREREVIEW_HOME` | The home folder prereview writes agent integrations under: its own skill (`--install-skill`, the startup sync) and generated skills (default your home folder). |
 

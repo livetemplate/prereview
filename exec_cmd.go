@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -29,7 +30,14 @@ worktree of its own, and stops where your judgment is needed.
 
 With --agent the agent that runs the command does the work: each call prints
 one task (a DO line) and the agent runs "prereview exec next <run-id>" when it
-is done. Without it, exec starts the agent itself (not available yet).
+is done.
+
+Without it, exec starts Claude Code itself for each task ("claude -p") and
+keeps running until the pull request is open or the run needs you. Each run of
+the agent is limited to 45 minutes and 5 USD. PREREVIEW_EXEC_CLAUDE names
+another claude binary.
+
+Nothing is committed or pushed unless you choose it at the code review.
 `
 
 // execRuns is where runs are kept: in the per-user library folder, beside the
@@ -40,6 +48,25 @@ func execRuns() (execrun.Store, error) {
 		return execrun.Store{}, errors.New("no per-user folder to keep runs in (set PREREVIEW_LIBRARY_DIR)")
 	}
 	return execrun.Store{Root: filepath.Join(lib, "runs")}, nil
+}
+
+// selfCommand is how to call this binary again: its name when that name on
+// PATH is this binary, else its full path. A dev build under another name
+// then prints commands that reach it and not an installed release.
+func selfCommand() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "prereview"
+	}
+	name := filepath.Base(os.Args[0])
+	if found, err := exec.LookPath(name); err == nil {
+		a, aerr := os.Stat(found)
+		b, berr := os.Stat(exe)
+		if aerr == nil && berr == nil && os.SameFile(a, b) {
+			return name
+		}
+	}
+	return exe
 }
 
 // runExec is `prereview exec`.
@@ -165,7 +192,12 @@ func execPause(store execrun.Store, args []string, stdout io.Writer) error {
 	// In a session the agent's turn at the build ends here, as `next` ends it:
 	// the build reads the request and pauses. A headless exec is already
 	// waiting on its agent and reads it when the agent returns.
-	return execDrive(store, fs.Arg(0), stdout, driveMode{agent: true, next: true})
+	err := execDrive(store, fs.Arg(0), stdout, driveMode{agent: true, next: true})
+	if errors.Is(err, execrun.ErrActive) {
+		fmt.Fprintln(stdout, "PAUSE  recorded. Stop working now: the run pauses when you stop, and the reviewer decides.")
+		return nil
+	}
+	return err
 }
 
 // driveMode is how one call works on a run: agent picks the session path, and
@@ -194,19 +226,36 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	if saved.Notify != "" {
 		deps.Notifier = execrun.Webhook{URL: saved.Notify}
 	}
+	m := execrun.Machine{Store: store}
 	if mode.agent {
 		deps.Agent = execrun.Session{Out: stdout}
+	} else {
+		// Headless: prereview starts the agent, and nobody is at the terminal.
+		// A stage is not asked for again without end, and every stop is told.
+		claude := os.Getenv("PREREVIEW_EXEC_CLAUDE")
+		if claude == "" {
+			claude = "claude"
+		}
+		if _, err := exec.LookPath(claude); err == nil {
+			deps.Agent = execrun.Claude{Bin: claude, Out: stdout, Reviews: deps.Reviews}
+		}
+		m.MaxRedos = 2
 	}
-	r, err := execrun.Machine{Store: store, Actions: execrun.Actions(deps)}.Drive(ctx, id)
+	m.Actions, m.Resume = execrun.Actions(deps), deps.ResumeCommand
+	r, err := m.Drive(ctx, id)
 	var stopped *execrun.StopError
 	switch {
 	case errors.Is(err, execrun.ErrHandedOff):
 		return nil // the DO lines are printed; the agent has the task
 	case errors.As(err, &stopped):
 		fmt.Fprintf(stdout, "STOP   %s\n", stopped.Reason)
+		if !mode.agent && r != nil {
+			// Nobody is at the terminal of a headless run: tell them.
+			deps.NotifyStop(ctx, r)
+		}
 		return nil
 	case errors.Is(err, context.Canceled) && r != nil:
-		fmt.Fprintf(stdout, "STOP   interrupted at %s. Continue:  prereview exec resume %s\n", r.Stage, r.ID)
+		fmt.Fprintf(stdout, "STOP   interrupted at %s. Continue:  %s\n", r.Stage, deps.ResumeCommand(r.ID))
 		return nil
 	case errors.Is(err, execrun.ErrActive):
 		return fmt.Errorf("%w; it is already running in another terminal", err)
@@ -237,7 +286,7 @@ func execList(store execrun.Store, args []string, stdout io.Writer) error {
 		if r.Stage == execrun.StagePaused {
 			stage = "paused at " + string(r.PausedAt)
 		}
-		fmt.Fprintf(stdout, "%s  %-22s  %s  %s\n", r.ID, stage, r.UpdatedAt.Local().Format("2006-01-02 15:04"), oneLine(r.Input, 60))
+		fmt.Fprintf(stdout, "%s  %-22s  %s  %s\n", r.ID, stage, r.UpdatedAt.Local().Format("2006-01-02 15:04"), execrun.OneLine(r.Input, 60))
 		if r.PR != "" {
 			fmt.Fprintf(stdout, "        %s\n", r.PR)
 		}
@@ -267,15 +316,6 @@ func execAbandon(store execrun.Store, args []string, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "       Kept for you to look at: worktree %s, branch %s\n", r.Worktree, r.Branch)
 	}
 	return nil
-}
-
-// oneLine is s on one line, cut to max runes.
-func oneLine(s string, max int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if r := []rune(s); len(r) > max {
-		return string(r[:max-1]) + "…"
-	}
-	return s
 }
 
 // stopReviewServer stops the review server running for store, if one is. It

@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 1 — from a prompt to an open pull request
 
-State: `Done: Phases 1 to 4, except Phase 4's dogfood criterion. Next: use it on a real change, then Phase 5, headless.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 to 5, except Phase 4's dogfood criterion. Next: the reviewer tries a dev build on a real change, in a session and headless.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 `prereview exec` takes a prompt or an issue link and drives an agent to an open
 pull request. It stops only where the reviewer's judgment is needed: the goal,
@@ -313,7 +313,7 @@ reviewer sees what will be run on their machine before they approve.
 | `internal/execrun/goal.go` | Parse the three parts, find the checks, validate, hash |
 | `internal/execrun/reviews.go` | Start `prereview --agent` on a target, read how the review ended |
 | `internal/execrun/agent.go` | The `Agent` interface and the session hand-off |
-| `internal/execrun/agent_claude.go` new? | The Claude Code starter |
+| `internal/execrun/claude.go` | The Claude Code starter: one `claude -p` per task, and the wait at a review |
 | `skill/SKILL.md`, `skill/clients/body.md` | The `exec` loop for a session agent: do the `DO` task, run `exec next` |
 | `internal/execrun/forge.go` | The code host interface and the `gh` implementation |
 | `internal/execrun/notify.go` | The notifier interface, webhook and terminal |
@@ -336,6 +336,9 @@ type Task struct {
     Stage    Stage    // goal-draft, plan-draft, build, or a review
     Text     string   // what to do, in words; the same text in both modes
     Notes    []string // to read first: what was wrong last time, or the reviewer's instructions
+    // For an agent exec starts itself: what it may do, and where.
+    Kind     TaskKind // TaskWork, TaskDraft (read-only), TaskGoal, TaskReview
+    Dir, RunDir, Output, Goal, Store, Batch string
 }
 
 // Reviews is the review a stage stops at. BinReviews runs a prereview server
@@ -343,8 +346,9 @@ type Task struct {
 type Reviews interface {
     Open(ctx context.Context, o OpenRequest) (Review, error)   // Target, Host, Log
     Ask(store string, set review.QuestionSet) error
-    Picked(store, id string) ([]string, error)                 // the reviewer's answer
-    State(store string) (ReviewState, error)                   // open, ended, approved
+    Answer(store, id string) (picked []string, typed string, err error)
+    Outcome(store string) (ReviewOutcome, error)               // open, ended, approved; the approved files
+    Watch(ctx context.Context, store string, since int) (ReviewEvents, error) // headless: comments to work, or the end
 }
 
 // Forge is the code host. Milestone 1 needs two calls. OpenPR returns the
@@ -504,18 +508,30 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - The security review of that change noted that `exec` cannot tell whether the agent skipped a commit hook. The task tells the agent to let hooks run; the goal's checks are what `exec` enforces. `git push` still runs a pre-push hook.
   - For Phase 5: headless, nobody is in the review to answer comments, and a stop with no review (work not committed, a failed push) notifies no one. `exec` must watch the review itself and turn each batch of comments into a goal run, and `Machine.Drive` needs a hook that notifies on every stop.
 
-### Phase 5 — headless, on Claude Code
+### Phase 5 — headless, on Claude Code (done)
 
-- **Audit:** A3, A4, A5, A6. Run one real `claude -p "/goal …"` in a fresh worktree and record what comes back.
-- **Build:** the `Claude` agent, the three limits, `resume` across the two paths.
+- **Audit:** A3, A4, A5 and A6 hold, checked with two real `claude -p` runs in a new repository (Claude Code 2.1.337). See the tracker.
+- **Build:** the `Claude` agent, the limits, a review watched by `exec`, a notice on every stop, `resume` across the two paths.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestAgentClaude_Args`: `plan` mode for drafts; `auto`, `--max-budget-usd` and `--append-system-prompt-file` for builds; never `bypassPermissions`
-  - [ ] `TestBuild_TimeLimitPauses` and `TestBuild_ExitErrorPauses`
-  - [ ] `TestRun_ChangesHands`: a run started with the session agent finishes with the fake headless one, and the reverse
-  - [ ] `TestE2E_ExecHeadless`: with a fake `claude` on `PATH`, a run reaches a pull request with no `exec next` call
+  - [x] `/simplify` (one review across the four angles; findings applied, see Learn)
+  - [x] `TestAgentClaude_Args`: `plan` mode for drafts; `auto`, `--max-budget-usd` and `--append-system-prompt-file` for builds; never `bypassPermissions`
+  - [x] `TestBuild_TimeLimitPauses` and `TestBuild_ExitErrorPauses`
+  - [x] `TestAgentClaude_ReviewWorksEachBatch`: one agent run for each batch of comments, none for a paused review
+  - [x] `TestHeadless_NothingAllowedStopsAndTells` and `TestHeadless_RedoLimitStops`: a stop is notified; a refused task is not retried without end
+  - [x] `TestRun_ChangesHands`: a run started with the session agent finishes with the fake headless one, and the reverse
+  - [x] `TestE2E_ExecHeadless`: with a fake `claude` on `PATH`, a run reaches a pull request with no `exec next` call
+  - [x] `PREREVIEW_REAL_CLAUDE=1 go test -run TestHeadless_RealClaude ./internal/execrun/`: the installed Claude Code drafts the goal, builds, commits and writes the pull request text (run once, 2026-12-06: 54 seconds, about 1.43 USD)
   - [ ] `GOWORK=off go test ./...` and the full browser suite, once, on the final code
 - **Learn:**
+  - A read-only agent cannot write `goal.md`. Headless, the draft's reply is the file: `exec` saves it. The task gained a kind (`TaskDraft`, `TaskGoal`, `TaskWork`, `TaskReview`) so one text serves both paths.
+  - The goal evaluator reads only the transcript. In the audit it could not confirm a file's content and the agent used all its turns. The real run finished in 3 turns because the agent showed the evidence. `exec`'s own checks decide either way, as planned.
+  - A trivial `claude -p` call cost about 0.42 USD, most of it writing the prompt cache. A run costs at least that per task.
+  - `exec` waits at a review with `prereview watch`, so the review page shows an agent connected. For each batch of comments it starts one agent run with the batch's instructions (`prompts/batch.md`). A paused review's comments are not worked: they are the next build's instructions.
+  - Headless, a task refused three times in a row stops the run (`Machine.MaxRedos`), and every stop is sent to `--notify` (`Machine.OnStop`). The notice does not carry the reason, which can hold a command's output.
+  - The commands a run prints name the binary that printed them (`execrun.Command`), so a dev build's run does not call an installed release that has no `exec`.
+  - `exec pause` from the agent of a headless build cannot take the run's lock, which the waiting `exec` holds. It records the request and says so; the build reads it when the agent stops.
+  - `/simplify` findings applied: the stop notice is sent where the stop is printed, not through a hook in `Machine.Drive`; the resume command comes from one place (`Machine.Resume`); the task text has one writer for both paths. Left as they are: three separate "in a row" counters (`Redos`, `Unasked`, `SendBacks`), and the batch prompt rendered for session runs that do not read it.
+  - R2 is not built: `exec` checks that `claude` exists, not its version. A Claude Code without `/goal` fails the build, which pauses the run with its message.
 
 ## Assumptions, risks and open questions
 
@@ -523,20 +539,20 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 |---|---|---|---|---|
 | Q1 | Question | Should a notification carry the review link, which holds the access token? | High | Decided 2026-12-05: only when the review address is private |
 | Q3 | Question | How `exec` knows it is in a session: the `--agent` flag, or detect it from the environment? | High | Decided 2026-12-05: the `--agent` flag |
-| A4 | Assumption | `/goal` works in a new worktree under `-p`. It is unavailable when `disableAllHooks` is set in any settings file, when `allowManagedHooksOnly` is set, or when the folder is not trusted. | High | Verify in Phase 5 audit |
-| A5 | Assumption | `claude -p --output-format json` returns the last message and turn count that `Result` needs. | High | Verify in Phase 5 audit |
+| A4 | Assumption | `/goal` works in a new worktree under `-p`. It is unavailable when `disableAllHooks` is set in any settings file, when `allowManagedHooksOnly` is set, or when the folder is not trusted. | High | Holds: a goal run in a new repository finished and wrote the file (2026-12-06) |
+| A5 | Assumption | `claude -p --output-format json` returns the last message and turn count that `Result` needs. | High | Holds: `result`, `num_turns`, `total_cost_usd`, `is_error`, `subtype` |
 | R1 | Risk | The agent runs commands unattended in `auto` mode. The worktree limits what it edits, not what it runs. Stated in `docs/security.md`. | High | Accepted for milestone 1 |
 | R3 | Risk | In a session the agent reads the issue and keeps it in its context through the build, so the isolation the headless path gets from a new session per stage does not hold. The goal and plan reviews are the guard. Stated in `docs/security.md`. | Medium | Accepted for the session path |
 | A8 | Assumption | A session agent can work in the worktree beside the repository without a permission prompt per file. If not, the task tells the agent how to add the folder. | Medium | Expected to prompt in Claude Code; the skill says to add the folders. Try it in a real session in Phase 3 |
 | R4 | Risk | The agent runs as the user, so it can write the review's approval record or the run's state. `exec` guards against an agent's mistakes, not a hostile one; the agent's own permission settings are the limit. Stated in `docs/security.md`. | High | Accepted; no fix inside prereview |
 | R5 | Risk | The agent's commits are pushed as they are, and the approval covers only the last one's tree. `exec` refuses a merge and any commit that holds something other than the approved state of a file, so the history gap is closed. It cannot tell whether a commit hook was skipped. Stated in `docs/cli.md` and `docs/security.md`. | Low | Accepted 2026-12-06 by the user's decision |
 | Q4 | Question | The commands in an approved goal run unless the reviewer answers **Run nothing**. Should they need an explicit **Run them** instead? | Medium | Decided 2026-12-05: they run unless the reviewer says no. Approving the goal approves its commands, and the approval is bound to the exact text |
-| A6 | Assumption | `--append-system-prompt-file` and `--max-budget-usd` behave under `/goal` as they do for a plain prompt. | Medium | Verify in Phase 5 audit |
-| A3 | Assumption | `--permission-mode plan` lets the agent read the repository and return text under `-p`. | Medium | Verify in Phase 5 audit |
+| A6 | Assumption | `--append-system-prompt-file` and `--max-budget-usd` behave under `/goal` as they do for a plain prompt. | Medium | Holds: the goal run read a word given only in the system prompt file |
+| A3 | Assumption | `--permission-mode plan` lets the agent read the repository and return text under `-p`. | Medium | Holds; it also refuses to write, so the draft's reply is saved by `exec` |
 | A1 | Assumption | `~/.local/state` is right on macOS and Windows; `PREREVIEW_HOME` should move it. | Medium | Wrong: prereview already keeps per-user records in `library.Dir()` (`links.go`), which works on all three. Runs go there |
 | A2 | Assumption | A review of a file outside any repository (`goal.md` in the run directory) gets its own store beside it. | Medium | Holds (`storeDirFor`, `store_dir.go:44`); Phase 2's browser test exercises it |
-| A7 | Assumption | An agent inside a goal run can call `prereview done` and `reply` against the code review's store while `exec` holds `watch`. | Medium | Verify in Phase 4 audit |
-| R2 | Risk | `/goal` belongs to Claude Code and can change. The headless agent checks `claude --version` at start and fails with one clear line. | Medium | Planned in Phase 5 |
+| A7 | Assumption | An agent inside a goal run can call `prereview done` and `reply` against the code review's store while `exec` holds `watch`. | Medium | Holds (`TestE2E_ExecHeadless`): `exec` is between `watch` calls while the batch's agent runs |
+| R2 | Risk | `/goal` belongs to Claude Code and can change. The headless agent checks `claude --version` at start and fails with one clear line. | Medium | Not built: only the binary's presence is checked. A build on a Claude Code without `/goal` pauses the run |
 | Q2 | Question | Where a run lives when the laptop sleeps. `resume` covers it; a scheduled resume may be wanted. | Low | Deferred to milestone 3 |
 
 ## Known gaps

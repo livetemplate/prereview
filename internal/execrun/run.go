@@ -109,6 +109,12 @@ type Run struct {
 	// Committed is the branch's last commit as it stood when the reviewer had
 	// allowed a commit. Any other commit on the branch was made unasked.
 	Committed string `json:"committed,omitempty"`
+	// Unasked counts the times in a row the agent committed unasked.
+	Unasked int `json:"unasked,omitempty"`
+	// Redos counts how many times in a row the current stage was asked for again.
+	Redos int `json:"redos,omitempty"`
+	// resume is the command that continues the run the way this call runs it.
+	resume string
 	// PR is the pull request the run opened.
 	PR string `json:"pr,omitempty"`
 	// SendBacks counts the times in a row the checks failed and the work went
@@ -320,6 +326,13 @@ type Machine struct {
 	Actions map[Stage]Action
 	// OnStage is called once per stage, before its action. Optional.
 	OnStage func(r *Run)
+	// Resume gives the command that continues a run the way this call runs
+	// it. Nil means a plain `exec resume`.
+	Resume func(id string) string
+	// MaxRedos is how many times in a row a stage may be asked for again before
+	// the run stops for a person. Zero is no limit: in a session every redo
+	// already returns to the agent, and through it to the person.
+	MaxRedos int
 }
 
 // ErrNotBuilt is why a run stops at a stage this version has no action for.
@@ -342,6 +355,12 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 		return nil, err
 	}
 	defer unlock()
+	// For this call only: the caller gets the run as it is saved.
+	defer func() { r.resume = "" }()
+	r.resume = Command + " exec resume " + r.ID
+	if m.Resume != nil {
+		r.resume = m.Resume(r.ID)
+	}
 	for !r.Stage.Closed() {
 		if err := ctx.Err(); err != nil {
 			return r, err
@@ -349,7 +368,7 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 		act := m.Actions[r.Stage]
 		if act == nil {
 			return r, &StopError{Err: ErrNotBuilt, Reason: fmt.Sprintf(
-				"%s is not available in this version of prereview yet. The run is saved. Continue it later:  prereview exec resume %s", r.Stage, r.ID)}
+				"%s is not available in this version of prereview yet. The run is saved. Continue it later:  %s", r.Stage, r.resume)}
 		}
 		if m.OnStage != nil {
 			m.OnStage(r)
@@ -375,10 +394,23 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 			// The reviewer has ruled; the pause is over.
 			r.PausedAt, r.PausedReason = "", ""
 		}
+		if next == r.Stage {
+			r.Redos++
+		} else {
+			r.Redos = 0
+		}
 		// The task that was handed out is settled: accepted, or to be redone.
 		r.Stage, r.Handed = next, false
+		stop = nil
+		if m.MaxRedos > 0 && r.Redos > m.MaxRedos {
+			r.Redos = 0
+			stop = &StopError{Reason: fmt.Sprintf("The agent's work at %s was not accepted %d times in a row: %s Continue with `%s`.", r.Stage, m.MaxRedos+1, strings.Join(r.Notes, " "), r.resume)}
+		}
 		if err := m.Store.Save(r); err != nil {
 			return r, err
+		}
+		if stop != nil {
+			return r, stop
 		}
 	}
 	return r, nil

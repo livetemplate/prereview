@@ -18,6 +18,8 @@ import (
 func execRepo(t *testing.T) string {
 	t.Helper()
 	t.Setenv("PREREVIEW_LIBRARY_DIR", filepath.Join(t.TempDir(), "library"))
+	// No test starts the real Claude Code: a run without --agent finds none.
+	t.Setenv("PREREVIEW_EXEC_CLAUDE", filepath.Join(t.TempDir(), "no-claude"))
 	return execruntest.GitRepo(t)
 }
 
@@ -220,5 +222,30 @@ func TestExecCmd_Pause(t *testing.T) {
 		if err := runExec(tc.args, &out); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want it to contain %q", name, err, tc.want)
 		}
+	}
+}
+
+// Without --agent, exec starts Claude Code for each task and runs on until a
+// person is needed: here the goal review, which the fake reviewer never ends.
+func TestExec_HeadlessStartsClaude(t *testing.T) {
+	repo := execRepo(t)
+	dir := t.TempDir()
+	calls := filepath.Join(dir, "calls")
+	script := "#!/bin/sh\necho \"$*\" >> '" + calls + "'\n" +
+		`echo '{"result":"no parts","is_error":false,"num_turns":1,"total_cost_usd":0.01}'` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PREREVIEW_EXEC_CLAUDE", filepath.Join(dir, "claude"))
+	out := execOut(t, "--repo", repo, "--no-plan", "fix the login")
+	r := onlyRun(t)
+	// The fake's goal has no parts, so the draft is asked for three times, then the run stops.
+	data, _ := os.ReadFile(calls)
+	if n := strings.Count(string(data), "--permission-mode plan"); n != 3 {
+		t.Errorf("claude was started %d times for the draft, want 3:\n%s", n, data)
+	}
+	if !strings.Contains(out, "AGENT  goal-draft   started (read-only") || !strings.Contains(out, "STOP   The agent's work at goal-draft was not accepted 3 times in a row") ||
+		!strings.Contains(out, "prereview exec resume "+r.ID) || strings.Contains(out, "DO     ") {
+		t.Errorf("out:\n%s", out)
 	}
 }

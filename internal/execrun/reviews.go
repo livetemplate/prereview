@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,6 +31,18 @@ type Reviews interface {
 	Answer(store, id string) (picked []string, typed string, err error)
 	// Outcome reports whether the reviewer has ended the review, and how.
 	Outcome(store string) (ReviewOutcome, error)
+	// Watch waits for the review's next events after seq since (-1 for all
+	// since it opened), as `prereview watch` does, and says what they hold.
+	Watch(ctx context.Context, store string, since int) (ReviewEvents, error)
+}
+
+// ReviewEvents is what a batch of a review's events holds for an agent.
+type ReviewEvents struct {
+	Seq int // the last event's seq: where the next Watch starts
+	// Comments is how many comments and decided suggestions the latest
+	// snapshot asks the agent to work.
+	Comments int
+	Ended    bool // the reviewer ended the review
 }
 
 // ReviewOutcome is how a review stands. For an approved review, Files is what
@@ -185,6 +198,40 @@ func (BinReviews) Answer(store, id string) (picked []string, typed string, err e
 		}
 	}
 	return picked, typed, nil
+}
+
+// Watch runs `prereview watch`, which also shows the reviewer that an agent
+// is connected to the review.
+func (b BinReviews) Watch(ctx context.Context, store string, since int) (ReviewEvents, error) {
+	cmd := exec.CommandContext(ctx, b.Bin, "watch", "--out", store, "--since", strconv.Itoa(since))
+	out, err := cmd.Output()
+	if ctx.Err() != nil {
+		return ReviewEvents{}, ctx.Err()
+	}
+	if err != nil {
+		return ReviewEvents{}, fmt.Errorf("watch the review: %w", err)
+	}
+	ev := ReviewEvents{Seq: since}
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		var e review.StreamEvent
+		if json.Unmarshal([]byte(line), &e) != nil {
+			continue
+		}
+		ev.Seq = max(ev.Seq, e.Seq)
+		switch e.Event {
+		case "snapshot":
+			ev.Comments = 0
+			if e.Comments != nil {
+				ev.Comments += len(*e.Comments)
+			}
+			if e.Suggestions != nil {
+				ev.Comments += len(*e.Suggestions)
+			}
+		case "end":
+			ev.Ended = true
+		}
+	}
+	return ev, nil
 }
 
 // Outcome reads the last event in the store's log. The last one decides: a

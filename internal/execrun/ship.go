@@ -38,7 +38,8 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 		ask = &q
 	}
 	out, err := d.review(ctx, r, d.workReview(r), ask, "code-review",
-		map[string]string{"Dir": r.Worktree, "GoalPath": d.path(r, goalFile)})
+		map[string]string{"Dir": r.Worktree, "GoalPath": d.path(r, goalFile)},
+		map[string]string{"Where": r.Worktree, "Code": d.path(r, goalFile)})
 	if err != nil {
 		return "", err
 	}
@@ -85,7 +86,7 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 		r.Ship = ShipCommit
 	default:
 		r.Ship = ""
-		return "", &StopError{Reason: "The reviewer approved the work but did not say it may be committed or pushed, so nothing was. The work is as it was in " + r.Worktree + ". `prereview exec resume --agent " + r.ID + "` opens the review again to ask."}
+		return "", &StopError{Reason: "The reviewer approved the work but did not say it may be committed or pushed, so nothing was. The work is as it was in " + r.Worktree + ". `" + r.resume + "` opens the review again to ask."}
 	}
 	r.CodeApproved = tree
 	fmt.Fprintf(d.Out, "CODE   approved; %d file(s) changed; the reviewer allowed: %s\n", len(work), strings.ToLower(picked[0]))
@@ -275,7 +276,7 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 	if r.Ship == ShipCommit {
 		promptName = "commit"
 	}
-	text, err := d.draft(ctx, r, prFile, promptName)
+	text, err := d.draft(ctx, r, prFile, promptName, TaskWork)
 	if err != nil {
 		return "", err
 	}
@@ -291,7 +292,7 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 		return backToReview("The work changed after the reviewer approved it.")
 	}
 	if head, err := git(ctx, r.Worktree, "symbolic-ref", "--quiet", "HEAD"); err != nil || head != "refs/heads/"+r.Branch {
-		return "", &StopError{Reason: fmt.Sprintf("The worktree %s is not on the run's branch %s. Switch it back, then run `prereview exec resume --agent %s`.", r.Worktree, r.Branch, r.ID)}
+		return "", &StopError{Reason: fmt.Sprintf("The worktree %s is not on the run's branch %s. Switch it back, then run `%s`.", r.Worktree, r.Branch, r.resume)}
 	}
 	commit, err := git(ctx, r.Worktree, "rev-parse", "HEAD")
 	if err != nil {
@@ -303,7 +304,7 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 		return again(r, fmt.Sprintf("The approved work is not all committed on %s. Commit it in %s, every changed file as it is now, and no %s folder: that is a review's store, not the work.", r.Branch, r.Worktree, library.StoreDir))
 	}
 	if _, err := git(ctx, r.Worktree, "merge-base", "--is-ancestor", r.Base, commit); err != nil {
-		return "", &StopError{Reason: fmt.Sprintf("The branch %s no longer starts from the commit the run started from (%s), so its commits cannot be taken as this run's work. Put it back on that commit, then run `prereview exec resume --agent %s`.", r.Branch, r.Base, r.ID)}
+		return "", &StopError{Reason: fmt.Sprintf("The branch %s no longer starts from the commit the run started from (%s), so its commits cannot be taken as this run's work. Put it back on that commit, then run `%s`.", r.Branch, r.Base, r.resume)}
 	}
 	if problem, err := strayCommits(ctx, r, commit); err != nil {
 		return "", err
@@ -320,7 +321,7 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 		for _, line := range strings.Split(commits, "\n") {
 			fmt.Fprintf(d.Out, "COMMIT %s\n", line)
 		}
-		return "", &StopError{Reason: fmt.Sprintf("The approved work is committed on %s in %s and not pushed, as the reviewer chose. To push it, `prereview exec resume --agent %s` opens the review again to ask.", r.Branch, r.Worktree, r.ID)}
+		return "", &StopError{Reason: fmt.Sprintf("The approved work is committed on %s in %s and not pushed, as the reviewer chose. To push it, `%s` opens the review again to ask.", r.Branch, r.Worktree, r.resume)}
 	}
 	for _, line := range strings.Split(commits, "\n") {
 		fmt.Fprintf(d.Out, "PUSH   %s\n", line)
@@ -332,11 +333,11 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 		_, err = git(ctx, r.Worktree, "push", "--force", remote, commit+":refs/heads/"+r.Branch)
 	}
 	if err != nil {
-		return "", &StopError{Reason: fmt.Sprintf("The work could not be pushed: %v. It is committed on %s in %s. Once pushing works, run `prereview exec resume --agent %s`.", err, r.Branch, r.Worktree, r.ID)}
+		return "", &StopError{Reason: fmt.Sprintf("The work could not be pushed: %v. It is committed on %s in %s. Once pushing works, run `%s`.", err, r.Branch, r.Worktree, r.resume)}
 	}
 	url, err := d.Forge.OpenPR(ctx, r.Worktree, r.Branch, title, body)
 	if err != nil {
-		return "", &StopError{Reason: fmt.Sprintf("The branch is pushed, but the pull request could not be opened: %v. Once that works, run `prereview exec resume --agent %s`.", err, r.ID)}
+		return "", &StopError{Reason: fmt.Sprintf("The branch is pushed, but the pull request could not be opened: %v. Once that works, run `%s`.", err, r.resume)}
 	}
 	r.PR = url
 	fmt.Fprintf(d.Out, "DONE   %s\n", url)

@@ -82,9 +82,16 @@ func PrivateLink(link string) bool {
 func (d Deps) notifyReview(ctx context.Context, r *Run, rv Review) {
 	link, hint := rv.Link(), ""
 	if !PrivateLink(link) {
-		link, hint = "", " (`prereview links` prints the link)"
+		link, hint = "", " (`"+Command+" links` prints the link)"
 	}
 	d.notify(ctx, r, reviewSummary[r.Stage], link, hint)
+}
+
+// NotifyStop tells the reviewer the run stopped and waits for them. It does
+// not say why: a reason can hold a command's output, and the webhook is
+// another party's server.
+func (d Deps) NotifyStop(ctx context.Context, r *Run) {
+	d.notify(ctx, r, "The run stopped and needs you.", "", " (`"+Command+" exec list` shows it; the terminal says why)")
 }
 
 // notify tells the reviewer the run needs them, when the run has a notifier.

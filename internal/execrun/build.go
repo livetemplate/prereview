@@ -49,7 +49,7 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 	if err != nil {
 		return "", err
 	}
-	data := map[string]any{"Run": r.ID, "Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil)}
+	data := map[string]any{"Run": r.ID, "Cmd": Command, "Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil)}
 	if !r.NoPlan {
 		data["PlanPath"] = d.path(r, planFile)
 	}
@@ -62,12 +62,19 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 		// The agent is about to change the work: what was approved no longer stands.
 		r.CodeApproved, r.Ship = "", ""
 	}
-	if err := d.do(ctx, r, prompt("build", data)); err != nil {
+	err = d.do(ctx, r, Task{Kind: TaskGoal, Goal: g.Text, Text: prompt("build", data)})
+	var failed *AgentError
+	if err != nil && !errors.As(err, &failed) {
 		return "", err
 	}
 	r.GoalRuns++
 	if reason := d.Store.takePauseRequest(r.ID); reason != "" {
 		return r.Pause("The agent stopped: " + reason), nil
+	}
+	if failed != nil {
+		// An agent that failed or ran into a limit pauses the run: the reviewer
+		// rules on the work so far.
+		return r.Pause("The agent did not finish the work: " + failed.Reason), nil
 	}
 	return StageCheck, nil
 }
@@ -109,9 +116,14 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 		if unasked, err := unaskedCommit(ctx, r); err != nil {
 			return "", err
 		} else if unasked != "" {
+			if r.Unasked >= maxSendBacks {
+				return r.Pause("The agent committed without your approval, and did so again after it was told to undo it."), nil
+			}
+			r.Unasked++
 			r.Notes = []string{unasked}
 			return StageBuild, nil
 		}
+		r.Unasked = 0
 		if r.CodeApproved != "" {
 			// The reviewer approved this code and it still passes: on to the pull request.
 			return StageOpenPR, nil
@@ -254,7 +266,7 @@ func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
 		ask = &q
 	}
 	// Any end of the review will do: the answer, not an approval, decides.
-	if _, err := d.review(ctx, r, d.workReview(r), ask, "paused", map[string]string{"Reason": r.PausedReason}); err != nil {
+	if _, err := d.review(ctx, r, d.workReview(r), ask, "paused", map[string]string{"Reason": r.PausedReason}, nil); err != nil {
 		return "", err
 	}
 	picked, typed, err := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion)
@@ -272,13 +284,13 @@ func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
 	case slices.Contains(picked, giveInstructions), typed != "":
 		r.SendBacks = 0
 		r.Notes = []string{"The run was paused. " + r.PausedReason,
-			"The reviewer's instructions are their comments in the review at " + r.ReviewStore + " (`prereview comments --out` lists them)."}
+			"The reviewer's instructions are their comments in the review at " + r.ReviewStore + " (`" + Command + " comments --out` lists them)."}
 		if typed != "" {
 			r.Notes = append(r.Notes, "The reviewer wrote: "+typed)
 		}
 		return StageBuild, nil
 	}
-	return "", &StopError{Reason: "The reviewer ended the review without saying what should happen to the paused run. Ask them. `prereview exec resume --agent " + r.ID + "` opens the review again."}
+	return "", &StopError{Reason: "The reviewer ended the review without saying what should happen to the paused run. Ask them. `" + r.resume + "` opens the review again."}
 }
 
 // randomID is a short random id for a question that must not share one with

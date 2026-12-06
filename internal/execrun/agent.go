@@ -23,13 +23,47 @@ type Agent interface {
 	Do(ctx context.Context, t Task) error
 }
 
-// Task is one stage's work, in words an agent can act on.
+// Task is one stage's work, in words an agent can act on. A session agent
+// reads Text and Notes. The rest is for an agent prereview starts itself: it
+// has to be told where to work and what it may do, which a session already has.
 type Task struct {
 	Run   string // the run's id
 	Stage Stage
 	Text  string   // what to do
 	Notes []string // to read first: what was wrong last time, or the reviewer's instructions
+
+	Kind   TaskKind
+	Dir    string // the folder to work in: the run's worktree
+	RunDir string // the run's folder: the task, the goal, the plan and the reviews' stores
+	Output string // TaskDraft: the file the draft is saved to
+	Goal   string // TaskGoal: the condition to work towards
+	// TaskReview: the review's store, and what to tell an agent for each batch
+	// of the reviewer's comments. An empty Batch means comments are not worked
+	// during the review.
+	Store string
+	Batch string
 }
+
+// TaskKind is what a task lets the agent do.
+type TaskKind int
+
+const (
+	TaskWork   TaskKind = iota // do Text; files may change
+	TaskDraft                  // read only; the result is saved to Output
+	TaskGoal                   // work until Goal holds, with Text as the instructions
+	TaskReview                 // wait for the review at Store to end, working its comments
+)
+
+// Command is how to call this prereview, in what an agent or the reviewer is
+// told to run. A build under another name sets it, so the commands it prints
+// reach it and not an installed release.
+var Command = "prereview"
+
+// AgentError means an agent prereview started did not finish its task: it
+// could not be started, it failed, or it ran into a limit.
+type AgentError struct{ Reason string }
+
+func (e *AgentError) Error() string { return e.Reason }
 
 // ErrHandedOff means the task is with the calling agent, and the run waits at
 // this stage for `prereview exec next`.
@@ -58,17 +92,8 @@ type Session struct{ Out io.Writer }
 // run when it is done.
 func (s Session) Do(_ context.Context, t Task) error {
 	fmt.Fprintf(s.Out, "DO     %s\n", t.Stage)
-	var body strings.Builder
-	if len(t.Notes) > 0 {
-		body.WriteString("Read this first:\n")
-		for _, n := range t.Notes {
-			body.WriteString("- " + n + "\n")
-		}
-		body.WriteString("\n")
-	}
-	body.WriteString(strings.TrimSpace(t.Text))
-	body.WriteString("\n\nThen run:  prereview exec next " + t.Run)
-	for _, line := range strings.Split(body.String(), "\n") {
+	body := taskText(t) + "\n\nThen run:  " + Command + " exec next " + t.Run
+	for _, line := range strings.Split(body, "\n") {
 		fmt.Fprintln(s.Out, strings.TrimRight("       "+line, " "))
 	}
 	return ErrHandedOff

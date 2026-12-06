@@ -11,4 +11,4 @@ the work goes on to the reviewer only if they pass:
 {{range .Checks}}  {{.}}
 {{end}}{{end}}
 If you reach a "Stop and ask when" condition, stop working and run:
-  prereview exec pause {{.Run}} --reason "<which condition, and what you tried>"
+  {{.Cmd}} exec pause {{.Run}} --reason "<which condition, and what you tried>"

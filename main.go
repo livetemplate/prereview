@@ -13,6 +13,7 @@ import (
 
 	"embed"
 
+	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/library"
 	"github.com/livetemplate/prereview/internal/review"
 	"github.com/livetemplate/prereview/internal/skills"
@@ -301,6 +302,7 @@ func main() {
 	// `prereview exec <prompt|url>` — drive an agent from a prompt towards a pull
 	// request (#310); also `exec list`, `exec abandon`, `exec --resume`.
 	if len(os.Args) > 1 && os.Args[1] == "exec" {
+		execrun.Command = selfCommand()
 		if err := runExec(os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "prereview exec:", err)
 			os.Exit(1)

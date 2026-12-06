@@ -24,6 +24,8 @@ type fakeReviews struct {
 	typed    string
 	bases    []string // the git base each review was opened with
 	outs     []string // where each review was told to keep its store
+	events   []ReviewEvents
+	watches  int
 }
 
 func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {
@@ -42,6 +44,20 @@ func (f *fakeReviews) Ask(_ string, set review.QuestionSet) error {
 func (f *fakeReviews) Answer(string, string) ([]string, string, error) {
 	return f.picked, f.typed, nil
 }
+
+// Watch plays the review's event log: each call returns the next of events,
+// and the review has ended once they run out.
+func (f *fakeReviews) Watch(context.Context, string, int) (ReviewEvents, error) {
+	f.watches++
+	if len(f.events) == 0 {
+		return ReviewEvents{Seq: f.watches, Ended: true}, nil
+	}
+	ev := f.events[0]
+	f.events = f.events[1:]
+	ev.Seq = f.watches
+	return ev, nil
+}
+
 func (f *fakeReviews) Outcome(string) (ReviewOutcome, error) {
 	return ReviewOutcome{State: f.state, Files: f.approved}, nil
 }
@@ -94,7 +110,7 @@ func (s *session) call(next bool) (string, *Run, error) {
 	s.t.Helper()
 	s.out.Reset()
 	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next}
-	_, err := Machine{Store: s.store, Actions: Actions(d)}.Drive(context.Background(), s.id)
+	_, err := Machine{Store: s.store, Actions: Actions(d), Resume: d.ResumeCommand}.Drive(context.Background(), s.id)
 	saved, lerr := s.store.Load(s.id)
 	if lerr != nil {
 		s.t.Fatal(lerr)

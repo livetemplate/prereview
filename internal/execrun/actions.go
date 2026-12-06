@@ -34,6 +34,20 @@ type Deps struct {
 	Next bool
 }
 
+// session reports whether the calling agent does the work.
+func (d Deps) session() bool {
+	_, ok := d.Agent.(Session)
+	return ok
+}
+
+// ResumeCommand is the command that continues run id the way d runs it.
+func (d Deps) ResumeCommand(id string) string {
+	if d.session() {
+		return Command + " exec resume --agent " + id
+	}
+	return Command + " exec resume " + id
+}
+
 // DefaultTurns is the turn limit a goal's exit conditions get when its draft
 // names none.
 const DefaultTurns = 20
@@ -51,7 +65,7 @@ const (
 
 // Actions is what each stage does. A stage with no action here stops the run.
 func Actions(d Deps) map[Stage]Action {
-	return map[Stage]Action{
+	acts := map[Stage]Action{
 		StageInput:      d.input,
 		StageGoalDraft:  d.goalDraft,
 		StageGoalReview: d.goalReview,
@@ -63,6 +77,7 @@ func Actions(d Deps) map[Stage]Action {
 		StageOpenPR:     d.openPR,
 		StagePaused:     d.paused,
 	}
+	return acts
 }
 
 func (d Deps) path(r *Run, name string) string { return filepath.Join(d.Store.Dir(r.ID), name) }
@@ -88,21 +103,29 @@ func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
 	return StageGoalDraft, nil
 }
 
-// do has the agent carry out the stage's task, unless the calling agent says
+// do has the agent carry out the stage's task t, unless the calling agent says
 // it already has (`exec next` on a task that was handed out). It returns nil
 // when the work is done and what it left can be checked. In a session the
-// first call returns ErrHandedOff, which ends the call.
-func (d Deps) do(ctx context.Context, r *Run, text string) error {
+// first call returns ErrHandedOff, which ends the call. An agent prereview
+// started that did not finish stops the run, with an AgentError inside.
+func (d Deps) do(ctx context.Context, r *Run, t Task) error {
 	if r.Handed && d.Next {
 		return nil
 	}
 	if d.Agent == nil {
 		return &StopError{Err: ErrNoAgent, Reason: fmt.Sprintf(
-			"%s needs an agent, and prereview cannot start one itself yet. The run is saved. From an agent session:  prereview exec resume --agent %s", r.Stage, r.ID)}
+			"%s needs an agent. Without --agent prereview starts Claude Code itself, and `claude` was not found. The run is saved. Install Claude Code, or from an agent session:  %s exec resume --agent %s", r.Stage, Command, r.ID)}
 	}
-	t := Task{Run: r.ID, Stage: r.Stage, Text: text, Notes: r.Notes}
+	t.Run, t.Stage, t.Notes, t.Dir, t.RunDir = r.ID, r.Stage, r.Notes, r.Worktree, d.Store.Dir(r.ID)
 	r.Notes = nil
-	return d.Agent.Do(ctx, t)
+	err := d.Agent.Do(ctx, t)
+	var failed *AgentError
+	if errors.As(err, &failed) {
+		// The notes were not acted on: the next attempt gets them again.
+		r.Notes = t.Notes
+		return &StopError{Err: failed, Reason: fmt.Sprintf("The agent did not finish %s: %s Continue with `%s`.", r.Stage, failed.Reason, r.resume)}
+	}
+	return err
 }
 
 // again repeats the stage with what was wrong, for the agent to fix.
@@ -112,12 +135,14 @@ func again(r *Run, problems ...string) (Stage, error) {
 }
 
 // draft has the agent write the run's file name from the prompt, and returns
-// its text: empty when the agent left none.
-func (d Deps) draft(ctx context.Context, r *Run, name, promptName string) (string, error) {
+// its text: empty when the agent left none. kind is TaskDraft when the task
+// only reads, and TaskWork when it also changes the worktree.
+func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind TaskKind) (string, error) {
 	out := d.path(r, name)
-	if err := d.do(ctx, r, prompt(promptName, map[string]string{
+	t := Task{Kind: kind, Output: out, Text: prompt(promptName, map[string]string{
 		"InputPath": d.path(r, inputFile), "GoalPath": d.path(r, goalFile), "Dir": r.Worktree, "Output": out,
-	})); err != nil {
+	})}
+	if err := d.do(ctx, r, t); err != nil {
 		return "", err
 	}
 	data, err := os.ReadFile(out)
@@ -128,7 +153,7 @@ func (d Deps) draft(ctx context.Context, r *Run, name, promptName string) (strin
 }
 
 func (d Deps) goalDraft(ctx context.Context, r *Run) (Stage, error) {
-	text, err := d.draft(ctx, r, goalFile, "goal-draft")
+	text, err := d.draft(ctx, r, goalFile, "goal-draft", TaskDraft)
 	if err != nil {
 		return "", err
 	}
@@ -170,7 +195,7 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 	r.SkipChecks = false
 	if q := checksQuestionFor(g); q != nil {
 		if q.ID != r.AskedQuestion {
-			return "", &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `prereview exec resume --agent " + r.ID + "` opens the review again with the new list."}
+			return "", &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `" + r.resume + "` opens the review again with the new list."}
 		}
 		picked, _, err := d.Reviews.Answer(r.ReviewStore, q.ID)
 		if err != nil {
@@ -223,7 +248,7 @@ func checksQuestionFor(g Goal) *review.QuestionSet {
 }
 
 func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
-	text, err := d.draft(ctx, r, planFile, "plan-draft")
+	text, err := d.draft(ctx, r, planFile, "plan-draft", TaskDraft)
 	if err != nil {
 		return "", err
 	}
@@ -249,7 +274,8 @@ func (d Deps) planReview(ctx context.Context, r *Run) (Stage, error) {
 // the approval (the agent applying one more comment, say) is not approved, and
 // the run stops instead of taking it.
 func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet) (string, error) {
-	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", map[string]string{"What": what, "Output": file})
+	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", map[string]string{"What": what, "Output": file},
+		map[string]string{"Where": file, "Code": ""})
 	if err != nil {
 		return "", err
 	}
@@ -268,7 +294,7 @@ func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *r
 // other way round: a file the review vouched for must still be that file.
 // Anything else stops the run with what to tell the reviewer.
 func approved(r *Run, out ReviewOutcome, what string, current map[string]string) error {
-	reopen := " `prereview exec resume --agent " + r.ID + "` opens the review again."
+	reopen := " `" + r.resume + "` opens the review again."
 	if out.State != ReviewApproved {
 		return &StopError{Reason: "The reviewer ended the review of " + what + " without approving it. Ask them what should change." + reopen}
 	}
@@ -290,7 +316,10 @@ func approved(r *Run, out ReviewOutcome, what string, current map[string]string)
 //
 // o says what to review; ask is a question to put on it, or nil. The prompt
 // gets data, plus the review's Link and Store.
-func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.QuestionSet, promptName string, data map[string]string) (ReviewOutcome, error) {
+//
+// batch is the data for what an agent prereview starts is told for each batch
+// of the reviewer's comments; nil when comments are not worked during the review.
+func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.QuestionSet, promptName string, data, batch map[string]string) (ReviewOutcome, error) {
 	if !(r.Handed && d.Next) {
 		o.Host, o.Log = r.Host, d.path(r, string(r.Stage)+".log")
 		rv, err := d.Reviews.Open(ctx, o)
@@ -308,12 +337,17 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 		d.notifyReview(ctx, r, rv)
 	}
 	data["Link"], data["Store"] = r.ReviewLink, r.ReviewStore
-	if err := d.do(ctx, r, prompt(promptName, data)); err != nil {
+	t := Task{Kind: TaskReview, Store: r.ReviewStore, Text: prompt(promptName, data)}
+	if batch != nil {
+		batch["Store"], batch["Cmd"] = r.ReviewStore, Command
+		t.Batch = prompt("batch", batch)
+	}
+	if err := d.do(ctx, r, t); err != nil {
 		return ReviewOutcome{}, err
 	}
 	out, err := d.Reviews.Outcome(r.ReviewStore)
 	if err == nil && out.State == ReviewOpen {
-		err = &StopError{Reason: "The review is still open. Keep working it until its end event, then run `prereview exec next " + r.ID + "`."}
+		err = &StopError{Reason: "The review is still open. Keep working it until its end event, then run `" + Command + " exec next " + r.ID + "`."}
 	}
 	return out, err
 }

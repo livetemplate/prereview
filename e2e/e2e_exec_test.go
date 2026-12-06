@@ -400,3 +400,160 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 		t.Errorf("run = %+v", got)
 	}
 }
+
+// TestE2E_ExecHeadless: a run with no agent session. One `prereview exec`
+// process starts a (fake) Claude Code for each task and keeps going; only the
+// reviewer, in the browser, moves it on. They approve the goal, comment on the
+// work, allow the commit and the push, and approve. No `exec next` is called.
+func TestE2E_ExecHeadless(t *testing.T) {
+	e := newExecRun(t)
+	tools := t.TempDir()
+	bare := filepath.Join(tools, "origin.git")
+	runCmd(t, tools, "git", "init", "-q", "--bare", bare)
+	runCmd(t, e.repo, "git", "remote", "add", "origin", bare)
+	runCmd(t, e.repo, "git", "config", "user.name", "t")
+	runCmd(t, e.repo, "git", "config", "user.email", "t@example.com")
+	gh := "#!/bin/sh\necho \"$*\" >> \"" + filepath.Join(tools, "gh-calls") + "\"\n" +
+		"if [ \"$2\" = create ]; then cat > /dev/null; echo https://github.com/acme/app/pull/431; else exit 1; fi\n"
+	if err := os.WriteFile(filepath.Join(tools, "gh"), []byte(gh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The fake agent: what Claude Code would do for each kind of task.
+	calls := filepath.Join(tools, "claude-calls")
+	ok := `echo '{"result":"done","is_error":false,"subtype":"success","num_turns":1,"total_cost_usd":0.01}'`
+	claude := `#!/bin/sh
+echo "$*" >> '` + calls + `'
+rundir=""; prev=""
+for a in "$@"; do [ "$prev" = "--add-dir" ] && rundir="$a"; prev="$a"; done
+case "$*" in
+*"--permission-mode plan"*)
+	echo '{"result":"## Done when\n- ` + "`test -f done.txt`" + ` exits 0.\n\n## Must stay true\n- ` + "`a.txt`" + ` stays as it is.","is_error":false,"num_turns":1,"total_cost_usd":0.01}' ;;
+*"/goal #"*)
+	echo ok > done.txt
+	printf 'package login\n\nfunc Login() {}\n' > login.go
+	` + ok + ` ;;
+*"Work this one batch"*)
+	store=$(printf '%s' "$2" | sed -n 's/.*comments --out "\([^"]*\)" --json.*/\1/p' | head -1)
+	id=$('` + e.binary + `' comments --out "$store" --json | grep -o '"id": *"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
+	'` + e.binary + `' status --out "$store" working "Adding the retry" > /dev/null
+	printf 'package login\n\nfunc Login() { retry() }\n\nfunc retry() {}\n' > login.go
+	'` + e.binary + `' done --out "$store" "$id" > /dev/null
+	'` + e.binary + `' status --out "$store" done "Login retries once" > /dev/null
+	` + ok + ` ;;
+*"pull request"*)
+	git add -A && git commit -q -m "Retry the login once"
+	printf 'Retry the login once\n\nA failed login now retries.\n' > "$rundir/pr.md"
+	` + ok + ` ;;
+*) echo "unexpected task" >&2; exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(tools, "claude"), []byte(claude), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"), "PREREVIEW_EXEC_CLAUDE="+filepath.Join(tools, "claude"))
+
+	// One process for the whole run.
+	logPath := filepath.Join(tools, "exec.out")
+	logFile, err := os.Create(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(e.binary, "exec", "--host", "127.0.0.1", "--no-plan", "--repo", e.repo, "retry the login once")
+	cmd.Env, cmd.Stdout, cmd.Stderr = e.env, logFile, logFile
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	t.Cleanup(func() { _ = cmd.Process.Kill(); logFile.Close() })
+	output := func() string { b, _ := os.ReadFile(logPath); return string(b) }
+	// waitFor waits until the run has printed want n times, and returns the
+	// output from the last of them on.
+	waitFor := func(want string, n int) string {
+		t.Helper()
+		deadline := time.Now().Add(60 * time.Second)
+		for {
+			out := output()
+			if strings.Count(out, want) >= n {
+				return out[strings.LastIndex(out, want):]
+			}
+			select {
+			case err := <-exited:
+				t.Fatalf("exec ended (%v) before printing %q %d time(s):\n%s", err, want, n, output())
+			default:
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("exec never printed %q %d time(s):\n%s", want, n, out)
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
+	}
+
+	// The goal review: the agent drafted the goal read-only, exec saved it.
+	waitFor("STORE ", 1)
+	e.id = e.field(output(), "RUN")
+	p, diag := e.review(output()[strings.LastIndex(output(), "READY "):], "goal-review.log")
+	e.open(p, checksCard, diag)
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+
+	// The build runs and the checks pass with nobody calling exec; the code
+	// review opens by itself.
+	waitFor("STORE ", 2)
+	if got := output(); !strings.Contains(got, "AGENT  build   finished") || !strings.Contains(got, "CHECK  test -f done.txt   ok") {
+		t.Fatalf("the build did not run by itself:\n%s", got)
+	}
+	p, diag = e.review(output()[strings.LastIndex(output(), "READY "):], "code-review.log")
+	e.open(p, `#files-drawer button.file-btn`, diag)
+	p.clickFile("login.go")
+	addLineComment(t, p, 0, 3, "retry once before giving up")
+
+	// exec sees the comment and starts an agent for that batch.
+	waitFor("REVIEW 1 comment(s) to work", 1)
+	waitFor("AGENT  code-review   finished", 1)
+	ctx, cancel := within(p, 30*time.Second)
+	defer cancel()
+	const shipCard = `[id^="qs-exec-ship-"]`
+	if err := chromedp.Run(ctx,
+		chromedp.WaitVisible(`button[name='refreshDiff']`, chromedp.ByQuery),
+		chromedp.Click(`button[name='refreshDiff']`, chromedp.ByQuery),
+		chromedp.WaitNotPresent(`button[name='refreshDiff']`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("refresh to see the agent's change: %v%s", err, diag())
+	}
+	p.clickFile("done.txt")
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the commit-and-push question is not on the review: %v%s", err, diag())
+	}
+	tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit and the push", diag)
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the answer was not sent: %v%s", err, diag())
+	}
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+
+	// The agent commits, exec pushes and opens the pull request, and the process ends.
+	select {
+	case err := <-exited:
+		if err != nil {
+			t.Fatalf("exec failed: %v\n%s", err, output())
+		}
+	case <-time.After(60 * time.Second):
+		t.Fatalf("exec did not finish:\n%s", output())
+	}
+	got := output()
+	if !strings.Contains(got, "DONE   https://github.com/acme/app/pull/431") || strings.Contains(got, "DO     ") || strings.Contains(got, "exec next") {
+		t.Errorf("the run's output:\n%s", got)
+	}
+	pushed, err := exec.Command("git", "-C", bare, "show", "exec/"+e.id+":login.go").Output()
+	if err != nil || !strings.Contains(string(pushed), "retry()") {
+		t.Errorf("the pushed branch does not hold the approved work: %q, %v", pushed, err)
+	}
+	agent, _ := os.ReadFile(calls)
+	for want, n := range map[string]int{"--permission-mode plan": 1, "/goal #": 1, "Work this one batch": 1, "Commit it and write the pull request's text": 1} {
+		if c := strings.Count(string(agent), want); c != n {
+			t.Errorf("the agent was started %d time(s) for %q, want %d", c, want, n)
+		}
+	}
+	if strings.Contains(string(agent), "bypassPermissions") || strings.Contains(string(agent), "dangerously") {
+		t.Errorf("the agent was started with permissions bypassed")
+	}
+}
