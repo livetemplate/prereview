@@ -51,6 +51,7 @@ func (s PrereviewState) EditLines() []EditLine {
 	comments, suggestions := s.CommentsByEndLine(), s.SuggestionsByEndLine()
 	// The selected check's findings: their marks in the text and their cards.
 	marks, findings := s.findingMarksByLine(), s.FindingsByRow()
+	hiddenAt := s.HiddenSuggestionLines() // the marker that brings hidden suggestions back
 	// The comment box opens under the last selected line, as in the diff view.
 	composerAt := 0
 	if s.SelectionSide != "old" && (s.CommentMode == "" || s.CommentMode == commentKindText) {
@@ -70,7 +71,8 @@ func (s PrereviewState) EditLines() []EditLine {
 				return true
 			}
 		}
-		return len(findings[rowKeysFor(n, "new")[0]]) > 0
+		row := rowKeysFor(n, "new")[0]
+		return len(findings[row]) > 0 || hiddenAt[row] != nil
 	}
 	out := make([]EditLine, len(s.EditIDs))
 	for _, line := range s.CurrentDiff.Lines {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/livetemplate/prereview/gitdiff"
 	"github.com/livetemplate/prereview/internal/checks"
@@ -357,6 +358,12 @@ type PrereviewState struct {
 	// one line, so a card does not push the text being written. Leaving
 	// Editing mode empties it.
 	EditClosed map[string]bool `json:"-"`
+	// editOpened is the suggestion Show last opened in the edit view, and when.
+	// The open card's Hide button lands where Show was, so a second tap on the
+	// same spot (a double tap, or the tap a phone repeats) would hide the card
+	// the reviewer has just asked to see: tapThrough refuses that Hide.
+	editOpened   string
+	editOpenedAt time.Time
 	// SuggestOff mirrors the "Suggest as I write" preference (ui-prefs), stored
 	// as off so that on is the zero value.
 	SuggestOff bool `json:"suggest_off"`

@@ -119,7 +119,18 @@ func (c *PrereviewController) OpenSuggestion(state PrereviewState, ctx *livetemp
 	closed := maps.Clone(state.EditClosed)
 	delete(closed, id)
 	state.EditClosed = closed
+	state.editOpened, state.editOpenedAt = id, time.Now()
 	return state, nil
+}
+
+// tapThroughWindow is how long after Show a Hide of the same card is taken for
+// a second tap on the same spot.
+const tapThroughWindow = 700 * time.Millisecond
+
+// tapThrough reports whether a Hide of suggestion id comes too soon after the
+// Show that opened it to be meant (see editOpened).
+func (s PrereviewState) tapThrough(id string) bool {
+	return id != "" && id == s.editOpened && time.Since(s.editOpenedAt) < tapThroughWindow
 }
 
 // ToggleSuggestAsIWrite turns "Suggest as I write" on or off, for this user in

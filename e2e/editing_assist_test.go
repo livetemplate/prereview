@@ -174,6 +174,24 @@ func TestE2E_EditSuggestionArrivesClosed(t *testing.T) {
 		chromedp.WaitVisible(`.code.editing .inline-suggestion button[name='acceptSuggestion']`, chromedp.ByQuery),
 		chromedp.WaitNotPresent(`.code.editing .sg-closed-line`, chromedp.ByQuery))
 
+	// The open card's Hide button is where Show was. A second tap on that spot
+	// right after Show (a double tap, or the tap a phone repeats) must not hide
+	// the card the reviewer has just asked to see.
+	const card, hide = `.code.editing .inline-suggestion`, `.code.editing .inline-suggestion button[name='hideSuggestion']`
+	const marker = `.code.editing .sg-hidden-marker:not(.sg-closed-line)`
+	s.run("tap the same spot again at once", chromedp.Click(hide, chromedp.ByQuery), chromedp.Sleep(600*time.Millisecond))
+	if n := countSel(t, s.runningPrereview, card); n != 1 {
+		t.Fatalf("a second tap right after Show hid the card%s", s.diag())
+	}
+	// A Hide that is meant still hides, and in the editor too the marker
+	// brings the suggestion back.
+	s.run("hide the card, then show it again", chromedp.Sleep(500*time.Millisecond),
+		chromedp.Click(hide, chromedp.ByQuery),
+		chromedp.WaitVisible(marker, chromedp.ByQuery),
+		chromedp.WaitNotPresent(card, chromedp.ByQuery),
+		chromedp.Click(marker+` button[name="unhideSuggestions"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(card, chromedp.ByQuery))
+
 	// The toggle: on by default, and its state is kept for the user.
 	const toggle = `.edit-toolbar button[name="toggleSuggestAsIWrite"]`
 	read := func() (out struct{ Pressed, Text string }) {

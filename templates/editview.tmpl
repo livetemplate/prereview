@@ -26,6 +26,8 @@
       {{- if .HasCards}}<div class="edit-cards" contenteditable="false">
         {{- range (index $.CommentsByEndLine .Num)}}{{if ne .Side "old"}}{{template "commentCardFull" .}}{{end}}{{end -}}
         {{- range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{if index $.EditClosedSet .ID}}{{template "suggestionClosed" .}}{{else}}{{template "suggestionCard" .}}{{end}}{{end}}{{end -}}
+        {{- /* where hidden suggestions would be, a marker to bring them back */ -}}
+        {{- with index $.HiddenSuggestionLines .Row}}{{template "hiddenMarker" .}}{{end -}}
         {{- /* the selected check's findings that end on this line */ -}}
         {{- range (index $.FindingsByRow .Row)}}{{template "findingCard" .}}{{end -}}
         {{- if .Composer}}{{template "composer" $}}{{end -}}
