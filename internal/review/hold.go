@@ -174,7 +174,7 @@ func (c *PrereviewController) noteOutsideEdit(prev, cur map[string]string, attac
 	var changed []string
 	c.editMu.Lock()
 	for path, fp := range cur {
-		if prev[path] != fp && c.ownWrites[path] != fp {
+		if prev[path] != fp && !c.isOwnWriteLocked(path, fp) {
 			changed = append(changed, path)
 		}
 	}

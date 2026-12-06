@@ -317,13 +317,33 @@ func (c *PrereviewController) writeBufferLocked(full string, buf *FileBuffer) er
 	if err := buf.WriteFile(full); err != nil {
 		return err
 	}
-	if c.ownWrites == nil {
-		c.ownWrites = map[string]string{}
-	}
 	fp := statusFingerprint(full)
-	c.ownWrites[full] = fp
+	c.noteOwnWriteLocked(full, fp)
 	c.setBufferFP(full, fp)
 	return nil
+}
+
+// ownWritesKept is how many of a file's latest own writes are remembered.
+const ownWritesKept = 8
+
+// noteOwnWriteLocked records fp as a state of full that this server wrote.
+// The last few are kept, not the last one alone: the watcher takes a file's
+// fingerprint first and asks whose it is afterwards, and a second edit in
+// between would otherwise make the first look like another program's write.
+func (c *PrereviewController) noteOwnWriteLocked(full, fp string) {
+	if c.ownWrites == nil {
+		c.ownWrites = map[string][]string{}
+	}
+	own := append(c.ownWrites[full], fp)
+	if len(own) > ownWritesKept {
+		own = own[len(own)-ownWritesKept:]
+	}
+	c.ownWrites[full] = own
+}
+
+// isOwnWriteLocked reports whether fp is a state of full this server wrote.
+func (c *PrereviewController) isOwnWriteLocked(full, fp string) bool {
+	return slices.Contains(c.ownWrites[full], fp)
 }
 
 func (c *PrereviewController) setBufferFP(full, fp string) {
@@ -511,7 +531,7 @@ func (c *PrereviewController) onlyOwnWrites(prev, cur map[string]string) bool {
 		}
 	}
 	for path, fp := range cur {
-		if prev[path] != fp && c.ownWrites[path] != fp {
+		if prev[path] != fp && !c.isOwnWriteLocked(path, fp) {
 			return false
 		}
 	}

@@ -703,3 +703,24 @@ func TestStream_ReviewerEditWaitsForLine(t *testing.T) {
 		t.Fatalf("after the reviewer stopped: lines %v told, want 2 and then 8, each once", told)
 	}
 }
+
+// The watcher takes a file's fingerprint first and asks whose write it was
+// afterwards. A second edit by the reviewer in between must not make the first
+// look like a save from another editor, which would start a hold of its own.
+func TestOwnWrite_AnEarlierOneIsStillOwn(t *testing.T) {
+	c := &PrereviewController{}
+	c.noteOwnWriteLocked("/r/doc.md", "fp1")
+	c.noteOwnWriteLocked("/r/doc.md", "fp2")
+	if !c.isOwnWriteLocked("/r/doc.md", "fp1") || !c.isOwnWriteLocked("/r/doc.md", "fp2") {
+		t.Fatal("after two own writes, the first is no longer taken for the server's own")
+	}
+	if c.isOwnWriteLocked("/r/doc.md", "other") || c.isOwnWriteLocked("/r/else.md", "fp1") {
+		t.Fatal("a state the server did not write is taken for its own")
+	}
+	for i := 0; i < 2*ownWritesKept; i++ {
+		c.noteOwnWriteLocked("/r/doc.md", fmt.Sprintf("n%d", i))
+	}
+	if got := len(c.ownWrites["/r/doc.md"]); got != ownWritesKept {
+		t.Fatalf("%d own writes kept, want the last %d", got, ownWritesKept)
+	}
+}

@@ -162,7 +162,7 @@ type PrereviewController struct {
 	// reviewer's own edit from a write by the agent or another program.
 	editMu    sync.Mutex
 	buffers   map[string]*FileBuffer
-	ownWrites map[string]string
+	ownWrites map[string][]string
 	bufferGen int
 	// firstVersions caches each file's first recorded version by path, the base
 	// of the editor's change bars when there is no git (edit_changes.go).
