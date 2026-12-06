@@ -24,6 +24,7 @@ func (c *PrereviewController) applyExplain(state *PrereviewState) {
 func (c *PrereviewController) applyExplainWith(state *PrereviewState, citableFiles func() *citable) {
 	state.ExplainSeen = statusFingerprint(ExplainPath(c.CSVPath))
 	state.Explanations = LoadExplanations(c.CSVPath)
+	c.placeExplanation(state)
 	state.NotExplained, state.Mechanical = nil, nil
 	if len(state.Explanations) == 0 {
 		return
@@ -48,7 +49,7 @@ func (c *PrereviewController) applyExplainWith(state *PrereviewState, citableFil
 	ground := func(as []Anchor) {
 		for k := range as {
 			a := &as[k]
-			a.Status = groundRange(files.changes(a.File), a.Kind, a.Side, a.FromLine, a.ToLine)
+			a.Status = groundAnchored(a.anchorLost, files.changes(a.File), a.Kind, a.Side, a.FromLine, a.ToLine)
 		}
 	}
 	groundImpacts := func(as []ImpactAnchor) {

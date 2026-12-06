@@ -59,6 +59,14 @@ type UIPrefs struct {
 	Editor         string   `json:"editor,omitempty"`
 	EditorTemplate string   `json:"editor_template,omitempty"`
 	EditorSSHHost  string   `json:"editor_ssh_host,omitempty"`
+	// LearnEditsOff turns off "Learn from my edits" (#304 M4): the server then
+	// writes no record of the reviewer's rewrites. Stored as "off" so the
+	// default, on, is the zero value.
+	LearnEditsOff bool `json:"learn_edits_off,omitempty"`
+	// SuggestOff turns off "Suggest as I write" (#304 M3): the agent is then not
+	// asked for suggestions on the lines the reviewer just changed. Stored as
+	// "off" so the default, on, is the zero value.
+	SuggestOff bool `json:"suggest_off,omitempty"`
 	// TrustedVale lists repos (absolute paths) whose Vale config you let run.
 	TrustedVale []string `json:"trusted_vale,omitempty"`
 	// TrustedSiteRun maps a repo (absolute path) to the hash of the
@@ -165,9 +173,15 @@ func (c *PrereviewController) applyUIPrefs(state *PrereviewState) {
 	state.TrustedVale = p.TrustedVale
 	state.TrustedSiteRun = p.TrustedSiteRun
 	state.AutoLearnOff = p.AutoLearnOff
+	state.SuggestOff = p.SuggestOff
+	state.LearnEditsOff = p.LearnEditsOff
 	state.AutoAcceptOff = p.AutoAcceptOff
 	state.AgentPointersOff = p.AgentPointersOff
 }
+
+// LearnEditsOff reports whether the preferences at path turn "Learn from my
+// edits" off, for a command that runs outside the server.
+func LearnEditsOff(path string) bool { return loadUIPrefs(path).LearnEditsOff }
 
 // savePrefs persists the current view-style preferences to the per-user prefs
 // file. Every view-toggle action calls it so the choice survives reload and
@@ -194,6 +208,8 @@ func (c *PrereviewController) savePrefs(state PrereviewState) {
 		TrustedVale:    state.TrustedVale,
 		TrustedSiteRun: state.TrustedSiteRun,
 		AutoLearnOff:   state.AutoLearnOff,
+		SuggestOff:     state.SuggestOff,
+		LearnEditsOff:  state.LearnEditsOff,
 		AutoAcceptOff:  state.AutoAcceptOff,
 
 		AgentPointersOff: state.AgentPointersOff,

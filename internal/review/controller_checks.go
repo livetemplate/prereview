@@ -24,6 +24,9 @@ import (
 // order; an async check (a command, vale) shows StatusRunning until its result
 // arrives and ChecksUpdated re-applies.
 type FileChecks struct {
+	// Path is the file the results are for. While the reviewer types, results
+	// are kept across renders (edit_checks.go), and only for their own file.
+	Path    string          `json:"path,omitempty"`
 	Results []checks.Result `json:"results"`
 	// ValeNotice is set when the repo has a Vale config that isn't being applied:
 	// you haven't trusted it yet (ValeTrust offers the button), or vale isn't
@@ -244,7 +247,7 @@ func (c *PrereviewController) showDiff(state *PrereviewState, diff *gitdiff.File
 func (c *PrereviewController) showHistoricalDiff(state *PrereviewState, diff *gitdiff.FileDiff) {
 	state.CurrentDiff = diff
 	state.Checks = nil
-	state.EditIDs, state.EditTexts = nil, nil // Editing stays on and resumes on the live file
+	state.EditIDs, state.EditTexts, state.EditChanges = nil, nil, nil // Editing stays on and resumes on the live file
 }
 
 // checkSetup is the library and Vale setup one pass checks against: a snapshot,
@@ -379,8 +382,15 @@ func valeNotice(mode string) string {
 // inline (RE2, linear time); commands and vale run once per content in the
 // background and land via ChecksUpdated.
 func (c *PrereviewController) applyChecks(state *PrereviewState) {
-	state.Checks = nil
 	d := state.CurrentDiff
+	if d != nil && state.Checks != nil && state.Checks.Path == d.Path && c.checksDeferred(d.Path) {
+		// The reviewer is typing in this file, here or in another tab: its
+		// results on screen stay until the quiet period ends (edit_checks.go).
+		// Results for another file never stay: a tab that just opened this one
+		// gets a run of its own.
+		return
+	}
+	state.Checks = nil
 	if c.ExternalMode || d == nil || d.IsBinary || state.ViewingVersion || len(d.Lines) == 0 {
 		return
 	}
@@ -415,7 +425,7 @@ func (c *PrereviewController) applyChecks(state *PrereviewState) {
 	if len(judges) > 0 {
 		res = judgeResults(res, d.Path, judges, c.verdicts(), c.calibrated(), dismissed, keyContentHash(key), func() []string { return lines })
 	}
-	state.Checks = &FileChecks{Results: res, ValeNotice: valeNotice(cs.mode), ValeTrust: cs.mode == valeUntrusted}
+	state.Checks = &FileChecks{Path: d.Path, Results: res, ValeNotice: valeNotice(cs.mode), ValeTrust: cs.mode == valeUntrusted}
 }
 
 // applyReviewChecks attaches every check target's results for the Checks page,

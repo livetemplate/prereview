@@ -269,3 +269,73 @@ func TestSkill_HoldAndLock(t *testing.T) {
 		}
 	}
 }
+
+// #304 M2: the skill tells the agent that prereview applies an exact suggestion
+// itself, so the agent does not apply it a second time.
+func TestSkill_AcceptAppliedByPrereview(t *testing.T) {
+	for path, wants := range map[string][]string{
+		"skill/SKILL.md":     {`cause:"accept"`, `cause:"revert"`, "do not apply it and do not run `prereview applied`", "could not write itself"},
+		"skill/reference.md": {"`accept` and `revert`: prereview wrote the file itself", `"by":"prereview"`, "`clash`, `accept` or `revert`"},
+	} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s lacks %q", path, want)
+			}
+		}
+	}
+}
+
+// #304 M3: the skill gives the agent the five rules for a pause in the
+// reviewer's writing that asks for suggestions, and says what the event at the
+// end of the hold then carries.
+func TestSkill_ReviewerEditRules(t *testing.T) {
+	for path, wants := range map[string][]string{
+		"skill/SKILL.md": {
+			"`suggest:true`", "no `hold_ended`",
+			"1. Read each range and the five lines around it.",
+			"2. Send at most three suggestions per event, with `prereview suggest`.",
+			"3. Send none when the text is good.",
+			"4. Do not edit the file",
+			"5. Skip a range that already holds an open suggestion of yours whose",
+			"left alone for a few\n     seconds",
+			"only the lines that no earlier event named",
+		},
+		"skill/reference.md": {"`suggest:true`", "at most three", "do not edit the file", "The event records no version.", `"suggest":true}`},
+	} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s lacks %q", path, want)
+			}
+		}
+	}
+}
+
+// #304 M4: the skill tells the learner that an edit is a signal, how to cite
+// it, and to ask when it cannot tell why the reviewer made it.
+func TestSkill_LearnFromEdits(t *testing.T) {
+	for path, wants := range map[string][]string{
+		"skill/SKILL.md": {
+			"`reviewer-edits.jsonl`", "Learn the pattern of a change", "two or more edits\n  with the same pattern",
+			"prereview learn ask --job", "\"A one-time fix, no rule\"", "at most two questions\n  per job",
+		},
+		"skill/reference.md": {"`prereview learn ask --job <id> --edit <record id>", "one per edit record"},
+	} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s lacks %q", path, want)
+			}
+		}
+	}
+}

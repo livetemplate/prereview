@@ -169,6 +169,109 @@ the review.
 - **Some files cannot be edited**: a binary file, a deleted file, a past version,
   a file over 1 MB, and a live site. The Edit button says which.
 
+Long lines wrap in the editor on every screen. On a wide screen the text keeps
+the width of the rendered Markdown, so a line is in the same place in both.
+
+### Comment while you write
+
+You can comment without leaving the editor:
+
+- **Keyboard**: select some text and press `Ctrl`/`⌘` + `Shift` + `M`. With
+  nothing selected, the comment is on the caret's line.
+- **Mouse**: right-click the text and choose **Comment**, or one of your
+  shortcuts. `Shift` + right-click opens the browser's own menu.
+- **Phone**: tap **Comment** in the toolbar. The comment is on the selected
+  text, or on the caret's line.
+
+The comment box opens under the line. `Esc` or **Save** puts the caret back
+where it was.
+
+### Keys
+
+These work in every file:
+
+| Key | What it does |
+| --- | --- |
+| `Tab`, `Shift` + `Tab` | Indent and outdent, with the indent the file already uses |
+| `Enter` | The new line keeps the indent of the line above |
+| `Alt` + `↑`, `Alt` + `↓` | Move the line, or the selected lines, up or down |
+| `(` `[` `"` `` ` `` over a selection | Wrap the selection |
+| `Esc`, then `Tab` | Move the focus out of the editor |
+
+A toolbar under the file header has **Undo** and **Redo**. On a phone the toolbar
+sits on top of the keyboard, and at the bottom of the screen when the keyboard is
+closed. While the keyboard is open, the bars above the text hide to leave room
+for the file; close the keyboard to get them back. A Markdown file gets more buttons there, and these keys:
+
+| Key | What it does |
+| --- | --- |
+| `Ctrl`/`⌘` + `B`, `I`, `E` | Bold, italic, code |
+| `Ctrl`/`⌘` + `K` | Link; pasting a URL over selected words does the same |
+| `Enter` in a list or a quote | Continues it; on an empty item, ends it |
+
+The toolbar has the same four, plus heading, list, numbered list, task list and
+quote. A second tap takes the marks off.
+
+### Checks and suggestions while you write
+
+Checks run on your text 300 ms after you stop typing. With a check selected,
+its marks and finding cards show in the editor as they do in the review. Until
+the next run, a finding stays on its line when you add lines above it, and a
+line that you changed shows no finding. A judge's verdict goes out of date on
+your first edit; run the judges again when you want a new one.
+
+With an agent attached, it can suggest edits as you go. It gets a line that
+you changed once you have left that line alone for 8 seconds, so it does not
+suggest on half a sentence. A suggestion arrives as one line under its text,
+**Agent suggests · Show**, so it does not push the text you are reading.
+**Show** opens the card. When you rewrite text that a suggestion quotes, the
+suggestion goes away by itself.
+
+**Suggestions on** in the editing toolbar turns the asking off, for you in every
+review. The agent then still learns which lines changed, and sends no
+suggestions for them.
+
+The gutter shows how the file differs from the base. A new line has a green
+bar, and a changed line has a bar in the accent colour. A short red line marks
+where lines were deleted. With no git, the base is the file as it was when the
+review of it began.
+
+Quiz questions, walkthrough steps and the agent's questions stay on their
+lines when you add or delete lines above them.
+
+### Your edits teach the agent
+
+When you rewrite text that was already in the file, prereview keeps the text
+before and after. Your agent reads these pairs with your comments and proposes
+learnings from them, such as:
+
+```text
+Write "to", not "in order to".
+Evidence: 3 edits in docs/usage.md, 1 comment
+```
+
+Text that you type new is not kept. Neither is a change of white space, a
+block of more than 20 lines, or a suggestion that you accept: your decision
+on it is evidence already. An edit that you undo before you stop leaves
+nothing.
+
+The records are written when your edits settle, when you leave Editing mode,
+and at End session. They stay in the review's store on this machine, in
+`reviewer-edits.jsonl`, beside your comments.
+
+Leaving Editing mode after a rewrite starts a learning pass at once, so a
+question about your edit reaches you while you still know the reason. **Learn
+after each review** in Library → Learnings turns that off.
+
+When the agent cannot tell why you made an edit, it asks. A card on the edited
+line shows the text before and after, with two or three reasons to tap. Pick
+**A one-time fix, no rule** when the edit teaches nothing, and it is never
+counted again. You can also type your own reason.
+
+A learning in **Library → Learnings** lists each edit it rests on as a before
+and after pair. **Learn from my edits** on that page turns the records off;
+the ones already written stay.
+
 ### You and the agent take turns
 
 You and the agent never write at the same moment.
@@ -271,8 +374,10 @@ in [`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.
 
 On each box:
 
-- **Accept** — take the edit. The agent applies it and the box shows *applied*
-  (**Revert** undoes an applied edit — the agent restores the original).
+- **Accept** takes the edit, and the box shows *applied*. When the lines still
+  hold the text the suggestion was made for, prereview writes the edit into the
+  file itself, at once. Otherwise the agent applies it. **Revert** undoes an
+  applied edit the same way.
 - **Reject** — drop it.
 
 Want a different take? **Reply** on the suggestion's thread with what should

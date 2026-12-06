@@ -3,6 +3,7 @@ package review
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -289,5 +290,100 @@ func TestBuffer_SyncKeepsIDs(t *testing.T) {
 	}
 	if err := b.Sync("f.md", []byte("a\x00b")); !errors.Is(err, ErrNotEditable) {
 		t.Errorf("binary content: want ErrNotEditable, got %v", err)
+	}
+}
+
+// Another program saves the open file by emptying it and then writing it. A
+// read between the two steps must not reach the buffer: it would drop every
+// line, and each line would come back under a new id.
+func TestBuffer_TornOutsideWriteKeepsIDs(t *testing.T) {
+	full := filepath.Join(t.TempDir(), "a.go")
+	const before = "package a\n\nfunc A() string {\n\treturn \"a\"\n}\n"
+	const after = "package a\n\nfunc A() string {\n\treturn \"b\"\n}\n"
+	if err := os.WriteFile(full, []byte(before), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := &PrereviewController{}
+	buf, err := c.bufferLocked(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := make([]string, 0, len(buf.Lines()))
+	for _, l := range buf.Lines() {
+		want = append(want, l.ID)
+	}
+
+	if err := os.Truncate(full, 0); err != nil {
+		t.Fatal(err)
+	}
+	wrote := make(chan error, 1)
+	go func() {
+		// Longer than one look of readSettled: a busy machine can leave the
+		// file empty that long between the truncate and the write.
+		time.Sleep(3 * outsideWriteSettle)
+		wrote <- os.WriteFile(full, []byte(after), 0o644)
+	}()
+	buf, err = c.bufferLocked(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-wrote; err != nil {
+		t.Fatal(err)
+	}
+	if got := string(buf.Bytes()); got != after {
+		t.Fatalf("the buffer took a half-written file:\n got %q\nwant %q", got, after)
+	}
+	for i, l := range buf.Lines() {
+		if l.ID != want[i] {
+			t.Errorf("line %d has id %q, want %q: a save by another program renamed it", i+1, l.ID, want[i])
+		}
+	}
+}
+
+// A write by another program to a long file keeps the id of every line it did
+// not touch, wherever the change is. A diff holds only the changed lines and
+// three around them; Sync once took that for the whole file, failed on any
+// change further than three lines from the top, and the buffer was made anew
+// with new ids for every line.
+func TestBuffer_SyncKeepsIDsInALongFile(t *testing.T) {
+	var before []string
+	for i := 1; i <= 60; i++ {
+		before = append(before, fmt.Sprintf("line %d", i))
+	}
+	b, err := NewFileBuffer([]byte(strings.Join(before, "\n")+"\n"), "b1-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := func() []string {
+		out := make([]string, len(b.Lines()))
+		for i, l := range b.Lines() {
+			out[i] = l.ID
+		}
+		return out
+	}
+	was := ids()
+	after := append([]string(nil), before...)
+	after[29] = "line 30, changed"                                               // in place, mid file
+	after = append(after[:45], append([]string{"a new line"}, after[45:]...)...) // one line added further down
+	after = after[:len(after)-1]                                                 // and the last line dropped
+	if err := b.SyncBy("doc.md", []byte(strings.Join(after, "\n")+"\n"), byAgent); err != nil {
+		t.Fatalf("sync of a long file: %v", err)
+	}
+	if got := string(b.Bytes()); got != strings.Join(after, "\n")+"\n" {
+		t.Fatalf("the buffer does not hold the new content")
+	}
+	now := ids()
+	for i := 0; i < 45; i++ {
+		if now[i] != was[i] {
+			t.Fatalf("line %d has id %q, was %q", i+1, now[i], was[i])
+		}
+	}
+	for i := 46; i < 60; i++ { // shifted down by the added line
+		if now[i] != was[i-1] {
+			t.Fatalf("line %d has id %q, want the id of old line %d (%q)", i+1, now[i], i, was[i-1])
+		}
+	}
+	if l := b.Lines()[29]; l.By != byAgent || b.Lines()[28].By != "" || b.Lines()[45].By != byAgent {
+		t.Fatalf("who wrote the lines: changed line %q, its neighbour %q, the new line %q", l.By, b.Lines()[28].By, b.Lines()[45].By)
 	}
 }

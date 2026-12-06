@@ -166,6 +166,16 @@ func (c *PrereviewController) groundUnderstand(state *PrereviewState) {
 // file, or both ends of a line range on one side. A nil entry (a path outside the
 // review) is never grounded. It takes plain fields so the A′ whole-change quiz
 // can ground its questions the same way.
+// groundAnchored is groundRange for an item that has an anchor record
+// (agentanchor.go). lost says its text is gone from the file: its numbers may
+// still name lines the review has, but they are no longer its lines.
+func groundAnchored(lost bool, fc *gitdiff.FileChanges, kind, side string, from, to int) string {
+	if lost {
+		return anchorUngrounded
+	}
+	return groundRange(fc, kind, side, from, to)
+}
+
 func groundRange(fc *gitdiff.FileChanges, kind, side string, from, to int) string {
 	if fc != nil && (kind == AnchorKindFile || (fc.HasLine(side, from) && fc.HasLine(side, to))) {
 		return anchorOK

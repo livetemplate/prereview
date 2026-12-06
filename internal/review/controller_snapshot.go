@@ -63,6 +63,7 @@ func (c *PrereviewController) ApproveAndEnd(state PrereviewState, ctx *livetempl
 
 // endSession is EndSession and ApproveAndEnd: final snapshot, then the one `end`.
 func (c *PrereviewController) endSession(state PrereviewState, approved bool) (PrereviewState, error) {
+	c.closeEditWindows() // the reviewer's rewrites of this session, for the learner
 	// Stop the debounced emitter and block new emits BEFORE the final flush, so a
 	// queued snapshot can't fire AFTER end — the skill's only stop signal.
 	// The synchronous flushSnapshot below is the last, authoritative snapshot.

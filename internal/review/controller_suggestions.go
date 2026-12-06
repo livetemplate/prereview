@@ -67,6 +67,11 @@ func (c *PrereviewController) AcceptSuggestion(state PrereviewState, ctx *livete
 		slog.Warn("accept on unknown suggestion", "id", id)
 		return state, nil
 	}
+	// #304: when the lines still hold the original text, prereview writes the
+	// replacement itself and the suggestion is applied at once.
+	if c.acceptDirect(&state, []Suggestion{*sg}) {
+		return state, nil
+	}
 	c.commitDecisions(&state, acceptWithSiblings(slices.Clone(state.Decisions), *sg, state.Suggestions))
 	// An accepted suggestion is now queued work for the agent (apply the edit), so
 	// it rides the exact same feedback adding a comment gets (#159): pulse the
@@ -113,6 +118,12 @@ func (c *PrereviewController) RequestRevert(state PrereviewState, ctx *livetempl
 		slog.Warn("revert on suggestion with no decision", "id", id)
 		return state, nil
 	}
+	// #304: when the file still holds the proposed text, prereview restores the
+	// original itself. The revert is then complete: the decision goes, so the
+	// suggestion is undecided again and no revert request is left on record.
+	if sg := state.findSuggestion(id); sg != nil && c.revertDirect(&state, *sg) {
+		next = slices.DeleteFunc(next, func(d SuggestionDecision) bool { return d.SuggestionID == id })
+	}
 	c.commitDecisions(&state, next)
 	return state, nil
 }
@@ -149,8 +160,8 @@ func upsertHidden(list []HiddenSuggestion, h HiddenSuggestion) []HiddenSuggestio
 // stays open and still reaches the LLM on hand-off.
 func (c *PrereviewController) HideSuggestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	sg := state.findSuggestion(ctx.GetString("id"))
-	if sg == nil {
-		return state, nil // raced away
+	if sg == nil || state.tapThrough(sg.ID) {
+		return state, nil // raced away, or the second tap of the Show that opened it
 	}
 	c.commitHidden(&state, upsertHidden(slices.Clone(state.Hidden), NewHidden(*sg)))
 	return state, nil
@@ -161,7 +172,7 @@ func (c *PrereviewController) HideSuggestion(state PrereviewState, ctx *livetemp
 // affordance. A lone suggestion (no group) hides just itself.
 func (c *PrereviewController) HideSuggestionGroup(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	sg := state.findSuggestion(ctx.GetString("id"))
-	if sg == nil {
+	if sg == nil || state.tapThrough(sg.ID) {
 		return state, nil
 	}
 	key := sg.groupKey()

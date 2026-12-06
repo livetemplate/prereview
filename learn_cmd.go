@@ -32,7 +32,7 @@ func (r *repeated) Set(v string) error {
 // the judging, prereview stores and checks.
 func runLearn(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: prereview learn propose|list|wait|finish [flags] (see `prereview learn <verb> -h`)")
+		return errors.New("usage: prereview learn propose|ask|list|wait|finish [flags] (see `prereview learn <verb> -h`)")
 	}
 	dir := library.Dir()
 	if dir == "" {
@@ -41,6 +41,8 @@ func runLearn(args []string, stdout io.Writer) error {
 	switch args[0] {
 	case "propose":
 		return runLearnPropose(dir, args[1:], stdout)
+	case "ask":
+		return runLearnAsk(dir, args[1:], stdout)
 	case "list":
 		return runLearnList(dir, args[1:], stdout)
 	case "wait":
@@ -48,7 +50,7 @@ func runLearn(args []string, stdout io.Writer) error {
 	case "finish":
 		return runLearnFinish(dir, args[1:], stdout)
 	default:
-		return fmt.Errorf("unknown learn verb %q (want propose, list, wait or finish)", args[0])
+		return fmt.Errorf("unknown learn verb %q (want propose, ask, list, wait or finish)", args[0])
 	}
 }
 
@@ -120,6 +122,52 @@ func runLearnPropose(dir string, args []string, stdout io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "%s %s (%d evidence)\n", verb, l.ID, len(l.Evidence))
 	return nil
+}
+
+// runLearnAsk is `prereview learn ask`: the learner asks the reviewer why they
+// made one edit, with a question card on the edited line (#304 M4).
+func runLearnAsk(dir string, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("learn ask", flag.ContinueOnError)
+	job := fs.String("job", "", "the `id` of the learning job that asks (printed by prereview learn wait)")
+	edit := fs.String("edit", "", "the `id` of the edit record to ask about, from reviewer-edits.jsonl in one of the job's stores")
+	var options repeated
+	fs.Var(&options, "option", "repeatable, two or three: a reason the reviewer may have had, each a lesson the edit could mean (\"Shorter is better\")")
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(),
+			"Usage: prereview learn ask --job <id> --edit <record id> --option \"…\" --option \"…\" [--option \"…\"]\n\n"+
+				"  Ask the reviewer why they made one edit, when you cannot tell which lesson\n"+
+				"  it means. A card shows on the edited line with your reasons to tap, and a\n"+
+				"  last one that prereview adds: \"A one-time fix, no rule\". The answer is\n"+
+				"  evidence: a later learning job names it. At most two questions per job, and\n"+
+				"  one per edit record.\n\n")
+		fs.PrintDefaults()
+	}
+	if err := parseInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 || *job == "" || *edit == "" {
+		fs.Usage()
+		return errors.New("--job and --edit are required (flags only)")
+	}
+	j, ok := library.JobByID(dir, *job)
+	if !ok {
+		return fmt.Errorf("no learning job %s", *job)
+	}
+	if review.LearnEditsOff(uiPrefsPath()) {
+		return errors.New("the reviewer turned \"Learn from my edits\" off, so there is nothing to ask about")
+	}
+	for _, store := range j.Stores {
+		if _, ok := library.EditRecordByID(store, *edit); !ok {
+			continue
+		}
+		set, err := review.AskAboutEdit(store, j.ID, *edit, options)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "asked %s about %s (%s line %d); cite the answer as %s:%s once the reviewer gives it\n", set.ID, *edit, set.File, set.FromLine, store, set.ID)
+		return nil
+	}
+	return fmt.Errorf("no edit record %s in the stores of job %s", *edit, j.ID)
 }
 
 func runLearnList(dir string, args []string, stdout io.Writer) error {

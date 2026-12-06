@@ -47,6 +47,9 @@ type KeyBinding struct {
 	LiveOnly bool
 }
 
+// editCommentKey is how the help and the editor's menu show the comment chord.
+const editCommentKey = "⌘/Ctrl + Shift + M"
+
 // keyBindings is the keymap. Every entry with a non-empty Action becomes a
 // global window keydown binding carrying lvt-mod:skip-when-typing, so a
 // shortcut letter typed into the comment box (or any text field) types the
@@ -74,6 +77,12 @@ var keyBindings = []KeyBinding{
 	{Keys: []string{"s"}, Display: "s", Action: "toggleSuggestions", Label: "Show / hide suggestions here"},
 	{Keys: []string{"d"}, Display: "d", Action: "toggleFileView", Label: "Diff: mark changes, or show the plain file"},
 	{Keys: []string{"e"}, Display: "e", Action: "toggleEditing", Label: "Edit this file (Esc twice to stop)"},
+	// The editor's own keys (handlers/src/editor.ts). Help-only rows: the editor
+	// handles them, with the caret in the text.
+	{Keys: []string{"Mod+Shift+m"}, Display: editCommentKey, Label: "In the editor: comment on the selection, or on the caret's line"},
+	{Keys: []string{"Tab", "Shift+Tab"}, Display: "Tab  Shift + Tab", Label: "In the editor: indent, outdent (Esc then Tab leaves the editor)"},
+	{Keys: []string{"Alt+ArrowUp", "Alt+ArrowDown"}, Display: "Alt + ↑  Alt + ↓", Label: "In the editor: move the line up, down"},
+	{Keys: []string{"Mod+b", "Mod+i", "Mod+e", "Mod+k"}, Display: "⌘/Ctrl + B  I  E  K", Label: "In the editor, Markdown: bold, italic, code, link"},
 	{Keys: []string{"v"}, Display: "v", Action: "toggleRawView", Label: "Switch a Markdown or HTML file between Preview and Raw"},
 	{Keys: []string{"u"}, Display: "u", Action: "markUnread", Label: "Mark this file unread"},
 	{Keys: []string{"q"}, Display: "q", Action: "toggleAgentPause", Label: "Pause / resume the agent queue", StreamOnly: true},

@@ -340,6 +340,16 @@ prereview check     [--json] <file>...
   job. It prints `idle` at the timeout, or `stop` once the review `--out` names has
   ended. While it waits, the review knows a learner is running. **`prereview learn
   finish <id>`** closes a job.
+- **`prereview learn ask`** — the learner asks you why you made one edit, when it
+  cannot tell which lesson the edit means:
+
+  ```
+  prereview learn ask --job <id> --edit <record id> --option "…" --option "…" [--option "…"]
+  ```
+
+  A card shows on the edited line with the options and one that prereview adds,
+  "A one-time fix, no rule". A job asks at most two questions, and an edit is
+  asked about once. Your answer is evidence in a later job.
 - **`prereview learn propose`** — the learner's answer to a job, one call per lesson:
 
   ```
@@ -736,6 +746,8 @@ Alongside `comments.csv`, `.prereview/` holds a set of sidecar files. Those the
 | `imports.jsonl` | **agent** (`prereview import`) | remote comments waiting to be added (durable, append-only) |
 | `imports-ledger.jsonl` | server | what was imported: remote id → comment id, and where it came from (durable) |
 | `suggestion-decisions.jsonl` | server | your accept/reject/revert verdicts (durable) |
+| `reviewer-edits.jsonl` | server | text you rewrote in Editing mode, before and after, for the learner (durable; off with "Learn from my edits") |
+| `agent-anchors.json` | server | where each quiz question, walkthrough anchor and question set is now, after edits moved its lines (durable) |
 | `processed.jsonl` | **agent** (`prereview done`) | comment ids marked done (durable — NOT reset each launch, so "worked on" survives a relaunch) |
 | `answered.jsonl` | **agent** (`prereview reply --answered`) | comment ids settled by a reply with no edit (durable) |
 | `applied.jsonl` | **agent** (`prereview applied`) | accepted-suggestion apply acks (durable) |

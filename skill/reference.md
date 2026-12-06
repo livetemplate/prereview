@@ -56,6 +56,7 @@ flags, or `prereview help` for the top-level list.
 | `prereview explain [--file <f>\|-]` | Submit a **walkthrough of the whole change**, answering an explain request (append to `explain.jsonl`): `{"id"?, "summary"?, "concerns"?: [{"id", "title", "mechanical"?}], "steps": [{"title", "body"?, "concern"?, "risks"?: [{"kind", "note"?}], "impact"?: [{"file", "from_line", "to_line"?, "contains"?, "note"?}], "anchors": [{"file", "from_line", "to_line"?, "side"?}, {"file", "kind": "file"}]}], "diagrams"?: [{"id"?, "title"?, "mermaid", "anchors"?}]}`. Steps go in reading order; each needs a `title` and at least one anchor. A concern's steps must be next to each other; a risk `kind` is one of `auth`, `concurrency`, `data-migration`, `error-handling`, `security`, `performance`, `public-api`, and a step in a `mechanical` concern can't carry one. The changes only mechanical steps cite fold in the diff. Impact anchors point outside the diff and are checked against the working tree (with `contains`, against the cited text); they and diagram anchors never count as explaining a change. `side` is `new` (default) or `old`; `to_line` defaults to `from_line`. **Validated before anything is written**: a step with no anchors, a path outside the repo, a reversed range or the reserved id `not-explained` fails with a non-zero exit naming the step. The server marks an anchor whose line isn't in the review ⚠, and lists the changed hunks no step cites as a last "Not explained" step. Re-submit an `id` to revise. Checked as `explain.md` against the reviewer's checks (findings on stderr, exit 0). |
 | `prereview learn wait [--out <STORE>] [--timeout 9m]` | The background learner's loop step (see SKILL.md → *Start the background learner*): claim the next **learning job** and print `job <id>`, a blank line, then the job. It prints `idle` at the timeout, or `stop` once the review `--out` names has ended. `prereview learn finish <id>` closes the job. |
 | `prereview learn propose --job <id> --text "…" --evidence <store>:<id> [--evidence …] [--scope "…"] [--glob <p>]… [--replaces <id>] [--produces instruction,checker,judge] [--checker <rule.yml\|->] [--judge <rubric.md\|->] [--shortcut-label "…" --shortcut-body "…" [--shortcut-scope line\|file]]` | Propose one **learning** drawn from the reviewer's reviews, answering a learning job. It appends to `~/.config/prereview/learnings.jsonl`. The learning is *accepted* when the job was queued with auto-accept on, otherwise *proposed* for the reviewer to accept in Library → Learnings. Without `--job` it is always proposed. Every `--evidence` must resolve to a reviewer signal in one of the job's stores, or nothing is written: a comment `id`, the reviewer's reply as `<target_id>@<at>`, or a decided suggestion's `id`. Request comments, the agent's replies, undecided suggestions and quiz questions are never evidence. `--checker`/`--judge` attach a drafted rule YAML / judge rubric, validated first (a checker can't be `extends: command`). Accepted, it lands in the reviewer's checks folder as `learned-<id>`. With no `files:` it's scoped to the lesson's `--glob`, or to `reply.md`, `suggestion.md`, `quiz.md` or `explain.md` on a lesson about the agent's own text. `prereview learn list [--status s] [--json]` prints the library. |
+| `prereview learn ask --job <id> --edit <record id> --option "…" --option "…" [--option "…"]` | The background learner asks the reviewer why they made one edit, when it cannot tell which lesson the edit means. A card shows on the edited line with the options, and prereview adds "A one-time fix, no rule". At most two questions per job and one per edit record. The answer is evidence in a later job, cited by the question's id. |
 | `prereview judge --bench <id> --run <run> --case <case> --judge <id> --content-hash <h> --rubric-hash <h> --verdict pass\|fail --critique "…" [--model <id>]` | Record one judge's verdict on one **benchmark case**, answering a benchmark request (`"request":"benchmark"`) (append to the benchmark's `runs.jsonl` in the library). Copy each command from the request; the hashes must match the run's pins. Pass `--model`: the run pins the judging model. |
 | `prereview judge --file <f> --judge <id> --content-hash <h> --rubric-hash <h> --verdict pass\|fail --critique "…" [--quote "…"] [--model <id>]` | Record one judge's **verdict** on one file, answering a "Run judges" request (append to `judgments.jsonl`). One call per judge; **copy the command from the request** — it carries the file's and the rubric's hashes, recorded with the verdict so the review shows it as out of date once either changes. Validated first: the judge must exist and apply to the file, the path must be review-relative, the verdict is `pass` or `fail`, and a critique is required. |
 | `prereview reply [--answered] <id> (--body "…"\|--file <f>\|-)` | Post a thread reply on a comment, suggestion, question set **or quiz question** (the latter addressed as `<quizID>:<questionID>`), so the reviewer sees what you did (and can reply back to steer). Validated against the review's comments, suggestions, question sets and quizzes. `--answered` also settles a **comment** with no edit (it reads "answered" instead of "done"); it fails on a suggestion or quiz id. `--check` checks the reply and posts nothing. A posted reply, like `suggest`, `quiz` and `explain`, is checked against the reviewer's checks (as `reply.md`, `suggestion.md`, `quiz.md`, `explain.md`; a suggestion's proposed text under its own file), with findings on stderr and exit 0. See [Threads](#threads). |
@@ -229,7 +230,7 @@ Four event types:
   cause`, plus `agent_watching` when true. `files` are the paths whose content moved
   (including a file that dropped out of the review). `version` is the new version's
   seq, absent when no version was recorded. `cause` is `edit`, `rollback`,
-  `reviewer_edit` or `clash`. **Re-read every listed file before your next edit
+  `reviewer_edit`, `clash`, `accept` or `revert`. **Re-read every listed file before your next edit
   to it** — line numbers and any copy you loaded are stale. `agent_watching:true`
   means your `watch` was blocked for every edit in the run, so none of them were
   yours. Without it the run may include your own edits: if the listed files are
@@ -239,13 +240,31 @@ Four event types:
   Two causes come from the reviewer editing the files: in Editing mode, or with
   a save from their own editor while your `watch` blocks. Both carry `ranges`,
   the changed lines per file as `[from, to]` pairs in the file as it is now.
+  - `reviewer_edit`, with no `hold_ended`: the reviewer paused and still has
+    the turn. `ranges` are lines they changed and then left alone for a few
+    seconds; a line they are still typing in comes in a later event. With
+    `suggest:true` they want suggestions for those lines. Read each range and
+    five lines around it. Send at most three with `prereview suggest`, and
+    none when the text is good. Skip a range that holds an open suggestion of
+    yours whose `original` is still there, and do not edit the file. A
+    suggestion whose text the reviewer rewrote is taken out of their view. `suggest` is absent when the reviewer
+    turned "Suggest as I write" off or paused the queue; the ranges still say
+    what is stale. The event records no version.
   - `reviewer_edit`, with `hold_ended:true`: the reviewer wrote and has now
     stopped. While they wrote, no snapshot was sent. This event comes first and
-    the held snapshot follows it. Read the ranges, then correct your plan for
-    every comment they touch.
+    the held snapshot follows it. It lists every file they changed; its
+    `ranges` are the lines no earlier event of the hold named. Read the ranges,
+    then correct your plan for every comment they touch.
   - `clash`: the reviewer was typing in lines that you (or another tool) had just
     written. The reviewer's text is in the file; the other text is on a card for
     them. Do not write those lines again.
+  - `accept` and `revert`: prereview wrote the file itself. On Accept it does so
+    when the suggestion's lines still hold its `original` exactly, and the
+    suggestion is then applied (`applied.jsonl` carries `"by":"prereview"`). On
+    Revert it does so when the file still holds the `proposed` text in one place.
+    Neither reaches you as a verdict in a snapshot. `ranges` are the written
+    lines. A suggestion prereview cannot write this way still comes to you as an
+    `accept` or `revert` verdict.
   The reviewer's editor is read-only while you hold a batch. That starts when a
   snapshot with work is sent to your blocked `watch`. It ends when you run
   `watch` again or send `status done`, or after a minute with no file change and
@@ -292,8 +311,9 @@ interpret them.
    "proposed":"The API may return an error.","anchor_status":"ok"}
 ]}
 {"event":"files_changed","seq":2,"ts":"…","files":["docs/readme.md"],"version":3,"cause":"edit","agent_watching":true}
-{"event":"files_changed","seq":3,"ts":"…","files":["docs/readme.md"],"cause":"reviewer_edit","ranges":{"docs/readme.md":[[12,14],[40,40]]},"hold_ended":true}
-{"event":"end","seq":4,"ts":"…","approved":true,"approved_files":{"docs/readme.md":"9f86d0…"}}
+{"event":"files_changed","seq":3,"ts":"…","files":["docs/readme.md"],"cause":"reviewer_edit","ranges":{"docs/readme.md":[[7,7]]},"suggest":true}
+{"event":"files_changed","seq":4,"ts":"…","files":["docs/readme.md"],"cause":"reviewer_edit","ranges":{"docs/readme.md":[[12,14],[40,40]]},"hold_ended":true}
+{"event":"end","seq":5,"ts":"…","approved":true,"approved_files":{"docs/readme.md":"9f86d0…"}}
 ```
 
 `events.jsonl` is append-only and reset on each fresh launch. The CSV stays the

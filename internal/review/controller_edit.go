@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -52,6 +53,7 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	if err != nil {
 		return state, fmt.Errorf("edit %s: %w", req.Path, err)
 	}
+	c.noteTouched(req.Path, pre, post, time.Now())
 	state.EditAck = req.Ops[len(req.Ops)-1].Seq
 	state.EditEscArmed = false
 	diff, err := c.loadDiffCached(state.Base, req.Path)
@@ -68,16 +70,83 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 			slog.Warn("edit: persist retracked comments", "err", perr)
 		}
 	}
+	// The agent's cards (quiz, walkthrough, questions) follow their lines too.
+	agentItemsMoved := c.retrackAgentAnchors(req.Path, pre, post, diff)
 	if len(clashes) > 0 {
 		if err := c.recordClashes(req.Path, post, clashes); err != nil {
 			slog.Warn("edit: record clash", "file", req.Path, "err", err)
 		}
 		c.applySuggestions(&state)
 	}
+	// Checks run when the typing stops. Until then the findings of the last
+	// run follow their lines; the wait starts before showDiff, which would
+	// otherwise run them now.
+	c.deferChecks(req.Path)
+	state.Checks = carryFindings(state.Checks, pre, post)
 	// Not reloadLiveDiff: an edit changes no version, so the version list stays.
 	c.showDiff(&state, diff)
 	c.relocateSelected(&state)
+	c.dropOutdatedSuggestions(&state, req.Path)
+	if agentItemsMoved {
+		c.restampAgentItems(&state)
+	}
 	return state, nil
+}
+
+// dropOutdatedSuggestions takes out of view each open suggestion on file whose
+// quoted text the reviewer's edit has just changed or removed. Such a
+// suggestion proposes a change to text that is gone, and a new one comes for
+// the new text once it settles. A decided or applied suggestion stays, and so
+// does a clash card, whose two texts the reviewer still has to choose between.
+func (c *PrereviewController) dropOutdatedSuggestions(state *PrereviewState, file string) {
+	if len(state.Suggestions) == 0 || state.CurrentDiff == nil {
+		return
+	}
+	relocateSuggestions(state.Suggestions, file, state.CurrentDiff)
+	decided := map[string]bool{}
+	for _, d := range state.Decisions {
+		decided[d.SuggestionID] = true
+	}
+	already := map[string]HiddenSuggestion{}
+	for _, h := range state.Hidden {
+		already[h.SuggestionID] = h
+	}
+	next, changed := state.Hidden, false
+	for _, sg := range state.Suggestions {
+		if sg.File != file || sg.Origin == suggestionOriginClash || decided[sg.ID] || state.Applied[sg.ID] ||
+			sg.AnchorStatus == anchorOK || sg.AnchorStatus == anchorMoved {
+			continue
+		}
+		gone := NewHidden(sg)
+		gone.Gone = true
+		if already[sg.ID] == gone {
+			continue
+		}
+		// One the reviewer had hidden goes too: its marker would bring back a
+		// suggestion for text that is no longer there.
+		next, changed = upsertHidden(slices.Clone(next), gone), true
+	}
+	if changed {
+		c.commitHidden(state, next)
+	}
+}
+
+// diskWriterLocked names who wrote the state fp of full that is now on disk
+// and that the buffer did not write itself. It is the reviewer only when the
+// watcher has taken that very state for the reviewer's save from their own
+// editor (noteOutsideEdit, with its limits on size). The buffer reads the file
+// when a tab next needs it, which can be after the agent's turn has ended: a
+// guess from who has the turn at that moment could take the agent's text for
+// the reviewer's, and record it as a rewrite of theirs. While the agent has
+// the turn it is the agent. Otherwise nobody can say.
+func (c *PrereviewController) diskWriterLocked(full, fp string) string {
+	if c.reviewerSaves[full] == fp && fp != "" {
+		return byReviewer
+	}
+	if c.agentHasTurn() {
+		return byAgent
+	}
+	return byOther
 }
 
 // errAgentHasTurn refuses an edit that arrives while the editor is locked.
@@ -93,12 +162,45 @@ func (c *PrereviewController) ToggleEditing(state PrereviewState, ctx *livetempl
 // reviewer's place. Every way into or out of the mode goes through it.
 func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 	state.Editing, state.EditEscArmed = on, false
+	state.EditClosed = nil // Reviewing mode shows every card open
 	if !on {
-		c.endHold() // Done gives the turn back at once
+		c.endHold()          // Done gives the turn back at once
+		c.closeEditWindows() // and the rewrites of this sitting are recorded
+		c.learnFromSitting() // while the reviewer still knows why they made them
 	}
 	c.applyTurn(state)
 	c.syncEditing(state)
 	c.keepPlace(state)
+}
+
+// OpenSuggestion opens a card that arrived closed in Editing mode: a
+// suggestion, by its id, or a question set, by closedQuestionKey.
+func (c *PrereviewController) OpenSuggestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	id := ctx.GetString("id")
+	closed := maps.Clone(state.EditClosed)
+	delete(closed, id)
+	state.EditClosed = closed
+	state.editOpened, state.editOpenedAt = id, time.Now()
+	return state, nil
+}
+
+// tapThroughWindow is how long after Show a Hide of the same card is taken for
+// a second tap on the same spot.
+const tapThroughWindow = 700 * time.Millisecond
+
+// tapThrough reports whether a Hide of suggestion id comes too soon after the
+// Show that opened it to be meant (see editOpened).
+func (s PrereviewState) tapThrough(id string) bool {
+	return id != "" && id == s.editOpened && time.Since(s.editOpenedAt) < tapThroughWindow
+}
+
+// ToggleSuggestAsIWrite turns "Suggest as I write" on or off, for this user in
+// every review. Off, a pause in the writing still tells the agent which lines
+// changed, without asking it for suggestions (hold.go).
+func (c *PrereviewController) ToggleSuggestAsIWrite(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	state.SuggestOff = !state.SuggestOff
+	c.savePrefs(state)
+	return state, nil
 }
 
 // AskUnlock opens the question the lock button asks: pause the agent and edit
@@ -182,7 +284,7 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 		// The editor counts its ops from zero for each file it opens.
 		state.editPath, state.EditAck = path, 0
 	}
-	state.EditIDs, state.EditTexts, state.EditOffReason = nil, nil, ""
+	state.EditIDs, state.EditTexts, state.EditChanges, state.EditOffReason = nil, nil, nil, ""
 	if !state.Editing || state.editOffByKind() != "" {
 		return
 	}
@@ -192,9 +294,9 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 		return
 	}
 	c.editMu.Lock()
-	defer c.editMu.Unlock()
 	buf, err := c.bufferLocked(full)
 	if err != nil {
+		c.editMu.Unlock()
 		state.EditOffReason = "Editing is off for a file over 1 MB or one that is not text"
 		return
 	}
@@ -203,6 +305,10 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 	for i, l := range buf.Lines() {
 		state.EditIDs[i], state.EditTexts[i] = l.ID, l.Text
 	}
+	data := buf.Bytes()
+	c.editMu.Unlock()
+	// A diff of the whole file, with no git: not under the lock an edit takes.
+	state.EditChanges = c.editChanges(state, data, len(state.EditIDs))
 }
 
 // applyEdit runs ops on the buffer for full and writes it. It returns the
@@ -232,13 +338,33 @@ func (c *PrereviewController) writeBufferLocked(full string, buf *FileBuffer) er
 	if err := buf.WriteFile(full); err != nil {
 		return err
 	}
-	if c.ownWrites == nil {
-		c.ownWrites = map[string]string{}
-	}
 	fp := statusFingerprint(full)
-	c.ownWrites[full] = fp
+	c.noteOwnWriteLocked(full, fp)
 	c.setBufferFP(full, fp)
 	return nil
+}
+
+// ownWritesKept is how many of a file's latest own writes are remembered.
+const ownWritesKept = 8
+
+// noteOwnWriteLocked records fp as a state of full that this server wrote.
+// The last few are kept, not the last one alone: the watcher takes a file's
+// fingerprint first and asks whose it is afterwards, and a second edit in
+// between would otherwise make the first look like another program's write.
+func (c *PrereviewController) noteOwnWriteLocked(full, fp string) {
+	if c.ownWrites == nil {
+		c.ownWrites = map[string][]string{}
+	}
+	own := append(c.ownWrites[full], fp)
+	if len(own) > ownWritesKept {
+		own = own[len(own)-ownWritesKept:]
+	}
+	c.ownWrites[full] = own
+}
+
+// isOwnWriteLocked reports whether fp is a state of full this server wrote.
+func (c *PrereviewController) isOwnWriteLocked(full, fp string) bool {
+	return slices.Contains(c.ownWrites[full], fp)
 }
 
 func (c *PrereviewController) setBufferFP(full, fp string) {
@@ -316,7 +442,7 @@ func (c *PrereviewController) UseDiskText(state PrereviewState, ctx *livetemplat
 	if err != nil {
 		return state, fmt.Errorf("use disk text: %w", err)
 	}
-	if err := c.replaceLines(full, sg.FromLine, sg.ToLine, sg.OriginalText, sg.ProposedText); err != nil {
+	if err := c.swapLines([]lineSwap{{file: sg.File, full: full, from: sg.FromLine, to: sg.ToLine, want: sg.OriginalText, text: sg.ProposedText}}); err != nil {
 		return state, fmt.Errorf("use disk text: %w", err)
 	}
 	c.closeClash(&state, *sg)
@@ -338,58 +464,6 @@ func (c *PrereviewController) closeClash(state *PrereviewState, sg Suggestion) {
 	c.commitHidden(state, upsertHidden(slices.Clone(state.Hidden), NewHidden(sg)))
 }
 
-// replaceLines swaps lines from..to (1-based) of the buffer for text, if they
-// still hold want, and writes the file. Lines that stay keep their ids.
-func (c *PrereviewController) replaceLines(full string, from, to int, want, text string) error {
-	c.editMu.Lock()
-	defer c.editMu.Unlock()
-	buf, err := c.bufferLocked(full)
-	if err != nil {
-		return err
-	}
-	lines := buf.Lines()
-	if from < 1 || to < from || to > len(lines) {
-		return fmt.Errorf("lines %d-%d are not in the file", from, to)
-	}
-	have := make([]string, 0, to-from+1)
-	for _, l := range lines[from-1 : to] {
-		have = append(have, l.Text)
-	}
-	if strings.Join(have, "\n") != want {
-		return errors.New("the lines changed since the card was made")
-	}
-	var next []string
-	if text != "" {
-		next = strings.Split(text, "\n")
-	}
-	var ops []EditOp
-	old := lines[from-1 : to]
-	for k := 0; k < len(old) && k < len(next); k++ {
-		ops = append(ops, EditOp{Set: old[k].ID, Text: next[k]})
-	}
-	if len(next) > len(old) {
-		added := make([]NewLine, 0, len(next)-len(old))
-		for _, t := range next[len(old):] {
-			added = append(added, NewLine{ID: buf.newID(), Text: t})
-		}
-		ops = append(ops, EditOp{Insert: added, After: old[len(old)-1].ID})
-	}
-	if len(old) > len(next) {
-		var gone []string
-		for _, l := range old[len(next):] {
-			gone = append(gone, l.ID)
-		}
-		ops = append(ops, EditOp{Remove: gone})
-	}
-	if len(ops) == 0 {
-		return nil
-	}
-	if _, err := buf.Apply(ops); err != nil {
-		return err
-	}
-	return c.writeBufferLocked(full, buf)
-}
-
 // bufferLocked returns the buffer for full, in step with the file on disk. A
 // buffer that exists takes another writer's change through Sync, which keeps
 // line ids. A buffer made anew gets a fresh id prefix (bufferGen), so an op
@@ -405,9 +479,14 @@ func (c *PrereviewController) bufferLocked(full string) (*FileBuffer, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
+	if buf != nil {
+		if data, fp, err = readSettled(full, data, fp); err != nil {
+			return nil, err
+		}
+	}
 	switch {
 	case buf != nil && buf.Hash() == hashBytes(data):
-	case buf != nil && buf.Sync(full, data) == nil:
+	case buf != nil && buf.SyncBy(full, data, c.diskWriterLocked(full, fp)) == nil:
 		// Another writer changed the file: its lines are in, and every line that
 		// is still there kept its id.
 	default:
@@ -424,6 +503,44 @@ func (c *PrereviewController) bufferLocked(full string) (*FileBuffer, error) {
 	return buf, nil
 }
 
+// outsideWriteSettle is how long a file must stay as it was read before the
+// buffer takes it; settleTries bounds the wait, on a file that keeps changing
+// and on one that reads empty.
+const (
+	outsideWriteSettle = 20 * time.Millisecond
+	settleTries        = 15
+)
+
+// readSettled returns the content of full once another writer has finished
+// with it. Most programs save a file by emptying it and then writing it, so a
+// read between the two steps gives an empty or a half-written file. The buffer
+// would take that as every line deleted, and give every line a new id when the
+// rest arrives: the reviewer's next keystroke then names a line that is gone.
+//
+// A file that changes between two looks is read again. An empty file gets the
+// whole wait even when it does not change: on a busy machine the writer can
+// take longer than one look to follow its truncate with the text, and a file
+// that was emptied on purpose only shows that a moment later.
+// data and fp are a read already made and the fingerprint from before it.
+func readSettled(full string, data []byte, fp string) ([]byte, string, error) {
+	for try := 0; try < settleTries; try++ {
+		time.Sleep(outsideWriteSettle)
+		now := statusFingerprint(full)
+		if now == fp {
+			if len(data) > 0 {
+				break
+			}
+			continue
+		}
+		fp = now
+		var err error
+		if data, err = os.ReadFile(full); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, "", err
+		}
+	}
+	return data, fp, nil
+}
+
 // onlyOwnWrites reports whether every reviewed file whose fingerprint moved
 // between prev and cur moved to a state this server wrote itself.
 func (c *PrereviewController) onlyOwnWrites(prev, cur map[string]string) bool {
@@ -435,7 +552,7 @@ func (c *PrereviewController) onlyOwnWrites(prev, cur map[string]string) bool {
 		}
 	}
 	for path, fp := range cur {
-		if prev[path] != fp && c.ownWrites[path] != fp {
+		if prev[path] != fp && !c.isOwnWriteLocked(path, fp) {
 			return false
 		}
 	}

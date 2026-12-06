@@ -26,9 +26,9 @@ func TestMoveColumn(t *testing.T) {
 }
 
 func TestRetrackComments(t *testing.T) {
-	pre := []BufferLine{{"a", "one"}, {"b", "two words here"}, {"c", "three"}, {"d", "four"}}
+	pre := []BufferLine{{ID: "a", Text: "one"}, {ID: "b", Text: "two words here"}, {ID: "c", Text: "three"}, {ID: "d", Text: "four"}}
 	// Two lines added at the top, "b" edited before its phrase, "c" removed.
-	post := []BufferLine{{"n1", "new"}, {"n2", "new"}, {"a", "one"}, {"b", "now two words here"}, {"d", "four"}}
+	post := []BufferLine{{ID: "n1", Text: "new"}, {ID: "n2", Text: "new"}, {ID: "a", Text: "one"}, {ID: "b", Text: "now two words here"}, {ID: "d", Text: "four"}}
 	comments := []Comment{
 		{ID: "line", File: "f.md", FromLine: 1, ToLine: 1},
 		{ID: "text", File: "f.md", Kind: commentKindText, FromLine: 2, ToLine: 2, FromCol: 4, ToCol: 9}, // "words"

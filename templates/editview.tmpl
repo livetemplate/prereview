@@ -17,15 +17,31 @@
        {{- if $.EditLocked}} data-locked="1" title="{{$.TurnNote}}"{{end}}
        spellcheck="true"
        lvt-guard
+       data-writes="{{$.EditWrites}}"
        lvt-fx:editor="edit">
     {{- range $.EditLines -}}
-    <div class="line-row" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span>
+    <div class="line-row{{.Change}}" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span>
       {{- /* The cards that end on this line, as in the diff view. They are not
              editable text, and they live inside the row so they move with it. */ -}}
       {{- if .HasCards}}<div class="edit-cards" contenteditable="false">
         {{- range (index $.CommentsByEndLine .Num)}}{{if ne .Side "old"}}{{template "commentCardFull" .}}{{end}}{{end -}}
-        {{- range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{template "suggestionCard" .}}{{end}}{{end -}}
+        {{- range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{if index $.EditClosedSet .ID}}{{template "suggestionClosed" .}}{{else}}{{template "suggestionCard" .}}{{end}}{{end}}{{end -}}
+        {{- /* where hidden suggestions would be, a marker to bring them back */ -}}
+        {{- with index $.HiddenSuggestionLines .Row}}{{template "hiddenMarker" .}}{{end -}}
+        {{- /* questions about this line: the agent's, and the learner's about an edit */ -}}
+        {{- range .Questions}}{{if .Closed}}{{template "questionClosed" .}}{{else}}{{template "questionCard" .QuestionCard}}{{end}}{{end -}}
+        {{- /* the selected check's findings that end on this line */ -}}
+        {{- range (index $.FindingsByRow .Row)}}{{template "findingCard" .}}{{end -}}
+        {{- if .Composer}}{{template "composer" $}}{{end -}}
       </div>{{end -}}
     </div>
     {{- end -}}
+    {{- /* The right-click menu (M2). Server markup that the editor shows at the
+           pointer: a page cannot add an item to the browser's own menu, so this
+           one replaces it, and Shift + right-click still gives the browser's.
+           Each item comments on the selection, or on the caret's line. */ -}}
+    <div class="edit-menu" role="menu" hidden contenteditable="false" data-key="edit-menu">
+      <button type="button" role="menuitem" data-editor-cmd="comment">Comment<kbd class="kbd-hint" aria-hidden="true">{{$.EditCommentKey}}</kbd></button>
+      {{- range $.EditMenuShortcuts}}<button type="button" role="menuitem" data-editor-cmd="comment" data-shortcut="{{.Slug}}">{{.Label}}</button>{{end -}}
+    </div>
   </div>{{end}}{{end}}

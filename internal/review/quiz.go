@@ -163,6 +163,8 @@ type Question struct {
 	// AnchorStatus is DERIVED at load time by applyQuiz against the change index —
 	// kept off the JSON so the append-only file stays the agent's pure input.
 	AnchorStatus string `json:"-"`
+	// anchorLost: the item's text is gone from its file (agentanchor.go).
+	anchorLost bool
 }
 
 // fileOf is the file question qu is about: its own, else its quiz's.

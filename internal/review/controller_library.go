@@ -477,7 +477,23 @@ const AutoLearnMinSignals = 5
 // since the last extraction, it queues a learning job for the background
 // learner. A job is not a comment: it never touches comments.csv, the open file
 // or the agent's queue, so no tab is needed.
-func (c *PrereviewController) maybeAutoLearn() {
+func (c *PrereviewController) maybeAutoLearn() { c.autoLearn(AutoLearnMinSignals) }
+
+// learnFromSitting runs when the reviewer leaves Editing mode. If the sitting
+// recorded a rewrite, a learning job starts now, however few signals there
+// are: the learner may want to ask why about an edit, and the reviewer still
+// has the text in front of them and the reason in mind. Waiting for five
+// signals could bring the question days later.
+func (c *PrereviewController) learnFromSitting() {
+	if c.editsSinceLearn.Load() > 0 {
+		c.autoLearn(1)
+	}
+}
+
+// autoLearn queues a learning job for this review when "Learn after each
+// review" is on, no open job reads it already, and it has at least minNew
+// reviewer signals since the last extraction.
+func (c *PrereviewController) autoLearn(minNew int) {
 	if c.LibraryDir == "" || c.CSVPath == "" {
 		return
 	}
@@ -490,7 +506,7 @@ func (c *PrereviewController) maybeAutoLearn() {
 		return // an open job already reads this review
 	}
 	n := library.ReviewerSignals(store)
-	if n-library.LastExtractions(c.LibraryDir)[store].Signals < AutoLearnMinSignals {
+	if n-library.LastExtractions(c.LibraryDir)[store].Signals < minNew {
 		return
 	}
 	queued, err := c.queueLearnJob([]string{store}, map[string]int{store: n}, !prefs.AutoAcceptOff, true)
@@ -498,9 +514,19 @@ func (c *PrereviewController) maybeAutoLearn() {
 		slog.Warn("auto-learn", "err", err)
 	}
 	if queued {
+		c.editsSinceLearn.Store(0)
 		c.learnViewChanged() // this server's tabs are told now, not again on the tick
 		c.broadcast("LibraryUpdated")
 	}
+}
+
+// ToggleLearnFromEdits turns "Learn from my edits" on or off (a per-user pref).
+// Off, the server writes no record of the reviewer's rewrites; the records it
+// has stay (editrecord.go).
+func (c *PrereviewController) ToggleLearnFromEdits(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	state.LearnEditsOff = !state.LearnEditsOff
+	c.savePrefs(state)
+	return state, nil
 }
 
 // ToggleAutoLearn turns "Learn after each review" on or off (a per-user pref).
