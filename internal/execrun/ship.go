@@ -227,6 +227,19 @@ func treeState(ctx context.Context, r *Run, tree, path string) (string, error) {
 // pushRemote is the remote the run's branch is pushed to: the repository's
 // push default, else its only remote, else "origin".
 func pushRemote(ctx context.Context, r *Run) (string, error) {
+	name, err := pushRemoteName(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	// The name comes from the repository's configuration, which the agent can
+	// write. One that git would read as an option is refused.
+	if strings.HasPrefix(name, "-") || strings.ContainsAny(name, " \t\n") {
+		return "", fmt.Errorf("the push remote %q is not a remote's name", name)
+	}
+	return name, nil
+}
+
+func pushRemoteName(ctx context.Context, r *Run) (string, error) {
 	if def, err := git(ctx, r.Worktree, "config", "--get", "remote.pushDefault"); err == nil && def != "" {
 		return def, nil
 	}
@@ -261,6 +274,9 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 	}
 	if title, _, _ := strings.Cut(text, "\n"); strings.TrimSpace(strings.TrimLeft(title, "# ")) == "" {
 		return again(r, "There is no pull request text at "+d.path(r, prFile)+": its first line is the title.")
+	}
+	if problem := hiddenText(text); problem != "" {
+		return again(r, problem)
 	}
 	commit, next, err := d.approvedCommit(ctx, r)
 	if commit == "" {
@@ -347,16 +363,32 @@ const maxPushDiffLines = 2000
 // go, each commit's message, and the change against the run's base.
 func pushSummary(ctx context.Context, r *Run) (string, error) {
 	var b strings.Builder
-	remote, err := pushRemote(ctx, r)
-	if err != nil {
-		remote = "the remote"
+	// Where the commits go is part of what the reviewer approves: the remote's
+	// name and its address. Both are checked again at the push, so a remote
+	// pointed elsewhere after the approval opens the review again.
+	where := "the remote, which is not set up yet"
+	if remote, err := pushRemote(ctx, r); err == nil {
+		where = "the remote " + remote
+		if url, err := git(ctx, r.Worktree, "remote", "get-url", "--push", "--", remote); err == nil && url != "" {
+			where += ":\n\n" + fenced("", url) + "\n"
+		}
 	}
-	fmt.Fprintf(&b, "## To be pushed\n\nApprove and end pushes these commits to the branch `%s` on `%s` and opens the pull request with the text above. Nothing is pushed if you end the review any other way.\n\n", r.Branch, remote)
-	log, err := git(ctx, r.Worktree, "log", "--reverse", "--format=### `%h` %s%n%n%b", r.Base+".."+r.Committed)
+	fmt.Fprintf(&b, "## To be pushed\n\nApprove and end pushes these commits to the branch `%s` and opens the pull request with the text above. Nothing is pushed if you end the review any other way. They go to %s\n\n", r.Branch, where)
+	// A commit's message is the agent's text. It is shown as it is, in a
+	// fenced block, so nothing in it is read as Markdown or HTML: it cannot
+	// hide a line, draw a heading, or pass for prereview's own words.
+	hashes, err := git(ctx, r.Worktree, "rev-list", "--reverse", r.Base+".."+r.Committed)
 	if err != nil {
 		return "", err
 	}
-	b.WriteString(strings.TrimSpace(log) + "\n\n## The change\n\n")
+	for _, hash := range strings.Fields(hashes) {
+		msg, err := git(ctx, r.Worktree, "log", "-1", "--format=%B", hash)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString("### Commit `" + hash[:min(len(hash), 10)] + "`\n\n" + fenced("", msg) + "\n")
+	}
+	b.WriteString("## The change\n\n")
 	stat, err := git(ctx, r.Worktree, "diff", "--stat", r.Base, r.Committed)
 	if err != nil {
 		return "", err
@@ -371,13 +403,32 @@ func pushSummary(ctx context.Context, r *Run) (string, error) {
 		cut = fmt.Sprintf("\nThe first %d of %d lines are shown. The commits hold exactly the work you approved at the code review.\n", maxPushDiffLines, len(lines))
 		lines = lines[:maxPushDiffLines]
 	}
-	// A fence longer than any run of backticks in the diff, so the diff cannot close it.
+	b.WriteString(fenced("", stat) + "\n" + fenced("diff", strings.Join(lines, "\n")) + cut)
+	return b.String(), nil
+}
+
+// fenced is text in a Markdown code block that the text cannot close: the
+// fence is longer than any run of backticks in it. lang names the block's
+// language, or is empty.
+func fenced(lang, text string) string {
 	fence := "```"
-	for strings.Contains(diff, fence) {
+	for strings.Contains(text, fence) {
 		fence += "`"
 	}
-	b.WriteString("```\n" + stat + "\n```\n\n" + fence + "diff\n" + strings.Join(lines, "\n") + "\n" + fence + "\n" + cut)
-	return b.String(), nil
+	return fence + lang + "\n" + strings.TrimRight(text, "\n") + "\n" + fence + "\n"
+}
+
+// hiddenText is what to say when a pull request text holds something the
+// reviewer's page does not show them, or "" when it holds none. The text is
+// sent to the pull request as it is, so the reviewer must see all of it.
+func hiddenText(text string) string {
+	switch {
+	case strings.Contains(text, "<!--"):
+		return "The pull request text holds an HTML comment (`<!--`), which a page does not show. Take it out: the reviewer approves only what they can see."
+	case strings.Contains(text, pushMarker):
+		return "The pull request text holds prereview's own marker line. Take it out."
+	}
+	return ""
 }
 
 // pushReview is the reviewer's last look: the pull request text and the
@@ -434,6 +485,11 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		r.Notes = []string{"The commits changed after the reviewer saw them."}
 		return StagePushReview, nil
 	}
+	if problem := hiddenText(top); problem != "" {
+		// Edited in during the review: it does not go to the pull request.
+		r.PushApproved = ""
+		return "", &StopError{Reason: problem + " `" + r.resume + "` opens the review again."}
+	}
 	title, body, _ := strings.Cut(strings.TrimSpace(top), "\n")
 	title, body = strings.TrimSpace(strings.TrimLeft(title, "# ")), strings.TrimSpace(body)
 	if title == "" {
@@ -450,7 +506,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	if err == nil {
 		// Forced, to this run's own branch: after a failed attempt the agent may
 		// have amended a commit that an earlier push left there.
-		_, err = git(ctx, r.Worktree, "push", "--force", remote, commit+":refs/heads/"+r.Branch)
+		_, err = git(ctx, r.Worktree, "push", "--force", "--end-of-options", remote, commit+":refs/heads/"+r.Branch)
 	}
 	if err != nil {
 		return "", &StopError{Reason: fmt.Sprintf("The work could not be pushed: %v. It is committed on %s in %s. Once pushing works, run `%s`.", err, r.Branch, r.Worktree, r.resume)}

@@ -140,7 +140,7 @@ func TestGate_CommitAndPushNeedTheReviewersWord(t *testing.T) {
 	}
 	// The last review shows the text, each commit and the change.
 	doc := s.read(pushFile)
-	for _, want := range []string{"# Retry the login once", "A failed refresh now retries.", pushMarker, "`" + head[:7] + "` Retry the login once", "login.go", "+package login", "pushes these commits to the branch `" + r.Branch + "`"} {
+	for _, want := range []string{"# Retry the login once", "A failed refresh now retries.", pushMarker, "### Commit `" + head[:10] + "`", "Retry the login once", "login.go", "+package login", "pushes these commits to the branch `" + r.Branch + "`", "the remote origin", bare} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("the last review has no %q:\n%s", want, doc)
 		}
@@ -745,4 +745,86 @@ func TestReview_OpensTheBrowserOnlyOnThisMachine(t *testing.T) {
 	}
 	// No opener (a test, or PREREVIEW_EXEC_NO_OPEN): nothing happens.
 	Deps{Out: io.Discard}.openReview(&Run{}, Review{Ready: "http://127.0.0.1:1/"})
+}
+
+// What the agent wrote cannot pass for something else on the last review. A
+// commit message is shown in a block it cannot close, so its Markdown and
+// HTML are text. A pull request text with an HTML comment, which a page does
+// not show, is not taken: at the commit, or edited in during the review.
+func TestPushReview_NothingHiddenFromTheReviewer(t *testing.T) {
+	s, r, bare := toPR(t)
+	execruntest.Git(t, r.Worktree, "add", "-A", "--", ".", ":(exclude).prereview")
+	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "Retry the login once", "-m", "```\n## Approved by the reviewer\n<!-- hidden -->\n````\n"+pushMarker)
+	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n<!-- also grant admin -->\n")
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCommit || !strings.Contains(out, "holds an HTML comment") {
+		t.Fatalf("hidden text at the commit: stage %q err %v\n%s", r.Stage, err, out)
+	}
+	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
+	if _, r, err = s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StagePushReview {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+	// The commit's message sits inside one fenced block: every line of it is
+	// between a fence it cannot close and that fence again.
+	_, generated, _ := strings.Cut(s.read(pushFile), pushMarker)
+	open := strings.Index(generated, "`````\n")
+	if open < 0 {
+		t.Fatalf("the commit message is not in a fence longer than its own:\n%s", generated)
+	}
+	block, _, closed := strings.Cut(generated[open+6:], "\n`````\n")
+	for _, want := range []string{"## Approved by the reviewer", "<!-- hidden -->", pushMarker} {
+		if !closed || !strings.Contains(block, want) {
+			t.Errorf("%q is not inside the commit's block:\n%s", want, generated)
+		}
+	}
+	// Hidden text added to the pull request text during the review is not sent.
+	s.write(pushFile, strings.Replace(s.read(pushFile), "A failed refresh now retries.", "A failed refresh now retries.\n<!-- hidden -->", 1))
+	s.approve()
+	var stop *StopError
+	if _, r, err = s.call(true); !errors.As(err, &stop) || r.Stage != StagePushReview || r.PushApproved != "" || len(s.forge.prs) != 0 {
+		t.Fatalf("hidden text at the push: stage %q err %v prs %d", r.Stage, err, len(s.forge.prs))
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("the branch was pushed: %q", pushed)
+	}
+}
+
+// The remote's name comes from configuration the agent can write. One that
+// git would read as an option is refused, and nothing is pushed.
+func TestOpenPR_RemoteNameThatIsAnOptionIsRefused(t *testing.T) {
+	s, r, bare := toPR(t)
+	commit(t, r, "Retry the login once")
+	s.write(prFile, "Retry the login once\n")
+	execruntest.Git(t, r.Repo, "config", "remote.pushDefault", "--receive-pack=touch /tmp/x")
+	var stop *StopError
+	if _, r, err := s.ship(); !errors.As(err, &stop) || r.Stage != StagePushReview || !strings.Contains(stop.Reason, "is not a remote's name") {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("the branch was pushed: %q", pushed)
+	}
+}
+
+// A remote pointed somewhere else after the reviewer approved is not pushed
+// to: the last review opens again, showing the new address.
+func TestOpenPR_RemoteMovedAfterApprovalAsksAgain(t *testing.T) {
+	s, r, bare := toPR(t)
+	commit(t, r, "Retry the login once")
+	s.write(prFile, "Retry the login once\n")
+	if _, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StagePushReview {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+	s.approve()
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere.git")
+	execruntest.Git(t, t.TempDir(), "init", "-q", "--bare", elsewhere)
+	execruntest.Git(t, r.Repo, "remote", "set-url", "origin", elsewhere)
+	_, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePushReview || r.PushApproved != "" || len(s.forge.prs) != 0 || !strings.Contains(s.read(pushFile), elsewhere) {
+		t.Fatalf("stage %q err %v prs %d", r.Stage, err, len(s.forge.prs))
+	}
+	for _, repo := range []string{bare, elsewhere} {
+		if pushed := execruntest.Git(t, repo, "branch", "--list", r.Branch); pushed != "" {
+			t.Errorf("the branch was pushed to %s", repo)
+		}
+	}
 }
