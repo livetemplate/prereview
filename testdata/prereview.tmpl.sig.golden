@@ -1941,7 +1941,7 @@
   </div>
 {{end}}
 === workQueue ===
-  <div class="tb-dropdown queue-dropdown{{if .AgentPaused}} is-paused{{end}}" lvt-el:toggleClass:on:click="open" lvt-el:removeClass:on:click-away="open">
+  <div class="tb-dropdown queue-dropdown{{if .AgentPaused}} is-paused{{end}}" lvt-el:toggleClass:on:click="open" lvt-el:removeClass:on:click-away="open" lvt-el:addClass:on:toggle-queue-scope:pending="open">
     <button type="button" id="queue-trigger-{{.EnqueueTick}}" class="contrast tb-dropdown-trigger queue-trigger{{if .AgentWorking}} is-working{{end}}{{if .AgentPaused}} is-paused{{end}}" aria-haspopup="menu" aria-label="Queue" title="{{if .AgentPaused}}Batching — comments held, not sent. {{end}}Work queue: queued, blocked, worked-on, drafts; Pause/Resume + End session inside">{{if .AgentPaused}}<span class="queue-paused-dot" aria-hidden="true">⏸</span>{{else}}{{if .AgentPhase}}<span class="agent-dot is-{{.AgentPhase}}" aria-hidden="true"></span>{{end}}{{end}}<span class="queue-icon">{{template "iconQueue"}}</span><span class="tb-label">Queue</span>{{if .AwaitingReplyCount}}<span class="q-num q-awaiting-reply" title="your replies still awaiting the agent (whole review)">{{.AwaitingReplyCount}}</span>{{end}}{{if .HasQueue}}<span class="queue-counts">{{if .AwaitingApplyCount}}<span class="q-num q-awaiting" title="accepted, not yet applied to the file">{{.AwaitingApplyCount}}</span> · {{end}}<span class="q-num q-queued">{{.QueuedCount}}</span>{{if .BlockedCount}} · <span class="q-num q-blocked" title="anchor gone — needs re-anchoring before the agent can act">{{.BlockedCount}}</span>{{end}}{{if .AnsweredCount}} · <span class="q-num q-answered" title="the agent replied with no edit — read its answer, then resolve or reply">{{.AnsweredCount}}</span>{{end}}{{if .DoneCount}} · <span class="q-num q-done">{{.DoneCount}}</span>{{end}}{{if .DraftCount}} · <span class="q-num q-draft">{{.DraftCount}}</span>{{end}}</span>{{end}}{{template "iconChevronDown"}}</button>
     <div class="tb-dropdown-panel queue-panel" role="menu" aria-label="Work queue">
       
@@ -1949,6 +1949,8 @@
         <button type="submit" name="toggleAgentPause" class="queue-pause-btn{{if .AgentPaused}} is-paused{{end}}">{{if .AgentPaused}}▶ Resume — send batch{{if .QueuedCount}} ({{.QueuedCount}}){{end}}{{else}}⏸ Pause — batch comments{{end}}{{with index $.KeyHint "toggleAgentPause"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
       </form>
       <div class="queue-mode{{if .AgentPaused}} is-batching{{end}}">{{if .AgentPaused}}Batching: comments are held, not sent. Resume sends them together.{{else}}Live: each comment is sent to the agent as you save it.{{end}}</div>
+      
+      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>
       {{with .AgentPhaseLabel}}<div class="queue-agent is-{{$.AgentPhase}}"><span class="agent-dot is-{{$.AgentPhase}}" aria-hidden="true"></span>{{.}}</div>{{end}}
       
       {{if not .SingleFile}}
@@ -1991,7 +1993,5 @@
       {{else}}
       <div class="queue-empty">Nothing queued yet — comments you add stream to the agent automatically.</div>
       {{end}}{{end}}
-      
-      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>
     </div>
   </div>

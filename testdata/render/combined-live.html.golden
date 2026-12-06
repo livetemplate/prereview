@@ -296,6 +296,7 @@
     class="tb-dropdown queue-dropdown"
     lvt-el:toggleClass:on:click="open"
     lvt-el:removeClass:on:click-away="open"
+    lvt-el:addClass:on:toggle-queue-scope:pending="open"
   >
     <button
       type="button"
@@ -320,6 +321,8 @@
         <button type="submit" name="toggleAgentPause" class="queue-pause-btn">⏸ Pause — batch comments <kbd class="kbd-hint" aria-hidden="true">q</kbd></button>
       </form>
       <div class="queue-mode">Live: each comment is sent to the agent as you save it.</div>
+      
+      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>
       <div class="queue-agent is-idle"><span class="agent-dot is-idle" aria-hidden="true"></span>No agent has picked this queue up yet</div>
       
       
@@ -350,8 +353,6 @@
       </div>
       
       
-      
-      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>
     </div>
   </div>
   
