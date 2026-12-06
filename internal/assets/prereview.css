@@ -4667,6 +4667,13 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   }
   /* Room for the last lines of the file above the toolbar. */
   .code.editing { padding-bottom: 4.5rem; }
+  /* The page's footer goes while the editor is open. The toolbar is fixed to
+     the bottom of the screen, but it lives inside the file's scroll area, and
+     iOS clips a fixed element to the scroll area it is in. With a short file
+     and the keyboard open, the toolbar landed on the footer, outside that
+     area, and only its top edge showed. With no footer the scroll area
+     reaches the bottom of the page. */
+  .theme-root:has(.code.editing) .app-footer { display: none; }
   /* The comment box scrolls to rest above the toolbar (revealComposer). With
      the keyboard open the bars at the top are hidden, so it needs little room
      there. */

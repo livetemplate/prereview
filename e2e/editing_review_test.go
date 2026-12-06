@@ -229,6 +229,19 @@ func TestE2E_EditCommentTouch(t *testing.T) {
 		t.Fatalf("toolbar on a phone %+v: want it across the bottom of the screen, Comment and Undo in reach%s", place, diag())
 	}
 	s.wantLegible(barComment)
+	// The toolbar must stay inside the file's scroll area: iOS clips a fixed
+	// element to the scroll area it is in, and Chromium does not, so a toolbar
+	// over the page's footer looks fine here and shows only an edge on a phone.
+	var inside struct {
+		BarBottom, AreaBottom float64
+		Footer                bool
+	}
+	s.run("measure the scroll area", chromedp.Evaluate(`(() => { const f = document.querySelector('.app-footer');
+		return {BarBottom: document.querySelector('.edit-toolbar').getBoundingClientRect().bottom, AreaBottom: document.querySelector('main.viewer').getBoundingClientRect().bottom,
+			Footer: !!f && f.getClientRects().length > 0}; })()`, &inside))
+	if inside.Footer || inside.BarBottom > inside.AreaBottom+1 {
+		t.Fatalf("the toolbar ends at %.0f and the file's scroll area at %.0f (footer shown: %v): want the toolbar inside it%s", inside.BarBottom, inside.AreaBottom, inside.Footer, diag())
+	}
 	// A keyboard covers the bottom of the screen without moving a fixed
 	// element. CDP has no keyboard, so the visible height is cut by hand.
 	var typing struct {
