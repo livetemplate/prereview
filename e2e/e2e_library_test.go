@@ -472,14 +472,21 @@ func TestE2E_LibraryVersions(t *testing.T) {
 	}
 }
 
-// killLibraryReview stops the review server Review in prereview started.
+// killLibraryReview stops the reviews this repo's server started from the
+// Library (Review in prereview, and Edit on a row). Every review records itself
+// under the library's running/ folder; the ones whose store is not this repo's
+// are the children.
 func killLibraryReview(t *testing.T, repo string) {
-	b, err := os.ReadFile(filepath.Join(libraryDirFor(repo), ".prereview", "library-review.json"))
-	if err != nil {
-		return
-	}
-	var rec struct{ PID int }
-	if json.Unmarshal(b, &rec) == nil && rec.PID > 0 {
+	recs, _ := filepath.Glob(filepath.Join(libraryDirFor(repo), "running", "*.json"))
+	for _, path := range recs {
+		var rec struct {
+			PID   int    `json:"pid"`
+			Store string `json:"store"`
+		}
+		b, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(b, &rec) != nil || rec.PID <= 0 || strings.HasPrefix(rec.Store, repo) {
+			continue
+		}
 		if proc, err := os.FindProcess(rec.PID); err == nil {
 			_ = proc.Kill()
 		}

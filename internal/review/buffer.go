@@ -99,12 +99,18 @@ type FileBuffer struct {
 	gone map[string]string
 }
 
+// editableText reports whether the editor can hold data: text of at most
+// MaxEditBytes. It is the one statement of that rule.
+func editableText(data []byte) bool {
+	return len(data) <= MaxEditBytes && bytes.IndexByte(data, 0) < 0 && utf8.Valid(data)
+}
+
 // NewFileBuffer splits data into lines and gives each the id "<prefix><n>". The
 // caller picks a prefix it never used for this file before, so an id from an
 // older buffer can never name a line of this one. It refuses content the editor
 // cannot hold as text.
 func NewFileBuffer(data []byte, prefix string) (*FileBuffer, error) {
-	if len(data) > MaxEditBytes || bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
+	if !editableText(data) {
 		return nil, ErrNotEditable
 	}
 	b := &FileBuffer{eol: "\n", hash: hashBytes(data), prefix: prefix}

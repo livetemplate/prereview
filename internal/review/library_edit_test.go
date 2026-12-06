@@ -65,8 +65,9 @@ func TestLibraryEditTarget(t *testing.T) {
 	write("big", []byte(strings.Repeat("x", MaxEditBytes+1)))
 	write("binary", []byte{'a', 0, 'b'})
 
-	if got, ok := c.LibraryEditTarget(LibEditBench, "notes"); !ok || got != want {
-		t.Errorf("notes: %q, %v; want %q", got, ok, want)
+	got, key, err := c.LibraryEditTarget(LibEditBench, "notes")
+	if err != nil || got != want || key != "benchmarks/notes/benchmark.yml" {
+		t.Errorf("notes: %q, key %q, %v; want %q in the library's review", got, key, err, want)
 	}
 	for _, tc := range []struct{ kind, id, why string }{
 		{LibEditBench, "missing", "no such benchmark"},
@@ -79,7 +80,7 @@ func TestLibraryEditTarget(t *testing.T) {
 		{LibEditImport, "notes", "no such import"},
 		{"path", want, "a path is not a row"},
 	} {
-		if got, ok := c.LibraryEditTarget(tc.kind, tc.id); ok {
+		if got, _, err := c.LibraryEditTarget(tc.kind, tc.id); err == nil {
 			t.Errorf("%s (%s %q): got %q, want no file", tc.why, tc.kind, tc.id, got)
 		}
 	}
@@ -88,5 +89,13 @@ func TestLibraryEditTarget(t *testing.T) {
 	}
 	if u := libraryEditURL(LibEditBench, "big", bench.DefPath(lib, "big")); u != "" {
 		t.Errorf("a file over 1 MB got an edit link: %q", u)
+	}
+	// A file outside the library folder has no key: it gets a review of its own.
+	outside := filepath.Join(t.TempDir(), "SKILL.md")
+	if err := os.WriteFile(outside, []byte("Be brief.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if key := c.libraryKey(outside); key != "" {
+		t.Errorf("a file outside the library has the key %q", key)
 	}
 }

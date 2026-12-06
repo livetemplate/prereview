@@ -3,8 +3,7 @@
 package e2e
 
 import (
-	"encoding/json"
-	"os"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,21 +16,6 @@ import (
 // Edit in IDE opens the outside editor (#304, M5).
 
 const libRule = "extends: existence\nname: House\ncategory: Style\ntokens: [Plain]\n"
-
-// killEditReviews stops the reviews that Edit started for this repo's library:
-// the library's own, and one for each file outside its folder.
-func killEditReviews(t *testing.T, repo string) {
-	killLibraryReview(t, repo)
-	recs, _ := filepath.Glob(filepath.Join(libraryDirFor(repo), ".prereview", "edit-reviews", "*.json"))
-	for _, rec := range recs {
-		var r struct{ PID int }
-		if b, err := os.ReadFile(rec); err == nil && json.Unmarshal(b, &r) == nil && r.PID > 0 {
-			if proc, err := os.FindProcess(r.PID); err == nil {
-				_ = proc.Kill()
-			}
-		}
-	}
-}
 
 // followEdit clicks a row's Edit link in this tab (a new tab is the real thing;
 // the redirect and the review behind it are what's under test) and waits for
@@ -69,7 +53,7 @@ func TestE2E_LibraryEditRule(t *testing.T) {
 	repo := setupFixtureRepoChecks(t, "notes.md")
 	writeRule(t, repo, "house.yml", libRule)
 	rule := filepath.Join(checksDirFor(repo), "house.yml")
-	t.Cleanup(func() { killEditReviews(t, repo) })
+	t.Cleanup(func() { killLibraryReview(t, repo) })
 
 	p := bootChromeAgainstRepo(t, repo, 1200, 800)
 	diag := captureDiag(t, p)
@@ -142,7 +126,7 @@ func TestE2E_LibraryEditOutsideFolder(t *testing.T) {
 	dir := filepath.Join(agentHomeFor(repo), ".claude", "skills", "house-style")
 	const skill = "---\nname: house-style\ndescription: \"Our house style\"\n---\n\nBe brief.\n"
 	mustWrite(t, dir, "SKILL.md", skill)
-	t.Cleanup(func() { killEditReviews(t, repo) })
+	t.Cleanup(func() { killLibraryReview(t, repo) })
 
 	p := bootChromeAgainstRepo(t, repo, 1200, 800)
 	diag := captureDiag(t, p)
@@ -166,9 +150,17 @@ func TestE2E_LibraryEditOutsideFolder(t *testing.T) {
 	}
 	s.run("type in the skill", s.caret(5, len("Be brief.")), chromedp.KeyEvent("!"))
 	s.waitDisk(strings.Replace(skill, "Be brief.", "Be brief.!", 1))
-	recs, _ := filepath.Glob(filepath.Join(libraryDirFor(repo), ".prereview", "edit-reviews", "*.json"))
-	if len(recs) != 1 {
-		t.Errorf("%d records of a one-file review, want 1", len(recs))
+
+	// A second Edit finds that review and starts no other: the same address.
+	var first, second string
+	s.run("back to the Library", chromedp.Location(&first), chromedp.Navigate(p.url),
+		chromedp.WaitVisible(`#files-drawer button.file-btn`, chromedp.ByQuery), chromedp.Sleep(time.Second),
+		chromedp.Click(`.library-trigger`, chromedp.ByQuery),
+		chromedp.Click(`.lib-tabs form:has(input[value="skills"]) button`, chromedp.ByQuery))
+	followEdit(t, p, diag, card+` a.lib-edit`, s.file)
+	s.run("the second address", chromedp.Location(&second))
+	if port := func(u string) string { pu, _ := url.Parse(u); return pu.Port() }; port(first) == "" || port(first) != port(second) {
+		t.Errorf("the second Edit went to %s, the first to %s: want one review of the file", second, first)
 	}
 }
 

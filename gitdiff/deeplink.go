@@ -35,7 +35,9 @@ type ParsedHash struct {
 	FromLine int
 	ToLine   int
 	Anchor   string
-	// Edit asks for the file in Editing mode ("path:edit", #304).
+	// Edit asks for the file in Editing mode ("path:edit", #304). It is a
+	// command, not a place: FormatHash never writes it, so the page's own
+	// hash drops it after the first render and a reload does not repeat it.
 	Edit bool
 }
 

@@ -531,6 +531,13 @@ func (s PrereviewState) checkRow(a *checkAgg, status string) CheckRow {
 	row := CheckRow{ID: r.ID, Name: r.Name, Description: r.Description, Category: r.Category,
 		Source: r.Source, Status: status, Count: a.count, Expanded: s.ExpandedCheck == r.ID,
 		RulePath: r.Path}
+	// Only the open row shows its rule's actions.
+	if row.Expanded && row.RulePath != "" {
+		row.EditorURL = editorURL(s.Editor, s.EditorTemplate, s.EditorSSHHost, row.RulePath, 1)
+		if row.Source != checks.SourceLearned {
+			row.EditURL = libraryEditURL(LibEditCheck, row.ID, row.RulePath)
+		}
+	}
 	if a.isJudge {
 		s.judgeRow(&row, a)
 		return row
@@ -552,12 +559,6 @@ func (s PrereviewState) checkRow(a *checkAgg, status string) CheckRow {
 	}
 	if !a.nameHit && a.count < a.total {
 		row.MatchNote = fmt.Sprintf("%d of %d match", a.count, a.total)
-	}
-	if row.RulePath != "" {
-		row.EditorURL = editorURL(s.Editor, s.EditorTemplate, s.EditorSSHHost, row.RulePath, 1)
-		if row.Source != checks.SourceLearned {
-			row.EditURL = libraryEditURL(LibEditCheck, row.ID, row.RulePath)
-		}
 	}
 	row.Detail = row.SourceLabel()
 	if r.Type != "" && r.Type != checks.SourceVale {
@@ -831,12 +832,6 @@ func (s PrereviewState) judgeRow(row *CheckRow, a *checkAgg) {
 	if row.Expanded { // only the open row lists them
 		for _, l := range cal.Disagreed {
 			row.Disagreed = append(row.Disagreed, Disagreement{File: l.File, Verdict: l.Verdict, Critique: l.Critique})
-		}
-	}
-	if row.RulePath != "" {
-		row.EditorURL = editorURL(s.Editor, s.EditorTemplate, s.EditorSSHHost, row.RulePath, 1)
-		if row.Source != checks.SourceLearned {
-			row.EditURL = libraryEditURL(LibEditCheck, row.ID, row.RulePath)
 		}
 	}
 	row.Errors = a.errs

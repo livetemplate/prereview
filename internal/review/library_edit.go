@@ -1,10 +1,9 @@
 package review
 
 import (
-	"bytes"
+	"errors"
 	"net/url"
 	"os"
-	"unicode/utf8"
 
 	"github.com/livetemplate/prereview/internal/bench"
 	"github.com/livetemplate/prereview/internal/checks"
@@ -20,10 +19,13 @@ const (
 	LibEditBench  = "bench"  // a benchmark's definition, by benchmark id
 )
 
-// LibraryEditTarget is the file behind a Library row, or false when the Library
-// lists no such row or the editor cannot hold its file.
-func (c *PrereviewController) LibraryEditTarget(kind, id string) (string, bool) {
-	var path string
+// ErrNoLibraryRow is LibraryEditTarget's answer for a row the Library does not list.
+var ErrNoLibraryRow = errors.New("the Library lists no such file to edit")
+
+// LibraryEditTarget is the file behind a Library row, and its key in the
+// library's own review ("" for a file outside the library folder). It is an
+// error when the Library lists no such row, or the editor cannot hold the file.
+func (c *PrereviewController) LibraryEditTarget(kind, id string) (path, key string, err error) {
 	switch kind {
 	case LibEditCheck:
 		if r := c.rulesByID()[id]; r != nil && r.Source != checks.SourceLearned {
@@ -42,38 +44,39 @@ func (c *PrereviewController) LibraryEditTarget(kind, id string) (string, bool) 
 			}
 		}
 	case LibEditBench:
+		// DefPath takes only an id of the form the Benchmarks tab lists, and the
+		// file must be there: that is what the tab shows.
 		if id != "" && c.LibraryDir != "" {
 			path = bench.DefPath(c.LibraryDir, id)
 		}
 	}
-	if path == "" || !editorHolds(path) {
-		return "", false
+	if path == "" || !editableSize(path) {
+		return "", "", ErrNoLibraryRow
 	}
-	return path, true
-}
-
-// editorHolds reports whether Editing mode can open path and save it: a regular
-// text file of at most MaxEditBytes that this process may write.
-func editorHolds(path string) bool {
-	fi, err := os.Stat(path)
-	if err != nil || !fi.Mode().IsRegular() || fi.Size() > MaxEditBytes {
-		return false
+	data, rerr := os.ReadFile(path)
+	if rerr != nil || !editableText(data) {
+		return "", "", errors.New("prereview's editor cannot hold this file: it is over 1 MB or it is not text")
 	}
-	data, err := os.ReadFile(path)
-	if err != nil || bytes.IndexByte(data, 0) >= 0 || !utf8.Valid(data) {
-		return false
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY, 0)
-	if err != nil {
-		return false
+	f, werr := os.OpenFile(path, os.O_WRONLY, 0)
+	if werr != nil {
+		return "", "", errors.New("prereview cannot write this file")
 	}
 	f.Close()
-	return true
+	return path, c.libraryKey(path), nil
 }
 
-// libraryEditURL is a row's Edit link, or "" when the editor cannot hold its file.
+// editableSize is the cheap half of "the editor can hold this file": a regular
+// file of at most MaxEditBytes. The rows ask this on every render; the route
+// reads the file (editableText) only on a click.
+func editableSize(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.Mode().IsRegular() && fi.Size() <= MaxEditBytes
+}
+
+// libraryEditURL is a row's Edit link, or "" when its file is not one the
+// editor could hold.
 func libraryEditURL(kind, id, path string) string {
-	if id == "" || path == "" || !editorHolds(path) {
+	if id == "" || path == "" || !editableSize(path) {
 		return ""
 	}
 	return "/_library-edit?" + url.Values{"kind": {kind}, "id": {id}}.Encode()
