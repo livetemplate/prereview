@@ -188,6 +188,10 @@ approves it in prereview, and `exec` passes it to Claude Code's `/goal` unchange
 - A session that is still valid is never signed out; `TestValidSessionStays`
   passes unchanged.
 
+## Constraints
+- Only the sign-in flow is in scope; the password reset flow is not.
+- No new dependency is added.
+
 ## Stop and ask when
 - A "done when" line cannot be met without breaking a "must stay true" line.
 - The same check has failed three times with no new approach left.
@@ -196,13 +200,23 @@ approves it in prereview, and `exec` passes it to Claude Code's `/goal` unchange
 - 20 turns have passed.
 ```
 
-A goal states the outcome and the behaviour to keep. It does not say how the
-work is built: which files to edit or leave alone, or where the fix goes. The
-agent drafts the goal before it has done the work, and a guess about the
-design then blocks it each time it learns more. `exec` locks every file that
-"Must stay true" names in backticks, so a file is named there only when the
-task itself says it must not change. A behaviour is kept by naming the test
-that proves it.
+**What the parts hold.** "Done when" is the outcome. "Must stay true" is the
+behaviour to keep. "Constraints" is the limits on the work itself: what is in
+and out of scope, and limits the task or the reviewer sets, such as time,
+money, dependencies or a file that must not change. "Constraints" is not built
+yet: `exec` reads three parts today.
+
+**Rules every goal obeys:**
+
+- It states the outcome and the behaviour to keep, never how the work is built.
+  A guess about the design blocks the agent each time it learns more.
+- Each line is still true if a different approach is taken.
+- A constraint comes from the task or the reviewer. The agent does not invent
+  one from its own idea of the design.
+- A behaviour is kept by naming the test that proves it. A file is named only
+  when it must not change, because `exec` locks every file a goal names so.
+- It is short enough to approve in a minute: at most 15 lines of its own,
+  one sentence each. `exec`'s default stop conditions are extra.
 
 A "done when" line that opens with a command in backticks is a **check**: `exec`
 runs it. Every other line is judged by the agent's goal evaluator and then by the
