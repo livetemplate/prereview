@@ -135,6 +135,12 @@ const (
 	// the reviewer was editing them. Ranges are the lines that now hold the
 	// reviewer's text; the writer's own text is on a card for the reviewer.
 	FilesChangedClash = "clash"
+	// FilesChangedAccept and FilesChangedRevert: prereview itself wrote an
+	// accepted suggestion into the file, or restored its original text. The
+	// suggestion is applied (or back to undecided); the agent has nothing to
+	// apply, and its copy of the file is stale. Ranges are the written lines.
+	FilesChangedAccept = "accept"
+	FilesChangedRevert = "revert"
 )
 
 // CommentList returns the event's comment snapshot, or nil for events that
@@ -481,6 +487,12 @@ func (e *EventStream) EmitReviewerEdit(files []string, ranges map[string][][2]in
 // writer's copy of the file is stale.
 func (e *EventStream) EmitClash(file string, ranges [][2]int, ts time.Time) error {
 	return e.emit(StreamEvent{Event: "files_changed", Files: []string{file}, Cause: FilesChangedClash, Ranges: map[string][][2]int{file: ranges}}, ts)
+}
+
+// EmitDirectWrite tells the agent that prereview wrote lines itself for an
+// accepted or reverted suggestion (#304).
+func (e *EventStream) EmitDirectWrite(files []string, ranges map[string][][2]int, cause string, ts time.Time) error {
+	return e.emit(StreamEvent{Event: "files_changed", Files: files, Cause: cause, Ranges: ranges}, ts)
 }
 
 // EmitEnd emits the single terminator — the only event the consumer

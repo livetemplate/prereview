@@ -293,6 +293,65 @@ describe("lvt-fx:editor", () => {
     expect(sent[0].data.ops).toEqual([{ seq: 1, set: "s2", text: "cd", was: "changed by the agent" }]);
   });
 
+  it("drops its undo steps when prereview wrote an accepted suggestion into the file", () => {
+    const { host } = mount(["ab", "second"]);
+    type(host, 0, 2, "c");
+    jest.advanceTimersByTime(1000);
+    expect(texts(host)[0]).toBe("abc");
+    // The render after the server's own write carries a new data-writes.
+    host.setAttribute("data-writes", "1");
+    handleEditorDirectives(document.body, () => {});
+    host.dispatchEvent(new KeyboardEvent("keydown", { key: "z", ctrlKey: true, bubbles: true, cancelable: true }));
+    expect(texts(host)[0]).toBe("abc");
+  });
+
+  describe("comment from the editor", () => {
+    const chord = (host: HTMLElement) =>
+      host.dispatchEvent(new KeyboardEvent("keydown", { key: "M", ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+
+    it("sends the selection by line id, with rune columns and its text", () => {
+      const { host, sent } = mount(["a😀b phrase here", "second"]);
+      // "phrase" starts after "a😀b ": 5 UTF-16 units, 4 runes.
+      select(host, 0, 5, 0, 11);
+      chord(host);
+      expect(sent).toEqual([
+        { action: "selectText", data: { fromId: "s1", toId: "s1", fromCol: 4, toCol: 10, text: "phrase", side: "new" } },
+      ]);
+    });
+
+    it("sends typed text first, so the server compares with what the reviewer sees", () => {
+      const { host, sent } = mount(["ab"]);
+      type(host, 0, 2, "c");
+      select(host, 0, 1, 0, 3);
+      chord(host);
+      expect(sent.map((m) => m.action)).toEqual(["edit", "selectText"]);
+      expect((sent[1].data as unknown as { text: string }).text).toBe("bc");
+    });
+
+    it("comments on the caret's line when nothing is selected", () => {
+      const { host, sent } = mount(["one", "two"]);
+      select(host, 1, 2);
+      chord(host);
+      expect(sent[0].data).toEqual({ fromId: "s2", toId: "s2", fromCol: 2, toCol: 2, text: "", side: "new" });
+    });
+
+    it("joins a selection across lines with newlines", () => {
+      const { host, sent } = mount(["alpha", "beta", "gamma"]);
+      select(host, 0, 3, 2, 2);
+      chord(host);
+      expect(sent[0].data).toEqual({ fromId: "s1", toId: "s3", fromCol: 3, toCol: 2, text: "ha\nbeta\nga", side: "new" });
+    });
+
+    it("works while the editor is locked: a comment is not an edit", () => {
+      const { host, sent } = mount(["one"]);
+      host.setAttribute("data-locked", "1");
+      select(host, 0, 0, 0, 3);
+      chord(host);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].action).toBe("selectText");
+    });
+  });
+
   describe("server renders", () => {
     it("keeps a row whose typed text the server has not seen", () => {
       const { host } = mount(["ab"]);

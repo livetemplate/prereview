@@ -229,7 +229,7 @@ Four event types:
   cause`, plus `agent_watching` when true. `files` are the paths whose content moved
   (including a file that dropped out of the review). `version` is the new version's
   seq, absent when no version was recorded. `cause` is `edit`, `rollback`,
-  `reviewer_edit` or `clash`. **Re-read every listed file before your next edit
+  `reviewer_edit`, `clash`, `accept` or `revert`. **Re-read every listed file before your next edit
   to it** — line numbers and any copy you loaded are stale. `agent_watching:true`
   means your `watch` was blocked for every edit in the run, so none of them were
   yours. Without it the run may include your own edits: if the listed files are
@@ -246,6 +246,13 @@ Four event types:
   - `clash`: the reviewer was typing in lines that you (or another tool) had just
     written. The reviewer's text is in the file; the other text is on a card for
     them. Do not write those lines again.
+  - `accept` and `revert`: prereview wrote the file itself. On Accept it does so
+    when the suggestion's lines still hold its `original` exactly, and the
+    suggestion is then applied (`applied.jsonl` carries `"by":"prereview"`). On
+    Revert it does so when the file still holds the `proposed` text in one place.
+    Neither reaches you as a verdict in a snapshot. `ranges` are the written
+    lines. A suggestion prereview cannot write this way still comes to you as an
+    `accept` or `revert` verdict.
   The reviewer's editor is read-only while you hold a batch. That starts when a
   snapshot with work is sent to your blocked `watch`. It ends when you run
   `watch` again or send `status done`, or after a minute with no file change and

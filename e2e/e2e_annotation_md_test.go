@@ -10,10 +10,12 @@
 package e2e
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/chromedp/chromedp"
 )
@@ -55,11 +57,17 @@ func TestE2E_AnnotationBadgesMarkdown(t *testing.T) {
 	// Submit a suggestion into c1's block (line 4). It's UNDECIDED → visible inline. Accept
 	// it → the card collapses and, since the block's other annotation (c1) is resolved, the
 	// block badge goes ACCENTUATED yellow (accepted-pending).
+	// The original carries an indent the line does not have: it still anchors, and
+	// prereview cannot write it itself (#304), so Accept leaves it for the agent.
 	submitSuggestions(t, p.binary, p.repo, `[
-	  {"id":"s1","file":"docs.md","from_line":4,"to_line":4,"original":"Second clause EDITED here.","proposed":"Second clause revised here."}
+	  {"id":"s1","file":"docs.md","from_line":4,"to_line":4,"original":"  Second clause EDITED here.","proposed":"Second clause revised here."}
 	]`)
 	sgBlock := `.md-block:has(.inline-suggestion[data-key="sg-s1"])`
-	if err := chromedp.Run(p.ctx,
+	// Bounded: were prereview to write this one itself, the pending badge would
+	// never show, and the test must fail, not hang.
+	pending, cancelPending := context.WithTimeout(p.ctx, 20*time.Second)
+	defer cancelPending()
+	if err := chromedp.Run(pending,
 		chromedp.WaitVisible(sgBlock+` .inline-suggestion[data-key="sg-s1"] button[name='acceptSuggestion']`, chromedp.ByQuery),
 		chromedp.Click(sgBlock+` button[name='acceptSuggestion']`, chromedp.ByQuery),
 		chromedp.WaitVisible(sgBlock+` .md-block-marks .line-mark.is-accepted`, chromedp.ByQuery),

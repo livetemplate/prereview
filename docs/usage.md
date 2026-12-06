@@ -169,6 +169,46 @@ the review.
 - **Some files cannot be edited**: a binary file, a deleted file, a past version,
   a file over 1 MB, and a live site. The Edit button says which.
 
+### Comment while you write
+
+You can comment without leaving the editor:
+
+- **Keyboard**: select some text and press `Ctrl`/`⌘` + `Shift` + `M`. With
+  nothing selected, the comment is on the caret's line.
+- **Mouse**: right-click the text and choose **Comment**, or one of your
+  shortcuts. `Shift` + right-click opens the browser's own menu.
+- **Phone**: tap **Comment** in the toolbar. The comment is on the selected
+  text, or on the caret's line.
+
+The comment box opens under the line. `Esc` or **Save** puts the caret back
+where it was.
+
+### Keys
+
+These work in every file:
+
+| Key | What it does |
+| --- | --- |
+| `Tab`, `Shift` + `Tab` | Indent and outdent, with the indent the file already uses |
+| `Enter` | The new line keeps the indent of the line above |
+| `Alt` + `↑`, `Alt` + `↓` | Move the line, or the selected lines, up or down |
+| `(` `[` `"` `` ` `` over a selection | Wrap the selection |
+| `Esc`, then `Tab` | Move the focus out of the editor |
+
+A toolbar under the file header has **Undo** and **Redo**. On a phone the toolbar
+sits on top of the keyboard, and at the bottom of the screen when the keyboard is
+closed. While the keyboard is open, the bars above the text hide to leave room
+for the file; close the keyboard to get them back. A Markdown file gets more buttons there, and these keys:
+
+| Key | What it does |
+| --- | --- |
+| `Ctrl`/`⌘` + `B`, `I`, `E` | Bold, italic, code |
+| `Ctrl`/`⌘` + `K` | Link; pasting a URL over selected words does the same |
+| `Enter` in a list or a quote | Continues it; on an empty item, ends it |
+
+The toolbar has the same four, plus heading, list, numbered list, task list and
+quote. A second tap takes the marks off.
+
 ### You and the agent take turns
 
 You and the agent never write at the same moment.
@@ -271,8 +311,10 @@ in [`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.
 
 On each box:
 
-- **Accept** — take the edit. The agent applies it and the box shows *applied*
-  (**Revert** undoes an applied edit — the agent restores the original).
+- **Accept** takes the edit, and the box shows *applied*. When the lines still
+  hold the text the suggestion was made for, prereview writes the edit into the
+  file itself, at once. Otherwise the agent applies it. **Revert** undoes an
+  applied edit the same way.
 - **Reject** — drop it.
 
 Want a different take? **Reply** on the suggestion's thread with what should

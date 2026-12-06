@@ -87,6 +87,12 @@ func (c *PrereviewController) AcceptRipple(state PrereviewState, ctx *livetempla
 	if len(take) == 0 {
 		return state, nil
 	}
+	// #304: the group is written by prereview only when every member can be
+	// written exactly. Half of a rename is worse than none of it, so one member
+	// that cannot leaves the whole group to the agent.
+	if c.acceptDirect(&state, take) {
+		return state, nil
+	}
 	next := slices.Clone(state.Decisions)
 	for _, sg := range take {
 		next = acceptWithSiblings(next, sg, state.Suggestions)

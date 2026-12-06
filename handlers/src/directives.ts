@@ -1469,7 +1469,7 @@ const TEXT_SELECT_DEBOUNCE_MS = 150;
 // runeLen counts Unicode code points, not UTF-16 code units, so it matches
 // Go's []rune length: a surrogate-pair char (e.g. an emoji) is one column on
 // both the client and the server.
-function runeLen(s: string): number {
+export function runeLen(s: string): number {
   return [...s].length;
 }
 

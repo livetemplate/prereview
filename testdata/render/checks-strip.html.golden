@@ -821,7 +821,7 @@
     
     
     </span>
-  </header><div class="file-turn" role="status" data-key="file-turn"></div>
+  </header><div class="file-sticky" data-key="file-sticky"><div class="edit-toolbar" role="toolbar" aria-label="Editing" data-key="edit-toolbar"></div><div class="file-turn" role="status" data-key="file-turn"></div></div>
   
   
   <div class="ck-strip" data-key="checks-strip" role="status" aria-label="Showing one check">
@@ -957,6 +957,10 @@
     <div class="kbd-row"><dt><kbd>s</kbd></dt><dd>Show / hide suggestions here</dd></div>
     <div class="kbd-row"><dt><kbd>d</kbd></dt><dd>Diff: mark changes, or show the plain file</dd></div>
     <div class="kbd-row"><dt><kbd>e</kbd></dt><dd>Edit this file (Esc twice to stop)</dd></div>
+    <div class="kbd-row"><dt><kbd>⌘/Ctrl &#43; Shift &#43; M</kbd></dt><dd>In the editor: comment on the selection, or on the caret&#39;s line</dd></div>
+    <div class="kbd-row"><dt><kbd>Tab  Shift &#43; Tab</kbd></dt><dd>In the editor: indent, outdent (Esc then Tab leaves the editor)</dd></div>
+    <div class="kbd-row"><dt><kbd>Alt &#43; ↑  Alt &#43; ↓</kbd></dt><dd>In the editor: move the line up, down</dd></div>
+    <div class="kbd-row"><dt><kbd>⌘/Ctrl &#43; B  I  E  K</kbd></dt><dd>In the editor, Markdown: bold, italic, code, link</dd></div>
     <div class="kbd-row"><dt><kbd>v</kbd></dt><dd>Switch a Markdown or HTML file between Preview and Raw</dd></div>
     <div class="kbd-row"><dt><kbd>u</kbd></dt><dd>Mark this file unread</dd></div>
     <div class="kbd-row"><dt><kbd>.</kbd></dt><dd>Focus mode (hide side columns)</dd></div>

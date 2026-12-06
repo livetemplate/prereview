@@ -316,7 +316,7 @@ func (c *PrereviewController) UseDiskText(state PrereviewState, ctx *livetemplat
 	if err != nil {
 		return state, fmt.Errorf("use disk text: %w", err)
 	}
-	if err := c.replaceLines(full, sg.FromLine, sg.ToLine, sg.OriginalText, sg.ProposedText); err != nil {
+	if err := c.swapLines([]lineSwap{{file: sg.File, full: full, from: sg.FromLine, to: sg.ToLine, want: sg.OriginalText, text: sg.ProposedText}}); err != nil {
 		return state, fmt.Errorf("use disk text: %w", err)
 	}
 	c.closeClash(&state, *sg)
@@ -338,58 +338,6 @@ func (c *PrereviewController) closeClash(state *PrereviewState, sg Suggestion) {
 	c.commitHidden(state, upsertHidden(slices.Clone(state.Hidden), NewHidden(sg)))
 }
 
-// replaceLines swaps lines from..to (1-based) of the buffer for text, if they
-// still hold want, and writes the file. Lines that stay keep their ids.
-func (c *PrereviewController) replaceLines(full string, from, to int, want, text string) error {
-	c.editMu.Lock()
-	defer c.editMu.Unlock()
-	buf, err := c.bufferLocked(full)
-	if err != nil {
-		return err
-	}
-	lines := buf.Lines()
-	if from < 1 || to < from || to > len(lines) {
-		return fmt.Errorf("lines %d-%d are not in the file", from, to)
-	}
-	have := make([]string, 0, to-from+1)
-	for _, l := range lines[from-1 : to] {
-		have = append(have, l.Text)
-	}
-	if strings.Join(have, "\n") != want {
-		return errors.New("the lines changed since the card was made")
-	}
-	var next []string
-	if text != "" {
-		next = strings.Split(text, "\n")
-	}
-	var ops []EditOp
-	old := lines[from-1 : to]
-	for k := 0; k < len(old) && k < len(next); k++ {
-		ops = append(ops, EditOp{Set: old[k].ID, Text: next[k]})
-	}
-	if len(next) > len(old) {
-		added := make([]NewLine, 0, len(next)-len(old))
-		for _, t := range next[len(old):] {
-			added = append(added, NewLine{ID: buf.newID(), Text: t})
-		}
-		ops = append(ops, EditOp{Insert: added, After: old[len(old)-1].ID})
-	}
-	if len(old) > len(next) {
-		var gone []string
-		for _, l := range old[len(next):] {
-			gone = append(gone, l.ID)
-		}
-		ops = append(ops, EditOp{Remove: gone})
-	}
-	if len(ops) == 0 {
-		return nil
-	}
-	if _, err := buf.Apply(ops); err != nil {
-		return err
-	}
-	return c.writeBufferLocked(full, buf)
-}
-
 // bufferLocked returns the buffer for full, in step with the file on disk. A
 // buffer that exists takes another writer's change through Sync, which keeps
 // line ids. A buffer made anew gets a fresh id prefix (bufferGen), so an op
@@ -404,6 +352,11 @@ func (c *PrereviewController) bufferLocked(full string) (*FileBuffer, error) {
 	data, err := os.ReadFile(full)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
+	}
+	if buf != nil {
+		if data, fp, err = readSettled(full, data, fp); err != nil {
+			return nil, err
+		}
 	}
 	switch {
 	case buf != nil && buf.Hash() == hashBytes(data):
@@ -422,6 +375,44 @@ func (c *PrereviewController) bufferLocked(full string) (*FileBuffer, error) {
 	}
 	c.setBufferFP(full, fp)
 	return buf, nil
+}
+
+// outsideWriteSettle is how long a file must stay as it was read before the
+// buffer takes it; settleTries bounds the wait, on a file that keeps changing
+// and on one that reads empty.
+const (
+	outsideWriteSettle = 20 * time.Millisecond
+	settleTries        = 15
+)
+
+// readSettled returns the content of full once another writer has finished
+// with it. Most programs save a file by emptying it and then writing it, so a
+// read between the two steps gives an empty or a half-written file. The buffer
+// would take that as every line deleted, and give every line a new id when the
+// rest arrives: the reviewer's next keystroke then names a line that is gone.
+//
+// A file that changes between two looks is read again. An empty file gets the
+// whole wait even when it does not change: on a busy machine the writer can
+// take longer than one look to follow its truncate with the text, and a file
+// that was emptied on purpose only shows that a moment later.
+// data and fp are a read already made and the fingerprint from before it.
+func readSettled(full string, data []byte, fp string) ([]byte, string, error) {
+	for try := 0; try < settleTries; try++ {
+		time.Sleep(outsideWriteSettle)
+		now := statusFingerprint(full)
+		if now == fp {
+			if len(data) > 0 {
+				break
+			}
+			continue
+		}
+		fp = now
+		var err error
+		if data, err = os.ReadFile(full); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, "", err
+		}
+	}
+	return data, fp, nil
 }
 
 // onlyOwnWrites reports whether every reviewed file whose fingerprint moved

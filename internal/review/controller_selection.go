@@ -219,7 +219,15 @@ func (c *PrereviewController) SelectBlock(state PrereviewState, ctx *livetemplat
 // /End are the line span, so the existing SelectionEndMax gate renders the
 // composer under the range's last line — and adds the columns + snippet that
 // distinguish a kind=text comment from a whole-line one.
+//
+// The editor (#304) sends the same action with line ids in place of numbers
+// (fromId/toId), because its rows carry no line number. With no text it is a
+// comment on whole lines: the line of the caret. A "shortcut" slug fills the
+// box with that shortcut's text, as its chip does.
 func (c *PrereviewController) SelectText(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if ctx.GetString("fromId") != "" {
+		return c.selectInEditor(state, ctx)
+	}
 	fromLine := ctx.GetInt("fromLine")
 	toLine := ctx.GetInt("toLine")
 	if fromLine <= 0 || toLine < fromLine {
@@ -249,6 +257,41 @@ func (c *PrereviewController) SelectText(state PrereviewState, ctx *livetemplate
 	state.ReanchorCommentID = ""
 	state.ReplyingID = ""
 	state.ReplyDraft = ""
+	return state, nil
+}
+
+// selectInEditor is SelectText for the edit view. The editor sends its pending
+// edits before this action, so the ids and the text are the buffer's. A
+// one-line selection whose text is not the buffer's is refused: its columns
+// would mark other characters.
+func (c *PrereviewController) selectInEditor(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if !state.ShowEdit() {
+		return state, fmt.Errorf("selectText: the editor is not open")
+	}
+	from, to := state.editLineOf(ctx.GetString("fromId")), state.editLineOf(ctx.GetString("toId"))
+	if from == 0 || to < from {
+		return state, fmt.Errorf("selectText: the selected lines are not in the file anymore")
+	}
+	text := ctx.GetString("text")
+	fromCol, toCol := ctx.GetInt("fromCol"), ctx.GetInt("toCol")
+	if text != "" && from == to {
+		line := []rune(state.EditTexts[from-1])
+		if fromCol < 0 || toCol > len(line) || fromCol >= toCol || string(line[fromCol:toCol]) != text {
+			return state, fmt.Errorf("selectText: the selection is not the text of line %d", from)
+		}
+	}
+	state.ShowMoreShortcuts = false
+	state.SelectionAnchor, state.SelectionEnd, state.SelectionSide = from, to, "new"
+	state.SelectionFromCol, state.SelectionToCol, state.SelectionText, state.CommentMode = 0, 0, "", ""
+	if text != "" {
+		state.SelectionFromCol, state.SelectionToCol, state.SelectionText, state.CommentMode = fromCol, toCol, text, commentKindText
+	}
+	state.EditingCommentID, state.ReanchorCommentID, state.ReplyingID, state.ReplyDraft = "", "", "", ""
+	state.DraftBody = ""
+	state.EditEscArmed = false
+	if slug := ctx.GetString("shortcut"); slug != "" {
+		c.fillShortcut(&state, slug, "")
+	}
 	return state, nil
 }
 
