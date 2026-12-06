@@ -498,6 +498,10 @@ func (c *PrereviewController) SetURLHash(state PrereviewState, ctx *livetemplate
 	}
 
 	c.relocateSelected(&state)
+	// "path:edit" (#304): a link from the Library opens the file ready to type in.
+	if parsed.Edit && !state.Editing && state.SelectedFile == parsed.Path && state.editOffByKind() == "" && !state.AgentWorks {
+		c.setEditing(&state, true)
+	}
 	return state, nil
 }
 

@@ -130,3 +130,23 @@ func TestResolveRelativeLink(t *testing.T) {
 		})
 	}
 }
+
+// "path:edit" opens the file in Editing mode (#304). EditHash writes what
+// ParseHash reads, for a path with a space or a colon too.
+func TestParseHash_Edit(t *testing.T) {
+	for _, path := range []string{"house.yml", "checks/house style.yml", "skills/a/SKILL.md"} {
+		got := ParseHash(EditHash(path))
+		if got.Path != path || !got.Edit || got.FromLine != 0 || got.Anchor != "" {
+			t.Errorf("ParseHash(EditHash(%q)) = %+v", path, got)
+		}
+	}
+	if got := ParseHash("house.yml"); got.Edit {
+		t.Error("a plain path parsed as an edit link")
+	}
+	if got := ParseHash("house.yml:editor"); got.Edit {
+		t.Errorf("house.yml:editor parsed as an edit link: %+v", got)
+	}
+	if EditHash("") != "" {
+		t.Error("EditHash of no path is not empty")
+	}
+}

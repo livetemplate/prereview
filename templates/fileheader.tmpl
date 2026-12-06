@@ -29,10 +29,10 @@
     {{/* #304 Edit / Done: in the action group, not the view controls, so it
          shows in the file header on a phone too (the view controls move to the
          ⋯ menu there). Its title says why a file can't be edited. */}}
-    {{- /* #304 Open in editor: a plain link, so the editor starts on the device in
-           the reviewer's hand. It shows only when an editor is chosen in the
+    {{- /* #304 Edit in IDE: a plain link, so the IDE starts on the device in
+           the reviewer's hand. It shows only when an IDE is chosen in the
            Library; the line is the one the reviewer is on. */ -}}
-    {{with $.FileEditorURL}}<a role="button" class="outline file-head-open" href="{{.}}" title="Open this file in your editor, at this line" aria-label="Open in editor">{{template "iconOpenExternal"}}<span class="file-head-edit-label">Open in editor</span></a>{{end}}
+    {{with $.FileEditorURL}}<a role="button" class="outline file-head-open" href="{{.}}" title="Edit this file in your IDE, at this line" aria-label="Edit in IDE">{{template "iconOpenExternal"}}<span class="file-head-edit-label">Edit in IDE</span></a>{{end}}
     {{- /* While the agent works and the editor is not open, the button is a lock.
            Tapping it asks whether to pause the agent and edit now (askUnlock); a
            phone has no tooltip to explain a button that does nothing. */ -}}

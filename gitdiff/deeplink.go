@@ -35,6 +35,8 @@ type ParsedHash struct {
 	FromLine int
 	ToLine   int
 	Anchor   string
+	// Edit asks for the file in Editing mode ("path:edit", #304).
+	Edit bool
 }
 
 // ParseHash splits a URL hash (without leading "#") into its
@@ -64,7 +66,7 @@ func ParseHash(hash string) ParsedHash {
 			continue
 		}
 		rest := hash[i+1:]
-		if strings.HasPrefix(rest, "L") || strings.HasPrefix(rest, "h-") {
+		if strings.HasPrefix(rest, "L") || strings.HasPrefix(rest, "h-") || rest == editTarget {
 			pathEnd = i
 			break
 		}
@@ -85,6 +87,11 @@ func ParseHash(hash string) ParsedHash {
 
 	out := ParsedHash{Path: path}
 	if targetPart == "" {
+		return out
+	}
+
+	if targetPart == editTarget {
+		out.Edit = true
 		return out
 	}
 
@@ -113,6 +120,17 @@ func ParseHash(hash string) ParsedHash {
 		}
 	}
 	return out
+}
+
+// editTarget is the hash target that opens a file in Editing mode.
+const editTarget = "edit"
+
+// EditHash is the hash that opens path in Editing mode.
+func EditHash(path string) string {
+	if path == "" {
+		return ""
+	}
+	return encodePath(path) + ":" + editTarget
 }
 
 // FormatHash serialises path + line range + anchor back into a URL

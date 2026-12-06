@@ -256,6 +256,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	registerUsageRoute(mux)
 	if controller.LibraryDir != "" {
 		mux.HandleFunc("/_library-review", guardLibraryRoute(libraryReviewHandler(controller.LibraryDir)))
+		mux.HandleFunc("/_library-edit", guardLibraryRoute(libraryEditHandler(controller)))
 		mux.HandleFunc("/_library-export", guardLibraryRoute(libraryExportHandler(controller.LibraryDir)))
 		mux.HandleFunc("/_library-import", guardLibraryRoute(libraryImportHandler(controller.LibraryDir)))
 		mux.HandleFunc("/_library-skill-patch", guardLibraryRoute(librarySkillPatchHandler(controller.LibraryDir)))

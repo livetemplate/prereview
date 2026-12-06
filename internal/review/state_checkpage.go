@@ -86,6 +86,7 @@ type CheckRow struct {
 	Count                                   int    // findings (matching, under a search)
 	Expanded                                bool
 	RulePath                                string
+	EditURL                                 string // Edit in prereview's editor (#304), or ""
 	EditorURL                               template.URL
 	Detail                                  string // "built-in · existence · files *.md"
 	IsJudge                                 bool
@@ -554,6 +555,9 @@ func (s PrereviewState) checkRow(a *checkAgg, status string) CheckRow {
 	}
 	if row.RulePath != "" {
 		row.EditorURL = editorURL(s.Editor, s.EditorTemplate, s.EditorSSHHost, row.RulePath, 1)
+		if row.Source != checks.SourceLearned {
+			row.EditURL = libraryEditURL(LibEditCheck, row.ID, row.RulePath)
+		}
 	}
 	row.Detail = row.SourceLabel()
 	if r.Type != "" && r.Type != checks.SourceVale {
@@ -831,6 +835,9 @@ func (s PrereviewState) judgeRow(row *CheckRow, a *checkAgg) {
 	}
 	if row.RulePath != "" {
 		row.EditorURL = editorURL(s.Editor, s.EditorTemplate, s.EditorSSHHost, row.RulePath, 1)
+		if row.Source != checks.SourceLearned {
+			row.EditURL = libraryEditURL(LibEditCheck, row.ID, row.RulePath)
+		}
 	}
 	row.Errors = a.errs
 	row.Verdicts = a.verdicts
