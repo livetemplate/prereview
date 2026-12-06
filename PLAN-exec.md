@@ -54,13 +54,18 @@ CODE   3 comments → goal run 2 … CHECK ok
 CODE   approved; the reviewer allowed the commit
 COMMIT 3f9c2ab Retry a failed token refresh once
 PUSH   reviewed and approved: the pull request text, the commit and the change
+PR     https://github.com/acme/app/pull/431
+WATCH  2 comments (1 bot, 1 from a person) → fix, round 1   (milestone 4)
+CODE   approved; PUSH approved, 1 new commit
+WATCH  no open comments; the pull request is approved
 DONE   https://github.com/acme/app/pull/431
 ```
 
 ## Lifecycle
 
-Milestone 1 is all eleven stages. The reviewer acts at the four bold stages
-and at a pause.
+Milestone 1 is stages 1 to 11. Stage 12, the loop on the open pull request,
+is milestone 4 and is not built. The reviewer acts at the bold stages and at a
+pause.
 
 | # | Stage | Who | Notified |
 |---|---|---|---|
@@ -75,6 +80,7 @@ and at a pause.
 | 9 | Commit the approved work and write the pull request text | Agent | |
 | 10 | **Approve the last review**: the pull request text, each commit, and the change | Reviewer | Last review ready |
 | 11 | Push the branch and open the pull request | `exec` | Pull request open |
+| 12 | Fix review comments from bots and people; each round goes back through 7 to 11, until the pull request is approved or a limit of rounds is reached | Agent, reviewer | A reply or a decision is needed; the limit is reached |
 
 ```mermaid
 flowchart TD
@@ -97,12 +103,15 @@ flowchart TD
   J --> L{Reviewer reviews the commits and the pull request text}
   L -->|approved| I[exec pushes and opens the pull request]
   L -->|not approved| T[Run stops, nothing pushed]
+  I --> W{exec watches the pull request}
+  W -->|comments from a bot or a person| F
+  W -->|approved, or the round limit| Z[Run done]
   classDef agent fill:#268bd2,stroke:#268bd2,color:#fff
   classDef reviewer fill:#cb4b16,stroke:#cb4b16,color:#fff
   classDef tool fill:#586e75,stroke:#586e75,color:#fff
   class B,D,F,J agent
   class C,E,H,P,L reviewer
-  class A,G,I,X,S,T tool
+  class A,G,I,X,S,T,W,Z tool
 ```
 
 Blue is the agent, orange is the reviewer, grey is `exec`.
