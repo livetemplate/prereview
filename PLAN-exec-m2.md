@@ -69,7 +69,7 @@ flowchart LR
   because: today a review makes a new token at every launch (`newLaunchToken`), so every old link dies.
 - A small run server holds that address. It shows the timeline and passes you to the current stop's review, which it runs behind itself.
   alternative: one review server that switches between stores.
-  because: a review server binds one store for its life. *Shape to be confirmed by Phase 2's audit.*
+  because: a review server binds one store for its life. If Phase 2's audit shows this cannot work, it stops and comes back to the reviewer.
 - The page is a timeline: what happened, what is waiting for you, what comes next, and what your last answer did.
 
 ```text
