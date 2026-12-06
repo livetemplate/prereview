@@ -98,10 +98,10 @@ flowchart LR
 - A fix that only answers a bot is committed and pushed without a review. Everything else comes to the reviewer. A reply to a person is posted only after the reviewer approves it.
   alternative: review every push.
   because: decided by the user. It is the one exception to "nothing is pushed without approval".
-- A **bot** is a login on an allowlist in the run's settings, empty by default. `user.type == "Bot"` alone is not enough.
-  alternative: trust every account GitHub marks as a bot.
-  because: anyone can install a bot that comments on a public repository, and this is the door to an unreviewed push.
-- A listed bot's fix is pushed by itself when the goal is unchanged, its checks pass and no locked file changed. Its size and files are not limited. If one of the three fails, it comes to the reviewer.
+- A **bot** is any account GitHub marks as one (`user.type == "Bot"`).
+  alternative: only logins the reviewer lists.
+  because: decided by the user. Nothing to set up.
+- A bot's fix is pushed by itself when the goal is unchanged, its checks pass and no locked file changed. Its size and files are not limited. If one of the three fails, it comes to the reviewer.
   alternative: also limit it to the pull request's files, no test or CI edits, and 40 lines.
   because: decided by the user.
 - The run ends when the reviewer merges from the run page, or the pull request is merged or closed elsewhere. A GitHub approval is shown, not required.
@@ -114,7 +114,7 @@ flowchart LR
 ```mermaid
 flowchart TD
   W[exec watches the pull request] --> N{New comment or failed check}
-  N -->|bot on the list, small safe fix| F[Agent fixes] --> G[exec checks and pushes] --> W
+  N -->|from a bot, checks pass| F[Agent fixes] --> G[exec checks and pushes] --> W
   N -->|anything else| H[Agent drafts fix and reply] --> V{Reviewer approves}
   V -->|approved| S[exec pushes and posts] --> W
   W -->|reviewer merges| M[Merge, then remove worktree and branch]
@@ -181,7 +181,7 @@ flowchart TD
 - **Implementation:** `Forge` reads and replies, `exec watch`, the bot rule, the round limit.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestWatch_BotRule`: a changed goal, a failing check or a changed locked file stops the push; a login off the list is never auto-pushed
+  - [ ] `TestWatch_BotRule`: a changed goal, a failing check or a changed locked file stops the push; a comment from a person is never auto-pushed
   - [ ] `TestWatch_ReplyNeedsApproval`
   - [ ] `TestWatch_RoundLimit` and `TestWatch_ResumeReadsAgain`: no comment is handled twice
   - [ ] `TestE2E_ExecWatch` against a fake `gh`
@@ -200,7 +200,7 @@ flowchart TD
 ## Constraints
 
 - No commit or push without the reviewer's approval, except the bot rule above.
-- The unreviewed push keeps every other guard: checks, goal lock, no stray commit, no force push over commits `exec` did not make, address as first approved.
+- The unreviewed push for a bot keeps every other guard: checks, goal lock, no stray commit, no force push over commits `exec` did not make, address as first approved.
 - `exec` still calls no model. The reviewer's checkout is never touched.
 - The run server binds like a review does: loopback or the tailnet, never public.
 - A run started on milestone 1 can still be resumed or abandoned.
@@ -214,7 +214,6 @@ flowchart TD
 
 | Setting | Default |
 |---|---|
-| Bot allowlist | empty: every bot fix is reviewed until you add a login |
 | Rounds on a pull request | 5, then the run pauses and asks |
 | Poll interval | 2 minutes |
 | Quiet time before the run pauses and asks | 72 hours |
@@ -222,5 +221,5 @@ flowchart TD
 
 ## Risks
 
-- **Prompt injection through a comment.** Comment text reaches an agent that can edit and, for a listed bot, push any file. The bounds are the allowlist, the goal's checks and its locked files. Checks cannot see a weakened test or a changed CI workflow, so both can reach the remote unreviewed. A listed bot that quotes a stranger's text carries it in.
+- **Prompt injection through a comment.** Comment text reaches an agent that can edit and, for any bot, push any file. The bounds are the goal's checks and its locked files. Checks cannot see a weakened test or a changed CI workflow, so both can reach the remote unreviewed. A bot that quotes a stranger's text carries it in, and on a public repository anyone can write text for a bot to quote.
 - **A long-lived address is a long-lived token.** It dies with the run, and only listens on loopback or the tailnet.
