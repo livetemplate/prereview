@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/livetemplate/prereview/csv"
@@ -52,11 +53,12 @@ func SafeText(s string) bool { return safePath(s) }
 // storeCount is what a store holds: the reviewer's comments (requests to the
 // agent excluded), their thread replies and suggestion decisions, and the
 // agent's suggestions.
-type storeCount struct{ comments, replies, decisions, suggestions int }
+type storeCount struct{ comments, replies, decisions, suggestions, edits int }
 
-// signals is the reviewer signals: comments, replies and decisions. The agent's
-// suggestions aren't (its decisions on them are).
-func (c storeCount) signals() int { return c.comments + c.replies + c.decisions }
+// signals is the reviewer signals: comments, replies, decisions and rewrites.
+// The agent's suggestions aren't (its decisions on them are). A rewrite counts
+// as one, like a comment: the reviewer wrote the answer themselves.
+func (c storeCount) signals() int { return c.comments + c.replies + c.decisions + c.edits }
 
 func countStore(store string) storeCount {
 	var c storeCount
@@ -76,12 +78,22 @@ func countStore(store string) storeCount {
 	})
 	eachLine(filepath.Join(store, DecisionsFile), func([]byte) { c.decisions++ })
 	eachLine(filepath.Join(store, SuggestionsFile), func([]byte) { c.suggestions++ })
+	for _, r := range LoadEditRecords(store) {
+		if !r.NoRule { // a one-time fix is evidence of nothing
+			c.edits++
+		}
+	}
 	return c
 }
 
 // ReviewerSignals counts what the reviewer said in a store — the gate for
 // auto-extraction and the first-launch list's order.
 func ReviewerSignals(store string) int { return countStore(store).signals() }
+
+// MaxPromptEdits is how many of a store's newest edit records a learning job
+// reads: a long writing session makes hundreds, and the newest say most about
+// how the reviewer writes now.
+const MaxPromptEdits = 200
 
 // maxPromptLearnings caps the existing learnings an extraction request lists.
 const maxPromptLearnings = 60
@@ -105,6 +117,7 @@ func ExtractionPrompt(j Job, existing []Learning) string {
 		"- `comments.csv`: the reviewer's comments (`body`); the id is the `id` column. Skip rows whose `request` column is set: those are prereview's requests to you, not the reviewer.\n" +
 		"- `reviewer-replies.jsonl`: the reviewer's thread replies; the id is `<target_id>@<at>`. A target shaped `<quizID>:<questionID>` is a quiz question.\n" +
 		"- `suggestion-decisions.jsonl`: the reviewer's accept or reject (and note) on a suggested edit; the id is its `suggestion_id`. A suggestion with no decision is not a signal.\n" +
+		"- `reviewer-edits.jsonl`: text the reviewer rewrote in Editing mode, as `before` and `after`; the id is the `id` field. Read the newest " + strconv.Itoa(MaxPromptEdits) + " at most, and skip a record with `no_rule`. `before_by: \"agent\"` means the agent wrote the text the reviewer changed, so the lesson is about the agent's writing. Learn the pattern of a change (a shorter phrase, a plainer word), never its content: an edit that fixes a fact, a name or a number teaches nothing. A lesson from edits needs two or more edits with the same pattern, or one edit that agrees with a comment.\n" +
 		"\nContext, to see what the reviewer reacted to. Read it, but never cite it: it's the agent's text, not the reviewer's taste.\n" +
 		"- `agent-replies.jsonl`: the agent's thread replies (same `target_id` as the reviewer's).\n" +
 		"- `suggestions.jsonl`: the edits the agent suggested.\n" +

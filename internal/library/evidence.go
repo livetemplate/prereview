@@ -17,6 +17,9 @@ const (
 	EvidenceComment    = "comment"
 	EvidenceSuggestion = "suggestion"
 	EvidenceReply      = "reply"
+	// EvidenceEdit is a rewrite the reviewer made in Editing mode (#304 M4): an
+	// EditRecord, with its text before and after.
+	EvidenceEdit = "edit"
 )
 
 // Evidence is one real record a learning cites — a comment, a suggestion or a
@@ -30,6 +33,9 @@ type Evidence struct {
 	Line  int    `json:"line,omitempty"`
 	Quote string `json:"quote,omitempty"` // the signal's text, for the card
 	At    string `json:"at,omitempty"`    // when it was made (RFC 3339)
+	// Before and After are an edit's text on each side, for the diff on its card.
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
 }
 
 // Store layout: the review store's directory and sidecar names. The library
@@ -125,7 +131,27 @@ func Resolve(ref string) (Evidence, error) {
 	if _, _, ok := r.question(id); ok {
 		return refuse("that's the agent's quiz question, not a reviewer signal; cite the reviewer's reply on it")
 	}
-	return refuse("no comment, suggestion or reply with that id in " + abs)
+	// A record holds only lines the reviewer alone changed: the server writes
+	// none for a block the agent or another writer had a hand in.
+	for _, rec := range LoadEditRecords(abs) {
+		if rec.ID != id {
+			continue
+		}
+		if rec.NoRule {
+			return refuse("the reviewer said that edit was a one-time fix, so it is evidence of no rule")
+		}
+		return Evidence{Store: abs, ID: id, Kind: EvidenceEdit, File: rec.File, Line: rec.Line,
+			Quote: editQuote(rec), At: rec.At, Before: rec.Before, After: rec.After}, nil
+	}
+	return refuse("no comment, suggestion, reply or edit with that id in " + abs)
+}
+
+// editQuote is an edit as one line of text, for a place that shows no diff.
+func editQuote(r EditRecord) string {
+	if r.After == "" {
+		return "deleted: " + r.Before
+	}
+	return r.Before + " → " + r.After
 }
 
 // QuizThreadID is a question's identity for THREADS. Question ids are only unique
