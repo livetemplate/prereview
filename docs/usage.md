@@ -212,6 +212,10 @@ for the file; close the keyboard to get them back. A Markdown file gets more but
 The toolbar has the same four, plus heading, list, numbered list, task list and
 quote. A second tap takes the marks off.
 
+Because these buttons write Markdown marks such as `**` and `[]()`, a file that
+is not Markdown does not get them. A YAML rule or a source file shows **Undo**,
+**Redo** and **Comment** only. It is the same editor.
+
 ### Checks and suggestions while you write
 
 Checks run on your text 300 ms after you stop typing. With a check selected,
