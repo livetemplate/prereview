@@ -233,7 +233,7 @@ func TestExec_HeadlessStartsClaude(t *testing.T) {
 	dir := t.TempDir()
 	calls := filepath.Join(dir, "calls")
 	script := "#!/bin/sh\necho \"$*\" >> '" + calls + "'\n" +
-		`echo '{"result":"no parts","is_error":false,"num_turns":1,"total_cost_usd":0.01}'` + "\n"
+		`printf '%s\n' '{"result":"no parts","is_error":false,"num_turns":1,"total_cost_usd":0.01}'` + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

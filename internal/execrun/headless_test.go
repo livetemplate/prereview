@@ -242,7 +242,7 @@ func fakeClaude(t *testing.T, script string) (bin, calls string) {
 	return bin, calls
 }
 
-const claudeOK = `echo '{"result":"## Done when\n- it works","is_error":false,"subtype":"success","num_turns":2,"total_cost_usd":0.12}'`
+const claudeOK = `printf '%s\n' '{"result":"## Done when\n- it works","is_error":false,"subtype":"success","num_turns":2,"total_cost_usd":0.12}'`
 
 // TestAgentClaude_Args: a draft runs read-only; a build runs in auto with a
 // spend limit, the approved goal as the /goal condition and its instructions
@@ -332,7 +332,7 @@ func TestAgentClaude_Failures(t *testing.T) {
 	task := Task{Kind: TaskWork, Stage: StageCommit, Text: "x", Dir: t.TempDir(), RunDir: t.TempDir()}
 	var failed *AgentError
 
-	bin, _ := fakeClaude(t, `echo '{"is_error":true,"subtype":"error_max_budget_usd","num_turns":7}'; exit 1`)
+	bin, _ := fakeClaude(t, `printf '%s\n' '{"is_error":true,"subtype":"error_max_budget_usd","num_turns":7}'; exit 1`)
 	if err := (Claude{Bin: bin, Out: &out}).Do(context.Background(), task); !errors.As(err, &failed) || !strings.Contains(failed.Reason, "error_max_budget_usd") || !strings.Contains(failed.Reason, "7 turn(s)") {
 		t.Errorf("a failed run: %v", err)
 	}

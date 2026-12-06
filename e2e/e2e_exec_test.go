@@ -476,14 +476,14 @@ func TestE2E_ExecHeadless(t *testing.T) {
 	}
 	// The fake agent: what Claude Code would do for each kind of task.
 	calls := filepath.Join(tools, "claude-calls")
-	ok := `echo '{"result":"done","is_error":false,"subtype":"success","num_turns":1,"total_cost_usd":0.01}'`
+	ok := `printf '%s\n' '{"result":"done","is_error":false,"subtype":"success","num_turns":1,"total_cost_usd":0.01}'`
 	claude := `#!/bin/sh
 echo "$*" >> '` + calls + `'
 rundir=""; prev=""
 for a in "$@"; do [ "$prev" = "--add-dir" ] && rundir="$a"; prev="$a"; done
 case "$*" in
 *"--permission-mode plan"*)
-	echo '{"result":"## Done when\n- ` + "`test -f done.txt`" + ` exits 0.\n\n## Must stay true\n- ` + "`a.txt`" + ` stays as it is.","is_error":false,"num_turns":1,"total_cost_usd":0.01}' ;;
+	printf '%s\n' '{"result":"## Done when\n- ` + "`test -f done.txt`" + ` exits 0.\n\n## Must stay true\n- ` + "`a.txt`" + ` stays as it is.","is_error":false,"num_turns":1,"total_cost_usd":0.01}' ;;
 *"/goal #"*)
 	echo ok > done.txt
 	printf 'package login\n\nfunc Login() {}\n' > login.go
