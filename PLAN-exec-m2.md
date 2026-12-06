@@ -87,7 +87,7 @@ The run page at phone width, drawn with prereview's own styles ([HTML mockup](mo
 - A **bot** is any account GitHub marks as one (`user.type == "Bot"`).  
   alternative: only logins the reviewer lists.  
   because: decided by the user. Nothing to set up.
-- A bot's fix is pushed by itself when the goal is unchanged, its checks pass and no locked file changed. Its size and files are not limited. If one of the three fails, it comes to the reviewer.  
+- A bot's fix is pushed by itself when the goal is unchanged, its checks pass and no locked file changed. Its size and files are not limited, with one exception: a change to a CI workflow or a hook file comes to the reviewer. So does a fix where one of the three fails.  
   alternative: also limit it to the pull request's files, no test or CI edits, and 40 lines.  
   because: decided by the user.
 - The run ends when the reviewer merges from the run page, or the pull request is merged or closed elsewhere. A GitHub approval is shown, not required.  
@@ -167,7 +167,7 @@ flowchart TD
 - **Implementation:** `Forge` reads and replies, `exec watch`, the bot rule, the round limit.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestWatch_BotRule`: a changed goal, a failing check or a changed locked file stops the push; a comment from a person is never auto-pushed
+  - [ ] `TestWatch_BotRule`: a changed goal, a failing check or a changed locked file stops the push; a comment from a person is never auto-pushed, and neither is a CI or hook change
   - [ ] `TestWatch_ReplyNeedsApproval`
   - [ ] `TestWatch_RoundLimit` and `TestWatch_ResumeReadsAgain`: no comment is handled twice
   - [ ] `TestE2E_ExecWatch` against a fake `gh`
@@ -207,5 +207,5 @@ flowchart TD
 
 ## Risks
 
-- **Prompt injection through a comment.** Comment text reaches an agent that can edit and, for any bot, push any file. The bounds are the goal's checks and its locked files. Checks cannot see a weakened test or a changed CI workflow, so both can reach the remote unreviewed. A bot that quotes a stranger's text carries it in, and on a public repository anyone can write text for a bot to quote.
+- **Prompt injection through a comment.** Comment text reaches an agent that can edit and, for any bot, push any file. The bounds are the goal's checks and its locked files. Checks cannot see a weakened test, so one can reach the remote unreviewed. CI and hook files are excluded, because a pushed workflow can use the repository's secrets. A bot that quotes a stranger's text carries it in, and on a public repository anyone can write text for a bot to quote.
 - **A long-lived address is a long-lived token.** It dies with the run, and only listens on loopback or the tailnet.
