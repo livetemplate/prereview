@@ -288,3 +288,31 @@ func TestSkill_AcceptAppliedByPrereview(t *testing.T) {
 		}
 	}
 }
+
+// #304 M3: the skill gives the agent the five rules for a pause in the
+// reviewer's writing that asks for suggestions, and says what the event at the
+// end of the hold then carries.
+func TestSkill_ReviewerEditRules(t *testing.T) {
+	for path, wants := range map[string][]string{
+		"skill/SKILL.md": {
+			"`suggest:true`", "no `hold_ended`",
+			"1. Read each range and the five lines around it.",
+			"2. Send at most three suggestions per event, with `prereview suggest`.",
+			"3. Send none when the text is good.",
+			"4. Do not edit the file",
+			"5. Skip a range that already holds an open suggestion of yours.",
+			"only the lines that no earlier event named",
+		},
+		"skill/reference.md": {"`suggest:true`", "at most three", "do not edit the file", "The event records no version.", `"suggest":true}`},
+	} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s lacks %q", path, want)
+			}
+		}
+	}
+}

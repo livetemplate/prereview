@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -38,6 +39,10 @@ var (
 	// AgentIdle is how long the agent may show no sign of work, with a batch
 	// out, before the lock opens by itself.
 	AgentIdle = 60 * time.Second
+	// ReviewerEditQuiet is how long after the reviewer's last edit the agent is
+	// told which lines changed, so it can suggest while they still write (M3).
+	// PREREVIEW_REVIEWER_EDIT_QUIET overrides it.
+	ReviewerEditQuiet = 5 * time.Second
 )
 
 // turnState is the controller's turn-taking state. The zero value is idle.
@@ -46,8 +51,14 @@ type turnState struct {
 	turn  int
 	timer *time.Timer
 	// base is each file's content when the hold began, by path in the review:
-	// what the agent last knew. The ranges it is told at the end come from it.
+	// what the agent last knew.
 	base map[string][]byte
+	// told is each file's content as the agent was last told of it in this
+	// hold, at a pause. A file not in it was last told as base. The next event's
+	// ranges come from it, so no line is named twice.
+	told map[string][]byte
+	// quiet fires ReviewerEditQuiet after the reviewer's last edit.
+	quiet *time.Timer
 	// lockSeq is the stream seq of the batch the lock is for, and lockAt when
 	// it went out.
 	lockSeq int
@@ -106,7 +117,7 @@ func (c *PrereviewController) holdFor(files map[string]func() []byte, outsideAt 
 	}
 	started := t.turn != turnReviewerWrites
 	if started {
-		t.turn, t.base, t.outsideAt = turnReviewerWrites, map[string][]byte{}, time.Time{}
+		t.turn, t.base, t.told, t.outsideAt = turnReviewerWrites, map[string][]byte{}, map[string][]byte{}, time.Time{}
 	}
 	for file, before := range files {
 		if _, ok := t.base[file]; !ok {
@@ -121,6 +132,10 @@ func (c *PrereviewController) holdFor(files map[string]func() []byte, outsideAt 
 		t.timer.Stop()
 	}
 	t.timer = time.AfterFunc(EditHold, c.endHold)
+	if t.quiet != nil {
+		t.quiet.Stop()
+	}
+	t.quiet = time.AfterFunc(ReviewerEditQuiet, c.reviewerPaused)
 	t.mu.Unlock()
 	if started || noted {
 		c.broadcast("LLMStatusChanged") // the note shows in every tab
@@ -206,30 +221,89 @@ func (c *PrereviewController) endHold() {
 		t.mu.Unlock()
 		return
 	}
-	base := t.base
-	t.turn, t.base, t.outsideAt = turnIdle, nil, time.Time{}
-	if t.timer != nil {
-		t.timer.Stop()
-		t.timer = nil
-	}
-	t.mu.Unlock()
-
-	ranges := map[string][][2]int{}
-	var files []string
-	for file, before := range base {
-		after, _ := os.ReadFile(filepath.Join(c.RepoPath, filepath.FromSlash(file)))
-		if r := changedRanges(file, before, after); len(r) > 0 {
-			ranges[file] = r
-			files = append(files, file)
+	base, told := t.base, t.told
+	t.turn, t.base, t.told, t.outsideAt = turnIdle, nil, nil, time.Time{}
+	for _, timer := range []*time.Timer{t.timer, t.quiet} {
+		if timer != nil {
+			timer.Stop()
 		}
 	}
+	t.timer, t.quiet = nil, nil
+	t.mu.Unlock()
+
+	// Every file the reviewer changed in the hold is listed. The ranges are the
+	// lines no pause event named: those are in the agent's log already.
+	files, ranges := c.untoldRanges(base, told)
 	if c.mayEmitEvents() && len(files) > 0 {
-		if err := c.Emitter.EmitReviewerEdit(files, ranges, time.Now()); err != nil {
+		if err := c.Emitter.EmitReviewerEdit(files, ranges, true, false, time.Now()); err != nil {
 			slog.Warn("emit files_changed", "cause", FilesChangedReviewerEdit, "err", err)
 		}
 	}
 	c.scheduleEmit() // the held queue, after the event above
 	c.broadcast("LLMStatusChanged")
+}
+
+// untoldRanges compares each file of a hold with the disk. files are those that
+// differ from base, sorted; ranges are, per file, the lines that differ from
+// what the agent was last told (told, else base). after is the content read.
+func (c *PrereviewController) untoldRanges(base, told map[string][]byte) (files []string, ranges map[string][][2]int) {
+	ranges = map[string][][2]int{}
+	for file, before := range base {
+		after, _ := os.ReadFile(filepath.Join(c.RepoPath, filepath.FromSlash(file)))
+		if len(changedRanges(file, before, after)) == 0 {
+			continue
+		}
+		files = append(files, file)
+		last, ok := told[file]
+		if !ok {
+			last = before
+		}
+		if r := changedRanges(file, last, after); len(r) > 0 {
+			ranges[file] = r
+		}
+	}
+	slices.Sort(files)
+	if len(ranges) == 0 {
+		ranges = nil
+	}
+	return files, ranges
+}
+
+// reviewerPaused runs when the reviewer has not edited for ReviewerEditQuiet
+// and still holds the turn. The agent is told which lines changed since the
+// last such event, and whether the reviewer wants suggestions for them. The
+// hold stays: the agent may suggest, and gets no queue. No version is
+// recorded here; that comes with EditSettle, as before.
+func (c *PrereviewController) reviewerPaused() {
+	t := &c.turns
+	t.mu.Lock()
+	if t.turn != turnReviewerWrites {
+		t.mu.Unlock()
+		return
+	}
+	var files []string
+	ranges := map[string][][2]int{}
+	for file, before := range t.base {
+		last, ok := t.told[file]
+		if !ok {
+			last = before
+		}
+		after, _ := os.ReadFile(filepath.Join(c.RepoPath, filepath.FromSlash(file)))
+		if r := changedRanges(file, last, after); len(r) > 0 {
+			files = append(files, file)
+			ranges[file] = r
+			t.told[file] = after
+		}
+	}
+	t.mu.Unlock()
+	if len(files) == 0 || !c.mayEmitEvents() {
+		return
+	}
+	slices.Sort(files)
+	suggest := !loadUIPrefs(c.UIPrefsPath).SuggestOff && !c.isPaused()
+	if err := c.Emitter.EmitReviewerEdit(files, ranges, false, suggest, time.Now()); err != nil {
+		slog.Warn("emit files_changed", "cause", FilesChangedReviewerEdit, "err", err)
+	}
 }
 
 // claimBatch is called with a snapshot about to go out. It reports false when

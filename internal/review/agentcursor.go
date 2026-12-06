@@ -57,13 +57,14 @@ var (
 // Malformed values are ignored.
 func ApplyAgentTimingEnv() {
 	for env, knob := range map[string]*time.Duration{
-		"PREREVIEW_AGENT_HEARTBEAT":   &AgentCursorHeartbeat,
-		"PREREVIEW_AGENT_STALE":       &AgentCursorStale,
-		"PREREVIEW_AGENT_STALL_AFTER": &AgentStallAfter,
-		"PREREVIEW_EDIT_SETTLE":       &EditSettle,
-		"PREREVIEW_EDIT_HOLD":         &EditHold,
-		"PREREVIEW_AGENT_IDLE":        &AgentIdle,
-		"PREREVIEW_EDIT_CHECKS_QUIET": &EditChecksQuiet,
+		"PREREVIEW_AGENT_HEARTBEAT":     &AgentCursorHeartbeat,
+		"PREREVIEW_AGENT_STALE":         &AgentCursorStale,
+		"PREREVIEW_AGENT_STALL_AFTER":   &AgentStallAfter,
+		"PREREVIEW_EDIT_SETTLE":         &EditSettle,
+		"PREREVIEW_EDIT_HOLD":           &EditHold,
+		"PREREVIEW_AGENT_IDLE":          &AgentIdle,
+		"PREREVIEW_EDIT_CHECKS_QUIET":   &EditChecksQuiet,
+		"PREREVIEW_REVIEWER_EDIT_QUIET": &ReviewerEditQuiet,
 	} {
 		if d, err := time.ParseDuration(os.Getenv(env)); err == nil && d > 0 {
 			*knob = d

@@ -59,6 +59,10 @@ type UIPrefs struct {
 	Editor         string   `json:"editor,omitempty"`
 	EditorTemplate string   `json:"editor_template,omitempty"`
 	EditorSSHHost  string   `json:"editor_ssh_host,omitempty"`
+	// SuggestOff turns off "Suggest as I write" (#304 M3): the agent is then not
+	// asked for suggestions on the lines the reviewer just changed. Stored as
+	// "off" so the default, on, is the zero value.
+	SuggestOff bool `json:"suggest_off,omitempty"`
 	// TrustedVale lists repos (absolute paths) whose Vale config you let run.
 	TrustedVale []string `json:"trusted_vale,omitempty"`
 	// TrustedSiteRun maps a repo (absolute path) to the hash of the

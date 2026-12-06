@@ -117,6 +117,10 @@ type StreamEvent struct {
 	// reviewer changed while the agent waited, per file, as [from, to].
 	Ranges    map[string][][2]int `json:"ranges,omitempty"`
 	HoldEnded bool                `json:"hold_ended,omitempty"`
+	// Suggest comes with cause "reviewer_edit" while the reviewer still writes
+	// (#304 M3): they want suggestions for these ranges. Absent when "Suggest as
+	// I write" is off or the queue is paused; the ranges still say what is stale.
+	Suggest bool `json:"suggest,omitempty"`
 
 	// Approved is set on `end` when the reviewer chose Approve and end (#278): they
 	// approved the reviewed plan or change. A plain End session omits it, so that
@@ -476,10 +480,12 @@ func (e *EventStream) EmitFilesChanged(files []string, version int, cause string
 	return e.emit(StreamEvent{Event: "files_changed", Files: files, Version: version, Cause: cause, AgentWatching: agentWatching}, ts)
 }
 
-// EmitReviewerEdit tells the agent what the reviewer changed while it waited
-// (#304). It goes out as the hold ends, before the queue that was held.
-func (e *EventStream) EmitReviewerEdit(files []string, ranges map[string][][2]int, ts time.Time) error {
-	return e.emit(StreamEvent{Event: "files_changed", Files: files, Cause: FilesChangedReviewerEdit, Ranges: ranges, HoldEnded: true}, ts)
+// EmitReviewerEdit tells the agent what the reviewer changed (#304). It goes out
+// twice over: each time the reviewer pauses (suggest says whether they want
+// suggestions for the ranges), and as the hold ends, before the queue that was
+// held (holdEnded). ranges are the lines no earlier event of the hold named.
+func (e *EventStream) EmitReviewerEdit(files []string, ranges map[string][][2]int, holdEnded, suggest bool, ts time.Time) error {
+	return e.emit(StreamEvent{Event: "files_changed", Files: files, Cause: FilesChangedReviewerEdit, Ranges: ranges, HoldEnded: holdEnded, Suggest: suggest}, ts)
 }
 
 // EmitClash tells the agent that lines it (or another writer) wrote were

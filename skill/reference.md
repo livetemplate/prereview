@@ -239,10 +239,19 @@ Four event types:
   Two causes come from the reviewer editing the files: in Editing mode, or with
   a save from their own editor while your `watch` blocks. Both carry `ranges`,
   the changed lines per file as `[from, to]` pairs in the file as it is now.
+  - `reviewer_edit`, with no `hold_ended`: the reviewer paused and still has
+    the turn. `ranges` are the lines changed since the last such event. With
+    `suggest:true` they want suggestions for those lines. Read each range and
+    five lines around it. Send at most three with `prereview suggest`, and
+    none when the text is good. Skip a range that holds an open suggestion of
+    yours, and do not edit the file. `suggest` is absent when the reviewer
+    turned "Suggest as I write" off or paused the queue; the ranges still say
+    what is stale. The event records no version.
   - `reviewer_edit`, with `hold_ended:true`: the reviewer wrote and has now
     stopped. While they wrote, no snapshot was sent. This event comes first and
-    the held snapshot follows it. Read the ranges, then correct your plan for
-    every comment they touch.
+    the held snapshot follows it. It lists every file they changed; its
+    `ranges` are the lines no earlier event of the hold named. Read the ranges,
+    then correct your plan for every comment they touch.
   - `clash`: the reviewer was typing in lines that you (or another tool) had just
     written. The reviewer's text is in the file; the other text is on a card for
     them. Do not write those lines again.
@@ -293,8 +302,9 @@ interpret them.
    "proposed":"The API may return an error.","anchor_status":"ok"}
 ]}
 {"event":"files_changed","seq":2,"ts":"…","files":["docs/readme.md"],"version":3,"cause":"edit","agent_watching":true}
-{"event":"files_changed","seq":3,"ts":"…","files":["docs/readme.md"],"cause":"reviewer_edit","ranges":{"docs/readme.md":[[12,14],[40,40]]},"hold_ended":true}
-{"event":"end","seq":4,"ts":"…","approved":true}
+{"event":"files_changed","seq":3,"ts":"…","files":["docs/readme.md"],"cause":"reviewer_edit","ranges":{"docs/readme.md":[[7,7]]},"suggest":true}
+{"event":"files_changed","seq":4,"ts":"…","files":["docs/readme.md"],"cause":"reviewer_edit","ranges":{"docs/readme.md":[[12,14],[40,40]]},"hold_ended":true}
+{"event":"end","seq":5,"ts":"…","approved":true}
 ```
 
 `events.jsonl` is append-only and reset on each fresh launch. The CSV stays the
