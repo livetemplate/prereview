@@ -80,7 +80,7 @@ pause.
 | 9 | Commit the approved work and write the pull request text | Agent | |
 | 10 | **Approve the last review**: the pull request text, each commit, and the change | Reviewer | Last review ready |
 | 11 | Push the branch and open the pull request | `exec` | Pull request open |
-| 12 | Fix review comments from bots and people; each round goes back through 7 to 11, until the pull request is approved or a limit of rounds is reached | Agent, reviewer | A reply or a decision is needed; the limit is reached |
+| 12 | Fix review comments from bots and people. A reply to a person is posted only after the reviewer approves it. Each round goes back through 7 to 11, until the pull request is approved or a limit of rounds is reached | Agent, reviewer | A reply or a decision is needed; the limit is reached |
 
 ```mermaid
 flowchart TD
@@ -666,7 +666,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 | Q9 | Question | Order of the goal and the plan. | High | Decided 2026-12-06: the plan and its acceptance criteria are drafted first, then the goal, and both are reviewed on one page, goal on top. A goal line must still be true if the approach changed. The approval locks the goal, not the plan. Not built: milestone 2 |
 | Q10 | Question | Changing an approved goal. | High | Decided 2026-12-06: the goal can be changed, and changing it is a normal action, not a way out of a pause. The reviewer can change it at any stop, and the agent can propose a change, which takes effect only when the reviewer approves it. A change does not send the run back through stages it has passed, and checks run again against the new goal. This answers Q5. Not built: milestone 2 |
 | Q6 | Question | One run page with a timeline at a stable address, in place of a review on a new port at each stop. Do the goal, plan and code reviews stay separate sessions beside it? | High | Open: the reviewer wants to design it first. Milestone 2 |
-| Q7 | Question | After the pull request is open, the run watches it. It fixes what review bots ask for. It brings replies, and anything that needs judgment, to the reviewer in a prereview review. It repeats until the pull request is approved or a limit of rounds is reached. | High | Open: asked for by the reviewer on 2026-12-06; needs its own plan before it is built |
+| Q7 | Question | After the pull request is open, the run watches it. It fixes what review bots ask for. It brings replies, and anything that needs judgment, to the reviewer in a prereview review. It repeats until the pull request is approved or a limit of rounds is reached. Every reply to a person is reviewed before it is posted (decided 2026-12-06). | High | Open: asked for by the reviewer on 2026-12-06; needs its own plan before it is built |
 | Q4 | Question | The commands in an approved goal run unless the reviewer answers **Run nothing**. Should they need an explicit **Run them** instead? | Medium | Decided 2026-12-05: they run unless the reviewer says no. Approving the goal approves its commands, and the approval is bound to the exact text |
 | A6 | Assumption | `--append-system-prompt-file` and `--max-budget-usd` behave under `/goal` as they do for a plain prompt. | Medium | Holds: the goal run read a word given only in the system prompt file |
 | A3 | Assumption | `--permission-mode plan` lets the agent read the repository and return text under `-p`. | Medium | Holds; it also refuses to write, so the draft's reply is saved by `exec` |
