@@ -345,10 +345,11 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 }
 
 // strayCommits is what to tell the agent when a commit on the branch cannot be
-// pushed as the approved work, or "" when all can: a merge brings in history
-// from elsewhere, and a commit that touches a file outside the approved change
-// carries something the reviewer was never shown, even if a later commit
-// removes it.
+// pushed as the approved work, or "" when all can. A merge brings in history
+// from elsewhere. Every other commit must leave each file it touches exactly
+// as the approved work has it, content and mode, or deleted where the approved
+// work deletes it. So each commit is a part of what the reviewer saw, and the
+// history holds nothing else, not even something a later commit removes.
 func strayCommits(ctx context.Context, r *Run, commit string) (string, error) {
 	span := r.Base + ".." + commit
 	if merges, err := git(ctx, r.Worktree, "rev-list", "--merges", span); err != nil {
@@ -356,24 +357,51 @@ func strayCommits(ctx context.Context, r *Run, commit string) (string, error) {
 	} else if merges != "" {
 		return fmt.Sprintf("The branch %s holds a merge commit, which cannot be pushed as this run's work. Commit the approved work without one.", r.Branch), nil
 	}
-	approved, err := treeChanges(ctx, r, r.CodeApproved)
+	approved, err := rawChanges(ctx, r, r.Base, r.CodeApproved)
 	if err != nil {
 		return "", err
 	}
-	out, err := gitRaw(ctx, r.Worktree, nil, "log", "--format=", "--name-only", "--no-renames", "-z", span)
+	list, err := git(ctx, r.Worktree, "rev-list", span)
 	if err != nil {
 		return "", err
 	}
 	var stray []string
-	for _, p := range strings.FieldsFunc(string(out), func(c rune) bool { return c == 0 || c == '\n' }) {
-		if !slices.Contains(approved, p) && !slices.Contains(stray, p) {
-			stray = append(stray, p)
+	for _, c := range strings.Fields(list) {
+		changes, err := rawChanges(ctx, r, c+"^", c)
+		if err != nil {
+			return "", err
+		}
+		for path, state := range changes {
+			if approved[path] != state && !slices.Contains(stray, path) {
+				stray = append(stray, path)
+			}
 		}
 	}
 	if len(stray) > 0 {
-		return fmt.Sprintf("A commit on %s touches a file that is not in the work the reviewer approved: %s. Commit the approved work again without it, so that no commit holds it.", r.Branch, strings.Join(stray, ", ")), nil
+		slices.Sort(stray)
+		return fmt.Sprintf("A commit on %s holds something other than the work the reviewer approved, in: %s. Each commit must leave every file it touches exactly as it is now. Undo the commits and keep the files (`git reset --soft %s`), then commit again.", r.Branch, strings.Join(stray, ", "), r.Base), nil
 	}
 	return "", nil
+}
+
+// rawChanges is what differs from one tree to another: each changed path, with
+// the mode and the object the second tree holds there (zeros for a deletion).
+func rawChanges(ctx context.Context, r *Run, from, to string) (map[string]string, error) {
+	// -z: "<:old mode> <new mode> <old object> <new object> <status>" NUL path NUL.
+	out, err := gitRaw(ctx, r.Worktree, nil, "diff-tree", "-r", "--no-renames", "-z", from, to)
+	if err != nil {
+		return nil, err
+	}
+	changes := map[string]string{}
+	fields := strings.Split(string(out), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		meta := strings.Fields(fields[i])
+		if len(meta) != 5 {
+			return nil, fmt.Errorf("git diff-tree: unexpected line %q", fields[i])
+		}
+		changes[fields[i+1]] = meta[1] + " " + meta[3]
+	}
+	return changes, nil
 }
 
 // gitRaw is git's output as bytes, untrimmed: a file's content, or a list

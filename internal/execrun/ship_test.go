@@ -606,8 +606,23 @@ func TestOpenPR_PushesTheAgentsCommits(t *testing.T) {
 	os.Remove(filepath.Join(r.Worktree, "scratch.txt"))
 	commit(t, r, "remove the scratch file")
 	s.write(prFile, "Retry the login once\n")
-	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "not in the work the reviewer approved: scratch.txt") {
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "other than the work the reviewer approved, in: scratch.txt") {
 		t.Fatalf("a stray file in the history: stage %q err %v\n%s", r.Stage, err, out)
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("the branch was pushed: %q", pushed)
+	}
+
+	// An approved file that held other text in an earlier commit: not pushed either.
+	s, r, bare = toPR(t)
+	approvedText, _ := os.ReadFile(filepath.Join(r.Worktree, "login.go"))
+	work(t, r, "login.go", "package login\n\nconst key = \"never shown\"\n")
+	commit(t, r, "a first version")
+	work(t, r, "login.go", string(approvedText))
+	commit(t, r, "the approved version")
+	s.write(prFile, "Retry the login once\n")
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "in: login.go") {
+		t.Fatalf("other text in the history: stage %q err %v\n%s", r.Stage, err, out)
 	}
 	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
 		t.Errorf("the branch was pushed: %q", pushed)

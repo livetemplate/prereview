@@ -475,11 +475,10 @@ with what to fix. The stages so far:
    that changed after your approval, by the agent or by a commit hook, is not
    pushed: it goes back to the code review.
 
-   The agent's commits are pushed as they are. `exec` refuses a branch with a
-   merge commit, or with a commit that touches a file outside the change you
-   approved, so a file added and later removed does not reach the remote. It
-   does not read each earlier commit's content: an approved file can hold other
-   text in an earlier commit than the one you saw.
+   The agent's commits are pushed as they are. Each one must be a part of what
+   you approved: it leaves every file it touches exactly as you saw it. `exec`
+   refuses a branch with a merge commit, or with a commit that holds anything
+   else, even something a later commit removes.
 
 Your answer to that question is what sends the work: there is no further stop before the push.
 
