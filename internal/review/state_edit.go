@@ -31,6 +31,11 @@ type EditLine struct {
 	Composer bool
 	// Row is the key of the per-row maps, as in the diff view ("<n>-new").
 	Row string
+	// Change is the row's classes for its change against the base: "",
+	// " chg-add" or " chg-mod", then " chg-del-above" and " chg-del-below" for
+	// deleted lines next to it. One string, so a row whose change is the same
+	// sends nothing.
+	Change string
 }
 
 // EditLines lists the open file's lines for the edit view: the buffer's ids
@@ -81,6 +86,9 @@ func (s PrereviewState) EditLines() []EditLine {
 		}
 		out[i].ID, out[i].Num, out[i].HasCards, out[i].Composer = id, i+1, hasCards(i+1), i+1 == composerAt
 		out[i].Row = rowKeysFor(i+1, "new")[0]
+		if len(s.EditChanges) == len(out) {
+			out[i].Change = s.EditChanges[i].classes()
+		}
 	}
 	return out
 }

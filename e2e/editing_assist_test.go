@@ -7,6 +7,7 @@
 package e2e
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -192,5 +193,58 @@ func TestE2E_EditSuggestionArrivesClosed(t *testing.T) {
 	prefs, err := os.ReadFile(filepath.Join(filepath.Dir(s.repo), "prereview-ui-prefs.json"))
 	if err != nil || !strings.Contains(string(prefs), `"suggest_off":true`) {
 		t.Fatalf("the preference was not saved (%v): %s%s", err, prefs, s.diag())
+	}
+}
+
+// The gutter shows how each line differs from the base: a new line, a changed
+// line, and where lines were deleted.
+func TestE2E_EditChangeBars(t *testing.T) {
+	s := openEditor(t, 1200, 800)
+	// classes lists the change classes of each editor row, in order.
+	classes := func() []string {
+		t.Helper()
+		var out []string
+		s.run("read the rows", chromedp.Evaluate(`Array.from(document.querySelectorAll('.code.editing > .line-row')).map(r => Array.from(r.classList).filter(c => c.startsWith('chg-')).join(' '))`, &out))
+		return out
+	}
+	waitClasses := func(what string, ok func([]string) bool) []string {
+		t.Helper()
+		var got []string
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+			if got = classes(); ok(got) {
+				return got
+			}
+		}
+		t.Fatalf("%s: rows %q%s", what, got, s.diag())
+		return nil
+	}
+	start := classes()
+
+	s.run("change a line", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
+	waitClasses("an edited line is marked as changed", func(c []string) bool { return len(c) == len(start) && c[3] == "chg-mod" })
+
+	s.run("add a line", s.caret(0, len("package edited")), chromedp.KeyEvent("\r"), chromedp.KeyEvent("// new"))
+	got := waitClasses("a new line is marked as new", func(c []string) bool { return len(c) == len(start)+1 && c[1] == "chg-add" })
+	if got[4] != "chg-mod" {
+		t.Fatalf("the changed line lost its mark when a line came in above: %q%s", got, s.diag())
+	}
+
+	// Delete the last line of the file: a marker shows where it was.
+	last := len(got) - 1
+	var lastLen int
+	s.run("measure the last line", chromedp.Evaluate(`document.querySelectorAll('.code.editing > .line-row')[`+fmt.Sprint(last)+`].querySelector('.content').textContent.length`, &lastLen))
+	keys := []chromedp.Action{s.caret(last, lastLen)}
+	for i := 0; i <= lastLen; i++ {
+		keys = append(keys, chromedp.KeyEvent("\b"))
+	}
+	s.run("delete the last line", keys...)
+	waitClasses("a deleted line leaves a marker", func(c []string) bool {
+		return len(c) == last && strings.Contains(strings.Join(c, " "), "chg-del-")
+	})
+	// The bar is painted: the gutter of the new line has a shadow of its own.
+	var shadow string
+	s.run("read the bar", chromedp.Evaluate(`getComputedStyle(document.querySelector('.code.editing > .line-row.chg-add > .gutter')).boxShadow`, &shadow))
+	if shadow == "" || shadow == "none" {
+		t.Fatalf("a new line's gutter has no bar (box-shadow %q)%s", shadow, s.diag())
 	}
 }

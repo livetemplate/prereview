@@ -349,6 +349,9 @@ type PrereviewState struct {
 	// EditEscArmed is set by one Esc in Editing mode with nothing else to
 	// close; a second Esc then leaves the mode. An edit in between disarms it.
 	EditEscArmed bool `json:"-"`
+	// EditChanges is each editor line's change against the base, beside
+	// EditIDs; nil when it is not known (edit_changes.go).
+	EditChanges []lineChange `json:"-"`
 	// EditClosed lists the suggestions that arrived while this tab was in
 	// Editing mode and that the reviewer has not opened (#304 M3). Each shows as
 	// one line, so a card does not push the text being written. Leaving

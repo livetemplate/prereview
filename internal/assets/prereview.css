@@ -4538,6 +4538,14 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 .code.editing .line-row { display: flex; counter-increment: edit-line; }
 .code.editing .gutter::before { content: counter(edit-line); }
 .code.editing .content { caret-color: var(--accent); }
+/* Change bars: how a line differs from the base. They are painted on the
+   gutter, which is sticky and opaque and would cover a bar on the row. A new
+   line gets the colour of an added line, a changed one the accent. Deleted
+   lines are not rows here: a short red line marks where they were. */
+.code.editing .line-row.chg-add > .gutter { box-shadow: inset 3px 0 0 var(--pr-add); }
+.code.editing .line-row.chg-mod > .gutter { box-shadow: inset 3px 0 0 var(--accent); }
+.code.editing .line-row.chg-del-above > .gutter { border-top: 2px solid var(--pr-del); }
+.code.editing .line-row.chg-del-below > .gutter { border-bottom: 2px solid var(--pr-del); }
 /* A row with cards wraps: the cards take the full width under the line's text. */
 .code.editing .line-row { flex-wrap: wrap; }
 /* min-width: a flex item is never narrower than its widest child unless told

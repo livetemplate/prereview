@@ -204,7 +204,7 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 		// The editor counts its ops from zero for each file it opens.
 		state.editPath, state.EditAck = path, 0
 	}
-	state.EditIDs, state.EditTexts, state.EditOffReason = nil, nil, ""
+	state.EditIDs, state.EditTexts, state.EditChanges, state.EditOffReason = nil, nil, nil, ""
 	if !state.Editing || state.editOffByKind() != "" {
 		return
 	}
@@ -225,6 +225,7 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 	for i, l := range buf.Lines() {
 		state.EditIDs[i], state.EditTexts[i] = l.ID, l.Text
 	}
+	state.EditChanges = c.editChanges(state, buf.Bytes(), len(state.EditIDs))
 }
 
 // applyEdit runs ops on the buffer for full and writes it. It returns the
