@@ -44,7 +44,7 @@ DONE   merged; worktree and branch removed
   because: decided by the user. The pause loop cost 45 minutes.
 - The agent may propose a goal change and never make one. A proposal shows the old and new lines, and applies only when the reviewer approves it.
   alternative: the agent edits the goal and reports it.
-  because: an agent could then loosen the goal until its own work passes. *Assumed, not yet confirmed.*
+  because: an agent could then loosen the goal until its own work passes.
 
 ```mermaid
 flowchart LR
