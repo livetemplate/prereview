@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/livetemplate/prereview/csv"
 	"github.com/livetemplate/prereview/internal/library"
@@ -221,5 +222,24 @@ func TestEditRecord_DiskWriteIsTheReviewersOnlyWhenTheWatcherSaidSo(t *testing.T
 	recs := closedRecords(t, c)
 	if len(recs) != 1 || recs[0].After != "The second paragraph was rewritten." {
 		t.Fatalf("records: %+v, want the reviewer's save from their own editor", recs)
+	}
+}
+
+// An id names one record for good: evidence and answers cite it. Records closed
+// in the same millisecond must not share one, because the store folds records by
+// id and the second would replace the first. On CI that cost
+// TestLearnAsk_Limits one of its three records. The clock is held still here, so
+// every record is closed in the same millisecond.
+func TestEditRecord_IDsAreUniqueWithinOneMillisecond(t *testing.T) {
+	still := time.Now()
+	recordClock = func() time.Time { return still }
+	t.Cleanup(func() { recordClock = time.Now })
+	_, _, recs := askHarness(t, 3)
+	seen := map[string]bool{}
+	for _, r := range recs {
+		if seen[r.ID] {
+			t.Fatalf("id %s is on two records", r.ID)
+		}
+		seen[r.ID] = true
 	}
 }

@@ -166,6 +166,9 @@ type PrereviewController struct {
 	// editsSinceLearn counts the edit records written since a learning job was
 	// last queued for this review (learnFromSitting).
 	editsSinceLearn atomic.Int32
+	// editRecordSeq numbers the edit records this process writes, so two
+	// records closed in the same millisecond still have two ids.
+	editRecordSeq atomic.Int64
 	// reviewerSaves maps a path to the fingerprint of the state the watcher
 	// last took for the reviewer's save from their own editor (hold.go).
 	reviewerSaves map[string]string
