@@ -169,9 +169,13 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
 - **The code review** is an ordinary review of your work: answer each comment
   in the worktree and mark it done. The reviewer's approval counts only for
   what their page shows, so after your last edit tell them to refresh before
-  they approve.
-- **The pull request task** asks you to commit the approved work in the
-  worktree and to write the title and description. Change no file while you do:
+  they approve. Do not commit or push while you work: the review asks the
+  reviewer what may be done with the work, and nothing is committed or pushed
+  unless they choose it there. Point them to that question before they approve.
+- **The pull request task** comes only after the reviewer allowed the commit.
+  It asks you to commit the approved work in the worktree, with the
+  repository's commit hooks running, and to write the title and description
+  (only to commit, if that is all they allowed). Change no file while you do:
   a change sends the work back to the reviewer. prereview makes no commit. It
   checks that your last commit holds what the reviewer approved, pushes the
   branch, opens the pull request and prints `DONE` with its address: give that

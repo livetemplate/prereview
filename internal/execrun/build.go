@@ -30,6 +30,7 @@ const (
 	checkOutputTail = 4000
 
 	pausedQuestion   = "exec-paused-"
+	shipQuestion     = "exec-ship-"
 	giveInstructions = "Give instructions"
 	changeGoal       = "Change the goal"
 	abandonRun       = "Abandon the run"
@@ -59,7 +60,7 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 		// A request left over from an earlier round does not pause this one.
 		d.Store.takePauseRequest(r.ID)
 		// The agent is about to change the work: what was approved no longer stands.
-		r.CodeApproved = ""
+		r.CodeApproved, r.Ship = "", ""
 	}
 	if err := d.do(ctx, r, prompt("build", data)); err != nil {
 		return "", err
@@ -105,6 +106,12 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 	switch {
 	case len(failures) == 0:
 		r.SendBacks = 0
+		if unasked, err := unaskedCommit(ctx, r); err != nil {
+			return "", err
+		} else if unasked != "" {
+			r.Notes = []string{unasked}
+			return StageBuild, nil
+		}
 		if r.CodeApproved != "" {
 			// The reviewer approved this code and it still passes: on to the pull request.
 			return StageOpenPR, nil
@@ -239,11 +246,11 @@ func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
 			return "", err
 		}
 		// A new id for each pause: an answer to an earlier one must not rule on this.
-		var id [4]byte
-		if _, err := rand.Read(id[:]); err != nil {
+		id, err := randomID()
+		if err != nil {
 			return "", err
 		}
-		q := pausedQuestionFor(pausedQuestion+hex.EncodeToString(id[:]), anchor, r.PausedReason)
+		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason)
 		ask = &q
 	}
 	// Any end of the review will do: the answer, not an approval, decides.
@@ -272,6 +279,16 @@ func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
 		return StageBuild, nil
 	}
 	return "", &StopError{Reason: "The reviewer ended the review without saying what should happen to the paused run. Ask them. `prereview exec resume --agent " + r.ID + "` opens the review again."}
+}
+
+// randomID is a short random id for a question that must not share one with
+// any asked before it.
+func randomID() (string, error) {
+	var id [4]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(id[:]), nil
 }
 
 func pausedQuestionFor(id, file, reason string) review.QuestionSet {

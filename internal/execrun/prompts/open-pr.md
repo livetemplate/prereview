@@ -1,10 +1,12 @@
-The reviewer approved the work. Commit it and write the pull request's text.
+The reviewer approved the work and allowed it to be committed and pushed.
+Commit it and write the pull request's text.
 Change no file in the worktree: a change now would need their review again.
 
 Commit the work in {{.Dir}}, on the branch it is on: every changed file as it
-is now, in one commit or several. Leave out any .prereview folder; it is a
-review's store, not the work. If a commit hook changes a file, the work goes
-back to the reviewer.
+is now, in one commit or several, and nothing else. Leave out any .prereview
+folder; it is a review's store, not the work. Let the repository's commit
+hooks run: do not skip them. If a hook changes a file, the work goes back to
+the reviewer.
 
 Then write {{.Output}}. Its first line is the pull request's title. After a
 blank line comes the description: what changed and why, and how it was checked.

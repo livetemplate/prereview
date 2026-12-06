@@ -347,13 +347,31 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	); err != nil {
 		t.Fatalf("refresh to see the agent's change: %v%s", err, diag())
 	}
+	// Approving alone sends nothing. The review asks what may be done with the
+	// work, with no option chosen for them; the reviewer allows the commit and
+	// the push.
+	const shipCard = `[id^="qs-exec-ship-"]`
+	p.clickFile("done.txt")
+	var question string
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard, chromedp.ByQuery), chromedp.Text(shipCard, &question, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the commit-and-push question is not on the review: %v%s", err, diag())
+	}
+	for _, want := range []string{"Nothing is committed or pushed unless you choose it here", "Commit, push and open the pull request", "Commit only", "Neither yet"} {
+		if !strings.Contains(question, want) {
+			t.Errorf("the question has no %q: %q", want, question)
+		}
+	}
+	tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit and the push", diag)
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the answer was not sent: %v%s", err, diag())
+	}
 	if ended := e.end(p, "approveAndEnd", execrun.ReviewApproved, diag); ended.Files["login.go"] == "" {
 		t.Fatalf("the approval names no login.go: %v%s", ended.Files, diag())
 	}
 
 	// exec checks the approved work again and asks for the pull request's text.
 	out = e.exec("next", e.id)
-	if !strings.Contains(out, "CODE   approved") || !strings.Contains(out, "CHECK  test -f done.txt   ok") || !strings.Contains(out, "DO     open-pr") {
+	if !strings.Contains(out, "the reviewer allowed: commit, push and open the pull request") || !strings.Contains(out, "CHECK  test -f done.txt   ok") || !strings.Contains(out, "DO     open-pr") {
 		t.Fatalf("after the code approval:\n%s%s", out, diag())
 	}
 	// The agent commits the approved work and writes the text. exec commits nothing.

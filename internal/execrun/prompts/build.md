@@ -1,5 +1,6 @@
 Do the work, in the run's worktree: {{.Dir}}
-Change nothing in the repository's main checkout.
+Change nothing in the repository's main checkout. Do not commit or push: both
+need the reviewer's approval, and a later task asks for the commit.
 
 The goal the reviewer approved is in {{.GoalPath}}. Work until every "Done when"
 line holds and no "Must stay true" line is broken.{{if .PlanPath}} Follow the plan

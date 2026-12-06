@@ -22,7 +22,22 @@ import (
 // tree, and the same tree is what the pushed commit must hold. There is no second
 // look at the working files in between for a change to slip through.
 func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
-	out, err := d.review(ctx, r, d.workReview(r), nil, "code-review",
+	var ask *review.QuestionSet
+	if !(r.Handed && d.Next) {
+		anchor, err := anchorFile(ctx, r)
+		if err != nil {
+			return "", err
+		}
+		// A new id for each review: an answer given for earlier work must not
+		// send this work.
+		id, err := randomID()
+		if err != nil {
+			return "", err
+		}
+		q := shipQuestionFor(shipQuestion+id, anchor)
+		ask = &q
+	}
+	out, err := d.review(ctx, r, d.workReview(r), ask, "code-review",
 		map[string]string{"Dir": r.Worktree, "GoalPath": d.path(r, goalFile)})
 	if err != nil {
 		return "", err
@@ -51,9 +66,74 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 	if err := approved(r, out, "the work", work); err != nil {
 		return "", err
 	}
+	if unasked, err := unaskedCommit(ctx, r); err != nil {
+		return "", err
+	} else if unasked != "" {
+		r.Notes = []string{unasked}
+		return StageBuild, nil
+	}
+	// Approving the work does not send it. The reviewer says so in as many
+	// words, and no answer means nothing is committed or pushed.
+	picked, _, err := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case slices.Contains(picked, shipPush):
+		r.Ship = ShipPush
+	case slices.Contains(picked, shipCommit):
+		r.Ship = ShipCommit
+	default:
+		r.Ship = ""
+		return "", &StopError{Reason: "The reviewer approved the work but did not say it may be committed or pushed, so nothing was. The work is as it was in " + r.Worktree + ". `prereview exec resume --agent " + r.ID + "` opens the review again to ask."}
+	}
 	r.CodeApproved = tree
-	fmt.Fprintf(d.Out, "CODE   approved; %d file(s) changed\n", len(work))
+	fmt.Fprintf(d.Out, "CODE   approved; %d file(s) changed; the reviewer allowed: %s\n", len(work), strings.ToLower(picked[0]))
 	return StageCheck, nil
+}
+
+// What the reviewer may allow at the code review.
+const (
+	ShipPush   = "push"   // commit, push and open the pull request
+	ShipCommit = "commit" // commit, and stop
+
+	shipPush    = "Commit, push and open the pull request"
+	shipCommit  = "Commit only"
+	shipNothing = "Neither yet"
+)
+
+// shipQuestionFor asks the reviewer, on the work itself, what may be done with
+// it once they approve. No option is recommended and none is the default: a
+// commit and a push each need the reviewer to choose them.
+func shipQuestionFor(id, file string) review.QuestionSet {
+	return review.QuestionSet{
+		ID: id, File: file, Kind: review.QuestionKindFile, Side: "new",
+		Steps: []review.QuestionStep{{
+			ID: "ship", Header: "Commit and push",
+			Prompt: "When you approve this work, what may be done with it? Nothing is committed or pushed unless you choose it here.",
+			Options: []review.QuestionOption{
+				{Label: shipPush, Detail: "The agent commits the work as you approved it. prereview pushes the branch and opens the pull request."},
+				{Label: shipCommit, Detail: "The agent commits the work in the run's worktree. Nothing is pushed, and the run stops."},
+				{Label: shipNothing, Detail: "The work stays as it is, uncommitted, and the run stops."},
+			},
+		}},
+	}
+}
+
+// unaskedCommit is what to tell the agent when the branch holds a commit the
+// reviewer did not allow, or "" when it holds none. A commit needs the
+// reviewer's word, so the branch's last commit is either the one the run
+// started from or one made after the reviewer allowed it.
+func unaskedCommit(ctx context.Context, r *Run) (string, error) {
+	head, err := git(ctx, r.Worktree, "rev-parse", "HEAD")
+	if err != nil || head == r.Base || head == r.Committed {
+		return "", err
+	}
+	keep := r.Base
+	if r.Committed != "" {
+		keep = r.Committed
+	}
+	return fmt.Sprintf("You committed in %s without the reviewer's approval. Undo it and keep the files as they are: `git reset --soft %s`. Commit only when a task tells you to.", r.Worktree, keep), nil
 }
 
 // workReview is a review of the run's work: its worktree against the commit it
@@ -170,32 +250,45 @@ func pushRemote(ctx context.Context, r *Run) (string, error) {
 	return "origin", nil
 }
 
-// openPR pushes the approved work and opens the pull request. The agent writes
-// the text and commits the work; prereview makes no commit of its own. It
-// checks that the branch's last commit holds exactly the tree the reviewer
-// approved, then pushes that commit by its id, not by the branch's name, so
-// what was checked is what is sent.
+// openPR does what the reviewer allowed with the approved work. The agent
+// commits it; prereview makes no commit of its own. If the reviewer allowed
+// the push, prereview checks the branch, pushes it and opens the pull request
+// with the agent's text.
 //
-// The agent's commits are pushed as they are. Only the last one's tree was
-// approved: a file an earlier commit added and a later one removed is in the
-// pushed history without the reviewer having seen it. The commits are listed
-// when they are pushed.
+// The branch is pushed only when its last commit holds exactly the approved
+// tree, and no commit on it is a merge or touches a file outside the approved
+// change. The commit is pushed by its id, not by the branch's name, so what
+// was checked is what is sent.
 func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
-	text, err := d.draft(ctx, r, prFile, "open-pr")
+	backToReview := func(why string) (Stage, error) {
+		r.CodeApproved, r.Ship = "", ""
+		if why != "" {
+			r.Notes = []string{why + " It goes back to the reviewer as it is now."}
+		}
+		return StageCodeReview, nil
+	}
+	if r.Ship == "" {
+		// Nothing more is allowed: a commit-only run that is resumed asks again.
+		return backToReview("")
+	}
+	promptName := "open-pr"
+	if r.Ship == ShipCommit {
+		promptName = "commit"
+	}
+	text, err := d.draft(ctx, r, prFile, promptName)
 	if err != nil {
 		return "", err
 	}
 	title, body, _ := strings.Cut(text, "\n")
 	title, body = strings.TrimSpace(strings.TrimLeft(title, "# ")), strings.TrimSpace(body)
-	if title == "" {
+	if title == "" && r.Ship == ShipPush {
 		return again(r, "There is no pull request text at "+d.path(r, prFile)+": its first line is the title.")
 	}
 	if tree, err := workTree(ctx, d.path(r, "approval.index"), r); err != nil {
 		return "", err
 	} else if tree != r.CodeApproved {
 		// By the agent, or by a commit hook that rewrote files.
-		r.CodeApproved, r.Notes = "", []string{"The work changed after the reviewer approved it. It goes back to the reviewer as it is now."}
-		return StageCodeReview, nil
+		return backToReview("The work changed after the reviewer approved it.")
 	}
 	if head, err := git(ctx, r.Worktree, "symbolic-ref", "--quiet", "HEAD"); err != nil || head != "refs/heads/"+r.Branch {
 		return "", &StopError{Reason: fmt.Sprintf("The worktree %s is not on the run's branch %s. Switch it back, then run `prereview exec resume --agent %s`.", r.Worktree, r.Branch, r.ID)}
@@ -210,11 +303,24 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 		return again(r, fmt.Sprintf("The approved work is not all committed on %s. Commit it in %s, every changed file as it is now, and no %s folder: that is a review's store, not the work.", r.Branch, r.Worktree, library.StoreDir))
 	}
 	if _, err := git(ctx, r.Worktree, "merge-base", "--is-ancestor", r.Base, commit); err != nil {
-		return "", &StopError{Reason: fmt.Sprintf("The branch %s no longer starts from the commit the run started from (%s), so its commits cannot be pushed as this run's work. Put it back on that commit, then run `prereview exec resume --agent %s`.", r.Branch, r.Base, r.ID)}
+		return "", &StopError{Reason: fmt.Sprintf("The branch %s no longer starts from the commit the run started from (%s), so its commits cannot be taken as this run's work. Put it back on that commit, then run `prereview exec resume --agent %s`.", r.Branch, r.Base, r.ID)}
 	}
+	if problem, err := strayCommits(ctx, r, commit); err != nil {
+		return "", err
+	} else if problem != "" {
+		return again(r, problem)
+	}
+	r.Committed = commit
 	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.Base+".."+commit)
 	if err != nil {
 		return "", err
+	}
+	if r.Ship == ShipCommit {
+		r.Ship = ""
+		for _, line := range strings.Split(commits, "\n") {
+			fmt.Fprintf(d.Out, "COMMIT %s\n", line)
+		}
+		return "", &StopError{Reason: fmt.Sprintf("The approved work is committed on %s in %s and not pushed, as the reviewer chose. To push it, `prereview exec resume --agent %s` opens the review again to ask.", r.Branch, r.Worktree, r.ID)}
 	}
 	for _, line := range strings.Split(commits, "\n") {
 		fmt.Fprintf(d.Out, "PUSH   %s\n", line)
@@ -236,6 +342,38 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 	fmt.Fprintf(d.Out, "DONE   %s\n", url)
 	d.notify(ctx, r, "The pull request is open.", url, "")
 	return StageDone, nil
+}
+
+// strayCommits is what to tell the agent when a commit on the branch cannot be
+// pushed as the approved work, or "" when all can: a merge brings in history
+// from elsewhere, and a commit that touches a file outside the approved change
+// carries something the reviewer was never shown, even if a later commit
+// removes it.
+func strayCommits(ctx context.Context, r *Run, commit string) (string, error) {
+	span := r.Base + ".." + commit
+	if merges, err := git(ctx, r.Worktree, "rev-list", "--merges", span); err != nil {
+		return "", err
+	} else if merges != "" {
+		return fmt.Sprintf("The branch %s holds a merge commit, which cannot be pushed as this run's work. Commit the approved work without one.", r.Branch), nil
+	}
+	approved, err := treeChanges(ctx, r, r.CodeApproved)
+	if err != nil {
+		return "", err
+	}
+	out, err := gitRaw(ctx, r.Worktree, nil, "log", "--format=", "--name-only", "--no-renames", "-z", span)
+	if err != nil {
+		return "", err
+	}
+	var stray []string
+	for _, p := range strings.FieldsFunc(string(out), func(c rune) bool { return c == 0 || c == '\n' }) {
+		if !slices.Contains(approved, p) && !slices.Contains(stray, p) {
+			stray = append(stray, p)
+		}
+	}
+	if len(stray) > 0 {
+		return fmt.Sprintf("A commit on %s touches a file that is not in the work the reviewer approved: %s. Commit the approved work again without it, so that no commit holds it.", r.Branch, strings.Join(stray, ", ")), nil
+	}
+	return "", nil
 }
 
 // gitRaw is git's output as bytes, untrimmed: a file's content, or a list

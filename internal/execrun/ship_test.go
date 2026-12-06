@@ -49,21 +49,96 @@ func commit(t *testing.T, r *Run, subject string) {
 }
 
 // TestGate_CodeReviewUsesRecordedBase: the code review diffs against the
-// commit the run started from, so a commit by the agent does not empty it.
+// commit the run started from.
 func TestGate_CodeReviewUsesRecordedBase(t *testing.T) {
-	s, r := toBuild(t, buildGoal)
-	work(t, r, "done.txt", "ok\n")
-	execruntest.Git(t, r.Worktree, "add", "-A")
-	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "the agent committed")
-	if _, r, _ = s.call(true); r.Stage != StageCodeReview {
-		t.Fatalf("stage %q", r.Stage)
-	}
+	s, r := toCodeReview(t)
 	if base := s.reviews.bases[len(s.reviews.bases)-1]; base == "" || base != r.Base {
 		t.Errorf("code review base = %q, want the run's base %q", base, r.Base)
 	}
-	// The committed work still counts as the run's work.
-	if w, _ := workState(context.Background(), r); w["done.txt"] == "" {
-		t.Errorf("work after a commit = %v", w)
+}
+
+// A commit the reviewer did not allow does not reach them as a done thing: the
+// agent is told to undo it, before the review and after an approval.
+func TestGate_UnaskedCommitGoesBack(t *testing.T) {
+	s, r := toBuild(t, buildGoal)
+	work(t, r, "done.txt", "ok\n")
+	origin(t, r)
+	commit(t, r, "the agent committed unasked")
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageBuild || !strings.Contains(out, "without the reviewer's approval") || !strings.Contains(out, "git reset --soft "+r.Base) {
+		t.Fatalf("before the review: stage %q err %v\n%s", r.Stage, err, out)
+	}
+	execruntest.Git(t, r.Worktree, "reset", "-q", "--soft", r.Base)
+	if _, r, _ = s.call(true); r.Stage != StageCodeReview {
+		t.Fatalf("undone: stage %q", r.Stage)
+	}
+	// Committed while the review was open: the approval does not send it.
+	commit(t, r, "the agent committed during the review")
+	s.approve()
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageBuild || r.CodeApproved != "" || !strings.Contains(out, "without the reviewer's approval") {
+		t.Fatalf("during the review: stage %q err %v\n%s", r.Stage, err, out)
+	}
+}
+
+// Approving the work does not send it. With no answer, or "Neither yet",
+// nothing is committed or pushed and the run stops; the question has no
+// default. "Commit only" commits and stops; a resume asks again before a push.
+func TestGate_CommitAndPushNeedTheReviewersWord(t *testing.T) {
+	for _, answer := range [][]string{{}, {shipNothing}} {
+		s, r := toCodeReview(t)
+		bare := origin(t, r)
+		q := s.reviews.asked[len(s.reviews.asked)-1]
+		if !strings.HasPrefix(q.ID, shipQuestion) || q.Steps[0].Recommended != nil || len(q.Steps[0].Options) != 3 {
+			t.Fatalf("the code review's question = %+v", q)
+		}
+		s.reviews.picked = answer
+		s.approve()
+		var stop *StopError
+		_, r, err := s.call(true)
+		if !errors.As(err, &stop) || r.Stage != StageCodeReview || r.CodeApproved != "" || r.Ship != "" || !strings.Contains(stop.Reason, "did not say it may be committed or pushed") {
+			t.Fatalf("answer %v: stage %q err %v", answer, r.Stage, err)
+		}
+		if head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD"); head != r.Base {
+			t.Errorf("answer %v: a commit was made", answer)
+		}
+		if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+			t.Errorf("answer %v: the branch was pushed", answer)
+		}
+		// A resume opens the review again, with a new question.
+		if _, r, _ = s.call(false); r.AskedQuestion == q.ID || r.AskedQuestion == "" {
+			t.Errorf("answer %v: the question was not asked again: %q", answer, r.AskedQuestion)
+		}
+	}
+
+	s, r := toCodeReview(t)
+	bare := origin(t, r)
+	s.reviews.picked = []string{shipCommit}
+	s.approve()
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "DO     open-pr") || !strings.Contains(out, "not pushed") || strings.Contains(out, "pull request's text") {
+		t.Fatalf("commit only: stage %q err %v\n%s", r.Stage, err, out)
+	}
+	commit(t, r, "Retry the login once")
+	var stop *StopError
+	out, r, err = s.call(true)
+	if !errors.As(err, &stop) || !strings.Contains(stop.Reason, "committed on "+r.Branch) || !strings.Contains(stop.Reason, "not pushed") || !strings.Contains(out, "COMMIT ") || len(s.forge.prs) != 0 {
+		t.Fatalf("commit only, committed: stage %q err %v\n%s", r.Stage, err, out)
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("commit only: the branch was pushed")
+	}
+	// Resumed: the review opens again, and the push needs its own answer.
+	if out, r, err = s.call(false); !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || !strings.Contains(out, "DO     code-review") {
+		t.Fatalf("resume: stage %q err %v\n%s", r.Stage, err, out)
+	}
+	s.approve() // allows the push
+	s.call(true)
+	s.write(prFile, "Retry the login once\n")
+	if _, r, err = s.call(true); err != nil || r.Stage != StageDone || len(s.forge.prs) != 1 {
+		t.Fatalf("push after commit only: stage %q err %v", r.Stage, err)
+	}
+	if n := execruntest.Git(t, bare, "rev-list", "--count", r.Base+".."+r.Branch); n != "1" {
+		t.Errorf("%s commits pushed, want the one", n)
 	}
 }
 
@@ -504,23 +579,19 @@ func TestGate_Deletions(t *testing.T) {
 	}
 }
 
-// The agent's commits are pushed as they are, however many. Only the last
-// one's tree is what the reviewer approved: a file an earlier commit added and
-// a later one removed is in the pushed history. That is a known limit.
+// The agent's commits are pushed as they are, however many. A commit that
+// touches a file outside the approved change is not pushed, even when a later
+// commit removes the file: the history would carry what the reviewer never saw.
 func TestOpenPR_PushesTheAgentsCommits(t *testing.T) {
-	s, r := toCodeReview(t)
-	bare := origin(t, r)
-	work(t, r, "scratch.txt", "written, then removed\n")
-	commit(t, r, "the agent committed along the way")
-	os.Remove(filepath.Join(r.Worktree, "scratch.txt"))
-	commit(t, r, "the agent removed its scratch file")
+	s, r, bare := toPR(t)
+	execruntest.Git(t, r.Worktree, "add", "login.go")
+	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "Add the login")
+	commit(t, r, "Mark it done")
 	head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD")
-	s.approve()
-	s.call(true)
 	s.write(prFile, "Retry the login once\n")
 	out, r, err := s.call(true)
-	if err != nil || r.Stage != StageDone {
-		t.Fatalf("stage %q err %v", r.Stage, err)
+	if err != nil || r.Stage != StageDone || strings.Count(out, "PUSH   ") != 2 {
+		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
 	}
 	if pushed := execruntest.Git(t, bare, "rev-parse", r.Branch); pushed != head {
 		t.Errorf("pushed %s, want the agent's last commit %s", pushed, head)
@@ -528,11 +599,18 @@ func TestOpenPR_PushesTheAgentsCommits(t *testing.T) {
 	if n := execruntest.Git(t, bare, "rev-list", "--count", r.Base+".."+r.Branch); n != "2" {
 		t.Errorf("%s commits were pushed, want the agent's 2", n)
 	}
-	if strings.Count(out, "PUSH   ") != 2 {
-		t.Errorf("the pushed commits are not listed:\n%s", out)
+
+	s, r, bare = toPR(t)
+	work(t, r, "scratch.txt", "written, then removed\n")
+	commit(t, r, "everything, a scratch file too")
+	os.Remove(filepath.Join(r.Worktree, "scratch.txt"))
+	commit(t, r, "remove the scratch file")
+	s.write(prFile, "Retry the login once\n")
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "not in the work the reviewer approved: scratch.txt") {
+		t.Fatalf("a stray file in the history: stage %q err %v\n%s", r.Stage, err, out)
 	}
-	if files := execruntest.Git(t, bare, "ls-tree", "-r", "--name-only", r.Branch); strings.Contains(files, "scratch.txt") || !strings.Contains(files, "login.go") {
-		t.Errorf("pushed files:\n%s", files)
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("the branch was pushed: %q", pushed)
 	}
 }
 

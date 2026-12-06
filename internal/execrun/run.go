@@ -102,6 +102,13 @@ type Run struct {
 	// tree of the work, which holds every file's content and mode and every
 	// deletion. It is cleared when the agent works again.
 	CodeApproved string `json:"code_approved,omitempty"`
+	// Ship is what the reviewer said may be done with the approved work, at the
+	// code review: ShipPush, ShipCommit, or empty for nothing. Nothing is
+	// committed or pushed without it.
+	Ship string `json:"ship,omitempty"`
+	// Committed is the branch's last commit as it stood when the reviewer had
+	// allowed a commit. Any other commit on the branch was made unasked.
+	Committed string `json:"committed,omitempty"`
 	// PR is the pull request the run opened.
 	PR string `json:"pr,omitempty"`
 	// SendBacks counts the times in a row the checks failed and the work went

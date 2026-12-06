@@ -448,11 +448,24 @@ with what to fix. The stages so far:
    the worktree against the commit the run started from. The agent answers
    your comments there, as in any review. **Approve and end** approves the files
    as your page shows them: if the agent edited one after you last refreshed,
-   the approval does not count and the review opens again. `exec` then runs the
-   checks once more on what you approved. A failure goes back to the agent, and
-   the fixed work comes back to you.
-7. **Pull request.** The agent commits the approved work and writes the title
-   and description. `exec` makes no commit itself. It checks that the branch's
+   the approval does not count and the review opens again.
+
+   Approving does not commit or push anything. The review asks one question,
+   with no answer chosen for you: what may be done with the work once you
+   approve.
+   - **Commit, push and open the pull request**: the run goes on to step 7.
+   - **Commit only**: the agent commits in the run's worktree, and the run
+     stops. `prereview exec resume` opens the review again to ask about the push.
+   - **Neither yet**, or no answer: the work stays uncommitted and the run stops.
+
+   If you allowed a commit, `exec` first runs the checks once more on what you
+   approved. A failure goes back to the agent, and the fixed work comes back to
+   you.
+
+   The agent is told not to commit before you allow it. If it does, `exec`
+   sends it back to undo the commit before the work reaches you.
+7. **Pull request.** If you allowed it, the agent commits the approved work and
+   writes the title and description. `exec` makes no commit itself. It checks that the branch's
    last commit holds exactly what you approved, pushes the branch
    `exec/<run-id>`, and opens the pull request with the `gh` CLI. The branch
    goes to the repository's `remote.pushDefault`, else its only remote, else
@@ -462,11 +475,13 @@ with what to fix. The stages so far:
    that changed after your approval, by the agent or by a commit hook, is not
    pushed: it goes back to the code review.
 
-   The agent's commits are pushed as they are. Your approval covers the files
-   as the last commit leaves them, not each commit before it: a file one commit
-   added and a later one removed is in the pushed history.
+   The agent's commits are pushed as they are. `exec` refuses a branch with a
+   merge commit, or with a commit that touches a file outside the change you
+   approved, so a file added and later removed does not reach the remote. It
+   does not read each earlier commit's content: an approved file can hold other
+   text in an earlier commit than the one you saw.
 
-Approving the code is what sends it: there is no further stop before the push.
+Your answer to that question is what sends the work: there is no further stop before the push.
 
 ### Without `--agent`
 
