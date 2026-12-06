@@ -25,13 +25,13 @@ DONE   merged; worktree and branch removed
 
 ### The plan and the goal
 
-- The agent drafts the plan and its acceptance criteria first, then the goal. Both are one review, goal on top.
-  alternative: goal first, then plan, in two reviews (milestone 1).
+- The agent drafts the plan and its acceptance criteria first, then the goal. Both are one review, goal on top.\
+  alternative: goal first, then plan, in two reviews (milestone 1).\
   because: a goal written first has to guess how far to go. One review also removes a stop.
-- The approval locks the goal, not the plan. The agent may change the plan while it builds, and each change is a decision it asks at the code review.
-  alternative: lock both.
+- The approval locks the goal, not the plan. The agent may change the plan while it builds, and each change is a decision it asks at the code review.\
+  alternative: lock both.\
   because: in the real run the code left the plan in three places and the plan could not say so.
-- A goal has four parts: **Done when**, **Must stay true**, **Constraints**, **Stop and ask when**. Constraints hold the limits on the work: scope, and limits the task or the reviewer sets.
+- A goal has four parts: **Done when**, **Must stay true**, **Constraints**, **Stop and ask when**. Constraints hold the limits on the work: scope, and limits the task or the reviewer sets.\
   alternative: none considered.
 - Every goal obeys these rules, checked at the review by the reviewer and stated in the draft task:
   - It states the outcome and the behaviour to keep, never how the work is built.
@@ -39,15 +39,15 @@ DONE   merged; worktree and branch removed
   - A constraint comes from the task or the reviewer. The agent invents none.
   - A behaviour is kept by naming its test. A file is named only when it must not change.
   - At most 15 lines of its own.
-- The goal can be changed at any stop, from the run page. A change repeats no passed stage. The checks run again, and an earlier code approval no longer counts.
-  alternative: **Change the goal** only at a pause, which sends the run back through the plan (milestone 1).
+- The goal can be changed at any stop, from the run page. A change repeats no passed stage. The checks run again, and an earlier code approval no longer counts.\
+  alternative: **Change the goal** only at a pause, which sends the run back through the plan (milestone 1).\
   because: decided by the user. The pause loop cost 45 minutes.
-- The agent may propose a goal change and never make one. A proposal shows the old and new lines, and applies only when the reviewer approves it.
-  alternative: the agent edits the goal and reports it.
+- The agent may propose a goal change and never make one. A proposal shows the old and new lines, and applies only when the reviewer approves it.\
+  alternative: the agent edits the goal and reports it.\
   because: an agent could then loosen the goal until its own work passes.
 
 ```mermaid
-flowchart LR
+flowchart TD
   P[Agent drafts plan and goal] --> R{One review}
   R -->|approved| B[Build]
   B -->|agent proposes a goal change| C{Reviewer rules on the diff}
@@ -64,11 +64,11 @@ flowchart LR
 
 ### The run page
 
-- Each run has one address: a fixed port and token, kept in the run's folder for the run's life.
-  alternative: a new address at each stop (milestone 1).
+- Each run has one address: a fixed port and token, kept in the run's folder for the run's life.\
+  alternative: a new address at each stop (milestone 1).\
   because: today a review makes a new token at every launch (`newLaunchToken`), so every old link dies.
-- A small run server holds that address. It shows the timeline and passes you to the current stop's review, which it runs behind itself.
-  alternative: one review server that switches between stores.
+- A small run server holds that address. It shows the timeline and passes you to the current stop's review, which it runs behind itself.\
+  alternative: one review server that switches between stores.\
   because: a review server binds one store for its life. If Phase 2's audit shows this cannot work, it stops and comes back to the reviewer.
 - The page is a timeline: what happened, what is waiting for you, what comes next, and what your last answer did.
 
@@ -78,23 +78,23 @@ The run page at phone width, drawn with prereview's own styles ([HTML mockup](mo
 
 ### The pull request
 
-- After opening the pull request the run watches it: comments, review states and check runs.
-  alternative: end at the pull request (milestone 1).
+- After opening the pull request the run watches it: comments, review states and check runs.\
+  alternative: end at the pull request (milestone 1).\
   because: the bot's two real bugs, the unreviewed fix and the merge all happened outside the run.
-- A fix that only answers a bot is committed and pushed without a review. Everything else comes to the reviewer. A reply to a person is posted only after the reviewer approves it.
-  alternative: review every push.
+- A fix that only answers a bot is committed and pushed without a review. Everything else comes to the reviewer. A reply to a person is posted only after the reviewer approves it.\
+  alternative: review every push.\
   because: decided by the user. It is the one exception to "nothing is pushed without approval".
-- A **bot** is any account GitHub marks as one (`user.type == "Bot"`).
-  alternative: only logins the reviewer lists.
+- A **bot** is any account GitHub marks as one (`user.type == "Bot"`).\
+  alternative: only logins the reviewer lists.\
   because: decided by the user. Nothing to set up.
-- A bot's fix is pushed by itself when the goal is unchanged, its checks pass and no locked file changed. Its size and files are not limited. If one of the three fails, it comes to the reviewer.
-  alternative: also limit it to the pull request's files, no test or CI edits, and 40 lines.
+- A bot's fix is pushed by itself when the goal is unchanged, its checks pass and no locked file changed. Its size and files are not limited. If one of the three fails, it comes to the reviewer.\
+  alternative: also limit it to the pull request's files, no test or CI edits, and 40 lines.\
   because: decided by the user.
-- The run ends when the reviewer merges from the run page, or the pull request is merged or closed elsewhere. A GitHub approval is shown, not required.
-  alternative: end when GitHub shows an approval.
+- The run ends when the reviewer merges from the run page, or the pull request is merged or closed elsewhere. A GitHub approval is shown, not required.\
+  alternative: end when GitHub shows an approval.\
   because: an author cannot approve their own pull request, and the test pull request never showed a review decision.
-- In a session the agent runs `prereview exec watch <run>` in the background, which returns when there is something to do. Headless, `exec` waits itself. After a sleep or a restart, `exec resume` reads the pull request again.
-  alternative: a daemon that polls on its own.
+- In a session the agent runs `prereview exec watch <run>` in the background, which returns when there is something to do. Headless, `exec` waits itself. After a sleep or a restart, `exec resume` reads the pull request again.\
+  alternative: a daemon that polls on its own.\
   because: nothing needs to run while nobody can act.
 
 ```mermaid
