@@ -449,7 +449,9 @@ func TestE2E_QuestionPlacements(t *testing.T) {
 		runAgentVerb(t, p, "ask", `{"id":"qh","file":"region.html","from_line":4,"to_line":4,
 		 "steps":[{"id":"s","prompt":"ASK-HTML Keep the top section?","options":[{"label":"Yes"},{"label":"No"}]}]}`)
 		marker := `.preview-pins .area-overlay[data-id="MB-4-4"] .pin-btn`
-		waitJSDiag(t, p, `(() => { const b = document.querySelector('`+marker+`'); return !!b && b.textContent.trim() === '1'; })()`, "a marker counting the question", diag)
+		// A marker stays hidden until lvt-fx:preview-bridge has placed it over its
+		// block, and a tap on a hidden one lands on the preview behind it.
+		waitJSDiag(t, p, `(() => { const b = document.querySelector('`+marker+`'); return !!b && b.textContent.trim() === '1' && getComputedStyle(b).visibility === 'visible'; })()`, "a marker counting the question, placed over its block", diag)
 		tapCentred(t, p, marker, "tap the marker", diag)
 		waitJSDiag(t, p, `!!document.querySelector(".preview-card .question-card[data-key='question-qh'] button[name='pickQuestionOption']")`, "the question in the preview's card", diag)
 	})
