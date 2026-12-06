@@ -3,6 +3,7 @@ package review
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -336,5 +337,53 @@ func TestBuffer_TornOutsideWriteKeepsIDs(t *testing.T) {
 		if l.ID != want[i] {
 			t.Errorf("line %d has id %q, want %q: a save by another program renamed it", i+1, l.ID, want[i])
 		}
+	}
+}
+
+// A write by another program to a long file keeps the id of every line it did
+// not touch, wherever the change is. A diff holds only the changed lines and
+// three around them; Sync once took that for the whole file, failed on any
+// change further than three lines from the top, and the buffer was made anew
+// with new ids for every line.
+func TestBuffer_SyncKeepsIDsInALongFile(t *testing.T) {
+	var before []string
+	for i := 1; i <= 60; i++ {
+		before = append(before, fmt.Sprintf("line %d", i))
+	}
+	b, err := NewFileBuffer([]byte(strings.Join(before, "\n")+"\n"), "b1-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := func() []string {
+		out := make([]string, len(b.Lines()))
+		for i, l := range b.Lines() {
+			out[i] = l.ID
+		}
+		return out
+	}
+	was := ids()
+	after := append([]string(nil), before...)
+	after[29] = "line 30, changed"                                               // in place, mid file
+	after = append(after[:45], append([]string{"a new line"}, after[45:]...)...) // one line added further down
+	after = after[:len(after)-1]                                                 // and the last line dropped
+	if err := b.SyncBy("doc.md", []byte(strings.Join(after, "\n")+"\n"), byAgent); err != nil {
+		t.Fatalf("sync of a long file: %v", err)
+	}
+	if got := string(b.Bytes()); got != strings.Join(after, "\n")+"\n" {
+		t.Fatalf("the buffer does not hold the new content")
+	}
+	now := ids()
+	for i := 0; i < 45; i++ {
+		if now[i] != was[i] {
+			t.Fatalf("line %d has id %q, was %q", i+1, now[i], was[i])
+		}
+	}
+	for i := 46; i < 60; i++ { // shifted down by the added line
+		if now[i] != was[i-1] {
+			t.Fatalf("line %d has id %q, want the id of old line %d (%q)", i+1, now[i], i, was[i-1])
+		}
+	}
+	if l := b.Lines()[29]; l.By != byAgent || b.Lines()[28].By != "" || b.Lines()[45].By != byAgent {
+		t.Fatalf("who wrote the lines: changed line %q, its neighbour %q, the new line %q", l.By, b.Lines()[28].By, b.Lines()[45].By)
 	}
 }

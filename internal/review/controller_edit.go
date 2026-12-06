@@ -131,6 +131,21 @@ func (c *PrereviewController) dropOutdatedSuggestions(state *PrereviewState, fil
 	}
 }
 
+// diskWriter names who wrote the content now on disk that the buffer did not
+// write itself. While the agent has the turn it is the agent. While an agent
+// is blocked in watch it cannot be writing, so the writer is the reviewer, in
+// their own editor (noteOutsideEdit draws the same line). With no agent to
+// see, nobody can say.
+func (c *PrereviewController) diskWriter() string {
+	if c.agentHasTurn() {
+		return byAgent
+	}
+	if p := c.presence.Load(); p != nil && p.Attached {
+		return byReviewer
+	}
+	return byOther
+}
+
 // errAgentHasTurn refuses an edit that arrives while the editor is locked.
 var errAgentHasTurn = errors.New("the agent is working; the editor is locked until it is done")
 
@@ -146,7 +161,8 @@ func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 	state.Editing, state.EditEscArmed = on, false
 	state.EditClosed = nil // Reviewing mode shows every card open
 	if !on {
-		c.endHold() // Done gives the turn back at once
+		c.endHold()          // Done gives the turn back at once
+		c.closeEditWindows() // and the rewrites of this sitting are recorded
 	}
 	c.applyTurn(state)
 	c.syncEditing(state)
@@ -465,7 +481,7 @@ func (c *PrereviewController) bufferLocked(full string) (*FileBuffer, error) {
 	}
 	switch {
 	case buf != nil && buf.Hash() == hashBytes(data):
-	case buf != nil && buf.Sync(full, data) == nil:
+	case buf != nil && buf.SyncBy(full, data, c.diskWriter()) == nil:
 		// Another writer changed the file: its lines are in, and every line that
 		// is still there kept its id.
 	default:

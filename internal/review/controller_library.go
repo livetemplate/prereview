@@ -503,6 +503,15 @@ func (c *PrereviewController) maybeAutoLearn() {
 	}
 }
 
+// ToggleLearnFromEdits turns "Learn from my edits" on or off (a per-user pref).
+// Off, the server writes no record of the reviewer's rewrites; the records it
+// has stay (editrecord.go).
+func (c *PrereviewController) ToggleLearnFromEdits(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	state.LearnEditsOff = !state.LearnEditsOff
+	c.savePrefs(state)
+	return state, nil
+}
+
 // ToggleAutoLearn turns "Learn after each review" on or off (a per-user pref).
 func (c *PrereviewController) ToggleAutoLearn(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	state.AutoLearnOff = !state.AutoLearnOff

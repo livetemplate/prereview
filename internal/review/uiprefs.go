@@ -59,6 +59,10 @@ type UIPrefs struct {
 	Editor         string   `json:"editor,omitempty"`
 	EditorTemplate string   `json:"editor_template,omitempty"`
 	EditorSSHHost  string   `json:"editor_ssh_host,omitempty"`
+	// LearnEditsOff turns off "Learn from my edits" (#304 M4): the server then
+	// writes no record of the reviewer's rewrites. Stored as "off" so the
+	// default, on, is the zero value.
+	LearnEditsOff bool `json:"learn_edits_off,omitempty"`
 	// SuggestOff turns off "Suggest as I write" (#304 M3): the agent is then not
 	// asked for suggestions on the lines the reviewer just changed. Stored as
 	// "off" so the default, on, is the zero value.
@@ -170,6 +174,7 @@ func (c *PrereviewController) applyUIPrefs(state *PrereviewState) {
 	state.TrustedSiteRun = p.TrustedSiteRun
 	state.AutoLearnOff = p.AutoLearnOff
 	state.SuggestOff = p.SuggestOff
+	state.LearnEditsOff = p.LearnEditsOff
 	state.AutoAcceptOff = p.AutoAcceptOff
 	state.AgentPointersOff = p.AgentPointersOff
 }
@@ -200,6 +205,7 @@ func (c *PrereviewController) savePrefs(state PrereviewState) {
 		TrustedSiteRun: state.TrustedSiteRun,
 		AutoLearnOff:   state.AutoLearnOff,
 		SuggestOff:     state.SuggestOff,
+		LearnEditsOff:  state.LearnEditsOff,
 		AutoAcceptOff:  state.AutoAcceptOff,
 
 		AgentPointersOff: state.AgentPointersOff,

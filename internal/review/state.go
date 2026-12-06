@@ -367,6 +367,9 @@ type PrereviewState struct {
 	// SuggestOff mirrors the "Suggest as I write" preference (ui-prefs), stored
 	// as off so that on is the zero value.
 	SuggestOff bool `json:"suggest_off"`
+	// LearnEditsOff mirrors the "Learn from my edits" preference (ui-prefs),
+	// stored as off so that on is the zero value.
+	LearnEditsOff bool `json:"learn_edits_off"`
 	// EditWrites counts the writes prereview made into the open file for an
 	// accepted or reverted suggestion. The editor drops its undo steps when it
 	// changes: undo must not take back such a write (Revert on the card does).

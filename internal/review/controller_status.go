@@ -434,6 +434,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 				editsPending = false
 			case editsPending && cur.State != LLMStateWorking && now.Sub(lastEditAt) >= EditSettle:
 				c.checkpointVersions(VersionTriggerFileEdit, "", watchingAll)
+				c.closeEditWindows() // the reviewer's rewrites in this window, if any
 				editsPending = false
 			}
 			// The reviewer's own edits settle the same way. A window that also holds
@@ -443,6 +444,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 				ownPending = false // the open window's version covers these edits too
 			} else if ownPending && cur.State != LLMStateWorking && now.Sub(lastOwnAt) >= EditSettle {
 				c.checkpointVersions(VersionTriggerReviewerEdit, "", true)
+				c.closeEditWindows() // the edits settled: record the rewrites
 				ownPending, ownSettled = false, true
 			}
 			turnChanged := c.tickTurn(now, lastSignal, pres, statusWritten && cur.State == LLMStateDone, reviewedChanged && !reviewerOnly)

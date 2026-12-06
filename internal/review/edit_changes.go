@@ -21,14 +21,11 @@ func lineChanges(lines []gitdiff.DiffLine, n int) []string {
 	out := make([]string, n)
 	dels := 0 // deleted lines of the run not yet paired with an added one
 	seen := 0
-	for _, l := range lines {
+	for _, l := range wholeFileDiff(lines, 0, n) {
 		switch l.Kind {
 		case "del":
 			dels++
 			continue
-		case "add", "ctx":
-		default:
-			return nil // a folded diff: its rows are not the file's lines
 		}
 		if l.NewNum != seen+1 || l.NewNum > n {
 			return nil
