@@ -10,6 +10,9 @@ the reviewer.
 
 Then write {{.Output}}. Its first line is the pull request's title. After a
 blank line comes the description: what changed and why, and how it was checked.
+Write it as plain Markdown. Put any HTML tag in backticks, and write each link
+in place as `[text](address)`. A text with HTML or a link definition outside
+a code block is not taken. A page can hide those from the reviewer.
 The goal is in {{.GoalPath}} and the task in {{.InputPath}}.
 
 {{template "writing.md" .}}

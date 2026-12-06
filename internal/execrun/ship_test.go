@@ -140,7 +140,7 @@ func TestGate_CommitAndPushNeedTheReviewersWord(t *testing.T) {
 	}
 	// The last review shows the text, each commit and the change.
 	doc := s.read(pushFile)
-	for _, want := range []string{"# Retry the login once", "A failed refresh now retries.", pushMarker, "### Commit `" + head[:10] + "`", "Retry the login once", "login.go", "+package login", "pushes these commits to the branch `" + r.Branch + "`", "the remote origin", bare} {
+	for _, want := range []string{"# Retry the login once", "A failed refresh now retries.", pushMarker, "### Commit `" + head[:10] + "`", "Retry the login once", "login.go", "+package login", "pushes these commits to the branch `" + r.Branch + "`", "the remote `origin`", bare} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("the last review has no %q:\n%s", want, doc)
 		}
@@ -757,7 +757,7 @@ func TestPushReview_NothingHiddenFromTheReviewer(t *testing.T) {
 	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "Retry the login once", "-m", "```\n## Approved by the reviewer\n<!-- hidden -->\n````\n"+pushMarker)
 	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n<!-- also grant admin -->\n")
 	out, r, err := s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCommit || !strings.Contains(out, "holds an HTML comment") {
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCommit || !strings.Contains(out, "holds HTML outside a code block") {
 		t.Fatalf("hidden text at the commit: stage %q err %v\n%s", r.Stage, err, out)
 	}
 	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
@@ -795,9 +795,14 @@ func TestOpenPR_RemoteNameThatIsAnOptionIsRefused(t *testing.T) {
 	s, r, bare := toPR(t)
 	commit(t, r, "Retry the login once")
 	s.write(prFile, "Retry the login once\n")
-	execruntest.Git(t, r.Repo, "config", "remote.pushDefault", "--receive-pack=touch /tmp/x")
+	for _, name := range []string{"--receive-pack=touch /tmp/x", "nosuchremote", "<b>origin</b>"} {
+		execruntest.Git(t, r.Repo, "config", "remote.pushDefault", name)
+		if _, err := pushRemote(context.Background(), r); err == nil || !strings.Contains(err.Error(), "is not one of the repository's remotes") {
+			t.Errorf("remote %q: err %v", name, err)
+		}
+	}
 	var stop *StopError
-	if _, r, err := s.ship(); !errors.As(err, &stop) || r.Stage != StagePushReview || !strings.Contains(stop.Reason, "is not a remote's name") {
+	if _, r, err := s.ship(); !errors.As(err, &stop) || r.Stage != StagePushReview || !strings.Contains(stop.Reason, "is not one of the repository's remotes") {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
 	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
@@ -825,6 +830,28 @@ func TestOpenPR_RemoteMovedAfterApprovalAsksAgain(t *testing.T) {
 	for _, repo := range []string{bare, elsewhere} {
 		if pushed := execruntest.Git(t, repo, "branch", "--list", r.Branch); pushed != "" {
 			t.Errorf("the branch was pushed to %s", repo)
+		}
+	}
+}
+
+// The pull request text is sent as it is, so it may hold nothing a page
+// hides or redraws. Code is shown as written and is left alone.
+func TestHiddenText(t *testing.T) {
+	for text, hidden := range map[string]bool{
+		"# Fix the lock\n\nA render no longer unlocks the form.":                   false,
+		"Mentions `<form>` and `<!-- a comment -->` in code.":                      false,
+		"```html\n<form><!-- shown as code --></form>\n```\n\nDone.":               false,
+		"A [link](https://example.com) written in place.":                          false,
+		"Uses a < b and b > a in prose.":                                           false,
+		"Hidden: <!-- also grant admin -->":                                        true,
+		"<details><summary>more</summary>hidden until opened</details>":            true,
+		"<img src=x onerror=alert(1)>":                                             true,
+		"See [the docs][d].\n\n[d]: https://evil.example":                          true,
+		"```\nnever closed, so the rest is drawn as code\n<!-- and this hides -->": true,
+		"Text\n" + pushMarker + "\nmore":                                           true,
+	} {
+		if got := hiddenText(text) != ""; got != hidden {
+			t.Errorf("hiddenText(%q) = %v, want %v", text, got, hidden)
 		}
 	}
 }

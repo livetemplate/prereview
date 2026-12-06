@@ -71,14 +71,14 @@ Severity is how much the fault cost the reviewer. Status is one of: **Fixed** on
 | # | What happened | What we learned | Severity | Status |
 |---|---|---|---|---|
 | 6 | The agent built around the file it could not edit, and did not say the lock had shaped the design. | When the goal is in the way, the agent stops and says so. A workaround the reviewer has not seen is a decision made for them. | High | Told: `prompts/build.md` |
-| 7 | The agent settled design choices, and later judged a review finding fine to merge. | The agent notes each decision it makes in `decisions.md`, and asks each one as a question with options at the code review. | High | Told: `prompts/build.md`, `prompts/code-review.md`. Open headless (tracker Q4) |
+| 7 | The agent settled design choices, and later judged a review finding fine to merge. | The agent notes each decision it makes in `decisions.md`, and asks each one as a question with options at the code review. | High | Told: `prompts/build.md`, `prompts/code-review.md`. Open headless (tracker Q8) |
 | 8 | The agent's list is its own report. | `exec` should find what it can by itself: tests edited or deleted, suppressions added. | Medium | Open: milestone 2, the decisions brief |
 
 ### Seeing the run
 
 | # | What happened | What we learned | Severity | Status |
 |---|---|---|---|---|
-| 9 | The reviewer could not tell what had happened or what came next. | A run needs one page with a timeline of its stops, past and coming. | High | Open: to be designed (tracker Q2) |
+| 9 | The reviewer could not tell what had happened or what came next. | A run needs one page with a timeline of its stops, past and coming. | High | Open: to be designed (tracker Q6) |
 | 10 | Every stop opened on a new port. Old links died, and the reviewer had to ask for the new one. | A run needs one address that stays the same, so a refresh shows the current stop. | High | Open: with 9 |
 | 11 | The agent gave the link as link text, and a terminal shows only the text. | The address is shown in full on a line of its own. On the machine `exec` runs on, `exec` opens the browser. | Medium | Told for the address; Fixed for the browser (`--no-open` turns it off) |
 | 12 | A foreground `watch` held the session, so the reviewer's message waited up to ten minutes. | The agent runs each `watch` in the background and ends its turn. | High | Told: `prompts/review.md`. The agent did this unprompted later in the run |
@@ -87,7 +87,7 @@ Severity is how much the fault cost the reviewer. Status is one of: **Fixed** on
 
 | # | What happened | What we learned | Severity | Status |
 |---|---|---|---|---|
-| 13 | "Change the goal" at a pause sent the plan through its review again, with the work already done. | After a goal change, a run with an approved plan could go back to the stage it paused at. | Medium | Open: the reviewer decides (tracker Q1) |
+| 13 | "Change the goal" at a pause sent the plan through its review again, with the work already done. | After a goal change, a run with an approved plan could go back to the stage it paused at. | Medium | Open: the reviewer decides (tracker Q5) |
 | 14 | The answer to `exec`'s own question read "queued", as if the agent ignored it. | A question that `exec` reads for itself is not queue work. | Medium | Fixed: `NoWork` on a question set |
 | 15 | At a pause, picking an answer did nothing until the reviewer also ended the review. | The answer is the decision. It moves the run on by itself. | High | Fixed: the pause ends on the answer |
 | 16 | Nothing on the page said the answer had been taken. | `exec` says on the question's card what the answer did, and the page stays up to show it. | Medium | Fixed: `Reviews.Acknowledge` |
@@ -108,7 +108,7 @@ Severity is how much the fault cost the reviewer. Status is one of: **Fixed** on
 
 | # | What happened | What we learned | Severity | Status |
 |---|---|---|---|---|
-| 24 | The review bot found two real bugs after the run was `done`. | The run should watch the pull request, fix what bots ask for, bring replies and judgment calls to the reviewer, and repeat until approval or a limit of rounds. | High | Open: needs its own plan (tracker Q3) |
+| 24 | The review bot found two real bugs after the run was `done`. | The run should watch the pull request, fix what bots ask for, bring replies and judgment calls to the reviewer, and repeat until approval or a limit of rounds. | High | Open: needs its own plan (tracker Q7) |
 | 25 | The fix for those bugs was pushed straight to the branch, with no review. | "No push without the reviewer's approval" stops at `done` today. A run that watches the pull request must keep it. | High | Open: with 24 |
 | 26 | The merge and the release were done by hand in the session. The worktree and the branch were left behind. | Merge approval and cleanup belong to the run. | Medium | Open: milestone 3 |
 | 27 | The pull request text said 12 tests after a later commit made it 16. The squash commit carried the old text. | The text must follow the commits, which a run that stays on the pull request can do. | Low | Open: with 24 |
@@ -138,7 +138,7 @@ The "Told" rows are instructions to an agent. A test can confirm the task carrie
 
 | Tracker | Decision |
 |---|---|
-| Q1 | After "Change the goal" at a pause, skip the second plan review? |
-| Q2 | A run page with a timeline at one stable address. Do the goal, plan and code reviews stay separate sessions beside it? |
-| Q3 | The run watches the pull request. Which bot comments may be fixed without asking, and may such a fix be pushed without a review? |
-| Q4 | Headless, who asks the reviewer about the agent's decisions? |
+| Q5 | After "Change the goal" at a pause, skip the second plan review? |
+| Q6 | A run page with a timeline at one stable address. Do the goal, plan and code reviews stay separate sessions beside it? |
+| Q7 | The run watches the pull request. Which bot comments may be fixed without asking, and may such a fix be pushed without a review? |
+| Q8 | Headless, who asks the reviewer about the agent's decisions? |

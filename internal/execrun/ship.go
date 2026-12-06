@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -232,11 +233,32 @@ func pushRemote(ctx context.Context, r *Run) (string, error) {
 		return "", err
 	}
 	// The name comes from the repository's configuration, which the agent can
-	// write. One that git would read as an option is refused.
-	if strings.HasPrefix(name, "-") || strings.ContainsAny(name, " \t\n") {
-		return "", fmt.Errorf("the push remote %q is not a remote's name", name)
+	// write. It must be a remote the repository has, with a plain name: not
+	// one that git would read as an option, or that a page would draw as markup.
+	out, err := git(ctx, r.Worktree, "remote")
+	if err != nil {
+		return "", err
+	}
+	if !plainRemoteName.MatchString(name) || !slices.Contains(strings.Fields(out), name) {
+		return "", fmt.Errorf("the push remote %q is not one of the repository's remotes", name)
 	}
 	return name, nil
+}
+
+var plainRemoteName = regexp.MustCompile(`^[A-Za-z0-9._/][A-Za-z0-9._/-]*$`)
+
+// pushTarget is where the run's commits go: the remote's name and the address
+// git pushes to for it. The address is what the last review shows and what
+// the push is sent to, so the two cannot differ.
+func pushTarget(ctx context.Context, r *Run) (name, url string, err error) {
+	if name, err = pushRemote(ctx, r); err != nil {
+		return "", "", err
+	}
+	url, err = git(ctx, r.Worktree, "remote", "get-url", "--push", "--", name)
+	if err != nil || url == "" || strings.HasPrefix(url, "-") || strings.ContainsAny(url, "\n\r") {
+		return "", "", fmt.Errorf("the push remote %s has no usable address", name)
+	}
+	return name, url, nil
 }
 
 func pushRemoteName(ctx context.Context, r *Run) (string, error) {
@@ -366,12 +388,9 @@ func pushSummary(ctx context.Context, r *Run) (string, error) {
 	// Where the commits go is part of what the reviewer approves: the remote's
 	// name and its address. Both are checked again at the push, so a remote
 	// pointed elsewhere after the approval opens the review again.
-	where := "the remote, which is not set up yet"
-	if remote, err := pushRemote(ctx, r); err == nil {
-		where = "the remote " + remote
-		if url, err := git(ctx, r.Worktree, "remote", "get-url", "--push", "--", remote); err == nil && url != "" {
-			where += ":\n\n" + fenced("", url) + "\n"
-		}
+	where := "a remote that is not set up yet, so the push will fail."
+	if remote, url, err := pushTarget(ctx, r); err == nil {
+		where = "the remote `" + remote + "`, at this address:\n\n" + fenced("", url)
 	}
 	fmt.Fprintf(&b, "## To be pushed\n\nApprove and end pushes these commits to the branch `%s` and opens the pull request with the text above. Nothing is pushed if you end the review any other way. They go to %s\n\n", r.Branch, where)
 	// A commit's message is the agent's text. It is shown as it is, in a
@@ -422,14 +441,29 @@ func fenced(lang, text string) string {
 // reviewer's page does not show them, or "" when it holds none. The text is
 // sent to the pull request as it is, so the reviewer must see all of it.
 func hiddenText(text string) string {
-	switch {
-	case strings.Contains(text, "<!--"):
-		return "The pull request text holds an HTML comment (`<!--`), which a page does not show. Take it out: the reviewer approves only what they can see."
-	case strings.Contains(text, pushMarker):
+	if strings.Contains(text, pushMarker) {
 		return "The pull request text holds prereview's own marker line. Take it out."
+	}
+	// Code is shown as it is written, so it hides nothing: leave it out of
+	// the search. A fence the text never closes hides everything after it.
+	prose := codeSpan.ReplaceAllString(codeFence.ReplaceAllString(text, ""), "")
+	switch {
+	case strings.Contains(prose, "```") || strings.Contains(prose, "~~~"):
+		return "The pull request text opens a code block and does not close it."
+	case rawHTML.MatchString(prose):
+		return "The pull request text holds HTML outside a code block. A page can hide HTML, or draw it as something else, and the reviewer approves only what they can see. Write it as Markdown, or put the tag in backticks."
+	case linkDefinition.MatchString(prose):
+		return "The pull request text holds a link definition (a line like `[name]: address`), which a page does not show. Write the link in place: `[text](address)`."
 	}
 	return ""
 }
+
+var (
+	codeFence      = regexp.MustCompile("(?s)(```+|~~~+).*?\\n[ \\t]*(```+|~~~+)[ \\t]*(\\n|$)")
+	codeSpan       = regexp.MustCompile("`[^`\\n]*`")
+	rawHTML        = regexp.MustCompile(`<[A-Za-z/!?]`)
+	linkDefinition = regexp.MustCompile(`(?m)^ {0,3}\[[^\]\n]+\]:`)
+)
 
 // pushReview is the reviewer's last look: the pull request text and the
 // commits, in one file. Approving it pushes the branch and opens the pull
@@ -502,11 +536,13 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	for _, line := range strings.Split(commits, "\n") {
 		fmt.Fprintf(d.Out, "PUSH   %s\n", line)
 	}
-	remote, err := pushRemote(ctx, r)
+	// Sent to the address the review showed, not to the remote's name: the
+	// name's other settings are configuration the agent can write.
+	_, target, err := pushTarget(ctx, r)
 	if err == nil {
 		// Forced, to this run's own branch: after a failed attempt the agent may
 		// have amended a commit that an earlier push left there.
-		_, err = git(ctx, r.Worktree, "push", "--force", "--end-of-options", remote, commit+":refs/heads/"+r.Branch)
+		_, err = git(ctx, r.Worktree, "push", "--force", "--end-of-options", target, commit+":refs/heads/"+r.Branch)
 	}
 	if err != nil {
 		return "", &StopError{Reason: fmt.Sprintf("The work could not be pushed: %v. It is committed on %s in %s. Once pushing works, run `%s`.", err, r.Branch, r.Worktree, r.resume)}
