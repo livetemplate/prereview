@@ -1,0 +1,687 @@
+package execrun
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/text"
+	"os"
+	"os/exec"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/prereview/internal/review"
+)
+
+// codeReview stops the run at the reviewer's review of the work. The agent
+// works their comments in the review. Once they approve, the checks run once
+// more on what they approved, since the agent changed the work to answer them.
+//
+// The approval is tied to one snapshot of the work: its git tree. The tree is
+// taken first, the reviewer's approval is checked against the files in that
+// tree, and the same tree is what the pushed commit must hold. There is no second
+// look at the working files in between for a change to slip through.
+func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
+	var ask *review.QuestionSet
+	if !(r.Handed && d.Next) {
+		anchor, err := anchorFile(ctx, r)
+		if err != nil {
+			return "", err
+		}
+		// A new id for each review: an answer given for earlier work must not
+		// send this work.
+		id, err := randomID()
+		if err != nil {
+			return "", err
+		}
+		q := shipQuestionFor(shipQuestion+id, anchor)
+		ask = &q
+	}
+	out, err := d.review(ctx, r, d.workReview(r), ask, "code-review",
+		map[string]string{"Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile)},
+		map[string]string{"Where": r.Worktree, "Code": d.path(r, goalFile)}, false)
+	if err != nil {
+		return "", err
+	}
+	tree, err := workTree(ctx, d.path(r, "approval.index"), r)
+	if err != nil {
+		return "", err
+	}
+	// Every path the tree changes, and every path the reviewer was shown: a
+	// file made and approved, then removed, is among the second but not the first.
+	paths, err := treeChanges(ctx, r, tree)
+	if err != nil {
+		return "", err
+	}
+	for path := range out.Files {
+		if !slices.Contains(paths, path) {
+			paths = append(paths, path)
+		}
+	}
+	work := map[string]string{}
+	for _, path := range paths {
+		if work[path], err = treeState(ctx, r, tree, path); err != nil {
+			return "", err
+		}
+	}
+	if err := approved(r, out, "the work", work); err != nil {
+		return "", err
+	}
+	if unasked, err := unaskedCommit(ctx, r); err != nil {
+		return "", err
+	} else if unasked != "" {
+		r.Notes = []string{unasked}
+		return StageBuild, nil
+	}
+	// Approving the work does not send it. The reviewer says so in as many
+	// words, and no answer means nothing is committed.
+	picked, _, err := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains(picked, shipCommit) {
+		r.Ship = ""
+		return "", &StopError{Reason: "The reviewer approved the work but did not say it may be committed, so nothing was. The work is as it was in " + r.Worktree + ". `" + r.resume + "` opens the review again to ask."}
+	}
+	r.Ship, r.CodeApproved = ShipCommit, tree
+	fmt.Fprintf(d.Out, "CODE   approved; %d file(s) changed; the reviewer allowed the commit\n", len(work))
+	return StageCheck, nil
+}
+
+// What the reviewer may allow at the code review. The push is not among
+// them: it is decided at the last review, on the commits themselves.
+const (
+	ShipCommit = "commit"
+
+	shipCommit  = "Commit it"
+	shipNothing = "Not yet"
+)
+
+// shipQuestionFor asks the reviewer, on the work itself, whether it may be
+// committed once they approve. No option is recommended and none is the
+// default: a commit needs the reviewer to choose it.
+func shipQuestionFor(id, file string) review.QuestionSet {
+	return review.QuestionSet{
+		ID: id, File: file, Kind: review.QuestionKindFile, Side: "new", NoWork: true,
+		Steps: []review.QuestionStep{{
+			ID: "ship", Header: "Commit",
+			Prompt: "When you approve this work, may the agent commit it? Nothing is committed unless you choose it here. Nothing is pushed before you have seen the commits and the pull request text in a last review. Your pick takes effect when you choose Approve and end.",
+			Options: []review.QuestionOption{
+				{Label: shipCommit, Detail: "The agent commits the work as you approved it, in the run's worktree, and writes the pull request text. You review both before anything is pushed."},
+				{Label: shipNothing, Detail: "The work stays as it is, uncommitted, and the run stops."},
+			},
+		}},
+	}
+}
+
+// unaskedCommit is what to tell the agent when the branch holds a commit the
+// reviewer did not allow, or "" when it holds none. A commit needs the
+// reviewer's word, so the branch's last commit is either the one the run
+// started from or one made after the reviewer allowed it.
+func unaskedCommit(ctx context.Context, r *Run) (string, error) {
+	head, err := git(ctx, r.Worktree, "rev-parse", "HEAD")
+	if err != nil || head == r.Base || head == r.Committed {
+		return "", err
+	}
+	keep := r.Base
+	if r.Committed != "" {
+		keep = r.Committed
+	}
+	return fmt.Sprintf("You committed in %s without the reviewer's approval. Undo it and keep the files as they are: `git reset --soft %s`. Commit only when a task tells you to.", r.Worktree, keep), nil
+}
+
+// workReview is a review of the run's work: its worktree against the commit it
+// started from. The review's store is kept with the run, not in the worktree,
+// where it would be part of the work.
+func (d Deps) workReview(r *Run) OpenRequest {
+	return OpenRequest{Target: r.Worktree, Base: r.Base, Out: d.path(r, "work")}
+}
+
+// isStore reports whether rel is inside a review store. A store is never the
+// run's work, even when one was made in the worktree by hand.
+func isStore(rel string) bool {
+	return rel == library.StoreDir || strings.HasPrefix(rel, library.StoreDir+"/")
+}
+
+// changedFiles lists the files the run has added or changed since the commit
+// it started from, committed or not, review stores left out.
+func changedFiles(ctx context.Context, r *Run) ([]string, error) {
+	var files []string
+	for _, args := range [][]string{
+		// quotepath off: a name with non-ASCII characters comes back as it is,
+		// not quoted and escaped, so it can be opened.
+		{"-c", "core.quotepath=off", "diff", "--name-only", r.Base},
+		{"-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard"},
+	} {
+		out, err := git(ctx, r.Worktree, args...)
+		if err != nil {
+			return nil, err
+		}
+		for _, rel := range strings.Split(out, "\n") {
+			if rel != "" && !isStore(rel) {
+				files = append(files, rel)
+			}
+		}
+	}
+	return files, nil
+}
+
+// workTree is the git tree of the run's work as a commit of it would record
+// it, review stores left out: every file's content and mode, every link, and
+// by their absence every deletion. It is computed in an index of its own, so
+// neither the worktree's index nor its files are touched.
+func workTree(ctx context.Context, index string, r *Run) (string, error) {
+	_ = os.Remove(index)
+	defer os.Remove(index)
+	env := []string{"GIT_INDEX_FILE=" + index}
+	if _, err := gitEnv(ctx, r.Worktree, env, "add", "-A", "--", ".", ":(exclude)"+library.StoreDir); err != nil {
+		return "", err
+	}
+	return gitEnv(ctx, r.Worktree, env, "write-tree")
+}
+
+// treeChanges lists the paths that differ between the commit the run started
+// from and tree.
+func treeChanges(ctx context.Context, r *Run, tree string) ([]string, error) {
+	// -z: names come back as they are, separated by NUL, whatever they contain.
+	out, err := gitRaw(ctx, r.Worktree, nil, "diff-tree", "-r", "--no-renames", "--name-only", "-z", r.Base, tree)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, p := range strings.Split(string(out), "\x00") {
+		if p != "" {
+			paths = append(paths, p)
+		}
+	}
+	return paths, nil
+}
+
+// treeState is what tree holds at path, in the form a review records a file:
+// the SHA-256 of a regular file's content, or review.ApprovedDeleted when the
+// tree has nothing there. A link, a submodule or a folder gets a state no
+// review records: a review reads through a link and would vouch for the text
+// behind it, which is not what would be committed, so such a path is never
+// taken as approved.
+func treeState(ctx context.Context, r *Run, tree, path string) (string, error) {
+	out, err := gitRaw(ctx, r.Worktree, nil, "ls-tree", "-z", tree, "--", path)
+	if err != nil {
+		return "", err
+	}
+	entry, _, _ := strings.Cut(string(out), "\x00")
+	if entry == "" {
+		return review.ApprovedDeleted, nil
+	}
+	meta, _, _ := strings.Cut(entry, "\t") // "<mode> <type> <object>"
+	fields := strings.Fields(meta)
+	if len(fields) != 3 || fields[1] != "blob" || (fields[0] != "100644" && fields[0] != "100755") {
+		return "not a regular file", nil
+	}
+	content, err := gitRaw(ctx, r.Worktree, nil, "cat-file", "blob", fields[2])
+	if err != nil {
+		return "", err
+	}
+	return hashBytes(content), nil
+}
+
+// pushRemote is the remote the run's branch is pushed to: the repository's
+// push default, else its only remote, else "origin".
+func pushRemote(ctx context.Context, r *Run) (string, error) {
+	name, err := pushRemoteName(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	// The name comes from the repository's configuration, which the agent can
+	// write. It must be a remote the repository has, with a plain name: not
+	// one that git would read as an option, or that a page would draw as markup.
+	out, err := git(ctx, r.Worktree, "remote")
+	if err != nil {
+		return "", err
+	}
+	if !plainRemoteName.MatchString(name) || !slices.Contains(strings.Fields(out), name) {
+		return "", fmt.Errorf("the push remote %q is not one of the repository's remotes", name)
+	}
+	return name, nil
+}
+
+var plainRemoteName = regexp.MustCompile(`^[A-Za-z0-9._/][A-Za-z0-9._/-]*$`)
+
+// pushTarget is where the run's commits go: the remote's name and the address
+// git pushes to for it. The address is what the last review shows and what
+// the push is sent to, so the two cannot differ.
+func pushTarget(ctx context.Context, r *Run) (name, url string, err error) {
+	if name, err = pushRemote(ctx, r); err != nil {
+		return "", "", err
+	}
+	url, err = git(ctx, r.Worktree, "remote", "get-url", "--push", "--", name)
+	if err != nil || url == "" || strings.HasPrefix(url, "-") || strings.ContainsAny(url, "\n\r") {
+		return "", "", fmt.Errorf("the push remote %s has no usable address", name)
+	}
+	// A transport helper ("ext::…") runs a program; and git rewrites an address
+	// it is given by its url.*.insteadOf settings, which would send the push
+	// somewhere the review did not show.
+	if !plainTransport(url) {
+		return "", "", fmt.Errorf("the push remote %s has no usable address", name)
+	}
+	if prefix, err := rewritePrefix(ctx, r, url); err != nil {
+		return "", "", err
+	} else if prefix != "" {
+		return "", "", fmt.Errorf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so where the push goes cannot be shown", url, prefix)
+	}
+	return name, url, nil
+}
+
+// plainTransport reports whether git sends to url itself: over https, http,
+// ssh or git, to an scp-style "host:path", or to a path on this machine. Any
+// other form names a helper program ("ext::…", "name://…") to run.
+func plainTransport(url string) bool {
+	if transportHelper.MatchString(url) {
+		return false
+	}
+	scheme, _, hasScheme := strings.Cut(url, "://")
+	return !hasScheme || slices.Contains([]string{"https", "http", "ssh", "git", "file"}, scheme)
+}
+
+var transportHelper = regexp.MustCompile(`^[A-Za-z0-9+.-]+::`)
+
+// rewritePrefix returns the url.*.insteadOf or pushInsteadOf value that git
+// would apply to url, or "" when none would.
+func rewritePrefix(ctx context.Context, r *Run, url string) (string, error) {
+	out, err := gitRaw(ctx, r.Worktree, nil, "config", "-z", "--list")
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range strings.Split(string(out), "\x00") {
+		key, value, _ := strings.Cut(entry, "\n")
+		if strings.HasPrefix(key, "url.") && (strings.HasSuffix(key, ".insteadof") || strings.HasSuffix(key, ".pushinsteadof")) &&
+			value != "" && strings.HasPrefix(url, value) {
+			return value, nil
+		}
+	}
+	return "", nil
+}
+
+func pushRemoteName(ctx context.Context, r *Run) (string, error) {
+	if def, err := git(ctx, r.Worktree, "config", "--get", "remote.pushDefault"); err == nil && def != "" {
+		return def, nil
+	}
+	out, err := git(ctx, r.Worktree, "remote")
+	if err != nil {
+		return "", err
+	}
+	remotes := strings.Fields(out)
+	switch {
+	case len(remotes) == 0:
+		return "", errors.New("the repository has no remote")
+	case len(remotes) == 1 || !slices.Contains(remotes, "origin"):
+		return remotes[0], nil
+	}
+	return "origin", nil
+}
+
+// openPR has the agent commit the approved work and write the pull request
+// text; prereview makes no commit of its own. It pushes nothing: the commits
+// and the text go to the reviewer's last review first.
+//
+// The commits are taken only when the last one holds exactly the approved
+// tree, and none is a merge or touches a file outside the approved change.
+func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
+	if r.Ship == "" {
+		// A commit was not allowed: the code review asks again.
+		return d.backToCodeReview(r, "")
+	}
+	text, err := d.draft(ctx, r, prFile, "commit", TaskWork)
+	if err != nil {
+		return "", err
+	}
+	if title, _, _ := strings.Cut(text, "\n"); strings.TrimSpace(strings.TrimLeft(title, "# ")) == "" {
+		return again(r, "There is no pull request text at "+d.path(r, prFile)+": its first line is the title.")
+	}
+	if problem := hiddenText(text); problem != "" {
+		return again(r, problem)
+	}
+	commit, next, err := d.approvedCommit(ctx, r)
+	if commit == "" {
+		return next, err
+	}
+	r.Committed = commit
+	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.Base+".."+commit)
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(commits, "\n") {
+		fmt.Fprintf(d.Out, "COMMIT %s\n", line)
+	}
+	return StagePushReview, nil
+}
+
+func (d Deps) backToCodeReview(r *Run, why string) (Stage, error) {
+	r.CodeApproved, r.Ship, r.PushApproved = "", "", ""
+	if why != "" {
+		r.Notes = []string{why + " It goes back to the reviewer as it is now."}
+	}
+	return StageCodeReview, nil
+}
+
+// approvedCommit returns the branch's last commit when it can be pushed as
+// the approved work. When it cannot, the commit is empty, and the stage and
+// error say where the run goes instead.
+func (d Deps) approvedCommit(ctx context.Context, r *Run) (string, Stage, error) {
+	stage := func(s Stage, err error) (string, Stage, error) { return "", s, err }
+	if tree, err := workTree(ctx, d.path(r, "approval.index"), r); err != nil {
+		return "", "", err
+	} else if tree != r.CodeApproved {
+		// By the agent, or by a commit hook that rewrote files.
+		return stage(d.backToCodeReview(r, "The work changed after the reviewer approved it."))
+	}
+	if head, err := git(ctx, r.Worktree, "symbolic-ref", "--quiet", "HEAD"); err != nil || head != "refs/heads/"+r.Branch {
+		return "", "", &StopError{Reason: fmt.Sprintf("The worktree %s is not on the run's branch %s. Switch it back, then run `%s`.", r.Worktree, r.Branch, r.resume)}
+	}
+	commit, err := git(ctx, r.Worktree, "rev-parse", "HEAD")
+	if err != nil {
+		return "", "", err
+	}
+	toAgent := func(problem string) (string, Stage, error) {
+		r.Notes = []string{"The last attempt was not accepted:", problem}
+		return "", StageCommit, nil
+	}
+	if tree, err := git(ctx, r.Worktree, "rev-parse", commit+"^{tree}"); err != nil {
+		return "", "", err
+	} else if tree != r.CodeApproved {
+		return toAgent(fmt.Sprintf("The approved work is not all committed on %s. Commit it in %s, every changed file as it is now, and no %s folder: that is a review's store, not the work.", r.Branch, r.Worktree, library.StoreDir))
+	}
+	if _, err := git(ctx, r.Worktree, "merge-base", "--is-ancestor", r.Base, commit); err != nil {
+		return "", "", &StopError{Reason: fmt.Sprintf("The branch %s no longer starts from the commit the run started from (%s), so its commits cannot be taken as this run's work. Put it back on that commit, then run `%s`.", r.Branch, r.Base, r.resume)}
+	}
+	if problem, err := strayCommits(ctx, r, commit); err != nil {
+		return "", "", err
+	} else if problem != "" {
+		return toAgent(problem)
+	}
+	return commit, "", nil
+}
+
+// pushMarker divides the last review's file. Above it is the pull request
+// text, which the reviewer's comments may change. Below it is what prereview
+// wrote: the commits and their change.
+const pushMarker = "<!-- prereview: everything below this line is written by prereview. Do not edit it. -->"
+
+// pushDoc is the file the last review shows: the pull request text, then the
+// commits to be pushed and the change they make.
+func (d Deps) pushDoc(ctx context.Context, r *Run, text string) (string, error) {
+	generated, err := pushSummary(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(text) + "\n\n" + pushMarker + "\n\n" + generated, nil
+}
+
+// maxPushDiffLines is how much of the change the last review shows. The
+// reviewer approved every line of it at the code review; this is the look at
+// what was committed.
+const maxPushDiffLines = 2000
+
+// pushSummary is what prereview writes below the marker: where the commits
+// go, each commit's message, and the change against the run's base.
+func pushSummary(ctx context.Context, r *Run) (string, error) {
+	var b strings.Builder
+	// Where the commits go is part of what the reviewer approves: the remote's
+	// name and its address. Both are checked again at the push, so a remote
+	// pointed elsewhere after the approval opens the review again.
+	where := "a remote that is not set up yet, so the push will fail."
+	if remote, url, err := pushTarget(ctx, r); err == nil {
+		where = "the remote `" + remote + "`, at this address:\n\n" + fenced("", url)
+	}
+	fmt.Fprintf(&b, "## To be pushed\n\nApprove and end pushes these commits to the branch `%s` and opens the pull request with the text above. Nothing is pushed if you end the review any other way. They go to %s\n\n", r.Branch, where)
+	// A commit's message is the agent's text. It is shown as it is, in a
+	// fenced block, so nothing in it is read as Markdown or HTML: it cannot
+	// hide a line, draw a heading, or pass for prereview's own words.
+	hashes, err := git(ctx, r.Worktree, "rev-list", "--reverse", r.Base+".."+r.Committed)
+	if err != nil {
+		return "", err
+	}
+	for _, hash := range strings.Fields(hashes) {
+		msg, err := git(ctx, r.Worktree, "log", "-1", "--format=%B", hash)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString("### Commit `" + hash[:min(len(hash), 10)] + "`\n\n" + fenced("", msg) + "\n")
+	}
+	b.WriteString("## The change\n\n")
+	stat, err := git(ctx, r.Worktree, "diff", "--stat", r.Base, r.Committed)
+	if err != nil {
+		return "", err
+	}
+	diff, err := git(ctx, r.Worktree, "diff", r.Base, r.Committed)
+	if err != nil {
+		return "", err
+	}
+	lines := strings.Split(diff, "\n")
+	cut := ""
+	if len(lines) > maxPushDiffLines {
+		cut = fmt.Sprintf("\nThe first %d of %d lines are shown. The commits hold exactly the work you approved at the code review.\n", maxPushDiffLines, len(lines))
+		lines = lines[:maxPushDiffLines]
+	}
+	b.WriteString(fenced("", stat) + "\n" + fenced("diff", strings.Join(lines, "\n")) + cut)
+	return b.String(), nil
+}
+
+// fenced is text in a Markdown code block that the text cannot close: the
+// fence is longer than any run of backticks in it. lang names the block's
+// language, or is empty.
+func fenced(lang, text string) string {
+	fence := "```"
+	for strings.Contains(text, fence) {
+		fence += "`"
+	}
+	return fence + lang + "\n" + strings.TrimRight(text, "\n") + "\n" + fence + "\n"
+}
+
+// hiddenText is what to say when a pull request text holds something the
+// reviewer's page does not show them, or "" when it holds none. The text is
+// sent to the pull request as it is, so the reviewer must see all of it.
+func hiddenText(body string) string {
+	if strings.Contains(body, pushMarker) {
+		return "The pull request text holds prereview's own marker line. Take it out."
+	}
+	// Read as a Markdown page reads it, not by pattern: what is code and what
+	// is HTML depends on the whole document. The word after the text shows
+	// whether the text left a block open that swallows what follows it.
+	const after = "prereviewendoftext"
+	src := []byte(body + "\n\n" + after)
+	refs := parser.NewContext()
+	doc := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(src), parser.WithContext(refs))
+	html := false
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if k := n.Kind(); entering && (k == ast.KindHTMLBlock || k == ast.KindRawHTML) {
+			html = true
+		}
+		return ast.WalkContinue, nil
+	})
+	last := doc.LastChild()
+	switch {
+	case html:
+		return "The pull request text holds HTML outside a code block. A page can hide HTML, or draw it as something else, and the reviewer approves only what they can see. Write it as Markdown, or put the tag in backticks."
+	case len(refs.References()) > 0:
+		return "The pull request text holds a link definition (a line like `[name]: address`), which a page does not show. Write the link in place: `[text](address)`."
+	case last == nil || last.Kind() != ast.KindParagraph || string(bytes.TrimSpace(last.Lines().Value(src))) != after:
+		return "The pull request text opens a code block and does not close it."
+	}
+	return ""
+}
+
+// pushReview is the reviewer's last look: the pull request text and the
+// commits, in one file. Approving it pushes the branch and opens the pull
+// request. Nothing leaves the machine before that.
+//
+// The commit is pushed by its id, not by the branch's name, so what was
+// checked is what is sent.
+func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
+	file := d.path(r, pushFile)
+	var approvedText string
+	if data, err := os.ReadFile(file); err == nil && r.PushApproved != "" && hashBytes(data) == r.PushApproved {
+		// Approved already, and the push or the pull request then failed: the
+		// reviewer is not asked a second time for the same file.
+		approvedText = string(data)
+	} else {
+		r.PushApproved = ""
+		if !(r.Handed && d.Next) {
+			// The text the agent wrote, or what an earlier round of this
+			// review left above the marker.
+			text, err := os.ReadFile(d.path(r, prFile))
+			if err != nil {
+				return "", err
+			}
+			if top, _, found := strings.Cut(string(data), pushMarker); found && strings.TrimSpace(top) != "" {
+				text = []byte(top)
+			}
+			doc, err := d.pushDoc(ctx, r, string(text))
+			if err != nil {
+				return "", err
+			}
+			if err := library.WriteFileAtomic(file, []byte(doc), 0o600); err != nil {
+				return "", err
+			}
+		}
+		var err error
+		approvedText, err = d.reviewStage(ctx, r, file, "the pull request text and the commits to be pushed", nil,
+			"Their comments can change the pull request text: the part of the file above the line that starts `<!-- prereview:`. Edit only that part. Change no file in "+r.Worktree+" and make no commit: the commits are the work they approved.")
+		if err != nil {
+			return "", err
+		}
+		r.PushApproved = hashBytes([]byte(approvedText))
+	}
+	// The commits are still the ones the review showed, and still the approved work.
+	commit, next, err := d.approvedCommit(ctx, r)
+	if commit == "" {
+		return next, err
+	}
+	top, shown, _ := strings.Cut(approvedText, pushMarker)
+	if now, err := pushSummary(ctx, r); err != nil {
+		return "", err
+	} else if commit != r.Committed || strings.TrimSpace(shown) != strings.TrimSpace(now) {
+		r.Committed, r.PushApproved = commit, ""
+		r.Notes = []string{"The commits changed after the reviewer saw them."}
+		return StagePushReview, nil
+	}
+	if problem := hiddenText(top); problem != "" {
+		// Edited in during the review: it does not go to the pull request.
+		r.PushApproved = ""
+		return "", &StopError{Reason: problem + " `" + r.resume + "` opens the review again."}
+	}
+	title, body, _ := strings.Cut(strings.TrimSpace(top), "\n")
+	title, body = strings.TrimSpace(strings.TrimLeft(title, "# ")), strings.TrimSpace(body)
+	if title == "" {
+		return "", &StopError{Reason: "The approved pull request text has no title: its first line is the title. `" + r.resume + "` opens the review again."}
+	}
+	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.Base+".."+commit)
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(commits, "\n") {
+		fmt.Fprintf(d.Out, "PUSH   %s\n", line)
+	}
+	// Sent to the address the review showed, not to the remote's name: the
+	// name's other settings are configuration the agent can write.
+	_, target, err := pushTarget(ctx, r)
+	if err == nil {
+		// Forced, to this run's own branch: after a failed attempt the agent may
+		// have amended a commit that an earlier push left there.
+		_, err = git(ctx, r.Worktree, "-c", "protocol.ext.allow=never", "-c", "protocol.fd.allow=never", "push", "--force", "--end-of-options", target, commit+":refs/heads/"+r.Branch)
+	}
+	if err != nil {
+		return "", &StopError{Reason: fmt.Sprintf("The work could not be pushed: %v. It is committed on %s in %s. Once pushing works, run `%s`.", err, r.Branch, r.Worktree, r.resume)}
+	}
+	url, err := d.Forge.OpenPR(ctx, r.Worktree, r.Branch, title, body)
+	if err != nil {
+		return "", &StopError{Reason: fmt.Sprintf("The branch is pushed, but the pull request could not be opened: %v. Once that works, run `%s`.", err, r.resume)}
+	}
+	r.PR = url
+	fmt.Fprintf(d.Out, "DONE   %s\n", url)
+	d.notify(ctx, r, "The pull request is open.", url, "")
+	return StageDone, nil
+}
+
+// strayCommits is what to tell the agent when a commit on the branch cannot be
+// pushed as the approved work, or "" when all can. A merge brings in history
+// from elsewhere. Every other commit must leave each file it touches exactly
+// as the approved work has it, content and mode, or deleted where the approved
+// work deletes it. So each commit is a part of what the reviewer saw, and the
+// history holds nothing else, not even something a later commit removes.
+func strayCommits(ctx context.Context, r *Run, commit string) (string, error) {
+	span := r.Base + ".." + commit
+	if merges, err := git(ctx, r.Worktree, "rev-list", "--merges", span); err != nil {
+		return "", err
+	} else if merges != "" {
+		return fmt.Sprintf("The branch %s holds a merge commit, which cannot be pushed as this run's work. Commit the approved work without one.", r.Branch), nil
+	}
+	approved, err := rawChanges(ctx, r, r.Base, r.CodeApproved)
+	if err != nil {
+		return "", err
+	}
+	list, err := git(ctx, r.Worktree, "rev-list", span)
+	if err != nil {
+		return "", err
+	}
+	var stray []string
+	for _, c := range strings.Fields(list) {
+		changes, err := rawChanges(ctx, r, c+"^", c)
+		if err != nil {
+			return "", err
+		}
+		for path, state := range changes {
+			if approved[path] != state && !slices.Contains(stray, path) {
+				stray = append(stray, path)
+			}
+		}
+	}
+	if len(stray) > 0 {
+		slices.Sort(stray)
+		return fmt.Sprintf("A commit on %s holds something other than the work the reviewer approved, in: %s. Each commit must leave every file it touches exactly as it is now. Undo the commits and keep the files (`git reset --soft %s`), then commit again.", r.Branch, strings.Join(stray, ", "), r.Base), nil
+	}
+	return "", nil
+}
+
+// rawChanges is what differs from one tree to another: each changed path, with
+// the mode and the object the second tree holds there (zeros for a deletion).
+func rawChanges(ctx context.Context, r *Run, from, to string) (map[string]string, error) {
+	// -z: "<:old mode> <new mode> <old object> <new object> <status>" NUL path NUL.
+	out, err := gitRaw(ctx, r.Worktree, nil, "diff-tree", "-r", "--no-renames", "-z", from, to)
+	if err != nil {
+		return nil, err
+	}
+	changes := map[string]string{}
+	fields := strings.Split(string(out), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		meta := strings.Fields(fields[i])
+		if len(meta) != 5 {
+			return nil, fmt.Errorf("git diff-tree: unexpected line %q", fields[i])
+		}
+		changes[fields[i+1]] = meta[1] + " " + meta[3]
+	}
+	return changes, nil
+}
+
+// gitRaw is git's output as bytes, untrimmed: a file's content, or a list
+// separated by NUL.
+func gitRaw(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		if ee, ok := err.(*exec.ExitError); ok && len(strings.TrimSpace(string(ee.Stderr))) > 0 {
+			return nil, fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(string(ee.Stderr)))
+		}
+		return nil, fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return out, nil
+}

@@ -1,9 +1,15 @@
 package review
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
-	"github.com/livetemplate/livetemplate"
+	"os"
+	"path/filepath"
 	"time"
+
+	"github.com/livetemplate/livetemplate"
 )
 
 // flushSnapshot re-anchors every commented file, persists the CSV (state.Comments is
@@ -67,7 +73,17 @@ func (c *PrereviewController) endSession(state PrereviewState, approved bool) (P
 		return state, err
 	}
 	if c.Emitter != nil {
-		if err := c.Emitter.EmitEnd(time.Now(), approved); err != nil {
+		var err error
+		if approved {
+			var files map[string]string
+			if c.sawCurrentFiles(state) {
+				files = c.approvedFiles(state)
+			}
+			err = c.Emitter.EmitApproved(time.Now(), files)
+		} else {
+			err = c.Emitter.EmitEnd(time.Now(), false)
+		}
+		if err != nil {
 			return state, fmt.Errorf("emit end event: %w", err)
 		}
 	}
@@ -76,6 +92,52 @@ func (c *PrereviewController) endSession(state PrereviewState, approved bool) (P
 	clearUndo(&state)
 	c.requestShutdown()
 	return state, nil
+}
+
+// sawCurrentFiles reports whether this tab shows the reviewed files as they
+// are on disk. When it does not (the agent is mid-batch, or an edit settled
+// that the reviewer has not refreshed to see), the approval still ends the
+// review, but it names no file: the server does not vouch for text the
+// reviewer was not shown.
+//
+// An edit is noticed once it settles (#198), so one made in the last moments
+// before the tap can still be hashed unseen. The check narrows that window; it
+// does not close it.
+func (c *PrereviewController) sawCurrentFiles(state PrereviewState) bool {
+	return !state.PendingRefresh && state.LLMState != LLMStateWorking && c.reviewedGen.Load() == state.SeenReviewedGen
+}
+
+// approvedFiles is the content hash of each file in the review's scope, as it
+// is on disk now: what the reviewer is approving. A file the change deleted is
+// recorded as ApprovedDeleted, so its removal is part of what was approved. One
+// that cannot be read for another reason is left out, and so not vouched for.
+// Nil when the scope is larger than MaxApprovedFiles.
+func (c *PrereviewController) approvedFiles(state PrereviewState) map[string]string {
+	var paths []string
+	if state.SingleFile != "" {
+		paths = []string{state.SingleFile}
+	} else {
+		for _, f := range scopeFiles(state.Files, false) {
+			paths = append(paths, f.Path)
+		}
+	}
+	if len(paths) > MaxApprovedFiles {
+		return nil
+	}
+	files := make(map[string]string, len(paths))
+	for _, p := range paths {
+		data, err := os.ReadFile(filepath.Join(c.RepoPath, filepath.FromSlash(p)))
+		if errors.Is(err, os.ErrNotExist) {
+			files[p] = ApprovedDeleted
+			continue
+		}
+		if err != nil {
+			continue
+		}
+		sum := sha256.Sum256(data)
+		files[p] = hex.EncodeToString(sum[:])
+	}
+	return files
 }
 
 // Quit gracefully shuts the HTTP server down. The actual shutdown is

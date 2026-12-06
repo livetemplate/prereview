@@ -1,0 +1,379 @@
+package execrun
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/livetemplate/prereview/internal/review"
+)
+
+const (
+	// maxSendBacks is how many times in a row failed checks send the work back
+	// to the agent before the reviewer is called.
+	maxSendBacks = 1
+	// checkTimeout bounds one check command.
+	checkTimeout = 10 * time.Minute
+	// checkOutputTail is how much of a failed check's output the agent and the
+	// reviewer are shown: its end, where the failure is.
+	checkOutputTail = 4000
+
+	pausedQuestion   = "exec-paused-"
+	shipQuestion     = "exec-ship-"
+	allowChange      = "Allow the change"
+	giveInstructions = "Carry on"
+	changeGoal       = "Change the goal"
+	abandonRun       = "Abandon the run"
+)
+
+// goal reads the run's goal as it is on disk.
+func (d Deps) goal(r *Run) (Goal, error) {
+	data, err := os.ReadFile(d.path(r, goalFile))
+	return ParseGoal(string(data)), err
+}
+
+// build has the agent do the work. It is one "goal run": the agent works until
+// it believes the goal holds, or stops on an exit condition with `exec pause`.
+func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
+	g, err := d.goal(r)
+	if err != nil {
+		return "", err
+	}
+	data := map[string]any{"Run": r.ID, "Cmd": Command, "Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil), "DecisionsPath": d.path(r, decisionsFile)}
+	if !r.NoPlan {
+		data["PlanPath"] = d.path(r, planFile)
+	}
+	if !r.SkipChecks {
+		data["Checks"] = g.Checks()
+	}
+	if !(r.Handed && d.Next) {
+		// A request left over from an earlier round does not pause this one.
+		d.Store.takePauseRequest(r.ID)
+		// The agent is about to change the work: what was approved no longer stands.
+		r.CodeApproved, r.Ship = "", ""
+	}
+	err = d.do(ctx, r, Task{Kind: TaskGoal, Goal: g.Text, Text: prompt("build", data)})
+	var failed *AgentError
+	if err != nil && !errors.As(err, &failed) {
+		return "", err
+	}
+	r.GoalRuns++
+	if reason := d.Store.takePauseRequest(r.ID); reason != "" {
+		return r.Pause("The agent stopped: " + reason), nil
+	}
+	if failed != nil {
+		// An agent that failed or ran into a limit pauses the run: the reviewer
+		// rules on the work so far.
+		return r.Pause("The agent did not finish the work: " + failed.Reason), nil
+	}
+	return StageCheck, nil
+}
+
+// check decides whether the work can go to the reviewer. It does not take the
+// agent's word: it confirms the goal is still the one approved, that no file
+// the goal protects has changed, and runs the goal's commands itself.
+func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
+	g, err := d.goal(r)
+	if err != nil {
+		return "", err
+	}
+	if g.Hash() != r.GoalHash {
+		return r.Pause("The goal was changed after you approved it. Nothing was checked against the changed goal."), nil
+	}
+	if changed := changedLocked(r); len(changed) > 0 {
+		return r.Pause("The goal says these must stay as they are, and they changed: " + strings.Join(changed, ", ") + "."), nil
+	}
+	// Every command runs, so the agent is told of all the failures at once and
+	// its one send-back is not spent on the first of them.
+	var failures []string
+	if !r.SkipChecks {
+		for _, cmd := range g.Checks() {
+			out, err := runCheck(ctx, r.Worktree, cmd)
+			if ctx.Err() != nil {
+				return "", ctx.Err()
+			}
+			if err == nil {
+				fmt.Fprintf(d.Out, "CHECK  %s   ok\n", cmd)
+				continue
+			}
+			fmt.Fprintf(d.Out, "CHECK  %s   FAILED\n", cmd)
+			failures = append(failures, fmt.Sprintf("`%s` failed (%v). The end of its output:\n%s", cmd, err, out))
+		}
+	}
+	switch {
+	case len(failures) == 0:
+		r.SendBacks = 0
+		if unasked, err := unaskedCommit(ctx, r); err != nil {
+			return "", err
+		} else if unasked != "" {
+			if r.Unasked >= maxSendBacks {
+				return r.Pause("The agent committed without your approval, and did so again after it was told to undo it."), nil
+			}
+			r.Unasked++
+			r.Notes = []string{unasked}
+			return StageBuild, nil
+		}
+		r.Unasked = 0
+		if r.CodeApproved != "" {
+			// The reviewer approved this code and it still passes: on to the pull request.
+			return StageCommit, nil
+		}
+		return StageCodeReview, nil
+	case r.SendBacks < maxSendBacks:
+		// A failing check is work the agent can do: once, without the reviewer.
+		r.SendBacks++
+		r.Notes = append([]string{"The last attempt was not accepted:"}, failures...)
+		return StageBuild, nil
+	}
+	return r.Pause("The agent said the work was done, and the checks still fail after another attempt. " + strings.Join(failures, "\n")), nil
+}
+
+// runCheck runs one of the goal's commands in dir, as the reviewer would type
+// it, and returns the end of its output.
+func runCheck(ctx context.Context, dir, command string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+	defer cancel()
+	shell, flag := "sh", "-c"
+	if runtime.GOOS == "windows" {
+		shell, flag = "cmd", "/C"
+	}
+	cmd := exec.CommandContext(ctx, shell, flag, command)
+	cmd.Dir = dir
+	out := &tailWriter{max: checkOutputTail}
+	cmd.Stdout, cmd.Stderr = out, out
+	err := cmd.Run()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = fmt.Errorf("still running after %s", checkTimeout)
+	}
+	return out.String(), err
+}
+
+// tailWriter keeps the last max bytes written to it. A test suite can print
+// far more than anyone will read, and only its end says what failed.
+type tailWriter struct {
+	max     int
+	buf     []byte
+	dropped bool
+}
+
+func (w *tailWriter) Write(p []byte) (int, error) {
+	w.buf = append(w.buf, p...)
+	// Trim only once the buffer is twice the size kept, so a stream of small
+	// writes does not copy the tail on every one.
+	if len(w.buf) > 2*w.max {
+		w.buf = append(w.buf[:0], w.buf[len(w.buf)-w.max:]...)
+		w.dropped = true
+	}
+	return len(p), nil
+}
+
+func (w *tailWriter) String() string {
+	b := w.buf
+	dropped := w.dropped
+	if len(b) > w.max {
+		b, dropped = b[len(b)-w.max:], true
+	}
+	// A cut can land inside a character: start at the next whole one.
+	for len(b) > 0 && !utf8.RuneStart(b[0]) {
+		b = b[1:]
+	}
+	s := strings.TrimSpace(string(b))
+	if dropped {
+		s = "…" + s
+	}
+	return s
+}
+
+var backtickRE = regexp.MustCompile("`([^`]+)`")
+
+// lockedFiles is the files the goal's "Must stay true" part names in
+// backticks, with their content's hash now. Only a path that is a file in the
+// worktree counts: a folder, a test's name or a command is not one.
+//
+// It reads the goal's wording, so it is a net, not a guarantee: a file named
+// only in prose, or matched by a pattern, is not caught. What it catches is
+// printed when the goal is approved.
+func lockedFiles(g Goal, worktree string) map[string]string {
+	locked := map[string]string{}
+	for _, line := range g.Must {
+		for _, m := range backtickRE.FindAllStringSubmatch(line, -1) {
+			rel := filepath.Clean(m[1])
+			if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				continue
+			}
+			if sum, ok := fileHash(filepath.Join(worktree, rel)); ok {
+				locked[filepath.ToSlash(rel)] = sum
+			}
+		}
+	}
+	if len(locked) == 0 {
+		return nil
+	}
+	return locked
+}
+
+// changedLocked lists the locked files that no longer have the content they
+// had at approval, deleted ones included.
+func changedLocked(r *Run) []string {
+	var changed []string
+	for rel, want := range r.Locked {
+		if got, _ := fileHash(filepath.Join(r.Worktree, filepath.FromSlash(rel))); got != want {
+			changed = append(changed, rel)
+		}
+	}
+	slices.Sort(changed)
+	return changed
+}
+
+func fileHash(path string) (string, bool) {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", false
+	}
+	return hashBytes(data), true
+}
+
+// paused is the stop where the reviewer rules on a run that could not go on.
+// It opens a review of the work so far with one question, and the answer names
+// the stage that follows: back to the work, back to the goal, or the end.
+func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
+	var ask *review.QuestionSet
+	if !(r.Handed && d.Next) {
+		anchor, err := anchorFile(ctx, r)
+		if err != nil {
+			return "", err
+		}
+		// A new id for each pause: an answer to an earlier one must not rule on this.
+		id, err := randomID()
+		if err != nil {
+			return "", err
+		}
+		// Whatever paused the run, protected files that changed stand in its
+		// way: the agent may have stopped to say so itself. Offer to allow them.
+		r.PausedFiles = changedLocked(r)
+		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles)
+		ask = &q
+	}
+	// The answer decides, not an approval: the stop is over once the reviewer
+	// answers, and they need not end the review as well.
+	if _, err := d.review(ctx, r, d.workReview(r), ask, "paused", map[string]string{"Reason": r.PausedReason, "Cmd": Command, "Run": r.ID}, nil, true); err != nil {
+		return "", err
+	}
+	picked, typed, err := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion)
+	if err != nil {
+		return "", err
+	}
+	// The reviewer sees on the question's card what their answer did.
+	ack := func(what string) {
+		if err := d.Reviews.Acknowledge(ctx, r.ReviewStore, r.AskedQuestion, "Your answer is in. "+what); err != nil {
+			fmt.Fprintf(d.Out, "NOTE   the answer was not acknowledged on the review: %v\n", err)
+		}
+	}
+	switch {
+	case slices.Contains(picked, allowChange) && len(r.PausedFiles) > 0:
+		// The reviewer saw the changes in this review and let them stand: the
+		// files are no longer protected, and the check runs again.
+		ack("The change to " + strings.Join(r.PausedFiles, ", ") + " is allowed. The checks run next, and you get a new link when the work is ready for review.")
+		for _, f := range r.PausedFiles {
+			delete(r.Locked, f)
+		}
+		fmt.Fprintf(d.Out, "GOAL   the reviewer allowed the change to: %s\n", strings.Join(r.PausedFiles, ", "))
+		return r.PausedAt, nil
+	case slices.Contains(picked, abandonRun):
+		ack("The run is closed. The branch and the worktree are kept.")
+		d.stopReview(r.ReviewStore)
+		fmt.Fprintf(d.Out, "RUN    %s   abandoned by the reviewer. Kept: worktree %s, branch %s\n", r.ID, r.Worktree, r.Branch)
+		return StageAbandoned, nil
+	case slices.Contains(picked, changeGoal):
+		ack("The goal goes back to its review, and the agent gives you the link. This page closes when that review opens.")
+		// The goal is no longer approved: it goes through its review again.
+		r.GoalHash, r.Locked, r.SendBacks = "", nil, 0
+		return StageGoalReview, nil
+	case slices.Contains(picked, giveInstructions), typed != "":
+		ack("The agent is carrying on from where it stopped. You get a new link when the work is ready for review.")
+		r.SendBacks = 0
+		r.Notes = []string{"The run was paused. " + r.PausedReason,
+			"The reviewer's instructions are their comments in the review at " + r.ReviewStore + " (`" + Command + " comments --out` lists them)."}
+		if typed != "" {
+			r.Notes = append(r.Notes, "The reviewer wrote: "+typed)
+		}
+		return StageBuild, nil
+	}
+	return "", &StopError{Reason: "The reviewer ended the review without saying what should happen to the paused run. Ask them. `" + r.resume + "` opens the review again."}
+}
+
+// randomID is a short random id for a question that must not share one with
+// any asked before it.
+func randomID() (string, error) {
+	var id [4]byte
+	if _, err := rand.Read(id[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(id[:]), nil
+}
+
+// pausedQuestionFor is the question a paused run asks. protected is the files
+// the goal protects that the work has changed: the
+// reviewer can then allow the change, and carrying on means undoing it.
+func pausedQuestionFor(id, file, reason string, protected []string) review.QuestionSet {
+	carryOn := "The agent carries on from where it stopped, as soon as you pick this. To tell it what to do, comment on the work first, or type it here instead."
+	var options []review.QuestionOption
+	var recommended *int
+	if len(protected) > 0 {
+		// No option is recommended: whether a protected file may change is the
+		// reviewer's call, made on the diff this review shows.
+		options = append(options, review.QuestionOption{Label: allowChange, Detail: "The change stays, and the goal no longer protects " + strings.Join(protected, ", ") + ". The rest of the goal is as you approved it."})
+		carryOn = "The agent puts " + strings.Join(protected, ", ") + " back as it was and carries on. To tell it more, comment on the work first, or type it here instead."
+	} else {
+		rec := 0
+		recommended = &rec
+	}
+	options = append(options,
+		review.QuestionOption{Label: giveInstructions, Detail: carryOn},
+		review.QuestionOption{Label: changeGoal, Detail: "The goal goes back to its review, with its current text."},
+		review.QuestionOption{Label: abandonRun, Detail: "Nothing is merged. The branch and the worktree are kept."})
+	return review.QuestionSet{
+		ID: id, File: file, Kind: review.QuestionKindFile, Side: "new", NoWork: true,
+		Steps: []review.QuestionStep{{
+			ID: "next", Header: "Paused",
+			Prompt:      "The run is paused. " + reason + " What should happen?",
+			Options:     options,
+			Recommended: recommended,
+		}},
+	}
+}
+
+// anchorFile is a file in the review of the work so far to put the pause
+// question on: the first one the run changed, or any file when it changed none.
+func anchorFile(ctx context.Context, r *Run) (string, error) {
+	changed, err := changedFiles(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	if len(changed) > 0 {
+		return changed[0], nil
+	}
+	out, err := git(ctx, r.Worktree, "-c", "core.quotepath=off", "ls-files")
+	if err != nil {
+		return "", err
+	}
+	if first, _, _ := strings.Cut(out, "\n"); first != "" {
+		return first, nil
+	}
+	return "", errors.New("the worktree has no file to review")
+}

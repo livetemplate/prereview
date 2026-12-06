@@ -1,0 +1,334 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+
+	"github.com/livetemplate/prereview/internal/execrun"
+	"github.com/livetemplate/prereview/internal/library"
+)
+
+const execUsage = `Usage:
+  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] <prompt or issue URL>
+  prereview exec next <run-id>            (an agent: the task it was given is done)
+  prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
+  prereview exec resume [--agent] <run-id>   (also: --resume <run-id>)
+  prereview exec list [--json]
+  prereview exec abandon <run-id>
+
+Drives an agent from a prompt or an issue link towards a pull request, in a
+worktree of its own, and stops where your judgment is needed.
+
+With --agent the agent that runs the command does the work: each call prints
+one task (a DO line) and the agent runs "prereview exec next <run-id>" when it
+is done.
+
+Without it, exec starts Claude Code itself for each task ("claude -p") and
+keeps running until the pull request is open or the run needs you. Each run of
+the agent is limited to 45 minutes and 5 USD. PREREVIEW_EXEC_CLAUDE names
+another claude binary.
+
+Each review's link is printed. When the review's address is this machine, exec
+also opens it in your browser; --no-open turns that off.
+
+Nothing is committed unless you choose it at the code review. Nothing is
+pushed until you approve a last review of the commits and the pull request text.
+`
+
+// execRuns is where runs are kept: in the per-user library folder, beside the
+// running reviews' records (links.go). Package execrun says why.
+func execRuns() (execrun.Store, error) {
+	lib := library.Dir()
+	if lib == "" {
+		return execrun.Store{}, errors.New("no per-user folder to keep runs in (set PREREVIEW_LIBRARY_DIR)")
+	}
+	return execrun.Store{Root: filepath.Join(lib, "runs")}, nil
+}
+
+// selfCommand is how to call this binary again: its full path. A name alone
+// is looked up on PATH at each call, and a run lasts many calls: a dev build
+// or another install under that name would then take the run over part way.
+func selfCommand() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return "prereview"
+	}
+	return exe
+}
+
+// runExec is `prereview exec`.
+func runExec(args []string, stdout io.Writer) error {
+	// Asked for before the flags are parsed: the prompt is free text, so an
+	// unknown dash-word such as -h would otherwise be read as part of it.
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
+		fmt.Fprint(stdout, execUsage)
+		return nil
+	}
+	store, err := execRuns()
+	if err != nil {
+		return err
+	}
+	// A subcommand is its word followed by nothing a prompt would have, so a
+	// prompt may still start with "list" or "abandon".
+	if len(args) > 0 && onlyFlagsOrOneID(args[1:]) {
+		switch args[0] {
+		case "list":
+			return execList(store, args[1:], stdout)
+		case "abandon":
+			return execAbandon(store, args[1:], stdout)
+		case "resume", "next":
+			return execContinue(store, args[0], args[1:], stdout)
+		}
+	}
+	// pause carries free text (its reason), so it is matched on the word alone.
+	if len(args) > 1 && args[0] == "pause" && execrun.IsRunID(args[1]) {
+		return execPause(store, args[1:], stdout)
+	}
+
+	fs := flag.NewFlagSet("exec", flag.ContinueOnError)
+	fs.Usage = func() { fmt.Fprint(fs.Output(), execUsage) }
+	agent := fs.Bool("agent", false, "run in an agent session: print each task for the calling agent instead of starting one")
+	repo := fs.String("repo", "", "the repository to work on (default: the current directory's)")
+	resume := fs.String("resume", "", "continue the stopped run with this id (same as `exec resume <id>`)")
+	notify := fs.String("notify", "", "webhook to POST to at each stop")
+	noPlan := fs.Bool("no-plan", false, "skip the plan review")
+	noOpen := fs.Bool("no-open", false, "do not open a review in this machine's browser")
+	host := fs.String("host", "", "address the run's reviews bind on, as for `prereview --host` (default: prereview chooses)")
+	if err := parseInterspersedText(fs, args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	input := strings.TrimSpace(strings.Join(fs.Args(), " "))
+	switch {
+	case *resume != "" && input != "":
+		return errors.New("--resume continues an existing run; it takes no prompt")
+	case *resume != "":
+		return execDrive(store, *resume, stdout, driveMode{agent: *agent})
+	case input == "":
+		fmt.Fprint(os.Stderr, execUsage)
+		return errors.New("give a prompt or an issue URL")
+	case strings.HasPrefix(input, "-"):
+		// A mistyped flag, not a task: do not start a run for it.
+		return fmt.Errorf("%q is not a flag of exec; a prompt cannot start with a dash", fs.Arg(0))
+	}
+	dir := *repo
+	if dir == "" {
+		dir = "."
+	}
+	root, err := execrun.RepoRoot(context.Background(), dir)
+	if err != nil {
+		return err
+	}
+	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen})
+	if err != nil {
+		return err
+	}
+	return execDrive(store, r.ID, stdout, driveMode{agent: *agent})
+}
+
+// onlyFlagsOrOneID reports whether rest is what follows a subcommand word:
+// flags, and at most one run id.
+func onlyFlagsOrOneID(rest []string) bool {
+	ids := 0
+	for _, a := range rest {
+		switch {
+		case strings.HasPrefix(a, "-"):
+		case execrun.IsRunID(a):
+			ids++
+		default:
+			return false
+		}
+	}
+	return ids <= 1
+}
+
+// execContinue is `exec resume <id>` and `exec next <id>`.
+func execContinue(store execrun.Store, verb string, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec "+verb, flag.ContinueOnError)
+	mode := driveMode{next: verb == "next"}
+	if mode.next {
+		mode.agent = true // only an agent calls next
+	} else {
+		fs.BoolVar(&mode.agent, "agent", false, "print the run's current task for the calling agent")
+	}
+	if err := parseInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return fmt.Errorf("%s takes exactly one run id (see `prereview exec list`)", verb)
+	}
+	return execDrive(store, fs.Arg(0), stdout, mode)
+}
+
+// execPause is `exec pause <id> --reason "…"`: the agent doing the build says
+// it cannot go on. The run pauses, and the review where the reviewer rules on
+// it opens at once.
+func execPause(store execrun.Store, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec pause", flag.ContinueOnError)
+	reason := fs.String("reason", "", "why the work stopped: which condition was reached, and what was tried")
+	if err := parseInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 || strings.TrimSpace(*reason) == "" {
+		return errors.New(`pause takes one run id and --reason "<why the work stopped>"`)
+	}
+	if err := store.RequestPause(fs.Arg(0), strings.TrimSpace(*reason)); err != nil {
+		return err
+	}
+	// In a session the agent's turn at the build ends here, as `next` ends it:
+	// the build reads the request and pauses. A headless exec is already
+	// waiting on its agent and reads it when the agent returns.
+	err := execDrive(store, fs.Arg(0), stdout, driveMode{agent: true, next: true})
+	if errors.Is(err, execrun.ErrActive) {
+		fmt.Fprintln(stdout, "PAUSE  recorded. Stop working now: the run pauses when you stop, and the reviewer decides.")
+		return nil
+	}
+	return err
+}
+
+// driveMode is how one call works on a run: agent picks the session path, and
+// next means the calling agent says the task it was handed is done.
+type driveMode struct{ agent, next bool }
+
+// execDrive works on run id until it closes, hands a task to the calling
+// agent, stops for someone to act, or is interrupted. Every stop says how to
+// continue.
+func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode) error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	saved, err := store.Load(id)
+	if err != nil {
+		return err
+	}
+	if saved.Stage.Closed() {
+		fmt.Fprintf(stdout, "RUN    %s   %s; nothing to continue\n", saved.ID, saved.Stage)
+		return nil
+	}
+	bin, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	deps := execrun.Deps{Store: store, Out: stdout, Forge: execrun.GH{}, Reviews: execrun.BinReviews{Bin: bin}, Next: mode.next}
+	deps.StopReview = stopReviewServer
+	if os.Getenv("PREREVIEW_EXEC_NO_OPEN") == "" {
+		deps.Browser = openBrowser
+	}
+	if saved.Notify != "" {
+		deps.Notifier = execrun.Webhook{URL: saved.Notify}
+	}
+	m := execrun.Machine{Store: store}
+	if mode.agent {
+		deps.Agent = execrun.Session{Out: stdout}
+	} else {
+		// Headless: prereview starts the agent, and nobody is at the terminal.
+		// A stage is not asked for again without end, and every stop is told.
+		claude := os.Getenv("PREREVIEW_EXEC_CLAUDE")
+		if claude == "" {
+			claude = "claude"
+		}
+		if _, err := exec.LookPath(claude); err == nil {
+			deps.Agent = execrun.Claude{Bin: claude, Out: stdout, Reviews: deps.Reviews}
+		}
+		m.MaxRedos = 2
+	}
+	m.Actions, m.Resume = execrun.Actions(deps), deps.ResumeCommand
+	r, err := m.Drive(ctx, id)
+	var stopped *execrun.StopError
+	switch {
+	case errors.Is(err, execrun.ErrHandedOff):
+		return nil // the DO lines are printed; the agent has the task
+	case errors.As(err, &stopped):
+		fmt.Fprintf(stdout, "STOP   %s\n", stopped.Reason)
+		if !mode.agent && r != nil {
+			// Nobody is at the terminal of a headless run: tell them.
+			deps.NotifyStop(ctx, r)
+		}
+		return nil
+	case errors.Is(err, context.Canceled) && r != nil:
+		fmt.Fprintf(stdout, "STOP   interrupted at %s. Continue:  %s\n", r.Stage, deps.ResumeCommand(r.ID))
+		return nil
+	case errors.Is(err, execrun.ErrActive):
+		return fmt.Errorf("%w; it is already running in another terminal", err)
+	}
+	return err
+}
+
+func execList(store execrun.Store, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec list", flag.ContinueOnError)
+	asJSON := fs.Bool("json", false, "print the runs as a JSON array")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	runs, err := store.List()
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		if runs == nil {
+			runs = []*execrun.Run{}
+		}
+		enc := json.NewEncoder(stdout)
+		enc.SetIndent("", "  ")
+		return enc.Encode(runs)
+	}
+	for _, r := range runs {
+		stage := string(r.Stage)
+		if r.Stage == execrun.StagePaused {
+			stage = "paused at " + string(r.PausedAt)
+		}
+		fmt.Fprintf(stdout, "%s  %-22s  %s  %s\n", r.ID, stage, r.UpdatedAt.Local().Format("2006-01-02 15:04"), execrun.OneLine(r.Input, 60))
+		if r.PR != "" {
+			fmt.Fprintf(stdout, "        %s\n", r.PR)
+		}
+	}
+	return nil
+}
+
+func execAbandon(store execrun.Store, args []string, stdout io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("abandon takes exactly one run id (see `prereview exec list`)")
+	}
+	r, err := store.Abandon(args[0])
+	if errors.Is(err, execrun.ErrActive) {
+		return fmt.Errorf("%w; stop it there first (Ctrl-C), then abandon", err)
+	}
+	if err != nil {
+		return err
+	}
+	if r.Stage == execrun.StageDone {
+		fmt.Fprintf(stdout, "RUN    %s   already done; nothing to abandon\n", r.ID)
+		return nil
+	}
+	// A run abandoned at a review leaves that review's server behind; stop it.
+	stopReviewServer(r.ReviewStore)
+	fmt.Fprintf(stdout, "RUN    %s   abandoned\n", r.ID)
+	if r.Worktree != "" {
+		fmt.Fprintf(stdout, "       Kept for you to look at: worktree %s, branch %s\n", r.Worktree, r.Branch)
+	}
+	return nil
+}
+
+// stopReviewServer stops the review server running for store, if one is. It
+// confirms the process is that server first, as --replace does, so a recycled
+// pid is never signalled.
+func stopReviewServer(store string) {
+	if store == "" {
+		return
+	}
+	if rec, ok := readServerRecord(filepath.Join(store, serverPIDFileName)); ok && confirmServer(rec) {
+		if err := stopServer(rec.PID); err != nil {
+			fmt.Fprintln(os.Stderr, "prereview exec: the run's review is still running:", err)
+		}
+	}
+}
