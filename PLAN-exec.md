@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 1 — from a prompt to an open pull request
 
-State: `Done: Phases 1 to 5, and the fixes from the first real run (client issue 149, in a session), which reached a pull request. Open as pull request 317. Next: a second real run on the fixed build to confirm what the agent is now told, and the full browser suite. Then the decisions Q5 to Q8, which shape milestones 2 to 4.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: milestone 1, merged as #317. This file is its record. New requirements are planned in PLAN-exec-m2.md.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 `prereview exec` takes a prompt or an issue link and drives an agent to an open
 pull request. It stops only where the reviewer's judgment is needed: the goal,
@@ -59,8 +59,8 @@ DONE   https://github.com/acme/app/pull/431
 
 ## Lifecycle
 
-Milestone 1 is all eleven stages. The reviewer acts at the four bold stages
-and at a pause.
+Milestone 1 is these eleven stages. The reviewer acts at the bold stages and
+at a pause. What happens after the pull request opens is milestone 2.
 
 | # | Stage | Who | Notified |
 |---|---|---|---|
@@ -182,13 +182,10 @@ approves it in prereview, and `exec` passes it to Claude Code's `/goal` unchange
 - 20 turns have passed.
 ```
 
-A goal states the outcome and the behaviour to keep. It does not say how the
-work is built: which files to edit or leave alone, or where the fix goes. The
-agent drafts the goal before it has done the work, and a guess about the
-design then blocks it each time it learns more. `exec` locks every file that
-"Must stay true" names in backticks, so a file is named there only when the
-task itself says it must not change. A behaviour is kept by naming the test
-that proves it.
+A goal states the outcome and the behaviour to keep, never how the work is
+built. `exec` locks every file that "Must stay true" names in backticks.
+Milestone 2 adds a "Constraints" part, rules every goal obeys, and a goal that
+can be changed: see [PLAN-exec-m2.md](PLAN-exec-m2.md).
 
 A "done when" line that opens with a command in backticks is a **check**: `exec`
 runs it. Every other line is judged by the agent's goal evaluator and then by the
@@ -601,7 +598,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
     | What the agent is told. The goal is short and states the outcome. Drafts are in plain English. It stops when the goal is in its way. It notes its decisions and asks them. It watches in the background and shows the address in full. It changes nothing while paused, and stops when `exec` fails | `TestPromptsRender`, `TestBuild_Task`, `toCodeReview` and `TestSession_HandOffAndNext` check the words are in the tasks. Only a real run shows whether an agent follows them |
 
   - The security review of the last-review commits found seven faults over three rounds, all fixed in the table's second row. It did not accept a list of forbidden text as proof that nothing is hidden, so the pull request text is read by a Markdown parser. An address that git would rewrite on the way is refused. It also asked that the push go to the address the reviewer saw, not to a remote's name. Its two other findings are limits already decided: an agent can write the run's folder (R4), and the goal's commands run unless the reviewer answers **Run nothing** (Q4).
-  - The run found three things this milestone does not fix: Q5, Q6 and Q7 in the tracker.
+  - The run found three things this milestone does not fix. They are in PLAN-exec-m2.md.
   - A pause sends "The run is paused and needs you." without its reason, since a reason can hold a check's output.
   - `/simplify` findings applied. The "private address" rule is `netaddr.PrivateHost`, shared. One list of the run's changed files reads non-ASCII names correctly; they had dropped out of the approval. A file deleted after approval stops the run. A commit hook can rewrite files, so work that differs from the approval after the commit goes back to the reviewer (`TestOpenPR_HookRewriteGoesBackToReview`). The branch goes to the repository's push default, else its only remote, else `origin`.
   - A notice that cannot carry the link says to run `prereview links`, which prints the links of every running review. The decision above said `prereview exec list`; `links` is the command that has them.
@@ -653,9 +650,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 | R4 | Risk | The agent runs as the user, so it can write the review's approval record or the run's state. `exec` guards against an agent's mistakes, not a hostile one; the agent's own permission settings are the limit. Stated in `docs/security.md`. | High | Accepted; no fix inside prereview |
 | R5 | Risk | The agent's commits are pushed as they are, and the approval covers only the last one's tree. `exec` refuses a merge and any commit that holds something other than the approved state of a file, so the history gap is closed. It cannot tell whether a commit hook was skipped. Stated in `docs/cli.md` and `docs/security.md`. | Low | Accepted 2026-12-06 by the user's decision |
 | R6 | Risk | Headless, the agent that answers comments on the goal or plan runs in `auto` mode before the goal is approved. It gets the comments and the draft, not the task's text, but a draft made from a hostile issue could steer it. Making it read-only would stop it marking comments done. Stated in `docs/security.md`. | Medium | Accepted for milestone 1; raised by the security review of Phase 5 |
-| Q5 | Question | After **Change the goal** at a pause, should a run with an approved plan go straight back to the stage it paused at, without a second plan review? | Medium | Open: the reviewer has not decided. Seen in the first real run |
-| Q6 | Question | One run page with a timeline at a stable address, in place of a review on a new port at each stop. Do the goal, plan and code reviews stay separate sessions beside it? | High | Open: the reviewer wants to design it first. Milestone 2 |
-| Q7 | Question | After the pull request is open, the run watches it. It fixes what review bots ask for. It brings replies, and anything that needs judgment, to the reviewer in a prereview review. It repeats until the pull request is approved or a limit of rounds is reached. | High | Open: asked for by the reviewer on 2026-12-06; needs its own plan before it is built |
+| Q5 | Question | After **Change the goal** at a pause, should a run with an approved plan go straight back to the stage it paused at, without a second plan review? | Medium | Answered in PLAN-exec-m2.md: a goal change repeats no passed stage |
 | Q4 | Question | The commands in an approved goal run unless the reviewer answers **Run nothing**. Should they need an explicit **Run them** instead? | Medium | Decided 2026-12-05: they run unless the reviewer says no. Approving the goal approves its commands, and the approval is bound to the exact text |
 | A6 | Assumption | `--append-system-prompt-file` and `--max-budget-usd` behave under `/goal` as they do for a plain prompt. | Medium | Holds: the goal run read a word given only in the system prompt file |
 | A3 | Assumption | `--permission-mode plan` lets the agent read the repository and return text under `-p`. | Medium | Holds; it also refuses to write, so the draft's reply is saved by `exec` |
@@ -663,39 +658,30 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 | A2 | Assumption | A review of a file outside any repository (`goal.md` in the run directory) gets its own store beside it. | Medium | Holds (`storeDirFor`, `store_dir.go:44`); Phase 2's browser test exercises it |
 | A7 | Assumption | An agent inside a goal run can call `prereview done` and `reply` against the code review's store while `exec` holds `watch`. | Medium | Holds (`TestE2E_ExecHeadless`): `exec` is between `watch` calls while the batch's agent runs |
 | R2 | Risk | `/goal` belongs to Claude Code and can change. The headless agent checks `claude --version` at start and fails with one clear line. | Medium | Not built: only the binary's presence is checked. A build on a Claude Code without `/goal` pauses the run |
-| Q2 | Question | Where a run lives when the laptop sleeps. `resume` covers it; a scheduled resume may be wanted. | Low | Deferred to milestone 4 |
+| Q2 | Question | Where a run lives when the laptop sleeps. `resume` covers it; a scheduled resume may be wanted. | Low | Answered in PLAN-exec-m2.md |
 
 ## Known gaps
 
 - **Lines no check covers.** A "done when" line without a command is judged by
   the evaluator from the transcript, then by the reviewer. Nothing in this
   milestone flags a weakened test or a new lint suppression for them; that is
-  the decisions brief, milestone 3.
+  the decisions brief, after milestone 2.
 
 - **What the build teaches has no way back into the plan.** An approval is tied
   to the plan's exact text, so the agent cannot update an approved plan. In the
   first real run the code differed from the plan in three places, and the
   reviewer saw that only because a goal change forced a second plan review.
-  The agent's decisions list covers part of this; the rest is milestone 3.
+  The agent's decisions list covers part of this; the rest is in milestone 2.
 - **The run ends at the pull request.** A fix pushed to the open pull request,
   the merge and the cleanup are outside it, with none of its guards. That is
-  milestone 4.
+  milestone 2.
 
 ## Later milestones
 
-Each gets its own plan when the one before it lands.
-
-| Milestone | Delivers | From |
-|---|---|---|
-| 2: the run page | One page per run, at one address, with a timeline of what happened and what comes next | Q6 |
-| 3: the decisions brief | What only a person can rule on, found by `exec` and shown at the code review | Q8 |
-| 4: pull request to merge | The run stays on the pull request through review comments, merge and cleanup | Q7 |
-| 5: other agents, headless | Codex and Hermes started headless; in a session they already work | |
-
-The order changed after the first real run. The run page moved to the front,
-because not seeing the run cost the reviewer more than any missing feature.
-Q5 (skip the second plan review after a goal change) is small enough to settle
-inside milestone 2.
+Milestone 2 is planned in [PLAN-exec-m2.md](PLAN-exec-m2.md): plan and goal in
+one review, a goal you can change, a page per run, and the loop on the open
+pull request through merge. After it: the decisions brief, then starting other
+agents headless.
 
 ## Out of scope
 
