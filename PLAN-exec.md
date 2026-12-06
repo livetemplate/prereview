@@ -521,7 +521,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - [x] `TestRun_ChangesHands`: a run started with the session agent finishes with the fake headless one, and the reverse
   - [x] `TestE2E_ExecHeadless`: with a fake `claude` on `PATH`, a run reaches a pull request with no `exec next` call
   - [x] `PREREVIEW_REAL_CLAUDE=1 go test -run TestHeadless_RealClaude ./internal/execrun/`: the installed Claude Code drafts the goal, builds, commits and writes the pull request text (run once, 2026-12-06: 54 seconds, about 1.43 USD)
-  - [x] `GOWORK=off go test ./...` and the full browser suite, once, on the final code (`9fef5c8`)
+  - [x] `GOWORK=off go test ./...` and the full browser suite on the final code (`fbcffc3`, with nothing else running)
 - **Learn:**
   - A read-only agent cannot write `goal.md`. Headless, the draft's reply is the file: `exec` saves it. The task gained a kind (`TaskDraft`, `TaskGoal`, `TaskWork`, `TaskReview`) so one text serves both paths.
   - The goal evaluator reads only the transcript. In the audit it could not confirm a file's content and the agent used all its turns. The real run finished in 3 turns because the agent showed the evidence. `exec`'s own checks decide either way, as planned.
@@ -531,6 +531,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - The commands a run prints name the binary that printed them (`execrun.Command`), so a dev build's run does not call an installed release that has no `exec`.
   - `exec pause` from the agent of a headless build cannot take the run's lock, which the waiting `exec` holds. It records the request and says so; the build reads it when the agent stops.
   - `/simplify` findings applied: the stop notice is sent where the stop is printed, not through a hook in `Machine.Drive`; the resume command comes from one place (`Machine.Resume`); the task text has one writer for both paths. Left as they are: three separate "in a row" counters (`Redos`, `Unasked`, `SendBacks`), and the batch prompt rendered for session runs that do not read it.
+  - The first full browser run on the final code had one failure, `TestE2E_TOCSidebarDesktop` (the active link after a click), while two other worktrees' suites ran on the same machine. This branch changes nothing near it, and it passed five times alone and in a full rerun with nothing else running. It is timing-sensitive under load.
   - R2 is not built: `exec` checks that `claude` exists, not its version. A Claude Code without `/goal` fails the build, which pauses the run with its message.
 
 ## Assumptions, risks and open questions
