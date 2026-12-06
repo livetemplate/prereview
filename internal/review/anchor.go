@@ -170,7 +170,12 @@ func joinNorm(lines []string, from1, to1 int) string {
 // Returns an empty anchor when there is no content to anchor (caller
 // then simply skips re-location for that comment).
 func captureAnchor(diff *gitdiff.FileDiff, from, to int, side string) CommentAnchor {
-	lines := sideContent(diff, side)
+	return captureAnchorLines(sideContent(diff, side), from, to)
+}
+
+// captureAnchorLines is captureAnchor on one side's lines, for a caller that
+// anchors many ranges of one file.
+func captureAnchorLines(lines []string, from, to int) CommentAnchor {
 	text := joinNorm(lines, from, to)
 	if text == "" {
 		return CommentAnchor{}

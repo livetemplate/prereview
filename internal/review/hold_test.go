@@ -6,9 +6,11 @@ package review
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -504,5 +506,221 @@ func TestSelectText_FromTheEditor(t *testing.T) {
 	state.Editing = false
 	if _, err := sel(map[string]any{"fromId": id, "toId": id, "text": ""}); err == nil {
 		t.Fatal("ids were accepted with the editor closed")
+	}
+}
+
+// pauseHarness is a turn harness whose doc.md holds lines "l1" to "l12", with
+// the reviewer's pause shrunk to quiet. The lines are typed in, so the hold is
+// on and the first pause event (every line) is already in the log.
+func pauseHarness(t *testing.T, quiet time.Duration) (*settleHarness, PrereviewState) {
+	t.Helper()
+	old := ReviewerEditQuiet
+	ReviewerEditQuiet = quiet
+	h, state := turnHarness(t, time.Hour, time.Hour)
+	t.Cleanup(func() { h.c.endHold(); ReviewerEditQuiet = old }) // before turnHarness's own cleanup
+	insert := make([]any, 11)
+	for i := range insert {
+		insert[i] = map[string]any{"id": fmt.Sprintf("n%d", i+2), "text": fmt.Sprintf("l%d", i+2)}
+	}
+	first := state.EditIDs[0]
+	state, err := h.c.Edit(state, editCtx("doc.md",
+		map[string]any{"seq": 1, "set": first, "text": "l1"},
+		map[string]any{"seq": 2, "insert": insert, "after": first}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.EditIDs) != 12 {
+		t.Fatalf("the seed edit left %d lines", len(state.EditIDs))
+	}
+	h.waitFor("the pause event of the seed edit", 3*time.Second, func() bool { return len(h.reviewerEdits()) == 1 })
+	return h, state
+}
+
+// reviewerEdits is the reviewer_edit events in the log, oldest first.
+func (h *settleHarness) reviewerEdits() []StreamEvent {
+	h.t.Helper()
+	var out []StreamEvent
+	for _, ev := range h.events() {
+		if ev.Event == "files_changed" && ev.Cause == FilesChangedReviewerEdit {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+// setLines types new text into several lines (1-based) in one batch of ops,
+// so they are touched at the same moment.
+func (h *settleHarness) setLines(state PrereviewState, seq int, texts map[int]string) PrereviewState {
+	h.t.Helper()
+	var ops []map[string]any
+	for n, text := range texts {
+		ops = append(ops, map[string]any{"seq": seq + len(ops), "set": state.EditIDs[n-1], "text": text})
+	}
+	state, err := h.c.Edit(state, editCtx("doc.md", ops...))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return state
+}
+
+// setLine types text into line n (1-based) of the open file.
+func (h *settleHarness) setLine(state PrereviewState, seq, n int, text string) PrereviewState {
+	h.t.Helper()
+	state, err := h.c.Edit(state, editCtx("doc.md", map[string]any{"seq": seq, "set": state.EditIDs[n-1], "text": text}))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return state
+}
+
+// A pause in the reviewer's typing tells the agent which lines changed since
+// the last such event: lines apart are separate ranges, lines that touch are one.
+func TestStream_ReviewerEditRanges(t *testing.T) {
+	h, state := pauseHarness(t, 80*time.Millisecond)
+	if ev := h.reviewerEdits()[0]; !reflect.DeepEqual(ev.Ranges, map[string][][2]int{"doc.md": {{1, 12}}}) || ev.HoldEnded || ev.Version != 0 {
+		t.Fatalf("the first pause event: %+v, want lines 1 to 12, the hold still on, and no version", ev)
+	}
+
+	state = h.setLines(state, 3, map[int]string{2: "l2 changed", 8: "l8 changed"})
+	h.waitFor("the pause event of two edits apart", 3*time.Second, func() bool { return len(h.reviewerEdits()) == 2 })
+	if ev := h.reviewerEdits()[1]; !reflect.DeepEqual(ev.Ranges, map[string][][2]int{"doc.md": {{2, 2}, {8, 8}}}) {
+		t.Fatalf("two edits five lines apart: ranges %v, want [2,2] and [8,8], and none of the lines told before", ev.Ranges)
+	}
+
+	h.setLines(state, 5, map[int]string{4: "l4 changed", 5: "l5 changed"})
+	h.waitFor("the pause event of two edits that touch", 3*time.Second, func() bool { return len(h.reviewerEdits()) == 3 })
+	if ev := h.reviewerEdits()[2]; !reflect.DeepEqual(ev.Ranges, map[string][][2]int{"doc.md": {{4, 5}}}) {
+		t.Fatalf("two edits on touching lines: ranges %v, want the one range [4,5]", ev.Ranges)
+	}
+	if !h.c.reviewerHasTurn() {
+		t.Fatal("a pause event ended the hold")
+	}
+
+	// The hold ends: the file is listed, and no line is named a second time.
+	h.c.endHold()
+	evs := h.reviewerEdits()
+	if last := evs[len(evs)-1]; len(evs) != 4 || !last.HoldEnded || len(last.Ranges) != 0 || !reflect.DeepEqual(last.Files, []string{"doc.md"}) {
+		t.Fatalf("the event at the end of the hold: %+v (of %d), want doc.md, hold_ended and no ranges", last, len(evs))
+	}
+}
+
+// The pause event asks for suggestions unless the reviewer turned them off or
+// paused the queue. It is sent all the same: the agent's copy is stale either way.
+func TestStream_ReviewerEditSuggestFlag(t *testing.T) {
+	h, state := pauseHarness(t, 80*time.Millisecond)
+	h.c.UIPrefsPath = filepath.Join(t.TempDir(), "ui-prefs.json")
+	next := func(seq, n int, what string) StreamEvent {
+		t.Helper()
+		before := len(h.reviewerEdits())
+		state = h.setLine(state, seq, n, what)
+		h.waitFor("the pause event with "+what, 3*time.Second, func() bool { return len(h.reviewerEdits()) == before+1 })
+		return h.reviewerEdits()[before]
+	}
+	if ev := next(3, 2, "the toggle on"); !ev.Suggest {
+		t.Fatalf("the toggle is on by default and the queue runs: %+v, want suggest", ev)
+	}
+	if err := saveUIPrefs(h.c.UIPrefsPath, UIPrefs{SuggestOff: true}); err != nil {
+		t.Fatal(err)
+	}
+	if ev := next(4, 3, "the toggle off"); ev.Suggest || len(ev.Ranges["doc.md"]) != 1 {
+		t.Fatalf("the toggle is off: %+v, want the ranges and no suggest", ev)
+	}
+	if err := saveUIPrefs(h.c.UIPrefsPath, UIPrefs{}); err != nil {
+		t.Fatal(err)
+	}
+	h.c.setAgentPaused(true)
+	if ev := next(5, 4, "the queue paused"); ev.Suggest || len(ev.Ranges["doc.md"]) != 1 {
+		t.Fatalf("the queue is paused: %+v, want the ranges and no suggest", ev)
+	}
+}
+
+// The pause event records no version. The version comes when the edits settle,
+// and that checkpoint sends the agent nothing: it was told at the pause.
+func TestWatch_ReviewerEditNoVersionAt5s(t *testing.T) {
+	oldQuiet, oldHold := ReviewerEditQuiet, EditHold
+	ReviewerEditQuiet, EditHold = 60*time.Millisecond, time.Hour
+	h := newSettleHarness(t, 400*time.Millisecond)
+	t.Cleanup(func() { h.c.endHold(); ReviewerEditQuiet, EditHold = oldQuiet, oldHold })
+	h.c.CSVWriter = csv.NewWriter(h.c.CSVPath)
+	state := PrereviewState{SelectedFile: "doc.md"}
+	h.c.reloadLiveDiff(&state)
+	h.c.setEditing(&state, true)
+	before := len(h.versions())
+	h.setLine(state, 1, 1, "typed")
+
+	h.waitFor("the pause event", 3*time.Second, func() bool { return len(h.reviewerEdits()) == 1 })
+	if ev := h.reviewerEdits()[0]; ev.Version != 0 || len(h.versions()) != before {
+		t.Fatalf("at the pause: event %+v, %d versions (was %d); want no version yet", ev, len(h.versions()), before)
+	}
+	h.waitFor("the version, once the edits settle", 3*time.Second, func() bool { return len(h.versions()) == before+1 })
+	time.Sleep(100 * time.Millisecond) // an event the checkpoint sent would be in the log by now
+	var changed []StreamEvent
+	for _, ev := range h.events() {
+		if ev.Event == "files_changed" {
+			changed = append(changed, ev)
+		}
+	}
+	if len(changed) != 1 {
+		t.Fatalf("files_changed events: %+v, want the pause event alone", changed)
+	}
+}
+
+// A line is told to the agent only once the reviewer has left it alone for the
+// quiet period. A line they are still typing in waits, while a line they
+// finished earlier goes out, and a line is never told half-written.
+func TestStream_ReviewerEditWaitsForLine(t *testing.T) {
+	const quiet = 300 * time.Millisecond
+	h, state := pauseHarness(t, quiet)
+	seeded := len(h.reviewerEdits())
+	// linesTold is every line the events since the seed have named, in order.
+	linesTold := func() []int {
+		var out []int
+		for _, ev := range h.reviewerEdits()[seeded:] {
+			for _, r := range ev.Ranges["doc.md"] {
+				for n := r[0]; n <= r[1]; n++ {
+					out = append(out, n)
+				}
+			}
+		}
+		return out
+	}
+	state = h.setLine(state, 3, 2, "l2 done")
+	// The reviewer keeps typing in line 8 for longer than the quiet period.
+	for i, seq := 0, 4; i < 8; i, seq = i+1, seq+1 {
+		time.Sleep(quiet / 4)
+		state = h.setLine(state, seq, 8, fmt.Sprintf("l8 typing %d", i))
+		if told := linesTold(); slices.Contains(told, 8) {
+			t.Fatalf("line 8 was told while the reviewer was typing in it: lines %v", told)
+		}
+	}
+	if told := linesTold(); !reflect.DeepEqual(told, []int{2}) {
+		t.Fatalf("while line 8 was being typed: lines %v told, want line 2 alone, which was left long ago", told)
+	}
+	// The reviewer stops: line 8 goes out once, with its last text.
+	h.waitFor("line 8, once it is left alone", 3*time.Second, func() bool { return slices.Contains(linesTold(), 8) })
+	time.Sleep(2 * quiet)
+	if told := linesTold(); !reflect.DeepEqual(told, []int{2, 8}) {
+		t.Fatalf("after the reviewer stopped: lines %v told, want 2 and then 8, each once", told)
+	}
+}
+
+// The watcher takes a file's fingerprint first and asks whose write it was
+// afterwards. A second edit by the reviewer in between must not make the first
+// look like a save from another editor, which would start a hold of its own.
+func TestOwnWrite_AnEarlierOneIsStillOwn(t *testing.T) {
+	c := &PrereviewController{}
+	c.noteOwnWriteLocked("/r/doc.md", "fp1")
+	c.noteOwnWriteLocked("/r/doc.md", "fp2")
+	if !c.isOwnWriteLocked("/r/doc.md", "fp1") || !c.isOwnWriteLocked("/r/doc.md", "fp2") {
+		t.Fatal("after two own writes, the first is no longer taken for the server's own")
+	}
+	if c.isOwnWriteLocked("/r/doc.md", "other") || c.isOwnWriteLocked("/r/else.md", "fp1") {
+		t.Fatal("a state the server did not write is taken for its own")
+	}
+	for i := 0; i < 2*ownWritesKept; i++ {
+		c.noteOwnWriteLocked("/r/doc.md", fmt.Sprintf("n%d", i))
+	}
+	if got := len(c.ownWrites["/r/doc.md"]); got != ownWritesKept {
+		t.Fatalf("%d own writes kept, want the last %d", got, ownWritesKept)
 	}
 }

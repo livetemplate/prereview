@@ -2,6 +2,7 @@ package review
 
 import (
 	"html/template"
+	"maps"
 	"path/filepath"
 	"strings"
 
@@ -28,6 +29,13 @@ type EditLine struct {
 	HasCards bool
 	// Composer is true on the row under which the comment box is open.
 	Composer bool
+	// Row is the key of the per-row maps, as in the diff view ("<n>-new").
+	Row string
+	// Change is the row's classes for its change against the base: "",
+	// " chg-add" or " chg-mod", then " chg-del-above" and " chg-del-below" for
+	// deleted lines next to it. One string, so a row whose change is the same
+	// sends nothing.
+	Change string
 }
 
 // EditLines lists the open file's lines for the edit view: the buffer's ids
@@ -41,6 +49,9 @@ func (s PrereviewState) EditLines() []EditLine {
 		return nil
 	}
 	comments, suggestions := s.CommentsByEndLine(), s.SuggestionsByEndLine()
+	// The selected check's findings: their marks in the text and their cards.
+	marks, findings := s.findingMarksByLine(), s.FindingsByRow()
+	hiddenAt := s.HiddenSuggestionLines() // the marker that brings hidden suggestions back
 	// The comment box opens under the last selected line, as in the diff view.
 	composerAt := 0
 	if s.SelectionSide != "old" && (s.CommentMode == "" || s.CommentMode == commentKindText) {
@@ -60,7 +71,8 @@ func (s PrereviewState) EditLines() []EditLine {
 				return true
 			}
 		}
-		return false
+		row := rowKeysFor(n, "new")[0]
+		return len(findings[row]) > 0 || hiddenAt[row] != nil
 	}
 	out := make([]EditLine, len(s.EditIDs))
 	for _, line := range s.CurrentDiff.Lines {
@@ -68,13 +80,17 @@ func (s PrereviewState) EditLines() []EditLine {
 		if line.Kind == "del" || line.Folded() || n < 1 || n > len(out) || line.Content != s.EditTexts[n-1] {
 			continue
 		}
-		out[n-1].HTML, out[n-1].Num = s.markedLineContent(line, nil), n
+		out[n-1].HTML, out[n-1].Num = s.markedLineContent(line, marks[n]), n
 	}
 	for i, id := range s.EditIDs {
 		if out[i].Num == 0 { // the diff has no line with this text here
 			out[i].HTML = template.HTML(template.HTMLEscapeString(s.EditTexts[i]))
 		}
 		out[i].ID, out[i].Num, out[i].HasCards, out[i].Composer = id, i+1, hasCards(i+1), i+1 == composerAt
+		out[i].Row = rowKeysFor(i+1, "new")[0]
+		if len(s.EditChanges) == len(out) {
+			out[i].Change = s.EditChanges[i]
+		}
 	}
 	return out
 }
@@ -221,3 +237,34 @@ func (s PrereviewState) editOffByKind() string {
 	}
 	return ""
 }
+
+// closeNewSuggestions marks as closed each suggestion that is not in before,
+// while the file is open in Editing mode. A clash card stays open: the
+// reviewer has to choose between two texts for a line they are in.
+func (s *PrereviewState) closeNewSuggestions(before map[string]bool) {
+	if !s.ShowEdit() {
+		return
+	}
+	for _, sg := range s.Suggestions {
+		if before[sg.ID] || sg.Origin == suggestionOriginClash || s.EditClosed[sg.ID] {
+			continue
+		}
+		// A new map each time: the state is a value, and a tab's map must not
+		// be another's.
+		closed := maps.Clone(s.EditClosed)
+		if closed == nil {
+			closed = map[string]bool{}
+		}
+		closed[sg.ID] = true
+		s.EditClosed = closed
+	}
+}
+
+// EditClosedSet gives the edit view EditClosed. A method, because the field
+// is kept out of the state's JSON, which is what a template reads fields from.
+func (s PrereviewState) EditClosedSet() map[string]bool { return s.EditClosed }
+
+// SuggestToggle reports whether the editing toolbar shows the "Suggest as I
+// write" button: only with an agent attached to the review, which is the one
+// who suggests.
+func (s PrereviewState) SuggestToggle() bool { return s.ShowEdit() && s.AgentMode }

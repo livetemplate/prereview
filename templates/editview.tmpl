@@ -20,12 +20,16 @@
        data-writes="{{$.EditWrites}}"
        lvt-fx:editor="edit">
     {{- range $.EditLines -}}
-    <div class="line-row" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span>
+    <div class="line-row{{.Change}}" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span>
       {{- /* The cards that end on this line, as in the diff view. They are not
              editable text, and they live inside the row so they move with it. */ -}}
       {{- if .HasCards}}<div class="edit-cards" contenteditable="false">
         {{- range (index $.CommentsByEndLine .Num)}}{{if ne .Side "old"}}{{template "commentCardFull" .}}{{end}}{{end -}}
-        {{- range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{template "suggestionCard" .}}{{end}}{{end -}}
+        {{- range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{if index $.EditClosedSet .ID}}{{template "suggestionClosed" .}}{{else}}{{template "suggestionCard" .}}{{end}}{{end}}{{end -}}
+        {{- /* where hidden suggestions would be, a marker to bring them back */ -}}
+        {{- with index $.HiddenSuggestionLines .Row}}{{template "hiddenMarker" .}}{{end -}}
+        {{- /* the selected check's findings that end on this line */ -}}
+        {{- range (index $.FindingsByRow .Row)}}{{template "findingCard" .}}{{end -}}
         {{- if .Composer}}{{template "composer" $}}{{end -}}
       </div>{{end -}}
     </div>

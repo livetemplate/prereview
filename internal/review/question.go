@@ -63,6 +63,8 @@ type QuestionSet struct {
 
 	// AnchorStatus is derived against the change index, never written.
 	AnchorStatus string `json:"-"`
+	// anchorLost: the item's text is gone from its file (agentanchor.go).
+	anchorLost bool
 }
 
 // QuestionStep is one question of a set.

@@ -160,8 +160,8 @@ func upsertHidden(list []HiddenSuggestion, h HiddenSuggestion) []HiddenSuggestio
 // stays open and still reaches the LLM on hand-off.
 func (c *PrereviewController) HideSuggestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	sg := state.findSuggestion(ctx.GetString("id"))
-	if sg == nil {
-		return state, nil // raced away
+	if sg == nil || state.tapThrough(sg.ID) {
+		return state, nil // raced away, or the second tap of the Show that opened it
 	}
 	c.commitHidden(&state, upsertHidden(slices.Clone(state.Hidden), NewHidden(*sg)))
 	return state, nil
@@ -172,7 +172,7 @@ func (c *PrereviewController) HideSuggestion(state PrereviewState, ctx *livetemp
 // affordance. A lone suggestion (no group) hides just itself.
 func (c *PrereviewController) HideSuggestionGroup(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	sg := state.findSuggestion(ctx.GetString("id"))
-	if sg == nil {
+	if sg == nil || state.tapThrough(sg.ID) {
 		return state, nil
 	}
 	key := sg.groupKey()

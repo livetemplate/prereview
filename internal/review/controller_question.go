@@ -17,6 +17,7 @@ import (
 func (c *PrereviewController) loadQuestions(state *PrereviewState) {
 	state.QuestionsSeen = statusFingerprint(QuestionsPath(c.CSVPath))
 	loadQuestionState(c.CSVPath, state)
+	c.placeQuestions(state)
 }
 
 // applyQuestions loads and grounds the question sets: the watcher's and the
@@ -39,7 +40,7 @@ func (c *PrereviewController) groundQuestions(state *PrereviewState, citableFile
 	}
 	for i := range state.QuestionSets {
 		s := &state.QuestionSets[i]
-		s.AnchorStatus = groundRange(files.changes(s.File), s.Kind, s.Side, s.FromLine, s.ToLine)
+		s.AnchorStatus = groundAnchored(s.anchorLost, files.changes(s.File), s.Kind, s.Side, s.FromLine, s.ToLine)
 	}
 }
 

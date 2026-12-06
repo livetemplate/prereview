@@ -536,6 +536,7 @@ Alongside `comments.csv`, `.prereview/` holds a set of sidecar files. Those the
 | `imports.jsonl` | **agent** (`prereview import`) | remote comments waiting to be added (durable, append-only) |
 | `imports-ledger.jsonl` | server | what was imported: remote id → comment id, and where it came from (durable) |
 | `suggestion-decisions.jsonl` | server | your accept/reject/revert verdicts (durable) |
+| `agent-anchors.json` | server | where each quiz question, walkthrough anchor and question set is now, after edits moved its lines (durable) |
 | `processed.jsonl` | **agent** (`prereview done`) | comment ids marked done (durable — NOT reset each launch, so "worked on" survives a relaunch) |
 | `answered.jsonl` | **agent** (`prereview reply --answered`) | comment ids settled by a reply with no edit (durable) |
 | `applied.jsonl` | **agent** (`prereview applied`) | accepted-suggestion apply acks (durable) |

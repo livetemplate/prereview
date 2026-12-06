@@ -4545,6 +4545,30 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
 .code.editing .line-row { display: flex; counter-increment: edit-line; }
 .code.editing .gutter::before { content: counter(edit-line); }
 .code.editing .content { caret-color: var(--accent); }
+/* The editor wraps long lines on every screen. On a desktop the review's code
+   view scrolls them sideways (.code .content is pre there), which suits a
+   diff. Writing does not work that way: the text ran off the right edge, and
+   the view jumped sideways to follow the caret. */
+.code.editing { overflow-x: hidden; }
+.code.editing .content { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* On a wide screen the text keeps a comfortable measure, the one the rendered
+   Markdown has (.md-view), so a line is where it was when the mode changes. */
+@media (min-width: 900px) {
+  .code.editing { max-width: 60rem; margin-inline: auto; }
+  .layout.focus-mode .code.editing { max-width: 72rem; }
+  /* The desktop code view sizes each row to its longest line, so the view can
+     scroll sideways. An editor row is as wide as the editor. The :not() chain
+     is that rule's own, to outweigh it. */
+  .code.editing .line-row:not(:has(.composer)):not(.has-line-marks):not(:has(.finding-card)) { width: auto; min-width: 0; }
+}
+/* Change bars: how a line differs from the base. They are painted on the
+   gutter, which is sticky and opaque and would cover a bar on the row. A new
+   line gets the colour of an added line, a changed one the accent. Deleted
+   lines are not rows here: a short red line marks where they were. */
+.code.editing .line-row.chg-add > .gutter { box-shadow: inset 3px 0 0 var(--pr-add); }
+.code.editing .line-row.chg-mod > .gutter { box-shadow: inset 3px 0 0 var(--accent); }
+.code.editing .line-row.chg-del-above > .gutter { border-top: 2px solid var(--pr-del); }
+.code.editing .line-row.chg-del-below > .gutter { border-bottom: 2px solid var(--pr-del); }
 /* A row with cards wraps: the cards take the full width under the line's text. */
 .code.editing .line-row { flex-wrap: wrap; }
 /* min-width: a flex item is never narrower than its widest child unless told
@@ -4644,6 +4668,15 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   .code.editing .edit-cards .composer { scroll-margin-bottom: calc(var(--edit-covered, 0px) + 4rem); }
   html[data-edit-typing] .code.editing .edit-cards .composer { scroll-margin-top: 0.5rem; }
 }
+/* The toolbar's one server button ("Suggest as I write") sits in a form, which
+   must not add a box of its own to the row. On: the accent colour. */
+.edit-toolbar-form { display: contents; }
+.edit-toolbar .edit-toolbar-suggest { display: inline-flex; align-items: center; gap: 0.3rem; }
+.edit-toolbar .edit-toolbar-suggest[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+/* A suggestion that arrived while the reviewer writes: one line, as the marker
+   of a hidden suggestion is. */
+.code.editing .sg-closed-line { display: flex; align-items: center; gap: 0.4rem; margin: 0.15rem 0.4rem; }
+.code.editing .sg-closed-line .sg-hidden-label { display: inline-flex; align-items: center; gap: 0.3rem; }
 /* While the phone's keyboard is open (data-edit-typing, set by the editor) the
    strips above the text hide: the keyboard and the toolbar leave a few lines,
    and these took half of them. They come back when the keyboard closes. The

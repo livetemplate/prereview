@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/livetemplate/prereview/gitdiff"
 	"github.com/livetemplate/prereview/internal/checks"
@@ -349,6 +350,23 @@ type PrereviewState struct {
 	// EditEscArmed is set by one Esc in Editing mode with nothing else to
 	// close; a second Esc then leaves the mode. An edit in between disarms it.
 	EditEscArmed bool `json:"-"`
+	// EditChanges is each editor line's change against the base, as its row's
+	// CSS classes, beside EditIDs; nil when it is not known (edit_changes.go).
+	EditChanges []string `json:"-"`
+	// EditClosed lists the suggestions that arrived while this tab was in
+	// Editing mode and that the reviewer has not opened (#304 M3). Each shows as
+	// one line, so a card does not push the text being written. Leaving
+	// Editing mode empties it.
+	EditClosed map[string]bool `json:"-"`
+	// editOpened is the suggestion Show last opened in the edit view, and when.
+	// The open card's Hide button lands where Show was, so a second tap on the
+	// same spot (a double tap, or the tap a phone repeats) would hide the card
+	// the reviewer has just asked to see: tapThrough refuses that Hide.
+	editOpened   string
+	editOpenedAt time.Time
+	// SuggestOff mirrors the "Suggest as I write" preference (ui-prefs), stored
+	// as off so that on is the zero value.
+	SuggestOff bool `json:"suggest_off"`
 	// EditWrites counts the writes prereview made into the open file for an
 	// accepted or reverted suggestion. The editor drops its undo steps when it
 	// changes: undo must not take back such a write (Revert on the card does).

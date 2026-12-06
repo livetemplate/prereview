@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -52,6 +53,7 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	if err != nil {
 		return state, fmt.Errorf("edit %s: %w", req.Path, err)
 	}
+	c.noteTouched(req.Path, pre, post, time.Now())
 	state.EditAck = req.Ops[len(req.Ops)-1].Seq
 	state.EditEscArmed = false
 	diff, err := c.loadDiffCached(state.Base, req.Path)
@@ -68,16 +70,65 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 			slog.Warn("edit: persist retracked comments", "err", perr)
 		}
 	}
+	// The agent's cards (quiz, walkthrough, questions) follow their lines too.
+	agentItemsMoved := c.retrackAgentAnchors(req.Path, pre, post, diff)
 	if len(clashes) > 0 {
 		if err := c.recordClashes(req.Path, post, clashes); err != nil {
 			slog.Warn("edit: record clash", "file", req.Path, "err", err)
 		}
 		c.applySuggestions(&state)
 	}
+	// Checks run when the typing stops. Until then the findings of the last
+	// run follow their lines; the wait starts before showDiff, which would
+	// otherwise run them now.
+	c.deferChecks(req.Path)
+	state.Checks = carryFindings(state.Checks, pre, post)
 	// Not reloadLiveDiff: an edit changes no version, so the version list stays.
 	c.showDiff(&state, diff)
 	c.relocateSelected(&state)
+	c.dropOutdatedSuggestions(&state, req.Path)
+	if agentItemsMoved {
+		c.restampAgentItems(&state)
+	}
 	return state, nil
+}
+
+// dropOutdatedSuggestions takes out of view each open suggestion on file whose
+// quoted text the reviewer's edit has just changed or removed. Such a
+// suggestion proposes a change to text that is gone, and a new one comes for
+// the new text once it settles. A decided or applied suggestion stays, and so
+// does a clash card, whose two texts the reviewer still has to choose between.
+func (c *PrereviewController) dropOutdatedSuggestions(state *PrereviewState, file string) {
+	if len(state.Suggestions) == 0 || state.CurrentDiff == nil {
+		return
+	}
+	relocateSuggestions(state.Suggestions, file, state.CurrentDiff)
+	decided := map[string]bool{}
+	for _, d := range state.Decisions {
+		decided[d.SuggestionID] = true
+	}
+	already := map[string]HiddenSuggestion{}
+	for _, h := range state.Hidden {
+		already[h.SuggestionID] = h
+	}
+	next, changed := state.Hidden, false
+	for _, sg := range state.Suggestions {
+		if sg.File != file || sg.Origin == suggestionOriginClash || decided[sg.ID] || state.Applied[sg.ID] ||
+			sg.AnchorStatus == anchorOK || sg.AnchorStatus == anchorMoved {
+			continue
+		}
+		gone := NewHidden(sg)
+		gone.Gone = true
+		if already[sg.ID] == gone {
+			continue
+		}
+		// One the reviewer had hidden goes too: its marker would bring back a
+		// suggestion for text that is no longer there.
+		next, changed = upsertHidden(slices.Clone(next), gone), true
+	}
+	if changed {
+		c.commitHidden(state, next)
+	}
 }
 
 // errAgentHasTurn refuses an edit that arrives while the editor is locked.
@@ -93,12 +144,42 @@ func (c *PrereviewController) ToggleEditing(state PrereviewState, ctx *livetempl
 // reviewer's place. Every way into or out of the mode goes through it.
 func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 	state.Editing, state.EditEscArmed = on, false
+	state.EditClosed = nil // Reviewing mode shows every card open
 	if !on {
 		c.endHold() // Done gives the turn back at once
 	}
 	c.applyTurn(state)
 	c.syncEditing(state)
 	c.keepPlace(state)
+}
+
+// OpenSuggestion opens a suggestion that arrived closed in Editing mode.
+func (c *PrereviewController) OpenSuggestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	id := ctx.GetString("id")
+	closed := maps.Clone(state.EditClosed)
+	delete(closed, id)
+	state.EditClosed = closed
+	state.editOpened, state.editOpenedAt = id, time.Now()
+	return state, nil
+}
+
+// tapThroughWindow is how long after Show a Hide of the same card is taken for
+// a second tap on the same spot.
+const tapThroughWindow = 700 * time.Millisecond
+
+// tapThrough reports whether a Hide of suggestion id comes too soon after the
+// Show that opened it to be meant (see editOpened).
+func (s PrereviewState) tapThrough(id string) bool {
+	return id != "" && id == s.editOpened && time.Since(s.editOpenedAt) < tapThroughWindow
+}
+
+// ToggleSuggestAsIWrite turns "Suggest as I write" on or off, for this user in
+// every review. Off, a pause in the writing still tells the agent which lines
+// changed, without asking it for suggestions (hold.go).
+func (c *PrereviewController) ToggleSuggestAsIWrite(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	state.SuggestOff = !state.SuggestOff
+	c.savePrefs(state)
+	return state, nil
 }
 
 // AskUnlock opens the question the lock button asks: pause the agent and edit
@@ -182,7 +263,7 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 		// The editor counts its ops from zero for each file it opens.
 		state.editPath, state.EditAck = path, 0
 	}
-	state.EditIDs, state.EditTexts, state.EditOffReason = nil, nil, ""
+	state.EditIDs, state.EditTexts, state.EditChanges, state.EditOffReason = nil, nil, nil, ""
 	if !state.Editing || state.editOffByKind() != "" {
 		return
 	}
@@ -192,9 +273,9 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 		return
 	}
 	c.editMu.Lock()
-	defer c.editMu.Unlock()
 	buf, err := c.bufferLocked(full)
 	if err != nil {
+		c.editMu.Unlock()
 		state.EditOffReason = "Editing is off for a file over 1 MB or one that is not text"
 		return
 	}
@@ -203,6 +284,10 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 	for i, l := range buf.Lines() {
 		state.EditIDs[i], state.EditTexts[i] = l.ID, l.Text
 	}
+	data := buf.Bytes()
+	c.editMu.Unlock()
+	// A diff of the whole file, with no git: not under the lock an edit takes.
+	state.EditChanges = c.editChanges(state, data, len(state.EditIDs))
 }
 
 // applyEdit runs ops on the buffer for full and writes it. It returns the
@@ -232,13 +317,33 @@ func (c *PrereviewController) writeBufferLocked(full string, buf *FileBuffer) er
 	if err := buf.WriteFile(full); err != nil {
 		return err
 	}
-	if c.ownWrites == nil {
-		c.ownWrites = map[string]string{}
-	}
 	fp := statusFingerprint(full)
-	c.ownWrites[full] = fp
+	c.noteOwnWriteLocked(full, fp)
 	c.setBufferFP(full, fp)
 	return nil
+}
+
+// ownWritesKept is how many of a file's latest own writes are remembered.
+const ownWritesKept = 8
+
+// noteOwnWriteLocked records fp as a state of full that this server wrote.
+// The last few are kept, not the last one alone: the watcher takes a file's
+// fingerprint first and asks whose it is afterwards, and a second edit in
+// between would otherwise make the first look like another program's write.
+func (c *PrereviewController) noteOwnWriteLocked(full, fp string) {
+	if c.ownWrites == nil {
+		c.ownWrites = map[string][]string{}
+	}
+	own := append(c.ownWrites[full], fp)
+	if len(own) > ownWritesKept {
+		own = own[len(own)-ownWritesKept:]
+	}
+	c.ownWrites[full] = own
+}
+
+// isOwnWriteLocked reports whether fp is a state of full this server wrote.
+func (c *PrereviewController) isOwnWriteLocked(full, fp string) bool {
+	return slices.Contains(c.ownWrites[full], fp)
 }
 
 func (c *PrereviewController) setBufferFP(full, fp string) {
@@ -426,7 +531,7 @@ func (c *PrereviewController) onlyOwnWrites(prev, cur map[string]string) bool {
 		}
 	}
 	for path, fp := range cur {
-		if prev[path] != fp && c.ownWrites[path] != fp {
+		if prev[path] != fp && !c.isOwnWriteLocked(path, fp) {
 			return false
 		}
 	}

@@ -59,6 +59,10 @@ type UIPrefs struct {
 	Editor         string   `json:"editor,omitempty"`
 	EditorTemplate string   `json:"editor_template,omitempty"`
 	EditorSSHHost  string   `json:"editor_ssh_host,omitempty"`
+	// SuggestOff turns off "Suggest as I write" (#304 M3): the agent is then not
+	// asked for suggestions on the lines the reviewer just changed. Stored as
+	// "off" so the default, on, is the zero value.
+	SuggestOff bool `json:"suggest_off,omitempty"`
 	// TrustedVale lists repos (absolute paths) whose Vale config you let run.
 	TrustedVale []string `json:"trusted_vale,omitempty"`
 	// TrustedSiteRun maps a repo (absolute path) to the hash of the
@@ -165,6 +169,7 @@ func (c *PrereviewController) applyUIPrefs(state *PrereviewState) {
 	state.TrustedVale = p.TrustedVale
 	state.TrustedSiteRun = p.TrustedSiteRun
 	state.AutoLearnOff = p.AutoLearnOff
+	state.SuggestOff = p.SuggestOff
 	state.AutoAcceptOff = p.AutoAcceptOff
 	state.AgentPointersOff = p.AgentPointersOff
 }
@@ -194,6 +199,7 @@ func (c *PrereviewController) savePrefs(state PrereviewState) {
 		TrustedVale:    state.TrustedVale,
 		TrustedSiteRun: state.TrustedSiteRun,
 		AutoLearnOff:   state.AutoLearnOff,
+		SuggestOff:     state.SuggestOff,
 		AutoAcceptOff:  state.AutoAcceptOff,
 
 		AgentPointersOff: state.AgentPointersOff,

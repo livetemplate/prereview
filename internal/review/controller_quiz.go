@@ -32,10 +32,16 @@ func (c *PrereviewController) quizAnswersPath() string { return QuizAnswersPath(
 // the watcher reloads only when the file moved (grounding builds the change
 // index, too costly for every tick).
 func (c *PrereviewController) applyQuiz(state *PrereviewState) {
+	c.applyQuizWith(state, c.lazyCitable(state))
+}
+
+// applyQuizWith is applyQuiz on a grounding pass's files.
+func (c *PrereviewController) applyQuizWith(state *PrereviewState, citableFiles func() *citable) {
 	state.QuizSeen = statusFingerprint(c.quizPath())
 	state.Quizzes = loadQuizzes(c.quizPath())
 	state.QuizAnswers = loadQuizAnswers(c.quizAnswersPath())
-	c.groundQuizzes(state, c.lazyCitable(state))
+	c.placeQuizzes(state)
+	c.groundQuizzes(state, citableFiles)
 }
 
 // groundQuizzes stamps AnchorStatus on every question, against the change index
@@ -60,7 +66,7 @@ func (c *PrereviewController) groundQuizzes(state *PrereviewState, citableFiles 
 				qu.AnchorStatus = quizAnchorAbsent
 				continue
 			}
-			qu.AnchorStatus = groundRange(files.changes(q.fileOf(*qu)), AnchorKindLine, qu.Side, qu.FromLine, qu.EndLine())
+			qu.AnchorStatus = groundAnchored(qu.anchorLost, files.changes(q.fileOf(*qu)), AnchorKindLine, qu.Side, qu.FromLine, qu.EndLine())
 		}
 	}
 }

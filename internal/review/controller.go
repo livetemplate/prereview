@@ -162,8 +162,16 @@ type PrereviewController struct {
 	// reviewer's own edit from a write by the agent or another program.
 	editMu    sync.Mutex
 	buffers   map[string]*FileBuffer
-	ownWrites map[string]string
+	ownWrites map[string][]string
 	bufferGen int
+	// firstVersions caches each file's first recorded version by path, the base
+	// of the editor's change bars when there is no git (edit_changes.go).
+	firstVersions sync.Map
+	// agentAnchors is where the agent's line-bound items are now (agentanchor.go).
+	agentAnchors agentAnchorStore
+	// checksQuiet delays Checks on a file the reviewer is typing in
+	// (edit_checks.go).
+	checksQuiet editChecksQuiet
 	// outsideSeq counts the reviewer's saves from another editor (hold.go). A tab
 	// that has not seen the newest one reloads its file, with no notice to tap.
 	outsideSeq atomic.Int64

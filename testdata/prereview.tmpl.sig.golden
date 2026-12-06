@@ -375,7 +375,7 @@
 {{end}}{{end}}<div class="code-sentinel" aria-hidden="true"></div></div>{{end}}
 === editView ===
 {{with $.CurrentDiff}}  
-  <div class="code editing{{if $.EditLocked}} is-locked{{end}}" data-key="edit-{{.Path}}" data-path="{{.Path}}" data-ack="{{$.EditAck}}" contenteditable="plaintext-only"{{if $.EditLocked}} data-locked="1" title="{{$.TurnNote}}"{{end}} spellcheck="true" lvt-guard data-writes="{{$.EditWrites}}" lvt-fx:editor="edit">{{range $.EditLines}}<div class="line-row" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span>{{if .HasCards}}<div class="edit-cards" contenteditable="false">{{range (index $.CommentsByEndLine .Num)}}{{if ne .Side "old"}}{{template "commentCardFull" .}}{{end}}{{end}}{{range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{template "suggestionCard" .}}{{end}}{{end}}{{if .Composer}}{{template "composer" $}}{{end}}</div>{{end}}</div>{{end}}<div class="edit-menu" role="menu" hidden contenteditable="false" data-key="edit-menu">
+  <div class="code editing{{if $.EditLocked}} is-locked{{end}}" data-key="edit-{{.Path}}" data-path="{{.Path}}" data-ack="{{$.EditAck}}" contenteditable="plaintext-only"{{if $.EditLocked}} data-locked="1" title="{{$.TurnNote}}"{{end}} spellcheck="true" lvt-guard data-writes="{{$.EditWrites}}" lvt-fx:editor="edit">{{range $.EditLines}}<div class="line-row{{.Change}}" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span>{{if .HasCards}}<div class="edit-cards" contenteditable="false">{{range (index $.CommentsByEndLine .Num)}}{{if ne .Side "old"}}{{template "commentCardFull" .}}{{end}}{{end}}{{range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{if index $.EditClosedSet .ID}}{{template "suggestionClosed" .}}{{else}}{{template "suggestionCard" .}}{{end}}{{end}}{{end}}{{with index $.HiddenSuggestionLines .Row}}{{template "hiddenMarker" .}}{{end}}{{range (index $.FindingsByRow .Row)}}{{template "findingCard" .}}{{end}}{{if .Composer}}{{template "composer" $}}{{end}}</div>{{end}}</div>{{end}}<div class="edit-menu" role="menu" hidden contenteditable="false" data-key="edit-menu">
       <button type="button" role="menuitem" data-editor-cmd="comment">Comment<kbd class="kbd-hint" aria-hidden="true">{{$.EditCommentKey}}</kbd></button>{{range $.EditMenuShortcuts}}<button type="button" role="menuitem" data-editor-cmd="comment" data-shortcut="{{.Slug}}">{{.Label}}</button>{{end}}</div>
   </div>{{end}}
 === endSessionDialog ===
@@ -564,7 +564,7 @@
     </div>
     {{end}}
     </span>
-  </header><div class="file-sticky" data-key="file-sticky"><div class="edit-toolbar" role="toolbar" aria-label="Editing" data-key="edit-toolbar">{{if $.ShowEdit}}<button type="button" class="edit-toolbar-comment" data-editor-cmd="comment" title="Comment on the selection, or on this line">Comment</button>{{end}}{{if $.EditToolbar}}<button type="button" data-editor-cmd="undo" title="Undo (⌘/Ctrl + Z)">Undo</button>
+  </header><div class="file-sticky" data-key="file-sticky"><div class="edit-toolbar" role="toolbar" aria-label="Editing" data-key="edit-toolbar">{{if $.ShowEdit}}<button type="button" class="edit-toolbar-comment" data-editor-cmd="comment" title="Comment on the selection, or on this line">Comment</button>{{end}}{{if $.SuggestToggle}}<form method="POST" class="edit-toolbar-form"><button type="submit" name="toggleSuggestAsIWrite" class="edit-toolbar-suggest" aria-pressed="{{if $.SuggestOff}}false{{else}}true{{end}}" title="{{if $.SuggestOff}}The agent does not suggest edits while you write. Tap to turn that on.{{else}}The agent suggests edits for the lines you change, a few seconds after you stop typing. Tap to turn that off.{{end}}">{{template "iconSuggestion"}} {{if $.SuggestOff}}Suggestions off{{else}}Suggestions on{{end}}</button></form>{{end}}{{if $.EditToolbar}}<button type="button" data-editor-cmd="undo" title="Undo (⌘/Ctrl + Z)">Undo</button>
     <button type="button" data-editor-cmd="redo" title="Redo (⌘/Ctrl + Shift + Z)">Redo</button>{{if $.EditMarkdownTools}}<button type="button" data-editor-cmd="bold" title="Bold (⌘/Ctrl + B)" aria-label="Bold"><b>B</b></button>
     <button type="button" data-editor-cmd="italic" title="Italic (⌘/Ctrl + I)" aria-label="Italic"><i>I</i></button>
     <button type="button" data-editor-cmd="code" title="Code (⌘/Ctrl + E)" aria-label="Code"><code>&lt;&gt;</code></button>
@@ -1346,6 +1346,9 @@
 
 
 
+
+
+
 === previewCard ===
 {{with $.PreviewCard}}<div class="preview-card{{if .Box}} on-box{{if .Right}} is-right{{end}}{{end}}" data-key="preview-card-{{.Block.StartLine}}-{{.Block.EndLine}}"{{with .Box}} style="--card-top:{{.PercentBottom}};--card-left:{{.PercentX}};--card-right:{{.PercentRight}};"{{end}}>{{if eq $.SelectionEndMax 0}}<div class="preview-card-head"><button type="button" class="outline close-btn" lvt-on:click="closePreviewCard" aria-label="Close">{{template "iconClose16"}}</button></div>{{end}}{{template "blockComments" .Block}}{{template "blockSuggestions" .Block}}
           </div>{{end}}
@@ -1679,6 +1682,8 @@
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="dismissClash" class="outline sg-reject-btn">Dismiss</button></form>{{else}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn"{{if index $.AcceptOff .ID}} disabled{{end}}>Accept</button></form>
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="rejectSuggestion" class="outline sg-reject-btn">Reject</button></form>{{end}}
   </div>{{if index $.AcceptOff .ID}}<small class="sg-off-note">prereview cannot write this one itself. Leave Editing mode to accept it, and the agent applies it.</small>{{end}}{{end}}{{end}}{{end}}</div>
+=== suggestionClosed ===
+<form method="POST" class="sg-hidden-marker sg-closed-line" data-key="sgc-{{.ID}}"><input type="hidden" name="id" value="{{.ID}}"><span class="sg-hidden-label">{{template "iconSuggestion"}} Agent suggests</span> <button type="submit" name="openSuggestion" class="sg-hide-btn">Show</button></form>
 === thread ===
 {{if .}}<div class="thread">{{range .}}{{if .Question}}{{template "questionCard" .Question}}{{else}}{{template "threadEntry" .}}{{end}}{{end}}</div>{{end}}
 === threadEntry ===
