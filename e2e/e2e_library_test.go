@@ -513,7 +513,7 @@ func TestE2E_LibraryExportImport(t *testing.T) {
 	if err := chromedp.Run(ctx,
 		chromedp.Click(`.library-trigger`, chromedp.ByQuery),
 		chromedp.WaitVisible(learnCard(mine), chromedp.ByQuery),
-		chromedp.Evaluate(`fetch(document.querySelector('.lib-io a[href="/_library-export"]').href).then(r => r.text())`, &exported,
+		chromedp.Evaluate(`fetch(document.querySelector('.lib-io a[href^="/_library-export"]').href).then(r => r.text())`, &exported,
 			func(p *cdpruntime.EvaluateParams) *cdpruntime.EvaluateParams { return p.WithAwaitPromise(true) }),
 	); err != nil {
 		t.Fatalf("export: %v%s", err, diag())

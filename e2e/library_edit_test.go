@@ -181,12 +181,15 @@ func TestE2E_LibraryEditPhone(t *testing.T) {
 	if err := chromedp.Run(ctx,
 		chromedp.Click(`.library-trigger`, chromedp.ByQuery),
 		chromedp.Click(checksTab, chromedp.ByQuery),
-		chromedp.WaitVisible(row+` .ckp-row-head`, chromedp.ByQuery), // the tab is drawn: a later render would close the picker
+		chromedp.WaitVisible(row+` .ckp-row-head`, chromedp.ByQuery),
+		// Open the row first, as TestE2E_LibraryEditRule does. A click sent while
+		// the page still answers the picker's Save was lost in the full suite.
+		chromedp.Click(row+` .ckp-row-head`, chromedp.ByQuery),
+		chromedp.WaitVisible(row+` a.lib-edit`, chromedp.ByQuery),
 		chromedp.Click(`details.lib-editor > summary`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.checks-editor select[name="editor"]`, chromedp.ByQuery),
 		chromedp.SetValue(`.checks-editor select[name="editor"]`, "vscode", chromedp.ByQuery),
 		chromedp.Click(`.checks-editor button[name="setEditor"]`, chromedp.ByQuery),
-		chromedp.Click(row+` .ckp-row-head`, chromedp.ByQuery),
 		chromedp.WaitVisible(row+` a.lib-edit-ide`, chromedp.ByQuery),
 		chromedp.ScrollIntoView(row+` a.lib-edit`, chromedp.ByQuery),
 	); err != nil {
