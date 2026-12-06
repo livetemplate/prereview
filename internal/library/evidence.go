@@ -20,6 +20,10 @@ const (
 	// EvidenceEdit is a rewrite the reviewer made in Editing mode (#304 M4): an
 	// EditRecord, with its text before and after.
 	EvidenceEdit = "edit"
+	// EvidenceAnswer is the reviewer's answer to a question the learner asked
+	// about an edit: why they made it, as the option they picked or the reason
+	// they typed. One edit and its answer are enough for a lesson.
+	EvidenceAnswer = "answer"
 )
 
 // Evidence is one real record a learning cites — a comment, a suggestion or a
@@ -49,6 +53,8 @@ const (
 	AgentRepliesFile    = "agent-replies.jsonl"
 	ReviewerRepliesFile = "reviewer-replies.jsonl"
 	QuizFile            = "quiz.jsonl"
+	QuestionsFile       = "questions.jsonl"
+	QuestionAnswersFile = "question-answers.jsonl"
 	VersionsDirName     = "versions"
 	TimelineFileName    = "timeline.jsonl"
 	// TargetsDir is where a directory's per-target (single-file review) stores
@@ -131,6 +137,23 @@ func Resolve(ref string) (Evidence, error) {
 	if _, _, ok := r.question(id); ok {
 		return refuse("that's the agent's quiz question, not a reviewer signal; cite the reviewer's reply on it")
 	}
+	if set, ok := r.learnerQuestion(id); ok {
+		reason, ok := r.learnerAnswer(set)
+		if !ok {
+			return refuse("the reviewer has not answered that question yet")
+		}
+		ev := Evidence{Store: abs, ID: id, Kind: EvidenceAnswer, File: set.File, Line: set.FromLine, Quote: reason, At: set.CreatedAt}
+		for _, rec := range LoadEditRecords(abs) {
+			if rec.ID != set.Edit {
+				continue
+			}
+			if rec.NoRule {
+				return refuse("the reviewer answered that the edit was a one-time fix, so it is evidence of no rule")
+			}
+			ev.Before, ev.After = rec.Before, rec.After
+		}
+		return ev, nil
+	}
 	// A record holds only lines the reviewer alone changed: the server writes
 	// none for a block the agent or another writer had a hand in.
 	for _, rec := range LoadEditRecords(abs) {
@@ -143,7 +166,90 @@ func Resolve(ref string) (Evidence, error) {
 		return Evidence{Store: abs, ID: id, Kind: EvidenceEdit, File: rec.File, Line: rec.Line,
 			Quote: editQuote(rec), At: rec.At, Before: rec.Before, After: rec.After}, nil
 	}
-	return refuse("no comment, suggestion, reply or edit with that id in " + abs)
+	return refuse("no comment, suggestion, reply, edit or answer with that id in " + abs)
+}
+
+// LearnerQuestion is the part of a question set the library reads: a set the
+// learner asked about an edit (its Edit names the record), and its one step.
+// The review package owns the full shape (QuestionSet).
+type LearnerQuestion struct {
+	ID        string `json:"id"`
+	Edit      string `json:"edit"`
+	Job       string `json:"job"`
+	File      string `json:"file"`
+	FromLine  int    `json:"from_line"`
+	CreatedAt string `json:"created_at"`
+	Steps     []struct {
+		ID      string `json:"id"`
+		Options []struct {
+			Label string `json:"label"`
+		} `json:"options"`
+	} `json:"steps"`
+}
+
+// OneTimeFix is the last option of every question the learner asks: the edit
+// was a fix of one place, and no rule follows from it.
+const OneTimeFix = "A one-time fix, no rule"
+
+// LearnerQuestions is the questions the learner asked in a store, oldest first
+// (last write per id).
+func LearnerQuestions(store string) []LearnerQuestion {
+	var order []string
+	byID := map[string]LearnerQuestion{}
+	eachLine(filepath.Join(store, QuestionsFile), func(b []byte) {
+		var q LearnerQuestion
+		if json.Unmarshal(b, &q) != nil || q.ID == "" || q.Edit == "" {
+			return
+		}
+		if _, seen := byID[q.ID]; !seen {
+			order = append(order, q.ID)
+		}
+		byID[q.ID] = q
+	})
+	out := make([]LearnerQuestion, 0, len(order))
+	for _, id := range order {
+		out = append(out, byID[id])
+	}
+	return out
+}
+
+func (r storeReader) learnerQuestion(id string) (LearnerQuestion, bool) {
+	for _, q := range LearnerQuestions(r.dir) {
+		if q.ID == id {
+			return q, true
+		}
+	}
+	return LearnerQuestion{}, false
+}
+
+// learnerAnswer is the reviewer's reason for the edit q asks about: the label
+// of the option they picked, or the text they typed. ok is false while there
+// is no answer.
+func (r storeReader) learnerAnswer(q LearnerQuestion) (string, bool) {
+	if len(q.Steps) == 0 {
+		return "", false
+	}
+	reason, ok := "", false
+	eachLine(filepath.Join(r.dir, QuestionAnswersFile), func(b []byte) {
+		var a struct {
+			SetID  string `json:"set_id"`
+			StepID string `json:"step_id"`
+			Picked []int  `json:"picked"`
+			Other  string `json:"other"`
+		}
+		if json.Unmarshal(b, &a) != nil || a.SetID != q.ID || a.StepID != q.Steps[0].ID {
+			return
+		}
+		switch {
+		case a.Other != "":
+			reason, ok = a.Other, true
+		case len(a.Picked) > 0 && a.Picked[0] >= 0 && a.Picked[0] < len(q.Steps[0].Options):
+			reason, ok = q.Steps[0].Options[a.Picked[0]].Label, true
+		default:
+			reason, ok = "", false
+		}
+	})
+	return reason, ok
 }
 
 // editQuote is an edit as one line of text, for a place that shows no diff.

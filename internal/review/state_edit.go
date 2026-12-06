@@ -52,6 +52,7 @@ func (s PrereviewState) EditLines() []EditLine {
 	// The selected check's findings: their marks in the text and their cards.
 	marks, findings := s.findingMarksByLine(), s.FindingsByRow()
 	hiddenAt := s.HiddenSuggestionLines() // the marker that brings hidden suggestions back
+	questions := s.EditQuestions()
 	// The comment box opens under the last selected line, as in the diff view.
 	composerAt := 0
 	if s.SelectionSide != "old" && (s.CommentMode == "" || s.CommentMode == commentKindText) {
@@ -72,7 +73,7 @@ func (s PrereviewState) EditLines() []EditLine {
 			}
 		}
 		row := rowKeysFor(n, "new")[0]
-		return len(findings[row]) > 0 || hiddenAt[row] != nil
+		return len(findings[row]) > 0 || hiddenAt[row] != nil || len(questions[n]) > 0
 	}
 	out := make([]EditLine, len(s.EditIDs))
 	for _, line := range s.CurrentDiff.Lines {
@@ -258,6 +259,58 @@ func (s *PrereviewState) closeNewSuggestions(before map[string]bool) {
 		closed[sg.ID] = true
 		s.EditClosed = closed
 	}
+}
+
+// closedQuestionKey is a question set's key in EditClosed, apart from a
+// suggestion's id.
+func closedQuestionKey(setID string) string { return "qs:" + setID }
+
+// closeNewQuestions marks as closed each question set that is not in before,
+// while the file is open in Editing mode, as closeNewSuggestions does.
+func (s *PrereviewState) closeNewQuestions(before map[string]bool) {
+	if !s.ShowEdit() {
+		return
+	}
+	for _, set := range s.QuestionSets {
+		key := closedQuestionKey(set.ID)
+		if before[set.ID] || s.EditClosed[key] {
+			continue
+		}
+		closed := maps.Clone(s.EditClosed)
+		if closed == nil {
+			closed = map[string]bool{}
+		}
+		closed[key] = true
+		s.EditClosed = closed
+	}
+}
+
+// EditQuestions is the open file's question cards for the edit view, by the
+// line they end on, each with whether it is closed.
+func (s PrereviewState) EditQuestions() map[int][]EditQuestion {
+	byLine := s.QuestionsByEndLine()
+	if len(byLine) == 0 {
+		return nil
+	}
+	out := make(map[int][]EditQuestion, len(byLine))
+	for line, cards := range byLine {
+		for _, c := range cards {
+			if c.Side == "old" {
+				continue
+			}
+			out[line] = append(out[line], EditQuestion{QuestionCard: c, Closed: s.EditClosed[closedQuestionKey(c.ID)], ClosedKey: closedQuestionKey(c.ID)})
+		}
+	}
+	return out
+}
+
+// EditQuestion is a question card in the edit view.
+type EditQuestion struct {
+	QuestionCard
+	// Closed: the card arrived while the reviewer writes and has not been
+	// opened. ClosedKey is what its Show button sends.
+	Closed    bool
+	ClosedKey string
 }
 
 // EditClosedSet gives the edit view EditClosed. A method, because the field

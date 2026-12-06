@@ -21,6 +21,11 @@ type QuestionCard struct {
 	OtherOpen bool
 	// Complete: every question is answered, so Submit can send the set.
 	Complete bool
+	// EditBefore and EditAfter are the reviewer's rewrite a learner's question
+	// asks about, shown above its options; EditDeleted says the rewrite removed
+	// the text.
+	EditBefore, EditAfter string
+	EditDeleted           bool
 	// Sent: the reviewer sent the answers; Done: the agent marked the set done.
 	// QueueState is the set's queue row state (queued, done), "" before Submit.
 	Sent       bool
@@ -136,6 +141,9 @@ func (s PrereviewState) questionCard(set QuestionSet, threads map[string][]Threa
 		InThread: s.inThread(set), Replaced: s.questionReplaced(set)}
 	if s.ReplyingID == set.ID {
 		c.ReplyingID, c.ReplyDraft = set.ID, s.ReplyDraft
+	}
+	if rec, ok := s.EditRecords[set.Edit]; ok && set.FromLearner() {
+		c.EditBefore, c.EditAfter, c.EditDeleted = rec.Before, rec.After, rec.After == ""
 	}
 	if !c.Sent {
 		c.StepIndex = s.questionStepAt(set)

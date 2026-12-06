@@ -118,11 +118,13 @@ func ExtractionPrompt(j Job, existing []Learning) string {
 		"- `reviewer-replies.jsonl`: the reviewer's thread replies; the id is `<target_id>@<at>`. A target shaped `<quizID>:<questionID>` is a quiz question.\n" +
 		"- `suggestion-decisions.jsonl`: the reviewer's accept or reject (and note) on a suggested edit; the id is its `suggestion_id`. A suggestion with no decision is not a signal.\n" +
 		"- `reviewer-edits.jsonl`: text the reviewer rewrote in Editing mode, as `before` and `after`; the id is the `id` field. Read the newest " + strconv.Itoa(MaxPromptEdits) + " at most, and skip a record with `no_rule`. `before_by: \"agent\"` means the agent wrote the text the reviewer changed, so the lesson is about the agent's writing. Learn the pattern of a change (a shorter phrase, a plainer word), never its content: an edit that fixes a fact, a name or a number teaches nothing. A lesson from edits needs two or more edits with the same pattern, or one edit that agrees with a comment.\n" +
+		"- `question-answers.jsonl`: the reviewer's answer to a question you asked about an edit. The question is the line of `questions.jsonl` with an `edit` field, and the evidence id is that line's `id`. The answer is the reason for the edit, in the reviewer's words or the option they picked: one edit and its answer are enough for a lesson. Cite the answer, and the edit with it.\n" +
 		"\nContext, to see what the reviewer reacted to. Read it, but never cite it: it's the agent's text, not the reviewer's taste.\n" +
 		"- `agent-replies.jsonl`: the agent's thread replies (same `target_id` as the reviewer's).\n" +
 		"- `suggestions.jsonl`: the edits the agent suggested.\n" +
 		"- `quiz.jsonl`: the agent's quiz questions.\n" +
 		"\n" + agentTextScopes())
+	fmt.Fprintf(&b, "\nWhen one edit could mean two lessons, or it is the only edit of its kind and no comment agrees with it, do not guess and do not drop it: ask the reviewer why, with `prereview learn ask --job %s --edit <record id> --option \"<a lesson it could mean>\" --option \"<another>\"` (two or three options; prereview adds \"%s\"). Ask at most two questions in this job, never about a record that already has a question, and only when the reason is not plain from the text. Do not wait for the answer: finish the job, and a later job brings it.\n", j.ID, OneTimeFix)
 	listLearnings(&b, existing, func(l Learning) bool { return l.Status == StatusAccepted || l.Status == StatusProposed },
 		"\nAlready in the library: don't propose these again. When the signals contradict one, propose the new lesson with `--replaces <id>` (newer wins):\n")
 	listLearnings(&b, existing, func(l Learning) bool { return l.Status == StatusRejected },

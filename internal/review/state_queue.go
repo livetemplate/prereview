@@ -165,7 +165,7 @@ func (s PrereviewState) questionRowState(set QuestionSet, awaiting map[string]bo
 // queueQuestionSets is the queue panel's question sets: this file's, or with
 // QueueGlobal the whole review's, like queueSuggestions.
 func (s PrereviewState) queueQuestionSets() []QuestionSet {
-	scoped := s.scopedQuestionSets()
+	scoped := s.agentQuestionSets()
 	if s.QueueGlobal {
 		return scoped
 	}
@@ -255,7 +255,7 @@ func (s PrereviewState) QueueHiddenCount() int {
 			n++
 		}
 	}
-	for _, set := range s.scopedQuestionSets() {
+	for _, set := range s.agentQuestionSets() {
 		if set.File != s.SelectedFile && s.questionRowState(set, awaiting) != "" {
 			n++
 		}
@@ -309,7 +309,7 @@ func (s PrereviewState) DraftCount() int { return s.countQueue(queueDraft) }
 // open file would let a question on another file be left unanswered.
 func (s PrereviewState) AwaitingAnswerCount() int {
 	n := 0
-	for _, set := range s.scopedQuestionSets() {
+	for _, set := range s.agentQuestionSets() {
 		if s.questionAwaitingAnswer(set) {
 			n++
 		}
@@ -398,7 +398,7 @@ func (s PrereviewState) AwaitingReplyCount() int {
 	for _, sg := range s.scopedSuggestions() {
 		n += trailingReviewerReplies(threads[sg.ID])
 	}
-	for _, set := range s.scopedQuestionSets() {
+	for _, set := range s.agentQuestionSets() {
 		n += trailingReviewerReplies(threads[set.ID])
 	}
 	for _, it := range s.allQuizItems() { // the quizzes still shown, as the cards are
@@ -590,7 +590,7 @@ func (s PrereviewState) outstandingAgentWork() int {
 			n++
 		}
 	}
-	for _, set := range s.scopedQuestionSets() {
+	for _, set := range s.agentQuestionSets() {
 		if s.questionRowState(set, awaiting) == queueQueued {
 			n++
 		}

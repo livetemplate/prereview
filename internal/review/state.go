@@ -353,6 +353,9 @@ type PrereviewState struct {
 	// EditChanges is each editor line's change against the base, as its row's
 	// CSS classes, beside EditIDs; nil when it is not known (edit_changes.go).
 	EditChanges []string `json:"-"`
+	// EditRecords is the store's records of the reviewer's rewrites, by id,
+	// loaded while a question from the learner cites one (learnerask.go).
+	EditRecords map[string]library.EditRecord `json:"-"`
 	// EditClosed lists the suggestions that arrived while this tab was in
 	// Editing mode and that the reviewer has not opened (#304 M3). Each shows as
 	// one line, so a card does not push the text being written. Leaving

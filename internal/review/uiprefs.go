@@ -179,6 +179,10 @@ func (c *PrereviewController) applyUIPrefs(state *PrereviewState) {
 	state.AgentPointersOff = p.AgentPointersOff
 }
 
+// LearnEditsOff reports whether the preferences at path turn "Learn from my
+// edits" off, for a command that runs outside the server.
+func LearnEditsOff(path string) bool { return loadUIPrefs(path).LearnEditsOff }
+
 // savePrefs persists the current view-style preferences to the per-user prefs
 // file. Every view-toggle action calls it so the choice survives reload and
 // relaunch. Best-effort: a write error is logged, not surfaced — a failed prefs

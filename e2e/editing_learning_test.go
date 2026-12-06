@@ -9,6 +9,7 @@ package e2e
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -96,4 +97,106 @@ func TestE2E_EditLearnToggleOff(t *testing.T) {
 	if recs := s.editRecords(); len(recs) != 0 {
 		t.Fatalf("records with the setting off: %+v%s", recs, s.diag())
 	}
+}
+
+// learnAsk queues a learning job for the review's store, by hand, and runs
+// `prereview learn ask` for it about edit record id, with two reasons.
+func (s *editSession) learnAsk(id string) {
+	s.t.Helper()
+	lib := libraryDirFor(s.repo)
+	if err := os.MkdirAll(lib, 0o755); err != nil {
+		s.t.Fatal(err)
+	}
+	job, _ := json.Marshal(map[string]any{"id": "jtest1", "op": "queued", "stores": []string{s.store}, "at": time.Now().UTC().Format(time.RFC3339), "machine": "test"})
+	if err := os.WriteFile(filepath.Join(lib, "learn-jobs.jsonl"), append(job, '\n'), 0o644); err != nil {
+		s.t.Fatal(err)
+	}
+	cmd := exec.Command(s.binary, "learn", "ask", "--job", "jtest1", "--edit", id, "--option", "Shorter is better", "--option", "Say how big")
+	cmd.Env = prefsIsolatedEnv(s.repo)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		s.t.Fatalf("prereview learn ask: %v: %s%s", err, out, s.diag())
+	}
+}
+
+// waitRecord waits for the store's first edit record.
+func (s *editSession) waitRecord() editRecord {
+	s.t.Helper()
+	for end := time.Now().Add(6 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if recs := s.editRecords(); len(recs) > 0 {
+			return recs[0]
+		}
+	}
+	s.t.Fatalf("no edit record was written%s", s.diag())
+	return editRecord{}
+}
+
+// The learner's question about an edit shows as a card on the edited line,
+// with the text before and after, the learner's reasons, and the one-time-fix
+// option that prereview adds. Picking a reason answers it.
+func TestLearnAsk_CardOnEditedLine(t *testing.T) {
+	s := openEditorAgent(t)
+	s.run("rewrite a line", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
+	s.viewAction("toggleEditing")
+	rec := s.waitRecord()
+	s.learnAsk(rec.ID)
+	const card = `.question-card`
+	var got struct {
+		Row             int
+		Label, Old, New string
+		Options         []string
+	}
+	s.run("the card shows on the edited line", chromedp.WaitVisible(card+` .sg-old`, chromedp.ByQuery),
+		chromedp.Evaluate(`(() => { const c = document.querySelector('`+card+`'), row = c.closest('.line-row');
+			return {Row: row ? Number((row.querySelector('.gutter') || {}).textContent.trim().split(/\s+/).pop()) : 0,
+				Label: c.querySelector('header .sg-label').textContent.trim(), Old: c.querySelector('.sg-old').textContent, New: c.querySelector('.sg-new').textContent,
+				Options: Array.from(c.querySelectorAll('button[name="pickQuestionOption"]')).map(b => b.textContent.trim())}; })()`, &got))
+	if got.Old != "\treturn \"hello world\"" || got.New != "\treturn \"hello big world\"" || got.Label != "about your edit" {
+		t.Fatalf("the card: %+v, want the text before and after the edit%s", got, s.diag())
+	}
+	if len(got.Options) != 3 || !strings.Contains(got.Options[0], "Shorter is better") || !strings.Contains(got.Options[1], "Say how big") || !strings.Contains(got.Options[2], "A one-time fix, no rule") {
+		t.Fatalf("the options: %q, want the two reasons, then the one-time fix%s", got.Options, s.diag())
+	}
+	if got.Row != 4 {
+		t.Fatalf("the card is on line %d, want the edited line 4%s", got.Row, s.diag())
+	}
+	s.run("pick a reason", chromedp.Click(card+` button[name="pickQuestionOption"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(card+`.is-sent`, chromedp.ByQuery))
+	if n := countSel(t, s.runningPrereview, `.queue-row.queue-kind-question`); n != 0 {
+		t.Fatalf("the Queue lists the learner's question (%d rows): it is not the agent's work%s", n, s.diag())
+	}
+}
+
+// In Editing mode the learner's question arrives closed, as one line, and the
+// caret stays where it was. Show opens the card.
+func TestE2E_LearnAskArrivesClosed(t *testing.T) {
+	t.Setenv("PREREVIEW_EDIT_SETTLE", "1s") // the edits settle, and the record is written, while the editor stays open
+	s := openEditorAgent(t)
+	s.run("rewrite a line", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
+	rec := s.waitRecord()
+	const caretLine = `(() => { const sel = getSelection(), n = sel.anchorNode; const row = n && (n.nodeType === 1 ? n : n.parentElement).closest('.line-row');
+		return row ? Array.from(row.parentElement.children).indexOf(row) + 1 : 0; })()`
+	var before, after int
+	s.run("put the caret in line 2", s.caret(1, 0), chromedp.Evaluate(caretLine, &before))
+	s.learnAsk(rec.ID)
+	const closed = `.code.editing .question-closed-line`
+	var line struct {
+		Height float64
+		Text   string
+		Cards  int
+	}
+	s.run("the question arrives", chromedp.WaitVisible(closed, chromedp.ByQuery),
+		chromedp.Evaluate(`(() => { const l = document.querySelector('`+closed+`'); return {Height: l.getBoundingClientRect().height, Text: l.textContent.trim(), Cards: document.querySelectorAll('.code.editing .question-card').length}; })()`, &line),
+		chromedp.Evaluate(caretLine, &after))
+	if line.Height > 40 || line.Cards != 0 || !strings.Contains(line.Text, "Why did you change this?") {
+		t.Fatalf("the arrived question: %+v, want one line and no open card%s", line, s.diag())
+	}
+	if before != 2 || after != before {
+		t.Fatalf("the caret moved from line %d to line %d when the question arrived%s", before, after, s.diag())
+	}
+	s.wantLegible(closed + ` button[name="openSuggestion"]`)
+	s.run("Show opens the card", chromedp.Click(closed+` button[name="openSuggestion"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.code.editing .question-card .sg-old`, chromedp.ByQuery),
+		chromedp.WaitNotPresent(closed, chromedp.ByQuery))
 }

@@ -317,3 +317,25 @@ func TestSkill_ReviewerEditRules(t *testing.T) {
 		}
 	}
 }
+
+// #304 M4: the skill tells the learner that an edit is a signal, how to cite
+// it, and to ask when it cannot tell why the reviewer made it.
+func TestSkill_LearnFromEdits(t *testing.T) {
+	for path, wants := range map[string][]string{
+		"skill/SKILL.md": {
+			"`reviewer-edits.jsonl`", "Learn the pattern of a change", "two or more edits\n  with the same pattern",
+			"prereview learn ask --job", "\"A one-time fix, no rule\"", "at most two questions\n  per job",
+		},
+		"skill/reference.md": {"`prereview learn ask --job <id> --edit <record id>", "one per edit record"},
+	} {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s lacks %q", path, want)
+			}
+		}
+	}
+}

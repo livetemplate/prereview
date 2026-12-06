@@ -4,11 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/livetemplate/livetemplate"
+	"github.com/livetemplate/prereview/internal/library"
 )
 
 // loadQuestions loads the agent's question sets, the reviewer's answers and
@@ -25,6 +27,17 @@ func (c *PrereviewController) loadQuestions(state *PrereviewState) {
 func (c *PrereviewController) applyQuestions(state *PrereviewState) {
 	c.loadQuestions(state)
 	c.groundQuestions(state, c.lazyCitable(state))
+}
+
+// agentQuestionSets is the scoped sets the agent asked: what the Queue and the
+// agent's snapshot are about. A set the background learner asked is the
+// reviewer's to answer and nobody's to act on (learnerask.go).
+func (s PrereviewState) agentQuestionSets() []QuestionSet {
+	scoped := s.scopedQuestionSets()
+	if !slices.ContainsFunc(scoped, QuestionSet.FromLearner) {
+		return scoped
+	}
+	return slices.DeleteFunc(slices.Clone(scoped), QuestionSet.FromLearner)
 }
 
 // groundQuestions stamps AnchorStatus on every set against the change index:
@@ -69,6 +82,23 @@ func loadQuestionAnswerState(csvPath string, state *PrereviewState) {
 	state.QuestionAnswers = loadQuestionAnswers(QuestionAnswersPath(csvPath))
 	state.QuestionsDone = doneMarks(csvPath)
 	state.QuestionStatus = loadQuestionStatus(QuestionStatusPath(csvPath))
+	// A question the learner asked shows the edit it is about, and is done once
+	// it is answered: no agent will mark it, and the answer is all it was for.
+	state.EditRecords = nil
+	for _, set := range state.QuestionSets {
+		if set.FromLearner() && state.EditRecords == nil {
+			state.EditRecords = map[string]library.EditRecord{}
+			for _, r := range library.LoadEditRecords(filepath.Dir(csvPath)) {
+				state.EditRecords[r.ID] = r
+			}
+		}
+		if set.FromLearner() && questionSetSent(set, state.QuestionAnswers) {
+			if state.QuestionsDone == nil {
+				state.QuestionsDone = map[string]bool{}
+			}
+			state.QuestionsDone[set.ID] = true
+		}
+	}
 }
 
 // streamQuestions is the sets the agent must act on, as it reads them: the
@@ -159,6 +189,9 @@ func (c *PrereviewController) saveAnswer(state *PrereviewState, set *QuestionSet
 	}
 	state.QuestionAnswers = answers
 	state.QuestionOther = withoutEntry(state.QuestionOther, set.ID)
+	if set.FromLearner() {
+		c.learnerAnswered(*set, a)
+	}
 	switch {
 	case set.OneTap():
 		state.QuestionView = withoutEntry(state.QuestionView, set.ID)
