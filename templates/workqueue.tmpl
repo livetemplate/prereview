@@ -2,6 +2,11 @@
     class="tb-dropdown queue-dropdown{{if .AgentPaused}} is-paused{{end}}"
     lvt-el:toggleClass:on:click="open"
     lvt-el:removeClass:on:click-away="open"
+    {{- /* A click anywhere in the panel bubbles to the toggle above and closes it,
+           which is right for a row (it jumps to the comment) and wrong for the
+           This file / All files switch: that one changes what the list shows, so
+           the list has to stay up. Sending the action puts `open` back. */}}
+    lvt-el:addClass:on:toggle-queue-scope:pending="open"
   >
     <button
       type="button"
@@ -23,6 +28,10 @@
         <button type="submit" name="toggleAgentPause" class="queue-pause-btn{{if .AgentPaused}} is-paused{{end}}">{{if .AgentPaused}}▶ Resume — send batch{{if .QueuedCount}} ({{.QueuedCount}}){{end}}{{else}}⏸ Pause — batch comments{{end}}{{with index $.KeyHint "toggleAgentPause"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
       </form>
       <div class="queue-mode{{if .AgentPaused}} is-batching{{end}}">{{if .AgentPaused}}Batching: comments are held, not sent. Resume sends them together.{{else}}Live: each comment is sent to the agent as you save it.{{end}}</div>
+      {{/* End session sits with the controls ABOVE the list, never below it: a long
+           queue scrolls, and a button under 60 rows is one nobody can reach. Opens
+           the confirm dialog (endSession fires from there). */}}
+      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>
       {{- /* #194: who is consuming the queue — observed from agent-cursor.json, so it
            shows even when the agent never writes a status. Its own message wins. */}}
       {{with .AgentPhaseLabel}}<div class="queue-agent is-{{$.AgentPhase}}"><span class="agent-dot is-{{$.AgentPhase}}" aria-hidden="true"></span>{{.}}</div>{{end}}
@@ -85,8 +94,5 @@
       {{else}}
       <div class="queue-empty">Nothing queued yet — comments you add stream to the agent automatically.</div>
       {{end}}
-      {{/* End session — the terminator, grouped at the bottom of the hub. Opens
-           the confirm dialog (endSession fires from there). */}}
-      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>
     </div>
   </div>{{end}}
