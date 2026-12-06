@@ -54,6 +54,13 @@
 <form method="POST" class="sg-hidden-marker sg-closed-line" data-key="sgc-{{.ID}}"><input type="hidden" name="id" value="{{.ID}}"><span class="sg-hidden-label">{{template "iconSuggestion"}} Agent suggests</span> <button type="submit" name="openSuggestion" class="sg-hide-btn">Show</button></form>
 {{- end}}
 
+{{/* Text the reviewer rewrote, before and after: on a question the learner asks
+     about the edit, and in a learning's evidence list. The colours are the
+     suggestion card's. */}}
+{{define "rewriteDiff" -}}
+<div class="sg-diff rewrite-diff{{if not .After}} is-deletion{{end}}"><pre class="sg-old">{{- .Before -}}</pre>{{if .After}}<pre class="sg-new">{{- .After -}}</pre>{{else}}<p class="sg-del-note">you deleted this</p>{{end}}</div>
+{{- end}}
+
 {{/* A question that arrived while the reviewer writes: one line, like a closed
      suggestion. From the learner it is about an edit of the reviewer's. */}}
 {{define "questionClosed" -}}
@@ -730,7 +737,7 @@
   </header>
   {{- /* a question from the learner shows the rewrite it asks about, as a
          suggestion shows its before and after */ -}}
-  {{- if .EditBefore}}<div class="sg-diff question-edit{{if .EditDeleted}} is-deletion{{end}}"><pre class="sg-old">{{- .EditBefore -}}</pre>{{if .EditDeleted}}<p class="sg-del-note">you deleted this</p>{{else}}<pre class="sg-new">{{- .EditAfter -}}</pre>{{end}}</div>{{end}}
+  {{- with .Rewrite}}{{template "rewriteDiff" .}}{{end}}
   {{- /* a replaced card keeps its question but drops the options: a newer
          set in the thread took its place */ -}}
   {{- if or .Sent .Resolved .Replaced}}

@@ -40,13 +40,7 @@ const learnAskPrompt = "Why did you change this?"
 // LearnAskPerJob questions, a record that was asked about before, and a record
 // the reviewer already called a one-time fix.
 func AskAboutEdit(store, job, editID string, reasons []string) (QuestionSet, error) {
-	var rec library.EditRecord
-	found := false
-	for _, r := range library.LoadEditRecords(store) {
-		if r.ID == editID {
-			rec, found = r, true
-		}
-	}
+	rec, found := library.EditRecordByID(store, editID)
 	switch {
 	case !found:
 		return QuestionSet{}, fmt.Errorf("no edit record %s in %s", editID, store)
@@ -76,7 +70,7 @@ func AskAboutEdit(store, job, editID string, reasons []string) (QuestionSet, err
 		step.Options = append(step.Options, QuestionOption{Label: r})
 	}
 	step.Options = append(step.Options, QuestionOption{Label: library.OneTimeFix})
-	last := rec.Line + max(strings.Count(rec.After, "\n"), 0)
+	last := rec.Line + strings.Count(rec.After, "\n")
 	set := NormalizeQuestionSet(QuestionSet{File: rec.File, Kind: QuestionKindLine, FromLine: rec.Line, ToLine: last, Side: "new",
 		Steps: []QuestionStep{step}, CreatedAt: time.Now().UTC().Format(time.RFC3339Nano), Edit: editID, Job: job})
 	if err := ValidateQuestionSet(set); err != nil {

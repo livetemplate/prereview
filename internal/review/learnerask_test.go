@@ -146,8 +146,8 @@ func TestStream_LearnerQuestionNotInSnapshot(t *testing.T) {
 	if all, err := LoadQuestions(c.CSVPath, true); err != nil || len(all) != 0 {
 		t.Fatalf("`prereview questions --all` lists the learner's question: %+v (%v)", all, err)
 	}
-	if sets := state.agentQuestionSets(); len(sets) != 0 || len(state.scopedQuestionSets()) != 1 {
-		t.Fatalf("the agent's sets: %d, all sets: %d; want 0 and 1", len(sets), len(state.scopedQuestionSets()))
+	if sets := state.scopedQuestionSets(); len(sets) != 0 || len(state.shownQuestionSets()) != 1 {
+		t.Fatalf("the agent's sets: %d, the sets with a card: %d; want 0 and 1", len(sets), len(state.shownQuestionSets()))
 	}
 	if !state.QuestionsDone[set.ID] {
 		t.Fatal("an answered learner question is not done")

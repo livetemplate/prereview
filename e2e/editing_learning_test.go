@@ -240,7 +240,7 @@ func TestE2E_LearningShowsEditEvidence(t *testing.T) {
 		chromedp.Click(`.library-trigger`, chromedp.ByQuery),
 		chromedp.WaitVisible(`button[name="setLibraryTab"]`, chromedp.ByQuery),
 		chromedp.Evaluate(`(() => { const i = document.querySelector('input[name="tab"][value="learnings"]'); i.form.querySelector('button[name="setLibraryTab"]').click(); return true; })()`, new(bool)),
-		chromedp.WaitReady(row+` .ev-edit .sg-old`, chromedp.ByQuery),
+		chromedp.WaitReady(row+` .rewrite-diff .sg-old`, chromedp.ByQuery),
 		chromedp.Evaluate(`(() => { const li = document.querySelector('`+row+`'); li.closest('details').open = true;
 			return {Where: li.querySelector('.ev-where').textContent, Old: li.querySelector('.sg-old').textContent, New: li.querySelector('.sg-new').textContent}; })()`, &got))
 	if got.Old != "\treturn \"hello world\"" || got.New != "\treturn \"hello big world\"" || !strings.Contains(got.Where, "your edit") || !strings.Contains(got.Where, "edited.go") {

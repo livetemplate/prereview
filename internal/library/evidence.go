@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -143,10 +144,7 @@ func Resolve(ref string) (Evidence, error) {
 			return refuse("the reviewer has not answered that question yet")
 		}
 		ev := Evidence{Store: abs, ID: id, Kind: EvidenceAnswer, File: set.File, Line: set.FromLine, Quote: reason, At: set.CreatedAt}
-		for _, rec := range LoadEditRecords(abs) {
-			if rec.ID != set.Edit {
-				continue
-			}
+		if rec, ok := EditRecordByID(abs, set.Edit); ok {
 			if rec.NoRule {
 				return refuse("the reviewer answered that the edit was a one-time fix, so it is evidence of no rule")
 			}
@@ -156,10 +154,7 @@ func Resolve(ref string) (Evidence, error) {
 	}
 	// A record holds only lines the reviewer alone changed: the server writes
 	// none for a block the agent or another writer had a hand in.
-	for _, rec := range LoadEditRecords(abs) {
-		if rec.ID != id {
-			continue
-		}
+	if rec, ok := EditRecordByID(abs, id); ok {
 		if rec.NoRule {
 			return refuse("the reviewer said that edit was a one-time fix, so it is evidence of no rule")
 		}
@@ -194,23 +189,10 @@ const OneTimeFix = "A one-time fix, no rule"
 // LearnerQuestions is the questions the learner asked in a store, oldest first
 // (last write per id).
 func LearnerQuestions(store string) []LearnerQuestion {
-	var order []string
-	byID := map[string]LearnerQuestion{}
-	eachLine(filepath.Join(store, QuestionsFile), func(b []byte) {
-		var q LearnerQuestion
-		if json.Unmarshal(b, &q) != nil || q.ID == "" || q.Edit == "" {
-			return
-		}
-		if _, seen := byID[q.ID]; !seen {
-			order = append(order, q.ID)
-		}
-		byID[q.ID] = q
-	})
-	out := make([]LearnerQuestion, 0, len(order))
-	for _, id := range order {
-		out = append(out, byID[id])
-	}
-	return out
+	all := foldByID(filepath.Join(store, QuestionsFile), func(q LearnerQuestion) string { return q.ID },
+		func(_, next LearnerQuestion) LearnerQuestion { return next })
+	// The file holds the agent's question sets too: those have no edit.
+	return slices.DeleteFunc(all, func(q LearnerQuestion) bool { return q.Edit == "" })
 }
 
 func (r storeReader) learnerQuestion(id string) (LearnerQuestion, bool) {

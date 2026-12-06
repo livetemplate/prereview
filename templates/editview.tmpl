@@ -29,7 +29,7 @@
         {{- /* where hidden suggestions would be, a marker to bring them back */ -}}
         {{- with index $.HiddenSuggestionLines .Row}}{{template "hiddenMarker" .}}{{end -}}
         {{- /* questions about this line: the agent's, and the learner's about an edit */ -}}
-        {{- range (index $.EditQuestions .Num)}}{{if .Closed}}{{template "questionClosed" .}}{{else}}{{template "questionCard" .QuestionCard}}{{end}}{{end -}}
+        {{- range .Questions}}{{if .Closed}}{{template "questionClosed" .}}{{else}}{{template "questionCard" .QuestionCard}}{{end}}{{end -}}
         {{- /* the selected check's findings that end on this line */ -}}
         {{- range (index $.FindingsByRow .Row)}}{{template "findingCard" .}}{{end -}}
         {{- if .Composer}}{{template "composer" $}}{{end -}}

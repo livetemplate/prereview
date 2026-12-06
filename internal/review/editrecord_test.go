@@ -185,3 +185,41 @@ func TestEditRecord_SettingOff(t *testing.T) {
 		t.Fatalf("records with the setting off: %+v", recs)
 	}
 }
+
+// The buffer reads a file another program wrote when a tab next needs it,
+// which can be after the agent's turn has ended. Such a write is not taken for
+// the reviewer's, so it is never recorded as a rewrite of theirs. A save the
+// watcher took for the reviewer's own, from their editor, is.
+func TestEditRecord_DiskWriteIsTheReviewersOnlyWhenTheWatcherSaidSo(t *testing.T) {
+	c, state := recordHarness(t, recordDoc)
+	full := filepath.Join(c.RepoPath, "doc.md")
+	write := func(old, new string) {
+		t.Helper()
+		data, _ := os.ReadFile(full)
+		if err := os.WriteFile(full, []byte(strings.Replace(string(data), old, new, 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Nobody has the turn, and the watcher has said nothing about this write.
+	write("in order to", "so as to")
+	c.reloadLiveDiff(&state)
+	if recs := closedRecords(t, c); len(recs) != 0 {
+		t.Fatalf("a write nobody can name gave records: %+v", recs)
+	}
+	c.editMu.Lock()
+	by := c.buffers[full].Lines()[2].By
+	c.editMu.Unlock()
+	if by != byOther {
+		t.Fatalf("the line is marked %q, want a writer nobody can name", by)
+	}
+	// The watcher takes the next save for the reviewer's, from their own editor.
+	write("The second paragraph stays.", "The second paragraph was rewritten.")
+	c.editMu.Lock()
+	c.reviewerSaves = map[string]string{full: statusFingerprint(full)}
+	c.editMu.Unlock()
+	c.reloadLiveDiff(&state)
+	recs := closedRecords(t, c)
+	if len(recs) != 1 || recs[0].After != "The second paragraph was rewritten." {
+		t.Fatalf("records: %+v, want the reviewer's save from their own editor", recs)
+	}
+}

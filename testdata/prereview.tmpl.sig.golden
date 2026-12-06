@@ -375,7 +375,7 @@
 {{end}}{{end}}<div class="code-sentinel" aria-hidden="true"></div></div>{{end}}
 === editView ===
 {{with $.CurrentDiff}}  
-  <div class="code editing{{if $.EditLocked}} is-locked{{end}}" data-key="edit-{{.Path}}" data-path="{{.Path}}" data-ack="{{$.EditAck}}" contenteditable="plaintext-only"{{if $.EditLocked}} data-locked="1" title="{{$.TurnNote}}"{{end}} spellcheck="true" lvt-guard data-writes="{{$.EditWrites}}" lvt-fx:editor="edit">{{range $.EditLines}}<div class="line-row{{.Change}}" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span>{{if .HasCards}}<div class="edit-cards" contenteditable="false">{{range (index $.CommentsByEndLine .Num)}}{{if ne .Side "old"}}{{template "commentCardFull" .}}{{end}}{{end}}{{range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{if index $.EditClosedSet .ID}}{{template "suggestionClosed" .}}{{else}}{{template "suggestionCard" .}}{{end}}{{end}}{{end}}{{with index $.HiddenSuggestionLines .Row}}{{template "hiddenMarker" .}}{{end}}{{range (index $.EditQuestions .Num)}}{{if .Closed}}{{template "questionClosed" .}}{{else}}{{template "questionCard" .QuestionCard}}{{end}}{{end}}{{range (index $.FindingsByRow .Row)}}{{template "findingCard" .}}{{end}}{{if .Composer}}{{template "composer" $}}{{end}}</div>{{end}}</div>{{end}}<div class="edit-menu" role="menu" hidden contenteditable="false" data-key="edit-menu">
+  <div class="code editing{{if $.EditLocked}} is-locked{{end}}" data-key="edit-{{.Path}}" data-path="{{.Path}}" data-ack="{{$.EditAck}}" contenteditable="plaintext-only"{{if $.EditLocked}} data-locked="1" title="{{$.TurnNote}}"{{end}} spellcheck="true" lvt-guard data-writes="{{$.EditWrites}}" lvt-fx:editor="edit">{{range $.EditLines}}<div class="line-row{{.Change}}" data-key="{{.ID}}" lvt-guard{{if eq $.EditScrollID .ID}} lvt-fx:scroll="into-view"{{end}}><span class="gutter" contenteditable="false"></span><span class="content chroma" data-line-text>{{.HTML}}</span>{{if .HasCards}}<div class="edit-cards" contenteditable="false">{{range (index $.CommentsByEndLine .Num)}}{{if ne .Side "old"}}{{template "commentCardFull" .}}{{end}}{{end}}{{range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{if index $.EditClosedSet .ID}}{{template "suggestionClosed" .}}{{else}}{{template "suggestionCard" .}}{{end}}{{end}}{{end}}{{with index $.HiddenSuggestionLines .Row}}{{template "hiddenMarker" .}}{{end}}{{range .Questions}}{{if .Closed}}{{template "questionClosed" .}}{{else}}{{template "questionCard" .QuestionCard}}{{end}}{{end}}{{range (index $.FindingsByRow .Row)}}{{template "findingCard" .}}{{end}}{{if .Composer}}{{template "composer" $}}{{end}}</div>{{end}}</div>{{end}}<div class="edit-menu" role="menu" hidden contenteditable="false" data-key="edit-menu">
       <button type="button" role="menuitem" data-editor-cmd="comment">Comment<kbd class="kbd-hint" aria-hidden="true">{{$.EditCommentKey}}</kbd></button>{{range $.EditMenuShortcuts}}<button type="button" role="menuitem" data-editor-cmd="comment" data-shortcut="{{.Slug}}">{{.Label}}</button>{{end}}</div>
   </div>{{end}}
 === endSessionDialog ===
@@ -728,7 +728,7 @@
       </form>{{else}}<p class="lc-text">{{.Text}}</p>{{end}}
       {{with .Conflict}}<div class="lc-conflict"><b>Replaces an older learning</b>: {{.}}. Newer wins: accepting this keeps the old one as superseded, so you can restore it.</div>{{end}}
       {{if .Evidence}}<details{{if eq .Status "proposed"}} open{{end}}><summary>Evidence ({{len .Evidence}})</summary><ul class="lc-evidence">
-        {{range .Evidence}}<li><span class="ev-where">{{.Where}}</span>{{with .Quote}}<br><q>{{.}}</q>{{end}}{{if .Before}}<div class="sg-diff ev-edit{{if .Deleted}} is-deletion{{end}}"><pre class="sg-old">{{.Before}}</pre>{{if .Deleted}}<p class="sg-del-note">you deleted this</p>{{else}}<pre class="sg-new">{{.After}}</pre>{{end}}</div>{{end}}</li>
+        {{range .Evidence}}<li><span class="ev-where">{{.Where}}</span>{{with .Quote}}<br><q>{{.}}</q>{{end}}{{with .Rewrite}}{{template "rewriteDiff" .}}{{end}}</li>
         {{end}}</ul></details>{{end}}
       {{$accepted := eq .Status "accepted"}}{{with .Produces}}<div class="lc-row"><span>{{if $accepted}}became{{else}}would become{{end}}: <b>{{.}}</b></span></div>{{end}}
       {{with .Checker}}<details class="lc-drafted"><summary>Checker it adds</summary><pre>{{.}}</pre></details>{{end}}
@@ -1353,6 +1353,9 @@
 
 
 
+
+
+
 === previewCard ===
 {{with $.PreviewCard}}<div class="preview-card{{if .Box}} on-box{{if .Right}} is-right{{end}}{{end}}" data-key="preview-card-{{.Block.StartLine}}-{{.Block.EndLine}}"{{with .Box}} style="--card-top:{{.PercentBottom}};--card-left:{{.PercentX}};--card-right:{{.PercentRight}};"{{end}}>{{if eq $.SelectionEndMax 0}}<div class="preview-card-head"><button type="button" class="outline close-btn" lvt-on:click="closePreviewCard" aria-label="Close">{{template "iconClose16"}}</button></div>{{end}}{{template "blockComments" .Block}}{{template "blockSuggestions" .Block}}
           </div>{{end}}
@@ -1360,7 +1363,7 @@
 <small class="processed-badge">worked on</small>
 === questionCard ===
 {{$card := .}}{{if .Hidden}}<form method="POST" class="sg-hidden-marker question-hidden-marker" data-key="question-{{.ID}}"><input type="hidden" name="id" value="{{.ID}}"><span class="sg-hidden-label">1 hidden question</span> <button type="submit" name="showQuestion" class="sg-hide-btn">Show</button></form>{{else}}<div class="question-card{{if .Sent}} is-sent{{end}}{{if .Done}} is-done{{end}}{{if .Resolved}} is-resolved is-closed{{end}}{{if .Replaced}} is-replaced{{end}}" data-key="question-{{.ID}}" id="qs-{{.ID}}"><header{{if eq $.ScrollToItemKey (printf "qs:%s" .ID)}} lvt-fx:scroll="into-view"{{end}}>{{if eq $.NavAnchor (printf "qs:%s" .ID)}}<span class="nav-anchor" data-key="nav-{{$.NavSteps}}" lvt-fx:scroll="into-view" aria-hidden="true"></span>{{end}}{{if .InThread}}<span class="thread-author">agent</span>{{if .When}} · <small class="thread-when">{{.When}}</small>{{end}}{{else}}<span class="sg-label">{{template "iconQuiz"}} {{if .FromLearner}}about your edit{{else}}question{{end}}</span>{{end}}{{if gt .StepCount 1}} <small class="sg-group-tag">{{.StepCount}} questions</small>{{end}}{{if not .InThread}} · <small>{{.AnchorLabel}}</small>{{end}}{{if .Resolved}} · <small class="resolved-badge">resolved</small>{{end}}{{if .Replaced}} · <small class="resolved-badge">replaced</small>{{end}}{{if .Done}} · {{template "processedBadge"}}{{end}}{{if eq .QueueState "queued"}} · {{template "queuedBadge"}}{{end}}{{if and .Ungrounded (not .InThread)}} · <small class="quiz-ungrounded" title="This question cites {{.AnchorLabel}}, which is not in this diff">⚠ not in this diff</small>{{end}}{{if not .InThread}}<span class="sg-hide-actions"><form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="hideQuestion" class="sg-hide-btn" title="Hide this question from view">Hide</button></form></span>{{end}}
-  </header>{{if .EditBefore}}<div class="sg-diff question-edit{{if .EditDeleted}} is-deletion{{end}}"><pre class="sg-old">{{.EditBefore}}</pre>{{if .EditDeleted}}<p class="sg-del-note">you deleted this</p>{{else}}<pre class="sg-new">{{.EditAfter}}</pre>{{end}}</div>{{end}}{{if or .Sent .Resolved .Replaced}}{{if .Sent}}
+  </header>{{with .Rewrite}}{{template "rewriteDiff" .}}{{end}}{{if or .Sent .Resolved .Replaced}}{{if .Sent}}
   <div class="question-answer">You picked <b>{{.Answer}}</b>{{if and (not .Done) (not .Resolved)}}<form method="POST" class="question-inline"><input type="hidden" name="set" value="{{.ID}}"><button type="submit" name="changeQuestionAnswers" class="ck-link question-link">Change</button></form>{{end}}</div>{{else}}
   <p class="question-prompt">{{.FirstPrompt}}</p>{{if .Replaced}}
   <p class="question-replaced">Replaced by a newer question below.</p>{{end}}{{end}}{{else}}{{if gt .StepCount 1}}
@@ -1509,6 +1512,8 @@
       <button type="submit" name="postReply">Send reply</button>
     </div>
   </form>
+=== rewriteDiff ===
+<div class="sg-diff rewrite-diff{{if not .After}} is-deletion{{end}}"><pre class="sg-old">{{.Before}}</pre>{{if .After}}<pre class="sg-new">{{.After}}</pre>{{else}}<p class="sg-del-note">you deleted this</p>{{end}}</div>
 === searchPalette ===
 <div class="search-backdrop{{if .SearchOpen}} is-open{{end}}" lvt-on:click="closeSearch" aria-hidden="true"></div>
 <div class="search-modal{{if .SearchOpen}} is-open{{end}}" role="dialog" aria-label="Search files" aria-modal="true">

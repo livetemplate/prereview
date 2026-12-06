@@ -20,34 +20,37 @@ import (
 func lineChanges(lines []gitdiff.DiffLine, n int) []string {
 	out := make([]string, n)
 	dels := 0 // deleted lines of the run not yet paired with an added one
-	seen := 0
-	for _, l := range wholeFileDiff(lines, 0, n) {
+	last := 0 // the last line of the file the diff named
+	// A diff holds the changed lines and three around each run of them. The
+	// lines it leaves out are unchanged, and out already says so for them, so
+	// only the diff's own lines are walked.
+	for _, l := range lines {
 		switch l.Kind {
 		case "del":
 			dels++
 			continue
+		case "add", "ctx":
+		default:
+			continue // a folded row of a view: not a line of the file
 		}
-		if l.NewNum != seen+1 || l.NewNum > n {
+		if l.NewNum <= last || l.NewNum > n {
 			return nil
 		}
-		seen = l.NewNum
+		last = l.NewNum
 		switch {
 		case l.Kind == "add" && dels > 0:
-			out[seen-1] = " chg-mod"
+			out[last-1] = " chg-mod"
 			dels--
 		case l.Kind == "add":
-			out[seen-1] = " chg-add"
+			out[last-1] = " chg-add"
 		default:
 			if dels > 0 {
-				out[seen-1] = " chg-del-above"
+				out[last-1] = " chg-del-above"
 			}
 			dels = 0
 		}
 	}
-	if seen != n {
-		return nil
-	}
-	if dels > 0 && n > 0 {
+	if dels > 0 && n > 0 { // deleted lines after the last line of the file
 		out[n-1] += " chg-del-below"
 	}
 	return out

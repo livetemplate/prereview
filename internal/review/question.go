@@ -314,9 +314,6 @@ type StreamQuestionAnswer struct {
 func actionableQuestions(sets []QuestionSet, answers map[string]QuestionAnswer, resolvedByID map[string]bool, done map[string]bool, threadByID map[string][]ThreadEntry) []StreamQuestion {
 	var out []StreamQuestion
 	for _, s := range sets {
-		if s.FromLearner() {
-			continue // the learner's question: its answer goes to a learning job
-		}
 		thread := threadByID[s.ID]
 		sent := questionSetSent(s, answers)
 		resolved := resolvedByID[s.ID]
@@ -369,7 +366,7 @@ func LoadQuestions(csvPath string, all bool) ([]StreamQuestion, error) {
 		return append(out, st.streamQuestions(threads)...), nil
 	}
 	resolved := st.questionsResolved()
-	for _, s := range st.agentQuestionSets() {
+	for _, s := range st.scopedQuestionSets() {
 		q := toStreamQuestion(s, st.QuestionAnswers, resolved[s.ID], threads[s.ID])
 		q.Replaced = st.questionReplaced(s)
 		out = append(out, q)

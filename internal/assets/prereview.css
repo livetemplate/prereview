@@ -4093,8 +4093,8 @@ button.lib-tab .ck-pill { margin-left: 0.3rem; }
 .lc-evidence { margin: 0.3rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
 .lc-evidence li { margin: 0; padding: 0.3rem 0.5rem; border-radius: var(--radius-sm); background: var(--surface-muted); font-size: 0.78rem; overflow-wrap: anywhere; }
 /* An edit as evidence: its text before and after, as a suggestion shows them. */
-.lc-evidence .ev-edit { margin-top: 0.3rem; }
-.question-card .question-edit { margin: 0.35rem 0; }
+.lc-evidence .rewrite-diff { margin-top: 0.3rem; }
+.question-card .rewrite-diff { margin: 0.35rem 0; }
 .lc-evidence .ev-where { color: var(--text-faint); font-size: 0.72rem; }
 .lc-evidence q { color: var(--text); }
 .lc-conflict {

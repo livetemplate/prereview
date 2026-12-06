@@ -356,10 +356,13 @@ type PrereviewState struct {
 	// EditRecords is the store's records of the reviewer's rewrites, by id,
 	// loaded while a question from the learner cites one (learnerask.go).
 	EditRecords map[string]library.EditRecord `json:"-"`
-	// EditClosed lists the suggestions that arrived while this tab was in
-	// Editing mode and that the reviewer has not opened (#304 M3). Each shows as
-	// one line, so a card does not push the text being written. Leaving
-	// Editing mode empties it.
+	// editRecordsSeen is the fingerprint of the records file EditRecords was
+	// read from.
+	editRecordsSeen string
+	// EditClosed holds the cards that arrived while this tab was in Editing mode
+	// and that the reviewer has not opened: a suggestion by its id, a question
+	// set by closedQuestionKey (#304 M3, M4). Each shows as one line, so a card
+	// does not push the text being written. Leaving Editing mode empties it.
 	EditClosed map[string]bool `json:"-"`
 	// editOpened is the suggestion Show last opened in the edit view, and when.
 	// The open card's Hide button lands where Show was, so a second tap on the
@@ -902,7 +905,7 @@ func (s PrereviewState) ResolvedCount() int {
 		}
 	}
 	// Resolved question sets follow the same toggle (questionCards).
-	for _, set := range s.scopedQuestionSets() {
+	for _, set := range s.shownQuestionSets() {
 		if s.QuestionStatus[set.ID].Resolved {
 			n++
 		}

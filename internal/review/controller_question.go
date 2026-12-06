@@ -29,17 +29,6 @@ func (c *PrereviewController) applyQuestions(state *PrereviewState) {
 	c.groundQuestions(state, c.lazyCitable(state))
 }
 
-// agentQuestionSets is the scoped sets the agent asked: what the Queue and the
-// agent's snapshot are about. A set the background learner asked is the
-// reviewer's to answer and nobody's to act on (learnerask.go).
-func (s PrereviewState) agentQuestionSets() []QuestionSet {
-	scoped := s.scopedQuestionSets()
-	if !slices.ContainsFunc(scoped, QuestionSet.FromLearner) {
-		return scoped
-	}
-	return slices.DeleteFunc(slices.Clone(scoped), QuestionSet.FromLearner)
-}
-
 // groundQuestions stamps AnchorStatus on every set against the change index:
 // a file set's file must be in the review; a line or text set's range must
 // exist in its file.
@@ -84,14 +73,16 @@ func loadQuestionAnswerState(csvPath string, state *PrereviewState) {
 	state.QuestionStatus = loadQuestionStatus(QuestionStatusPath(csvPath))
 	// A question the learner asked shows the edit it is about, and is done once
 	// it is answered: no agent will mark it, and the answer is all it was for.
-	state.EditRecords = nil
-	for _, set := range state.QuestionSets {
-		if set.FromLearner() && state.EditRecords == nil {
-			state.EditRecords = map[string]library.EditRecord{}
-			for _, r := range library.LoadEditRecords(filepath.Dir(csvPath)) {
-				state.EditRecords[r.ID] = r
-			}
+	if !slices.ContainsFunc(state.QuestionSets, QuestionSet.FromLearner) {
+		state.EditRecords, state.editRecordsSeen = nil, ""
+	} else if fp := statusFingerprint(library.EditRecordsPath(filepath.Dir(csvPath))); fp != state.editRecordsSeen || state.EditRecords == nil {
+		// Only when the file changed: this runs on every agent signal, in every tab.
+		state.EditRecords, state.editRecordsSeen = map[string]library.EditRecord{}, fp
+		for _, r := range library.LoadEditRecords(filepath.Dir(csvPath)) {
+			state.EditRecords[r.ID] = r
 		}
+	}
+	for _, set := range state.QuestionSets {
 		if set.FromLearner() && questionSetSent(set, state.QuestionAnswers) {
 			if state.QuestionsDone == nil {
 				state.QuestionsDone = map[string]bool{}
@@ -118,6 +109,16 @@ func (c *PrereviewController) emitSnapshotOf(st *PrereviewState) error {
 // scopedQuestionSets is QuestionSets limited to the review's scope, like
 // scopedComments: a single-file review hands the agent that file's sets only.
 func (s PrereviewState) scopedQuestionSets() []QuestionSet {
+	return slices.DeleteFunc(slices.Clone(s.shownQuestionSets()), QuestionSet.FromLearner)
+}
+
+// shownQuestionSets is every question set the reviewer sees a card for, in the
+// session's scope: the agent's, and the ones the background learner asked
+// about an edit (learnerask.go). Only what draws or counts cards reads it.
+// scopedQuestionSets, which everything else reads, is the agent's sets alone:
+// a new reader then cannot hand a learner's question to the agent or the
+// Queue by oversight.
+func (s PrereviewState) shownQuestionSets() []QuestionSet {
 	if s.SingleFile == "" {
 		return s.QuestionSets
 	}

@@ -257,11 +257,10 @@ func (b *FileBuffer) ApplyBy(ops []EditOp, by string) ([]Clash, error) {
 // changed lines and three lines around each run of them; the lines between
 // and after are the same on both sides and are not in it. A caller that walks
 // a file line by line needs them, so they come back here as "ctx" lines with
-// their numbers and no content. oldLen and newLen are the files' line counts,
-// for the lines after the last change; give the one that is known, 0 for the
-// other.
-func wholeFileDiff(lines []gitdiff.DiffLine, oldLen, newLen int) []gitdiff.DiffLine {
-	out := make([]gitdiff.DiffLine, 0, max(len(lines), oldLen, newLen))
+// their numbers and no content. oldLen is the old file's line count, for the
+// lines after the last change.
+func wholeFileDiff(lines []gitdiff.DiffLine, oldLen int) []gitdiff.DiffLine {
+	out := make([]gitdiff.DiffLine, 0, max(len(lines), oldLen))
 	oldNum, newNum := 1, 1 // the next line of each side not yet seen
 	same := func(until int) {
 		for ; oldNum < until; oldNum, newNum = oldNum+1, newNum+1 {
@@ -284,9 +283,7 @@ func wholeFileDiff(lines []gitdiff.DiffLine, oldLen, newLen int) []gitdiff.DiffL
 		}
 		out = append(out, l)
 	}
-	for (oldLen > 0 && oldNum <= oldLen) || (newLen > 0 && newNum <= newLen) {
-		same(oldNum + 1)
-	}
+	same(oldLen + 1)
 	return out
 }
 
@@ -331,7 +328,7 @@ func (b *FileBuffer) SyncBy(path string, data []byte, by string) error {
 	// spare holds the ids of lines the disk dropped in the current run of
 	// changes; the lines the disk added in the same run take them in order.
 	var spare []string
-	for _, l := range wholeFileDiff(diff.Lines, oldLen, 0) {
+	for _, l := range wholeFileDiff(diff.Lines, oldLen) {
 		switch l.Kind {
 		case "del":
 			if l.OldNum >= 1 && l.OldNum <= len(b.lines) {

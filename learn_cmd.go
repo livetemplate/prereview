@@ -157,17 +157,15 @@ func runLearnAsk(dir string, args []string, stdout io.Writer) error {
 		return errors.New("the reviewer turned \"Learn from my edits\" off, so there is nothing to ask about")
 	}
 	for _, store := range j.Stores {
-		for _, r := range library.LoadEditRecords(store) {
-			if r.ID != *edit {
-				continue
-			}
-			set, err := review.AskAboutEdit(store, j.ID, *edit, options)
-			if err != nil {
-				return err
-			}
-			fmt.Fprintf(stdout, "asked %s about %s (%s line %d); cite the answer as %s:%s once the reviewer gives it\n", set.ID, *edit, set.File, set.FromLine, store, set.ID)
-			return nil
+		if _, ok := library.EditRecordByID(store, *edit); !ok {
+			continue
 		}
+		set, err := review.AskAboutEdit(store, j.ID, *edit, options)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "asked %s about %s (%s line %d); cite the answer as %s:%s once the reviewer gives it\n", set.ID, *edit, set.File, set.FromLine, store, set.ID)
+		return nil
 	}
 	return fmt.Errorf("no edit record %s in the stores of job %s", *edit, j.ID)
 }

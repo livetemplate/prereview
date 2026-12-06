@@ -1,9 +1,7 @@
 package library
 
 import (
-	"bufio"
 	"encoding/json"
-	"os"
 	"path/filepath"
 )
 
@@ -37,66 +35,63 @@ const (
 	EditRecordMaxLines  = 20   // lines on either side; a longer block is a restructure
 )
 
-// EditRecordsPath is the records file of the store at dir.
+// EditRecordsPath is the records file of a store.
 func EditRecordsPath(store string) string { return filepath.Join(store, ReviewerEditsFile) }
 
-// LoadEditRecords reads a store's records, oldest first. A later line for an
-// id replaces an earlier one, which is how a record gets its NoRule mark. A
-// missing file gives none, and a torn line is skipped.
-func LoadEditRecords(store string) []EditRecord {
-	f, err := os.Open(EditRecordsPath(store))
-	if err != nil {
-		return nil
-	}
-	defer f.Close()
+// foldByID reads the JSON lines of path into one value per id, in the order
+// the ids first appear. merge gives the value to keep when a later line names
+// an id again. A missing file gives none, and a torn line is skipped.
+func foldByID[T any](path string, id func(T) string, merge func(old, next T) T) []T {
 	var order []string
-	byID := map[string]EditRecord{}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
-	for sc.Scan() {
-		var r EditRecord
-		if err := json.Unmarshal(sc.Bytes(), &r); err != nil || r.ID == "" {
-			continue
+	byID := map[string]T{}
+	eachLine(path, func(b []byte) {
+		var v T
+		if json.Unmarshal(b, &v) != nil || id(v) == "" {
+			return
 		}
-		if old, seen := byID[r.ID]; seen {
-			// A mark line carries the id and the mark alone: keep the texts.
-			if r.Before == "" && r.After == "" {
-				old.NoRule = r.NoRule
-				r = old
-			}
+		if old, seen := byID[id(v)]; seen {
+			v = merge(old, v)
 		} else {
-			order = append(order, r.ID)
+			order = append(order, id(v))
 		}
-		byID[r.ID] = r
-	}
-	out := make([]EditRecord, 0, len(order))
-	for _, id := range order {
-		out = append(out, byID[id])
+		byID[id(v)] = v
+	})
+	out := make([]T, 0, len(order))
+	for _, k := range order {
+		out = append(out, byID[k])
 	}
 	return out
 }
 
+// LoadEditRecords reads a store's records, oldest first. A later line that
+// carries an id and no text is a mark on that record: it is how a record gets
+// its NoRule.
+func LoadEditRecords(store string) []EditRecord {
+	return foldByID(EditRecordsPath(store), func(r EditRecord) string { return r.ID }, func(old, next EditRecord) EditRecord {
+		if next.Before == "" && next.After == "" {
+			old.NoRule = next.NoRule
+			return old
+		}
+		return next
+	})
+}
+
+// EditRecordByID is the store's record id, if it has one.
+func EditRecordByID(store, id string) (EditRecord, bool) {
+	for _, r := range LoadEditRecords(store) {
+		if r.ID == id {
+			return r, true
+		}
+	}
+	return EditRecord{}, false
+}
+
 // AppendEditRecords adds records to a store's file.
 func AppendEditRecords(store string, records []EditRecord) error {
-	if len(records) == 0 {
-		return nil
-	}
-	f, err := os.OpenFile(EditRecordsPath(store), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	w := bufio.NewWriter(f)
 	for _, r := range records {
-		line, err := json.Marshal(r)
-		if err != nil {
+		if err := Append(EditRecordsPath(store), r); err != nil {
 			return err
 		}
-		w.Write(line)
-		w.WriteByte('\n')
 	}
-	if err := w.Flush(); err != nil {
-		return err
-	}
-	return f.Close()
+	return nil
 }

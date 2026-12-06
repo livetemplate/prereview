@@ -184,7 +184,7 @@ func (c *PrereviewController) closeEditWindows() {
 		return
 	}
 	now := time.Now().UTC()
-	stamp := fmt.Sprintf("e-%s", strings.ToLower(fmt.Sprintf("%x", now.UnixMilli())))
+	stamp := fmt.Sprintf("e-%x", now.UnixMilli())
 	for i := range records {
 		records[i].ID, records[i].At = fmt.Sprintf("%s-%d", stamp, i+1), now.Format(time.RFC3339)
 	}
