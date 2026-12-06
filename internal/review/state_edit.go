@@ -258,6 +258,10 @@ func (s *PrereviewState) closeNewSuggestions(before map[string]bool) {
 	}
 }
 
+// EditClosedSet gives the edit view EditClosed. A method, because the field
+// is kept out of the state's JSON, which is what a template reads fields from.
+func (s PrereviewState) EditClosedSet() map[string]bool { return s.EditClosed }
+
 // SuggestToggle reports whether the editing toolbar shows the "Suggest as I
 // write" button: only with an agent attached to the review, which is the one
 // who suggests.
