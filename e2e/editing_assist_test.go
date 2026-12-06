@@ -289,3 +289,38 @@ func TestE2E_EditOutdatedSuggestionGoes(t *testing.T) {
 		t.Fatalf("the outdated suggestion shows again in the review (%d)%s", n, s.diag())
 	}
 }
+
+// On a desktop the review's code view scrolls a long line sideways. The editor
+// wraps it instead, at a comfortable width: text that runs off the edge cannot
+// be written in.
+func TestE2E_EditWrapsOnDesktop(t *testing.T) {
+	dir := t.TempDir()
+	doc := filepath.Join(dir, "plan.md")
+	long := strings.TrimSpace(strings.Repeat("A long sentence of plain words that goes on. ", 12))
+	if err := os.WriteFile(doc, []byte("# Title\n\n"+long+"\n\nShort.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := bootChromeAgainstRepo(t, doc, 1600, 900)
+	diag := captureDiag(t, p)
+	p.waitReady()
+	s := &editSession{runningPrereview: p, diag: diag, file: doc}
+	p.viewAction("toggleEditing")
+	var at struct {
+		Wide, Scroll, Client, LongH, ShortH, TextRight, CodeRight float64
+	}
+	s.run("measure the editor", chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery), chromedp.Sleep(300*time.Millisecond),
+		chromedp.Evaluate(`(() => { const code = document.querySelector('.code.editing'), rows = code.querySelectorAll(':scope > .line-row');
+			const r = code.getBoundingClientRect();
+			return {Wide: r.width, Scroll: code.scrollWidth, Client: code.clientWidth, LongH: rows[2].getBoundingClientRect().height, ShortH: rows[4].getBoundingClientRect().height,
+				TextRight: rows[2].querySelector('.content').getBoundingClientRect().right, CodeRight: r.right}; })()`, &at))
+	if at.Scroll > at.Client+1 || at.TextRight > at.CodeRight+1 {
+		t.Fatalf("the long line runs off the editor: %+v%s", at, diag())
+	}
+	if at.LongH < 2*at.ShortH {
+		t.Fatalf("the long line did not wrap: it is %.0fpx tall, a short line %.0fpx%s", at.LongH, at.ShortH, diag())
+	}
+	// 60rem at the page's 16px: the measure of the rendered Markdown.
+	if at.Wide > 962 {
+		t.Fatalf("the editor is %.0fpx wide on a wide screen, want at most 60rem%s", at.Wide, diag())
+	}
+}

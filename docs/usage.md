@@ -169,6 +169,9 @@ the review.
 - **Some files cannot be edited**: a binary file, a deleted file, a past version,
   a file over 1 MB, and a live site. The Edit button says which.
 
+Long lines wrap in the editor on every screen. On a wide screen the text keeps
+the width of the rendered Markdown, so a line is in the same place in both.
+
 ### Comment while you write
 
 You can comment without leaving the editor:
