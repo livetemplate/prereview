@@ -46,14 +46,10 @@ func (c *PrereviewController) applyExplainWith(state *PrereviewState, citableFil
 	}
 
 	// Only the newest explanation is shown, so only it is grounded.
-	e := state.CurrentExplanation()
-	ground := func(part string, i int, as []Anchor) {
+	ground := func(as []Anchor) {
 		for k := range as {
 			a := &as[k]
-			a.Status = groundRange(files.changes(a.File), a.Kind, a.Side, a.FromLine, a.ToLine)
-			if c.agentAnchorLost(walkAnchorKey(e.ID, part, i, k)) {
-				a.Status = anchorUngrounded // its text is gone from the file
-			}
+			a.Status = groundAnchored(a.anchorLost, files.changes(a.File), a.Kind, a.Side, a.FromLine, a.ToLine)
 		}
 	}
 	groundImpacts := func(as []ImpactAnchor) {
@@ -61,12 +57,13 @@ func (c *PrereviewController) applyExplainWith(state *PrereviewState, citableFil
 			as[k].Status = groundImpact(files.rows(as[k].File).rows, as[k])
 		}
 	}
+	e := state.CurrentExplanation()
 	for j := range e.Steps {
-		ground("step", j, e.Steps[j].Anchors)
+		ground(e.Steps[j].Anchors)
 		groundImpacts(e.Steps[j].Impact)
 	}
 	for j := range e.Diagrams {
-		ground("diagram", j, e.Diagrams[j].Anchors)
+		ground(e.Diagrams[j].Anchors)
 	}
 	state.NotExplained = notExplained(idx, e.Steps)
 	if !e.Stale {

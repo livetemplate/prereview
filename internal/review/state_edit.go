@@ -2,8 +2,8 @@ package review
 
 import (
 	"html/template"
+	"maps"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/livetemplate/prereview/gitdiff"
@@ -87,7 +87,7 @@ func (s PrereviewState) EditLines() []EditLine {
 		out[i].ID, out[i].Num, out[i].HasCards, out[i].Composer = id, i+1, hasCards(i+1), i+1 == composerAt
 		out[i].Row = rowKeysFor(i+1, "new")[0]
 		if len(s.EditChanges) == len(out) {
-			out[i].Change = s.EditChanges[i].classes()
+			out[i].Change = s.EditChanges[i]
 		}
 	}
 	return out
@@ -244,22 +244,18 @@ func (s *PrereviewState) closeNewSuggestions(before map[string]bool) {
 		return
 	}
 	for _, sg := range s.Suggestions {
-		if !before[sg.ID] && sg.Origin != suggestionOriginClash && !slices.Contains(s.EditClosed, sg.ID) {
-			s.EditClosed = append(s.EditClosed, sg.ID)
+		if before[sg.ID] || sg.Origin == suggestionOriginClash || s.EditClosed[sg.ID] {
+			continue
 		}
+		// A new map each time: the state is a value, and a tab's map must not
+		// be another's.
+		closed := maps.Clone(s.EditClosed)
+		if closed == nil {
+			closed = map[string]bool{}
+		}
+		closed[sg.ID] = true
+		s.EditClosed = closed
 	}
-}
-
-// EditClosedSet is EditClosed as a set, for the edit view.
-func (s PrereviewState) EditClosedSet() map[string]bool {
-	if len(s.EditClosed) == 0 {
-		return nil
-	}
-	out := make(map[string]bool, len(s.EditClosed))
-	for _, id := range s.EditClosed {
-		out[id] = true
-	}
-	return out
 }
 
 // SuggestToggle reports whether the editing toolbar shows the "Suggest as I

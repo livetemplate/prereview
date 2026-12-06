@@ -66,10 +66,7 @@ func (c *PrereviewController) groundQuizzes(state *PrereviewState, citableFiles 
 				qu.AnchorStatus = quizAnchorAbsent
 				continue
 			}
-			qu.AnchorStatus = groundRange(files.changes(q.fileOf(*qu)), AnchorKindLine, qu.Side, qu.FromLine, qu.EndLine())
-			if c.agentAnchorLost(quizAnchorKey(q.ID, qu.ID)) {
-				qu.AnchorStatus = quizAnchorUngrounded // its text is gone from the file
-			}
+			qu.AnchorStatus = groundAnchored(qu.anchorLost, files.changes(q.fileOf(*qu)), AnchorKindLine, qu.Side, qu.FromLine, qu.EndLine())
 		}
 	}
 }

@@ -40,10 +40,7 @@ func (c *PrereviewController) groundQuestions(state *PrereviewState, citableFile
 	}
 	for i := range state.QuestionSets {
 		s := &state.QuestionSets[i]
-		s.AnchorStatus = groundRange(files.changes(s.File), s.Kind, s.Side, s.FromLine, s.ToLine)
-		if c.agentAnchorLost(questionAnchorKey(s.ID)) {
-			s.AnchorStatus = anchorUngrounded // its text is gone from the file
-		}
+		s.AnchorStatus = groundAnchored(s.anchorLost, files.changes(s.File), s.Kind, s.Side, s.FromLine, s.ToLine)
 	}
 }
 

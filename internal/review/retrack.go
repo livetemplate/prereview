@@ -122,3 +122,24 @@ func recaptureAnchors(comments []Comment, placed []int, diff *gitdiff.FileDiff) 
 		c.AnchorStatus = anchorOK
 	}
 }
+
+// lineMover maps a line's number before an edit (pre) to its number after it
+// (post), by the line's id. It gives 0 for a line that is gone, and with
+// sameText also for a line whose text changed.
+func lineMover(pre, post []BufferLine, sameText bool) func(int) int {
+	at := make(map[string]int, len(post))
+	text := make(map[string]string, len(post))
+	for i, l := range post {
+		at[l.ID], text[l.ID] = i+1, l.Text
+	}
+	return func(line int) int {
+		if line < 1 || line > len(pre) {
+			return 0
+		}
+		l := pre[line-1]
+		if sameText && text[l.ID] != l.Text {
+			return 0
+		}
+		return at[l.ID]
+	}
+}

@@ -2,9 +2,11 @@ package review
 
 import (
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -233,40 +235,62 @@ func (c *PrereviewController) endHold() {
 
 	// Every file the reviewer changed in the hold is listed. The ranges are the
 	// lines no pause event named: those are in the agent's log already.
-	files, ranges := c.untoldRanges(base, told)
-	if c.mayEmitEvents() && len(files) > 0 {
-		if err := c.Emitter.EmitReviewerEdit(files, ranges, true, false, time.Now()); err != nil {
-			slog.Warn("emit files_changed", "cause", FilesChangedReviewerEdit, "err", err)
-		}
-	}
+	c.emitReviewerEdit(c.holdChanges(base, told), true, true, false)
 	c.scheduleEmit() // the held queue, after the event above
 	c.broadcast("LLMStatusChanged")
 }
 
-// untoldRanges compares each file of a hold with the disk. files are those that
-// differ from base, sorted; ranges are, per file, the lines that differ from
-// what the agent was last told (told, else base). after is the content read.
-func (c *PrereviewController) untoldRanges(base, told map[string][]byte) (files []string, ranges map[string][][2]int) {
-	ranges = map[string][][2]int{}
+// holdChange is one file of a hold, compared with the disk.
+type holdChange struct {
+	file  string
+	after []byte // the file now
+	// untold is the lines that differ from what the agent was last told: told,
+	// or base for a file no pause event named.
+	untold [][2]int
+}
+
+// holdChanges lists the files of a hold that differ from base, sorted. It
+// reads and diffs files, so callers run it outside the turn's lock.
+func (c *PrereviewController) holdChanges(base, told map[string][]byte) []holdChange {
+	var out []holdChange
 	for file, before := range base {
 		after, _ := os.ReadFile(filepath.Join(c.RepoPath, filepath.FromSlash(file)))
-		if len(changedRanges(file, before, after)) == 0 {
+		untold := changedRanges(file, before, after)
+		if len(untold) == 0 {
 			continue
 		}
-		files = append(files, file)
-		last, ok := told[file]
-		if !ok {
-			last = before
+		if last, ok := told[file]; ok {
+			untold = changedRanges(file, last, after)
 		}
-		if r := changedRanges(file, last, after); len(r) > 0 {
-			ranges[file] = r
+		out = append(out, holdChange{file: file, after: after, untold: untold})
+	}
+	slices.SortFunc(out, func(a, b holdChange) int { return strings.Compare(a.file, b.file) })
+	return out
+}
+
+// emitReviewerEdit sends the reviewer_edit event for changes: every file is
+// listed when listAll, else those with untold lines, and the ranges are the
+// untold lines. Nothing is sent when no file is listed.
+func (c *PrereviewController) emitReviewerEdit(changes []holdChange, listAll, holdEnded, suggest bool) {
+	var files []string
+	var ranges map[string][][2]int
+	for _, ch := range changes {
+		if len(ch.untold) > 0 {
+			if ranges == nil {
+				ranges = map[string][][2]int{}
+			}
+			ranges[ch.file] = ch.untold
+		}
+		if listAll || len(ch.untold) > 0 {
+			files = append(files, ch.file)
 		}
 	}
-	slices.Sort(files)
-	if len(ranges) == 0 {
-		ranges = nil
+	if len(files) == 0 || !c.mayEmitEvents() {
+		return
 	}
-	return files, ranges
+	if err := c.Emitter.EmitReviewerEdit(files, ranges, holdEnded, suggest, time.Now()); err != nil {
+		slog.Warn("emit files_changed", "cause", FilesChangedReviewerEdit, "err", err)
+	}
 }
 
 // reviewerPaused runs when the reviewer has not edited for ReviewerEditQuiet
@@ -281,29 +305,23 @@ func (c *PrereviewController) reviewerPaused() {
 		t.mu.Unlock()
 		return
 	}
-	var files []string
-	ranges := map[string][][2]int{}
-	for file, before := range t.base {
-		last, ok := t.told[file]
-		if !ok {
-			last = before
-		}
-		after, _ := os.ReadFile(filepath.Join(c.RepoPath, filepath.FromSlash(file)))
-		if r := changedRanges(file, last, after); len(r) > 0 {
-			files = append(files, file)
-			ranges[file] = r
-			t.told[file] = after
+	base, told := maps.Clone(t.base), maps.Clone(t.told)
+	t.mu.Unlock()
+
+	changes := c.holdChanges(base, told) // file reads and diffs: not under the lock an edit takes
+
+	t.mu.Lock()
+	if t.turn != turnReviewerWrites || t.told == nil {
+		t.mu.Unlock()
+		return // the hold ended meanwhile: its own event covers these lines
+	}
+	for _, ch := range changes {
+		if len(ch.untold) > 0 {
+			t.told[ch.file] = ch.after
 		}
 	}
 	t.mu.Unlock()
-	if len(files) == 0 || !c.mayEmitEvents() {
-		return
-	}
-	slices.Sort(files)
-	suggest := !loadUIPrefs(c.UIPrefsPath).SuggestOff && !c.isPaused()
-	if err := c.Emitter.EmitReviewerEdit(files, ranges, false, suggest, time.Now()); err != nil {
-		slog.Warn("emit files_changed", "cause", FilesChangedReviewerEdit, "err", err)
-	}
+	c.emitReviewerEdit(changes, false, false, !loadUIPrefs(c.UIPrefsPath).SuggestOff && !c.isPaused())
 }
 
 // claimBatch is called with a snapshot about to go out. It reports false when

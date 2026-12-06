@@ -69,24 +69,7 @@ func carryFindings(fc *FileChecks, pre, post []BufferLine) *FileChecks {
 	if fc == nil {
 		return nil
 	}
-	was := make(map[string]string, len(pre))
-	for _, l := range pre {
-		was[l.ID] = l.Text
-	}
-	// now maps a line number before the edit to its number after it, for the
-	// lines that are unchanged.
-	at := make(map[string]int, len(post))
-	for i, l := range post {
-		if text, ok := was[l.ID]; ok && text == l.Text {
-			at[l.ID] = i + 1
-		}
-	}
-	now := func(line int) int {
-		if line < 1 || line > len(pre) {
-			return 0
-		}
-		return at[pre[line-1].ID]
-	}
+	now := lineMover(pre, post, true)
 	out := *fc
 	out.Results = make([]checks.Result, len(fc.Results))
 	for i, r := range fc.Results {

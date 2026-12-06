@@ -349,14 +349,14 @@ type PrereviewState struct {
 	// EditEscArmed is set by one Esc in Editing mode with nothing else to
 	// close; a second Esc then leaves the mode. An edit in between disarms it.
 	EditEscArmed bool `json:"-"`
-	// EditChanges is each editor line's change against the base, beside
-	// EditIDs; nil when it is not known (edit_changes.go).
-	EditChanges []lineChange `json:"-"`
+	// EditChanges is each editor line's change against the base, as its row's
+	// CSS classes, beside EditIDs; nil when it is not known (edit_changes.go).
+	EditChanges []string `json:"-"`
 	// EditClosed lists the suggestions that arrived while this tab was in
 	// Editing mode and that the reviewer has not opened (#304 M3). Each shows as
 	// one line, so a card does not push the text being written. Leaving
 	// Editing mode empties it.
-	EditClosed []string `json:"-"`
+	EditClosed map[string]bool `json:"-"`
 	// SuggestOff mirrors the "Suggest as I write" preference (ui-prefs), stored
 	// as off so that on is the zero value.
 	SuggestOff bool `json:"suggest_off"`

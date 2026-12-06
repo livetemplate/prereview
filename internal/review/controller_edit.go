@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"strconv"
@@ -85,7 +86,7 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	c.showDiff(&state, diff)
 	c.relocateSelected(&state)
 	if agentItemsMoved {
-		c.replaceAgentItems(&state)
+		c.restampAgentItems(&state)
 	}
 	return state, nil
 }
@@ -115,7 +116,9 @@ func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 // OpenSuggestion opens a suggestion that arrived closed in Editing mode.
 func (c *PrereviewController) OpenSuggestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	id := ctx.GetString("id")
-	state.EditClosed = slices.DeleteFunc(slices.Clone(state.EditClosed), func(have string) bool { return have == id })
+	closed := maps.Clone(state.EditClosed)
+	delete(closed, id)
+	state.EditClosed = closed
 	return state, nil
 }
 
@@ -219,9 +222,9 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 		return
 	}
 	c.editMu.Lock()
-	defer c.editMu.Unlock()
 	buf, err := c.bufferLocked(full)
 	if err != nil {
+		c.editMu.Unlock()
 		state.EditOffReason = "Editing is off for a file over 1 MB or one that is not text"
 		return
 	}
@@ -230,7 +233,10 @@ func (c *PrereviewController) syncEditing(state *PrereviewState) {
 	for i, l := range buf.Lines() {
 		state.EditIDs[i], state.EditTexts[i] = l.ID, l.Text
 	}
-	state.EditChanges = c.editChanges(state, buf.Bytes(), len(state.EditIDs))
+	data := buf.Bytes()
+	c.editMu.Unlock()
+	// A diff of the whole file, with no git: not under the lock an edit takes.
+	state.EditChanges = c.editChanges(state, data, len(state.EditIDs))
 }
 
 // applyEdit runs ops on the buffer for full and writes it. It returns the

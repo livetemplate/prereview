@@ -11,13 +11,6 @@ func TestLineChanges(t *testing.T) {
 	diff := func(base, now string) []gitdiff.DiffLine {
 		return gitdiff.DiffContentsNoHighlight("a.txt", []byte(base), []byte(now)).Lines
 	}
-	classes := func(cs []lineChange) []string {
-		out := make([]string, len(cs))
-		for i, c := range cs {
-			out[i] = c.classes()
-		}
-		return out
-	}
 	for _, tc := range []struct {
 		name, base, now string
 		want            []string
@@ -30,7 +23,7 @@ func TestLineChanges(t *testing.T) {
 		{"the last line deleted", "a\nb\nc\n", "a\nb\n", []string{"", " chg-del-below"}},
 		{"two lines became one", "a\nb\nc\nd\n", "a\nX\nd\n", []string{"", " chg-mod", " chg-del-above"}},
 	} {
-		got := classes(lineChanges(diff(tc.base, tc.now), len(tc.want)))
+		got := lineChanges(diff(tc.base, tc.now), len(tc.want))
 		if !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}

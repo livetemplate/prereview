@@ -79,6 +79,8 @@ type Anchor struct {
 	ToLine   int    `json:"to_line,omitempty"`
 	// Status is derived by the server's grounding, never part of the payload.
 	Status string `json:"-"`
+	// anchorLost: the item's text is gone from its file (agentanchor.go).
+	anchorLost bool
 }
 
 // Ungrounded reports that the anchor cites a line (or file) the review doesn't
