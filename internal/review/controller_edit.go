@@ -98,12 +98,29 @@ func (c *PrereviewController) ToggleEditing(state PrereviewState, ctx *livetempl
 // reviewer's place. Every way into or out of the mode goes through it.
 func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 	state.Editing, state.EditEscArmed = on, false
+	state.EditClosed = nil // Reviewing mode shows every card open
 	if !on {
 		c.endHold() // Done gives the turn back at once
 	}
 	c.applyTurn(state)
 	c.syncEditing(state)
 	c.keepPlace(state)
+}
+
+// OpenSuggestion opens a suggestion that arrived closed in Editing mode.
+func (c *PrereviewController) OpenSuggestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	id := ctx.GetString("id")
+	state.EditClosed = slices.DeleteFunc(slices.Clone(state.EditClosed), func(have string) bool { return have == id })
+	return state, nil
+}
+
+// ToggleSuggestAsIWrite turns "Suggest as I write" on or off, for this user in
+// every review. Off, a pause in the writing still tells the agent which lines
+// changed, without asking it for suggestions (hold.go).
+func (c *PrereviewController) ToggleSuggestAsIWrite(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	state.SuggestOff = !state.SuggestOff
+	c.savePrefs(state)
+	return state, nil
 }
 
 // AskUnlock opens the question the lock button asks: pause the agent and edit

@@ -4637,6 +4637,15 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   .code.editing .edit-cards .composer { scroll-margin-bottom: calc(var(--edit-covered, 0px) + 4rem); }
   html[data-edit-typing] .code.editing .edit-cards .composer { scroll-margin-top: 0.5rem; }
 }
+/* The toolbar's one server button ("Suggest as I write") sits in a form, which
+   must not add a box of its own to the row. On: the accent colour. */
+.edit-toolbar-form { display: contents; }
+.edit-toolbar .edit-toolbar-suggest { display: inline-flex; align-items: center; gap: 0.3rem; }
+.edit-toolbar .edit-toolbar-suggest[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+/* A suggestion that arrived while the reviewer writes: one line, as the marker
+   of a hidden suggestion is. */
+.code.editing .sg-closed-line { display: flex; align-items: center; gap: 0.4rem; margin: 0.15rem 0.4rem; }
+.code.editing .sg-closed-line .sg-hidden-label { display: inline-flex; align-items: center; gap: 0.3rem; }
 /* While the phone's keyboard is open (data-edit-typing, set by the editor) the
    strips above the text hide: the keyboard and the toolbar leave a few lines,
    and these took half of them. They come back when the keyboard closes. The

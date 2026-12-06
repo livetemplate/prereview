@@ -257,6 +257,7 @@ func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livete
 	// id and a status/processed tick adds none), so the reviewer can still keep
 	// suggestions hidden across unrelated updates.
 	state.revealKind(navSuggestion, newItemFiles(prevSuggestionIDs, state.Suggestions, func(sg Suggestion) (string, string) { return sg.ID, sg.File }))
+	state.closeNewSuggestions(prevSuggestionIDs)
 	switch {
 	case prev == LLMStateWorking && state.LLMState == LLMStateDone:
 		// The agent just finished a batch and edited files, so this tab's diff is

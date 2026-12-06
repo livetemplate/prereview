@@ -167,7 +167,8 @@ func TestE2E_EditContextMenu(t *testing.T) {
 	// markup, hidden in the template, and a live review renders often.
 	submitSuggestions(t, s.binary, s.repo, `[{"id":"s9","file":"edited.go","from_line":1,"to_line":1,"original":"package other","proposed":"package x","note":"a render"}]`)
 	var open bool
-	s.run("a render arrives", chromedp.WaitVisible(`.code.editing .edit-cards .inline-suggestion`, chromedp.ByQuery),
+	// In the editor a suggestion arrives closed, as one line (M3).
+	s.run("a render arrives", chromedp.WaitVisible(`.code.editing .edit-cards .sg-closed-line`, chromedp.ByQuery),
 		chromedp.Evaluate(`(() => { const m = document.querySelector('.code.editing > .edit-menu'); return !m.hidden && m.getClientRects().length > 0 && m.style.left !== ''; })()`, &open))
 	if !open {
 		t.Fatalf("a render closed the menu%s", s.diag())
@@ -381,6 +382,8 @@ func TestE2E_AcceptEditedOriginalFallsBack(t *testing.T) {
 	const accept = `.code.editing .inline-suggestion button[name='acceptSuggestion']`
 	var off bool
 	s.run("in the editor Accept is off, with the reason in view",
+		// A suggestion arrives closed while the reviewer writes (M3): open it.
+		chromedp.Click(`.code.editing .sg-closed-line button[name="openSuggestion"]`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.code.editing .inline-suggestion .sg-off-note`, chromedp.ByQuery),
 		chromedp.Evaluate(`document.querySelector("`+accept+`").disabled`, &off))
 	if !off {

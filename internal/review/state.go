@@ -349,6 +349,14 @@ type PrereviewState struct {
 	// EditEscArmed is set by one Esc in Editing mode with nothing else to
 	// close; a second Esc then leaves the mode. An edit in between disarms it.
 	EditEscArmed bool `json:"-"`
+	// EditClosed lists the suggestions that arrived while this tab was in
+	// Editing mode and that the reviewer has not opened (#304 M3). Each shows as
+	// one line, so a card does not push the text being written. Leaving
+	// Editing mode empties it.
+	EditClosed []string `json:"-"`
+	// SuggestOff mirrors the "Suggest as I write" preference (ui-prefs), stored
+	// as off so that on is the zero value.
+	SuggestOff bool `json:"suggest_off"`
 	// EditWrites counts the writes prereview made into the open file for an
 	// accepted or reverted suggestion. The editor drops its undo steps when it
 	// changes: undo must not take back such a write (Revert on the card does).

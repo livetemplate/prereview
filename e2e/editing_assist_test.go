@@ -7,6 +7,7 @@
 package e2e
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -127,5 +128,69 @@ func TestE2E_EditJudgeOutOfDate(t *testing.T) {
 	}
 	if n := countSel(t, p, judgesWaiting); n != 0 {
 		t.Fatalf("the Checks button waits on the agent after an edit%s", diag())
+	}
+}
+
+// A suggestion that arrives while the reviewer writes shows as one line under
+// its text, and the caret stays where it was. Show opens the card. The toolbar's
+// button turns the asking off, for this user.
+func TestE2E_EditSuggestionArrivesClosed(t *testing.T) {
+	s := openEditorAgent(t)
+	// caretAt reads the caret as its editor line (1-based) and the text before
+	// it in that line.
+	const caretAt = `(() => { const sel = getSelection(), row = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement).closest('.line-row');
+		if (!row) return {Line: 0, Before: ''};
+		const r = document.createRange(); r.selectNodeContents(row.querySelector('.content')); r.setEnd(sel.anchorNode, sel.anchorOffset);
+		return {Line: Array.from(row.parentElement.children).indexOf(row) + 1, Before: r.toString()}; })()`
+	type caret struct {
+		Line   int
+		Before string
+	}
+	var before, after caret
+	s.run("put the caret in line 4", s.caret(3, len("\treturn")), chromedp.Evaluate(caretAt, &before))
+	if before.Line != 4 || before.Before != "\treturn" {
+		t.Fatalf("the caret before the suggestion: %+v%s", before, s.diag())
+	}
+	submitSuggestions(t, s.binary, s.repo, exactSuggestion)
+	var line struct {
+		Height float64
+		Text   string
+		Cards  int
+	}
+	s.run("the suggestion arrives", chromedp.WaitVisible(`.code.editing .sg-closed-line`, chromedp.ByQuery),
+		chromedp.Evaluate(`(() => { const l = document.querySelector('.code.editing .sg-closed-line');
+			return {Height: l.getBoundingClientRect().height, Text: l.textContent.trim(), Cards: document.querySelectorAll('.code.editing .inline-suggestion').length}; })()`, &line),
+		chromedp.Evaluate(caretAt, &after))
+	if line.Height > 40 || line.Cards != 0 || !strings.Contains(line.Text, "Agent suggests") || !strings.Contains(line.Text, "Show") {
+		t.Fatalf("the arrived suggestion: %+v, want one line that says who suggests, and no open card%s", line, s.diag())
+	}
+	if after != before {
+		t.Fatalf("the caret moved from %+v to %+v when the suggestion arrived%s", before, after, s.diag())
+	}
+	s.wantLegible(`.code.editing .sg-closed-line button[name="openSuggestion"]`)
+	s.run("Show opens the card",
+		chromedp.Click(`.code.editing .sg-closed-line button[name="openSuggestion"]`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.code.editing .inline-suggestion button[name='acceptSuggestion']`, chromedp.ByQuery),
+		chromedp.WaitNotPresent(`.code.editing .sg-closed-line`, chromedp.ByQuery))
+
+	// The toggle: on by default, and its state is kept for the user.
+	const toggle = `.edit-toolbar button[name="toggleSuggestAsIWrite"]`
+	read := func() (out struct{ Pressed, Text string }) {
+		t.Helper()
+		s.run("read the toggle", chromedp.Evaluate(`(() => { const b = document.querySelector('`+toggle+`'); return {Pressed: b.getAttribute('aria-pressed'), Text: b.textContent.trim()}; })()`, &out))
+		return out
+	}
+	if got := read(); got.Pressed != "true" || got.Text != "Suggestions on" {
+		t.Fatalf("the toggle at first: %+v, want on%s", got, s.diag())
+	}
+	s.wantLegible(toggle)
+	s.run("turn suggestions off", chromedp.Click(toggle, chromedp.ByQuery))
+	waitJSTrue(t, s.ctx, `document.querySelector('`+toggle+`').getAttribute('aria-pressed') === 'false'`, 3*time.Second, "the toggle shows off")
+	if got := read(); got.Text != "Suggestions off" {
+		t.Fatalf("the toggle after a tap: %+v%s", got, s.diag())
+	}
+	prefs, err := os.ReadFile(filepath.Join(filepath.Dir(s.repo), "prereview-ui-prefs.json"))
+	if err != nil || !strings.Contains(string(prefs), `"suggest_off":true`) {
+		t.Fatalf("the preference was not saved (%v): %s%s", err, prefs, s.diag())
 	}
 }

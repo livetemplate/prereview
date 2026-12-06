@@ -169,6 +169,7 @@ func (c *PrereviewController) applyUIPrefs(state *PrereviewState) {
 	state.TrustedVale = p.TrustedVale
 	state.TrustedSiteRun = p.TrustedSiteRun
 	state.AutoLearnOff = p.AutoLearnOff
+	state.SuggestOff = p.SuggestOff
 	state.AutoAcceptOff = p.AutoAcceptOff
 	state.AgentPointersOff = p.AgentPointersOff
 }
@@ -198,6 +199,7 @@ func (c *PrereviewController) savePrefs(state PrereviewState) {
 		TrustedVale:    state.TrustedVale,
 		TrustedSiteRun: state.TrustedSiteRun,
 		AutoLearnOff:   state.AutoLearnOff,
+		SuggestOff:     state.SuggestOff,
 		AutoAcceptOff:  state.AutoAcceptOff,
 
 		AgentPointersOff: state.AgentPointersOff,

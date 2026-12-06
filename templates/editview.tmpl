@@ -25,7 +25,7 @@
              editable text, and they live inside the row so they move with it. */ -}}
       {{- if .HasCards}}<div class="edit-cards" contenteditable="false">
         {{- range (index $.CommentsByEndLine .Num)}}{{if ne .Side "old"}}{{template "commentCardFull" .}}{{end}}{{end -}}
-        {{- range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{template "suggestionCard" .}}{{end}}{{end -}}
+        {{- range (index $.SuggestionsByEndLine .Num)}}{{if ne .Side "old"}}{{if index $.EditClosedSet .ID}}{{template "suggestionClosed" .}}{{else}}{{template "suggestionCard" .}}{{end}}{{end}}{{end -}}
         {{- /* the selected check's findings that end on this line */ -}}
         {{- range (index $.FindingsByRow .Row)}}{{template "findingCard" .}}{{end -}}
         {{- if .Composer}}{{template "composer" $}}{{end -}}

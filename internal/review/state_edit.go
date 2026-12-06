@@ -3,6 +3,7 @@ package review
 import (
 	"html/template"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/livetemplate/prereview/gitdiff"
@@ -226,3 +227,34 @@ func (s PrereviewState) editOffByKind() string {
 	}
 	return ""
 }
+
+// closeNewSuggestions marks as closed each suggestion that is not in before,
+// while the file is open in Editing mode. A clash card stays open: the
+// reviewer has to choose between two texts for a line they are in.
+func (s *PrereviewState) closeNewSuggestions(before map[string]bool) {
+	if !s.ShowEdit() {
+		return
+	}
+	for _, sg := range s.Suggestions {
+		if !before[sg.ID] && sg.Origin != suggestionOriginClash && !slices.Contains(s.EditClosed, sg.ID) {
+			s.EditClosed = append(s.EditClosed, sg.ID)
+		}
+	}
+}
+
+// EditClosedSet is EditClosed as a set, for the edit view.
+func (s PrereviewState) EditClosedSet() map[string]bool {
+	if len(s.EditClosed) == 0 {
+		return nil
+	}
+	out := make(map[string]bool, len(s.EditClosed))
+	for _, id := range s.EditClosed {
+		out[id] = true
+	}
+	return out
+}
+
+// SuggestToggle reports whether the editing toolbar shows the "Suggest as I
+// write" button: only with an agent attached to the review, which is the one
+// who suggests.
+func (s PrereviewState) SuggestToggle() bool { return s.ShowEdit() && s.AgentMode }

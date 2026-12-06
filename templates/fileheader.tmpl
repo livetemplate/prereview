@@ -156,6 +156,11 @@
     {{- if $.ShowEdit -}}
     <button type="button" class="edit-toolbar-comment" data-editor-cmd="comment" title="Comment on the selection, or on this line">Comment</button>
     {{- end -}}
+    {{- /* "Suggest as I write": on, a pause in the writing asks the agent for
+           suggestions on the changed lines. Only with an agent in the review. */ -}}
+    {{- if $.SuggestToggle -}}
+    <form method="POST" class="edit-toolbar-form"><button type="submit" name="toggleSuggestAsIWrite" class="edit-toolbar-suggest" aria-pressed="{{if $.SuggestOff}}false{{else}}true{{end}}" title="{{if $.SuggestOff}}The agent does not suggest edits while you write. Tap to turn that on.{{else}}The agent suggests edits for the lines you change, a few seconds after you stop typing. Tap to turn that off.{{end}}">{{template "iconSuggestion"}} {{if $.SuggestOff}}Suggestions off{{else}}Suggestions on{{end}}</button></form>
+    {{- end -}}
     {{- if $.EditToolbar -}}
     <button type="button" data-editor-cmd="undo" title="Undo (⌘/Ctrl + Z)">Undo</button>
     <button type="button" data-editor-cmd="redo" title="Redo (⌘/Ctrl + Shift + Z)">Redo</button>
