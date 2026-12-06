@@ -269,7 +269,7 @@ reviewer sees what will be run on their machine before they approve.
   message, and there is now one place where work leaves the machine.
 - The last review shows what the agent wrote as text. Commit messages and the
   list of changed files are in code blocks they cannot close. A pull request
-  text is refused when it holds HTML or a link definition outside a code block.
+  text is refused when a Markdown parser finds HTML or a link definition in it.
   The page shows the remote's name and address, and the push is sent to that
   address. The remote must be one the repository has.
   alternative: render the commit messages as Markdown, as the first version did.
@@ -593,14 +593,14 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
     | Change | Covered by |
     |---|---|
     | A `push-review` stage before the push; the code review asks only about the commit; the `open-pr` stage is named `commit` | `TestGate_CommitAndPushNeedTheReviewersWord`, `TestOpenPR_ResumeAfterAFailedPush`, `TestE2E_ExecCodeReview`, `TestE2E_ExecHeadless` |
-    | The last review shows the agent's text as text, and the address the push is sent to | `TestPushReview_NothingHiddenFromTheReviewer`, `TestHiddenText`, `TestOpenPR_RemoteNameThatIsAnOptionIsRefused`, `TestOpenPR_RemoteMovedAfterApprovalAsksAgain` |
+    | The last review shows the agent's text as text, and the address the push is sent to | `TestPushReview_NothingHiddenFromTheReviewer`, `TestHiddenText`, `TestOpenPR_RemoteNameThatIsAnOptionIsRefused`, `TestOpenPR_RemoteMovedAfterApprovalAsksAgain`, `TestPushTarget_NoRewriteAndNoHelper` |
     | A pause ends on the answer, and `exec` acknowledges it on the card | `TestAgentClaude_ReviewEndsOnTheAnswer`, the open-review case in `TestBuild_PauseCarriesTheReason`, `TestE2E_ExecPaused` |
     | **Allow the change** at a pause where protected files changed | `TestBuild_ProtectedFileChange`, `TestBuild_AgentPauseOverProtectedFile` |
     | `exec`'s own questions are not queue work, and earlier ones are closed | `TestQuestionQueueState_NoWorkIsNeverQueued`, `TestReviewsBin_AskClosesTheRunsEarlierQuestions` |
     | The browser opens for a review at this machine's address | `TestReview_OpensTheBrowserOnlyOnThisMachine` |
     | What the agent is told. The goal is short and states the outcome. Drafts are in plain English. It stops when the goal is in its way. It notes its decisions and asks them. It watches in the background and shows the address in full. It changes nothing while paused, and stops when `exec` fails | `TestPromptsRender`, `TestBuild_Task`, `toCodeReview` and `TestSession_HandOffAndNext` check the words are in the tasks. Only a real run shows whether an agent follows them |
 
-  - The security review of the last-review commits found five faults over two rounds, all fixed in the table's second row. It did not accept a list of forbidden text as proof that nothing is hidden, so the pull request text may hold no HTML outside code. It also asked that the push go to the address the reviewer saw, not to a remote's name. Its two other findings are limits already decided: an agent can write the run's folder (R4), and the goal's commands run unless the reviewer answers **Run nothing** (Q4).
+  - The security review of the last-review commits found seven faults over three rounds, all fixed in the table's second row. It did not accept a list of forbidden text as proof that nothing is hidden, so the pull request text is read by a Markdown parser. An address that git would rewrite on the way is refused. It also asked that the push go to the address the reviewer saw, not to a remote's name. Its two other findings are limits already decided: an agent can write the run's folder (R4), and the goal's commands run unless the reviewer answers **Run nothing** (Q4).
   - The run found three things this milestone does not fix: Q5, Q6 and Q7 in the tracker.
   - A pause sends "The run is paused and needs you." without its reason, since a reason can hold a check's output.
   - `/simplify` findings applied. The "private address" rule is `netaddr.PrivateHost`, shared. One list of the run's changed files reads non-ASCII names correctly; they had dropped out of the approval. A file deleted after approval stops the run. A commit hook can rewrite files, so work that differs from the approval after the commit goes back to the reviewer (`TestOpenPR_HookRewriteGoesBackToReview`). The branch goes to the repository's push default, else its only remote, else `origin`.
@@ -644,7 +644,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 |---|---|---|---|---|
 | Q1 | Question | Should a notification carry the review link, which holds the access token? | High | Decided 2026-12-05: only when the review address is private |
 | Q3 | Question | How `exec` knows it is in a session: the `--agent` flag, or detect it from the environment? | High | Decided 2026-12-05: the `--agent` flag |
-| Q8 | Gap | Headless, no agent is in the code review to ask the reviewer about the decisions in `decisions.md`. `exec` would have to show them itself. | Medium | Open: fold into milestone 2, the decisions brief |
+| Q8 | Gap | Headless, no agent is in the code review to ask the reviewer about the decisions in `decisions.md`. `exec` would have to show them itself. | Medium | Open: fold into milestone 3, the decisions brief |
 | A4 | Assumption | `/goal` works in a new worktree under `-p`. It is unavailable when `disableAllHooks` is set in any settings file, when `allowManagedHooksOnly` is set, or when the folder is not trusted. | High | Holds: a goal run in a new repository finished and wrote the file (2026-12-06) |
 | A5 | Assumption | `claude -p --output-format json` returns the last message and turn count that `Result` needs. | High | Holds: `result`, `num_turns`, `total_cost_usd`, `is_error`, `subtype` |
 | R1 | Risk | The agent runs commands unattended in `auto` mode. The worktree limits what it edits, not what it runs. Stated in `docs/security.md`. | High | Accepted for milestone 1 |
@@ -670,7 +670,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 - **Lines no check covers.** A "done when" line without a command is judged by
   the evaluator from the transcript, then by the reviewer. Nothing in this
   milestone flags a weakened test or a new lint suppression for them; that is
-  the decisions brief, milestone 2.
+  the decisions brief, milestone 3.
 
 - **What the build teaches has no way back into the plan.** An approval is tied
   to the plan's exact text, so the agent cannot update an approved plan. In the
@@ -687,10 +687,10 @@ Each gets its own plan when the one before it lands.
 
 | Milestone | Delivers | From |
 |---|---|---|
-| 2: the run page | One page per run at an address that stays the same. It shows a timeline: what has happened, where the run is, what comes next, and what the reviewer's last answer did. Each stop is reached from it | Q6. The first real run's largest cost: nine stops on nine addresses |
-| 3: the decisions brief | `exec` itself shows, at the code review, what only a person can rule on. That is tests edited, loosened, skipped or deleted, and added suppressions. It is also changes to the goal, and where the code left the plan. Headless, `exec` asks the agent's noted decisions too | Q8, and the plan gap above |
-| 4: pull request to merge | The run stays on the pull request. It polls CI and fixes failures. It imports review comments line by line (`prereview import` anchors by `quote` only today, `internal/review/import.go:34`). The reviewer rules on each before the agent acts, and no fix is pushed without their approval. The pull request text follows the commits. Then merge approval, and cleanup of the worktree and branch | Q7. In the first real run all of this happened outside the run |
-| 5: other agents, headless | Starting Codex and Hermes headless on their own `/goal`. In a session they already work | |
+| 2: the run page | One page per run, at one address, with a timeline of what happened and what comes next | Q6 |
+| 3: the decisions brief | What only a person can rule on, found by `exec` and shown at the code review | Q8 |
+| 4: pull request to merge | The run stays on the pull request through review comments, merge and cleanup | Q7 |
+| 5: other agents, headless | Codex and Hermes started headless; in a session they already work | |
 
 The order changed after the first real run. The run page moved to the front,
 because not seeing the run cost the reviewer more than any missing feature.

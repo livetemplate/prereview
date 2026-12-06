@@ -848,10 +848,38 @@ func TestHiddenText(t *testing.T) {
 		"<img src=x onerror=alert(1)>":                                             true,
 		"See [the docs][d].\n\n[d]: https://evil.example":                          true,
 		"```\nnever closed, so the rest is drawn as code\n<!-- and this hides -->": true,
+		"\\`<!-- escaped backticks are not code -->\\`":                            true,
+		"A fence ``` mid-line <!-- is not a fence -->\n```":                        true,
+		"~~~\ncode\n```\n\n<!-- still code: the fence is ~~~ -->\n~~~":             false,
+		"See <https://example.com>.":                                               false,
 		"Text\n" + pushMarker + "\nmore":                                           true,
 	} {
 		if got := hiddenText(text) != ""; got != hidden {
 			t.Errorf("hiddenText(%q) = %v, want %v", text, got, hidden)
 		}
+	}
+}
+
+// git rewrites an address by url.*.insteadOf settings, which the agent can
+// write: a push would go somewhere the review did not show. Such a run does
+// not push, and a transport that runs a program is refused.
+func TestPushTarget_NoRewriteAndNoHelper(t *testing.T) {
+	_, r, bare := toPR(t)
+	ctx := context.Background()
+	if _, url, err := pushTarget(ctx, r); err != nil || url != bare {
+		t.Fatalf("target %q err %v", url, err)
+	}
+	for _, key := range []string{"url./tmp/elsewhere.insteadOf", "url./tmp/elsewhere.pushInsteadOf"} {
+		execruntest.Git(t, r.Repo, "remote", "set-url", "--push", "origin", bare)
+		execruntest.Git(t, r.Repo, "config", key, bare)
+		if _, url, err := pushTarget(ctx, r); err == nil && url == bare {
+			t.Errorf("%s: the shown address %q would be rewritten", key, url)
+		}
+		execruntest.Git(t, r.Repo, "config", "--unset", key)
+	}
+	execruntest.Git(t, r.Repo, "remote", "set-url", "origin", "ext::sh -c id")
+	execruntest.Git(t, r.Repo, "remote", "set-url", "--push", "origin", "ext::sh -c id")
+	if _, url, err := pushTarget(ctx, r); err == nil {
+		t.Errorf("a transport helper was accepted: %q", url)
 	}
 }

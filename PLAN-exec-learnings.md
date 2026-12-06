@@ -72,7 +72,7 @@ Severity is how much the fault cost the reviewer. Status is one of: **Fixed** on
 |---|---|---|---|---|
 | 6 | The agent built around the file it could not edit, and did not say the lock had shaped the design. | When the goal is in the way, the agent stops and says so. A workaround the reviewer has not seen is a decision made for them. | High | Told: `prompts/build.md` |
 | 7 | The agent settled design choices, and later judged a review finding fine to merge. | The agent notes each decision it makes in `decisions.md`, and asks each one as a question with options at the code review. | High | Told: `prompts/build.md`, `prompts/code-review.md`. Open headless (tracker Q8) |
-| 8 | The agent's list is its own report. | `exec` should find what it can by itself: tests edited or deleted, suppressions added. | Medium | Open: milestone 2, the decisions brief |
+| 8 | The agent's list is its own report. | `exec` should find what it can by itself: tests edited or deleted, suppressions added. | Medium | Open: milestone 3, the decisions brief |
 
 ### Seeing the run
 
@@ -110,7 +110,7 @@ Severity is how much the fault cost the reviewer. Status is one of: **Fixed** on
 |---|---|---|---|---|
 | 24 | The review bot found two real bugs after the run was `done`. | The run should watch the pull request, fix what bots ask for, bring replies and judgment calls to the reviewer, and repeat until approval or a limit of rounds. | High | Open: needs its own plan (tracker Q7) |
 | 25 | The fix for those bugs was pushed straight to the branch, with no review. | "No push without the reviewer's approval" stops at `done` today. A run that watches the pull request must keep it. | High | Open: with 24 |
-| 26 | The merge and the release were done by hand in the session. The worktree and the branch were left behind. | Merge approval and cleanup belong to the run. | Medium | Open: milestone 3 |
+| 26 | The merge and the release were done by hand in the session. The worktree and the branch were left behind. | Merge approval and cleanup belong to the run. | Medium | Open: milestone 4 |
 | 27 | The pull request text said 12 tests after a later commit made it 16. The squash commit carried the old text. | The text must follow the commits, which a run that stays on the pull request can do. | Low | Open: with 24 |
 
 ### The tool and the test setup

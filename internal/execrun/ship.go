@@ -1,9 +1,15 @@
 package execrun
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/text"
 	"os"
 	"os/exec"
 	"regexp"
@@ -258,7 +264,37 @@ func pushTarget(ctx context.Context, r *Run) (name, url string, err error) {
 	if err != nil || url == "" || strings.HasPrefix(url, "-") || strings.ContainsAny(url, "\n\r") {
 		return "", "", fmt.Errorf("the push remote %s has no usable address", name)
 	}
+	// A transport helper ("ext::…") runs a program; and git rewrites an address
+	// it is given by its url.*.insteadOf settings, which would send the push
+	// somewhere the review did not show.
+	if transportHelper.MatchString(url) {
+		return "", "", fmt.Errorf("the push remote %s has no usable address", name)
+	}
+	if prefix, err := rewritePrefix(ctx, r, url); err != nil {
+		return "", "", err
+	} else if prefix != "" {
+		return "", "", fmt.Errorf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so where the push goes cannot be shown", url, prefix)
+	}
 	return name, url, nil
+}
+
+var transportHelper = regexp.MustCompile(`^[A-Za-z0-9+.-]+::`)
+
+// rewritePrefix returns the url.*.insteadOf or pushInsteadOf value that git
+// would apply to url, or "" when none would.
+func rewritePrefix(ctx context.Context, r *Run, url string) (string, error) {
+	out, err := gitRaw(ctx, r.Worktree, nil, "config", "-z", "--list")
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range strings.Split(string(out), "\x00") {
+		key, value, _ := strings.Cut(entry, "\n")
+		if strings.HasPrefix(key, "url.") && (strings.HasSuffix(key, ".insteadof") || strings.HasSuffix(key, ".pushinsteadof")) &&
+			value != "" && strings.HasPrefix(url, value) {
+			return value, nil
+		}
+	}
+	return "", nil
 }
 
 func pushRemoteName(ctx context.Context, r *Run) (string, error) {
@@ -440,30 +476,35 @@ func fenced(lang, text string) string {
 // hiddenText is what to say when a pull request text holds something the
 // reviewer's page does not show them, or "" when it holds none. The text is
 // sent to the pull request as it is, so the reviewer must see all of it.
-func hiddenText(text string) string {
-	if strings.Contains(text, pushMarker) {
+func hiddenText(body string) string {
+	if strings.Contains(body, pushMarker) {
 		return "The pull request text holds prereview's own marker line. Take it out."
 	}
-	// Code is shown as it is written, so it hides nothing: leave it out of
-	// the search. A fence the text never closes hides everything after it.
-	prose := codeSpan.ReplaceAllString(codeFence.ReplaceAllString(text, ""), "")
+	// Read as a Markdown page reads it, not by pattern: what is code and what
+	// is HTML depends on the whole document. The word after the text shows
+	// whether the text left a block open that swallows what follows it.
+	const after = "prereviewendoftext"
+	src := []byte(body + "\n\n" + after)
+	refs := parser.NewContext()
+	doc := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(src), parser.WithContext(refs))
+	html := false
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if k := n.Kind(); entering && (k == ast.KindHTMLBlock || k == ast.KindRawHTML) {
+			html = true
+		}
+		return ast.WalkContinue, nil
+	})
+	last := doc.LastChild()
 	switch {
-	case strings.Contains(prose, "```") || strings.Contains(prose, "~~~"):
-		return "The pull request text opens a code block and does not close it."
-	case rawHTML.MatchString(prose):
+	case html:
 		return "The pull request text holds HTML outside a code block. A page can hide HTML, or draw it as something else, and the reviewer approves only what they can see. Write it as Markdown, or put the tag in backticks."
-	case linkDefinition.MatchString(prose):
+	case len(refs.References()) > 0:
 		return "The pull request text holds a link definition (a line like `[name]: address`), which a page does not show. Write the link in place: `[text](address)`."
+	case last == nil || last.Kind() != ast.KindParagraph || string(bytes.TrimSpace(last.Lines().Value(src))) != after:
+		return "The pull request text opens a code block and does not close it."
 	}
 	return ""
 }
-
-var (
-	codeFence      = regexp.MustCompile("(?s)(```+|~~~+).*?\\n[ \\t]*(```+|~~~+)[ \\t]*(\\n|$)")
-	codeSpan       = regexp.MustCompile("`[^`\\n]*`")
-	rawHTML        = regexp.MustCompile(`<[A-Za-z/!?]`)
-	linkDefinition = regexp.MustCompile(`(?m)^ {0,3}\[[^\]\n]+\]:`)
-)
 
 // pushReview is the reviewer's last look: the pull request text and the
 // commits, in one file. Approving it pushes the branch and opens the pull
