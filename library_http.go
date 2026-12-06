@@ -52,12 +52,25 @@ func libraryReviewHandler(libraryDir string) http.HandlerFunc {
 // the learnings or write them): a cross-site page or a DNS-rebinding one gets 403.
 func guardLibraryRoute(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !sameOriginNavigation(r) {
+		if !sameOriginNavigation(r) && !carriesLinkKey(r) {
 			http.Error(w, "use the Library's own links", http.StatusForbidden)
 			return
 		}
 		h(w, r)
 	}
+}
+
+// carriesLinkKey admits a request whose query holds the key the Library page
+// puts in its own links (review.LibraryLinkKey), on a host that is this machine.
+//
+// sameOriginNavigation alone refuses every link over plain http to a tailnet
+// name or address. A browser sends Sec-Fetch-Site only to https and localhost,
+// and this server's own Referrer-Policy (noReferrer) removes the Referer. A
+// page of another site cannot read the key: it is in the page, which needs the
+// launch token's cookie.
+func carriesLinkKey(r *http.Request) bool {
+	key := review.LibraryLinkKey()
+	return key != "" && trustedHost(r) && equal(r.URL.Query().Get(review.LibraryLinkParam), key)
 }
 
 // hostOnly strips the port from a host[:port].

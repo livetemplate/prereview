@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"net"
 	"net/url"
 	"path/filepath"
 	"strings"
@@ -206,4 +207,62 @@ func TestE2E_LibraryEditPhone(t *testing.T) {
 		}
 	}
 	noHorizontalScroll(t, p, diag)
+}
+
+// nonLoopbackIP is a private address of this machine that is not loopback (a
+// LAN or a tailnet one, never a public one), or "".
+func nonLoopbackIP() string {
+	_, tailnet, _ := net.ParseCIDR("100.64.0.0/10")
+	addrs, _ := net.InterfaceAddrs()
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && (n.IP.IsPrivate() || tailnet.Contains(n.IP)) {
+			return n.IP.String()
+		}
+	}
+	return ""
+}
+
+// TestE2E_LibraryLinksOverPlainHTTP: a phone reaches the review over plain http
+// at a tailnet address. There a browser sends no Sec-Fetch-Site (it sends it
+// only to https and localhost) and the page's own policy removes the Referer,
+// so the Library's routes refused their own links. Every other test here uses
+// 127.0.0.1, where the header is sent, and could not see it. Edit and Review in
+// prereview both open from an address that is not loopback.
+func TestE2E_LibraryLinksOverPlainHTTP(t *testing.T) {
+	ip := nonLoopbackIP()
+	if ip == "" {
+		t.Skip("this machine has no private address but loopback")
+	}
+	repo := setupFixtureRepoChecks(t, "notes.md")
+	writeRule(t, repo, "house.yml", libRule)
+	t.Cleanup(func() { killLibraryReview(t, repo) })
+	p := bootChromeAgainstRepo(t, repo, 1200, 800, "--host", ip)
+	if !strings.Contains(p.url, ip) {
+		t.Fatalf("the review is at %s, want it on %s", p.url, ip)
+	}
+	diag := captureDiag(t, p)
+	p.waitReady()
+	ctx, cancel := within(p, 40*time.Second)
+	defer cancel()
+	row := pageRow("house")
+	if err := chromedp.Run(ctx,
+		chromedp.Click(`.library-trigger`, chromedp.ByQuery),
+		chromedp.Click(checksTab, chromedp.ByQuery),
+		chromedp.Click(row+` .ckp-row-head`, chromedp.ByQuery),
+		chromedp.WaitVisible(row+` a.lib-edit`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("the rule's Edit button: %v%s", err, diag())
+	}
+	s := followEdit(t, p, diag, row+` a.lib-edit`, filepath.Join(checksDirFor(repo), "house.yml"))
+	if got := s.lines(); len(got) != 4 {
+		t.Fatalf("the editor holds %q, want the rule file%s", got, diag())
+	}
+
+	// Review in prereview, from the first review again.
+	s.run("back to the Library", chromedp.Navigate(p.url),
+		chromedp.WaitVisible(`#files-drawer button.file-btn`, chromedp.ByQuery), chromedp.Sleep(time.Second),
+		chromedp.Click(`.library-trigger`, chromedp.ByQuery),
+		chromedp.WaitVisible(`a.lib-review`, chromedp.ByQuery),
+		chromedp.Evaluate(`(() => { const a = document.querySelector('a.lib-review'); a.removeAttribute('target'); a.click(); })()`, nil),
+		chromedp.WaitVisible(`#files-drawer button.file-btn[title="checks/house.yml"]`, chromedp.ByQuery))
 }

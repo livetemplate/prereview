@@ -84,7 +84,7 @@ func TestLibraryEditTarget(t *testing.T) {
 			t.Errorf("%s (%s %q): got %q, want no file", tc.why, tc.kind, tc.id, got)
 		}
 	}
-	if u := libraryEditURL(LibEditBench, "notes", want); u != "/_library-edit?id=notes&kind=bench" {
+	if u := libraryEditURL(LibEditBench, "notes", want); u != "/_library-edit?id=notes&k=&kind=bench" {
 		t.Errorf("edit link = %q", u)
 	}
 	if u := libraryEditURL(LibEditBench, "big", bench.DefPath(lib, "big")); u != "" {

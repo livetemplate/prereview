@@ -163,6 +163,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		fmt.Fprintf(os.Stderr, "prereview: %v\n", err)
 	}
 	gitdiff.SetPreviewFilesBase(token.filesBase())
+	review.SetLibraryLinkKey(randomKey())
 
 	// Quit action signals here so the HTTP server can shut down gracefully
 	// AFTER the framework has rendered the "stopping…" state back to the client.

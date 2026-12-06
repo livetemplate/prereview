@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"sync/atomic"
 
 	"github.com/livetemplate/prereview/internal/bench"
 	"github.com/livetemplate/prereview/internal/checks"
@@ -18,6 +19,28 @@ const (
 	LibEditImport = "import" // an imported skill's SKILL.md, by name
 	LibEditBench  = "bench"  // a benchmark's definition, by benchmark id
 )
+
+// LibraryLinkParam is the query parameter that carries the Library's link key.
+const LibraryLinkParam = "k"
+
+// libraryLinkKey is a per-launch secret the Library page puts in its links to
+// the /_library-* routes, which start servers, hand out the learnings or write
+// them. The routes take it as proof that the link came from this page.
+var libraryLinkKey atomic.Pointer[string]
+
+// SetLibraryLinkKey sets the key, once at launch.
+func SetLibraryLinkKey(key string) { libraryLinkKey.Store(&key) }
+
+// LibraryLinkKey is the key, or "" when none is set.
+func LibraryLinkKey() string {
+	if k := libraryLinkKey.Load(); k != nil {
+		return *k
+	}
+	return ""
+}
+
+// LibKey is the link key, for the templates.
+func (s PrereviewState) LibKey() string { return LibraryLinkKey() }
 
 // ErrNoLibraryRow is LibraryEditTarget's answer for a row the Library does not list.
 var ErrNoLibraryRow = errors.New("the Library lists no such file to edit")
@@ -79,5 +102,5 @@ func libraryEditURL(kind, id, path string) string {
 	if id == "" || path == "" || !editableSize(path) {
 		return ""
 	}
-	return "/_library-edit?" + url.Values{"kind": {kind}, "id": {id}}.Encode()
+	return "/_library-edit?" + url.Values{"kind": {kind}, "id": {id}, LibraryLinkParam: {LibraryLinkKey()}}.Encode()
 }

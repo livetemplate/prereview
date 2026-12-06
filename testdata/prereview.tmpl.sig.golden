@@ -762,8 +762,8 @@
   </ul>
   <div class="lib-io">
     <span>Review on another machine too? Carry your learnings across: newer ones win.</span>
-    <a role="button" class="outline" href="/_library-export" download>Export learnings</a>
-    <form method="POST" action="/_library-import" enctype="multipart/form-data" class="lib-import" lvt-form:no-intercept>
+    <a role="button" class="outline" href="/_library-export?k={{$.LibKey}}" download>Export learnings</a>
+    <form method="POST" action="/_library-import?k={{$.LibKey}}" enctype="multipart/form-data" class="lib-import" lvt-form:no-intercept>
       <input type="file" name="file" accept=".jsonl,application/x-ndjson,application/json" aria-label="Learnings file to import" required>
       <button type="submit" class="outline">Import</button>
     </form>
@@ -798,7 +798,7 @@
         <button type="submit" name="setEditor" class="outline">Save</button>
       </form>
     </details>
-    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review" target="_blank" rel="noopener" title="Open the library folder as a review: comments and suggestions on library files go to your agent">Review in prereview</a>
+    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review?k={{$.LibKey}}" target="_blank" rel="noopener" title="Open the library folder as a review: comments and suggestions on library files go to your agent">Review in prereview</a>
     <form method="POST" class="lib-back"><button type="submit" name="toggleLibrary" class="outline contrast">Back</button></form></span>
   </header>
   <div class="lib-tabs" role="tablist">
@@ -1620,7 +1620,7 @@
       {{with .Skipped}}<details class="lc-drafted"><summary>{{len .}} grader{{if ne (len .) 1}}s{{end}} not used</summary><ul class="lc-evidence">{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
       {{if .Overlay}}<div class="lc-conflict"><b>{{.Overlay}} learning{{if ne .Overlay 1}}s{{end}} attached as an overlay</b> (their scope is “{{.Name}}”).{{if .Changed}} The skill changed since you imported it, so check where the patch lands.{{end}} Export them as a patch to apply to the skill yourself.</div>{{end}}
       <div class="lc-actions">
-        {{if .Overlay}}<a role="button" class="outline" href="/_library-skill-patch?name={{.Name}}" download>Export patch</a>{{end}}
+        {{if .Overlay}}<a role="button" class="outline" href="/_library-skill-patch?name={{.Name}}&amp;k={{$.LibKey}}" download>Export patch</a>{{end}}
         {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit SKILL.md in prereview">Edit</a>{{end}}
         {{if .EditorURL}}<a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.Path}}">Edit in IDE</a>{{end}}
         <form method="POST"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" name="forgetImport" class="outline secondary">Stop tracking</button></form>
