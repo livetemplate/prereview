@@ -224,12 +224,12 @@
       <span class="menu-label">Keyboard shortcuts</span>
     </button>
   </form>
-  {{/* #304: which editor "Open in editor" uses. The setting lives in the Library,
+  {{/* #304: which IDE "Edit in IDE" uses. The setting lives in the Library,
        with the other per-user choices; this item opens it. */}}
-  <form method="POST" title="Choose the editor that Open in editor uses">
+  <form method="POST" title="Choose the IDE that Edit in IDE uses">
     <button type="submit" name="toggleLibrary" class="menu-item menu-editor" role="menuitem">
       <span class="menu-icon">{{template "iconOpenExternal"}}</span>
-      <span class="menu-label">Editor: {{with $.EditorLabel}}{{.}}{{else}}none{{end}}</span>
+      <span class="menu-label">IDE: {{with $.EditorLabel}}{{.}}{{else}}none{{end}}</span>
     </button>
   </form>
   {{/* Usage guide — standalone /_usage page, opened in a new tab. */}}

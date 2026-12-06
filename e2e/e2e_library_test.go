@@ -396,7 +396,7 @@ func TestE2E_LearnStalledDot(t *testing.T) {
 
 // TestE2E_LibraryVersions: an edit to a rule file on disk becomes a version in
 // that check's history on the Library's Checks tab, with its diff; Restore brings
-// the old content back (as a new version); Review in prereview opens a review of
+// the old content back (as a new version); Edit library opens a review of
 // the library folder whose Versions panel shows the same timeline.
 func TestE2E_LibraryVersions(t *testing.T) {
 	repo := setupFixtureRepoChecks(t, "notes.md")
@@ -444,7 +444,7 @@ func TestE2E_LibraryVersions(t *testing.T) {
 		t.Fatalf("after Restore the rule reads %q, want the first version back", b)
 	}
 
-	// Review in prereview: the same tab follows the link (a new tab is the real
+	// Edit library: the same tab follows the link (a new tab is the real
 	// thing; the redirect and the review behind it are what's under test).
 	var href string
 	if err := chromedp.Run(ctx,
@@ -454,7 +454,7 @@ func TestE2E_LibraryVersions(t *testing.T) {
 	); err != nil {
 		var loc string
 		_ = chromedp.Run(p.ctx, chromedp.Location(&loc))
-		t.Fatalf("Review in prereview (%s → %s): %v%s", href, loc, err, diag())
+		t.Fatalf("Edit library (%s → %s): %v%s", href, loc, err, diag())
 	}
 	var loc string
 	if err := chromedp.Run(ctx, chromedp.Location(&loc)); err != nil || strings.HasPrefix(loc, baseURL(p.url)) {
@@ -472,14 +472,21 @@ func TestE2E_LibraryVersions(t *testing.T) {
 	}
 }
 
-// killLibraryReview stops the review server Review in prereview started.
+// killLibraryReview stops the reviews this repo's server started from the
+// Library (Edit library, and Edit on a row). Every review records itself
+// under the library's running/ folder; the ones whose store is not this repo's
+// are the children.
 func killLibraryReview(t *testing.T, repo string) {
-	b, err := os.ReadFile(filepath.Join(libraryDirFor(repo), ".prereview", "library-review.json"))
-	if err != nil {
-		return
-	}
-	var rec struct{ PID int }
-	if json.Unmarshal(b, &rec) == nil && rec.PID > 0 {
+	recs, _ := filepath.Glob(filepath.Join(libraryDirFor(repo), "running", "*.json"))
+	for _, path := range recs {
+		var rec struct {
+			PID   int    `json:"pid"`
+			Store string `json:"store"`
+		}
+		b, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(b, &rec) != nil || rec.PID <= 0 || strings.HasPrefix(rec.Store, repo) {
+			continue
+		}
 		if proc, err := os.FindProcess(rec.PID); err == nil {
 			_ = proc.Kill()
 		}
@@ -506,7 +513,7 @@ func TestE2E_LibraryExportImport(t *testing.T) {
 	if err := chromedp.Run(ctx,
 		chromedp.Click(`.library-trigger`, chromedp.ByQuery),
 		chromedp.WaitVisible(learnCard(mine), chromedp.ByQuery),
-		chromedp.Evaluate(`fetch(document.querySelector('.lib-io a[href="/_library-export"]').href).then(r => r.text())`, &exported,
+		chromedp.Evaluate(`fetch(document.querySelector('.lib-io a[href^="/_library-export"]').href).then(r => r.text())`, &exported,
 			func(p *cdpruntime.EvaluateParams) *cdpruntime.EvaluateParams { return p.WithAwaitPromise(true) }),
 	); err != nil {
 		t.Fatalf("export: %v%s", err, diag())

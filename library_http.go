@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -19,19 +18,17 @@ import (
 	"sync"
 	"time"
 
+	"github.com/livetemplate/prereview/gitdiff"
 	"github.com/livetemplate/prereview/internal/library"
 	"github.com/livetemplate/prereview/internal/review"
 	"github.com/livetemplate/prereview/internal/skills"
 )
 
-// libraryReviewFile records the review server started on the library folder
-// (Review in prereview), so the next click reuses it instead of starting another.
-const libraryReviewFile = "library-review.json"
-
-type libraryReview struct {
-	PID   int    `json:"pid"`
-	Port  int    `json:"port"`
-	Token string `json:"token,omitempty"` // the child's launch token, from its READY line
+// childReview is a review server this one started (or found running): the
+// library folder's, for Edit library, or one file's, for Edit (#304).
+type childReview struct {
+	Port  int
+	Token string // its launch token, from its READY line
 }
 
 // libraryReviewHandler serves /_library-review: it starts (or reuses) a review
@@ -41,22 +38,13 @@ type libraryReview struct {
 //
 // It starts a process, so it's registered behind guardLibraryRoute.
 func libraryReviewHandler(libraryDir string) http.HandlerFunc {
-	var mu sync.Mutex
 	return func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
 		child, err := ensureLibraryReview(r, libraryDir)
 		if err != nil {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusConflict)
-			fmt.Fprintf(w, "<!doctype html><meta name=viewport content='width=device-width'><p>Couldn't open a review of the library: %s</p>", html.EscapeString(err.Error()))
+			childReviewFailed(w, "Couldn't open a review of the library", err)
 			return
 		}
-		dest := (&url.URL{Scheme: "http", Host: net.JoinHostPort(hostOnly(r.Host), strconv.Itoa(child.Port)), Path: "/"}).String()
-		if child.Token != "" {
-			dest = launchToken{value: child.Token}.url(dest)
-		}
-		http.Redirect(w, r, dest, http.StatusSeeOther)
+		http.Redirect(w, r, childReviewURL(r, child)+"#"+gitdiff.EditHash(""), http.StatusSeeOther)
 	}
 }
 
@@ -64,12 +52,25 @@ func libraryReviewHandler(libraryDir string) http.HandlerFunc {
 // the learnings or write them): a cross-site page or a DNS-rebinding one gets 403.
 func guardLibraryRoute(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !sameOriginNavigation(r) {
+		if !sameOriginNavigation(r) && !carriesLinkKey(r) {
 			http.Error(w, "use the Library's own links", http.StatusForbidden)
 			return
 		}
 		h(w, r)
 	}
+}
+
+// carriesLinkKey admits a request whose query holds the key the Library page
+// puts in its own links (review.LibraryLinkKey), on a host that is this machine.
+//
+// sameOriginNavigation alone refuses every link over plain http to a tailnet
+// name or address. A browser sends Sec-Fetch-Site only to https and localhost,
+// and this server's own Referrer-Policy (noReferrer) removes the Referer. A
+// page of another site cannot read the key: it is in the page, which needs the
+// launch token's cookie.
+func carriesLinkKey(r *http.Request) bool {
+	key := review.LibraryLinkKey()
+	return key != "" && trustedHost(r) && equal(r.URL.Query().Get(review.LibraryLinkParam), key)
 }
 
 // hostOnly strips the port from a host[:port].
@@ -122,69 +123,107 @@ func trustedHost(r *http.Request) bool {
 	return ip.IsLoopback() || net.ParseIP(localIP(r)).Equal(ip)
 }
 
-// ensureLibraryReview returns the library review server's record (its port and
-// launch token), starting one when none recorded is alive.
-func ensureLibraryReview(r *http.Request, libraryDir string) (libraryReview, error) {
-	store := review.LibraryStoreDir(libraryDir)
-	rec := filepath.Join(store, libraryReviewFile)
-	// Reuse only a server that is still the library store's owner: its pid holds
-	// the store's server.pid (a recycled pid, or a stale record, doesn't).
-	var cur libraryReview
-	if b, err := os.ReadFile(rec); err == nil && json.Unmarshal(b, &cur) == nil && cur.Port > 0 && processAlive(cur.PID) {
-		if owner, ok := readServerPID(filepath.Join(store, serverPIDFileName)); ok && owner == cur.PID {
-			return cur, nil
-		}
+// ensureLibraryReview returns the review of the library folder, starting one
+// when none is running.
+func ensureLibraryReview(r *http.Request, libraryDir string) (childReview, error) {
+	return ensureChildReview(r, libraryDir, libraryDir, review.LibraryStoreDir(libraryDir))
+}
+
+// ensureFileReview is ensureLibraryReview for one file outside the library
+// folder (#304): a skill in an agent's folder, a rule in a checks folder that is
+// somewhere else. Each file has its own review, as `prereview <file>` gives it.
+func ensureFileReview(r *http.Request, libraryDir, path string) (childReview, error) {
+	return ensureChildReview(r, libraryDir, path, storeDirFor(filepath.Dir(path), path))
+}
+
+// runningChild is the live review that owns store, from the records every
+// review keeps of itself (links.go). So a review the user started by hand on
+// the same target is found too, not started a second time.
+func runningChild(store string) (childReview, bool) {
+	dir := runningDir()
+	if dir == "" {
+		return childReview{}, false
 	}
-	if err := os.MkdirAll(store, 0o755); err != nil {
-		return libraryReview{}, err
+	rec, ok := readRunning(runningPath(dir, store))
+	if !ok || !reviewIsLive(rec) {
+		return childReview{}, false
 	}
+	return childFromReady(rec.Ready)
+}
+
+// childFromReady reads the port and the launch token from a READY URL.
+func childFromReady(ready string) (childReview, bool) {
+	u, err := url.Parse(strings.TrimSpace(ready))
+	if err != nil {
+		return childReview{}, false
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil || port <= 0 {
+		return childReview{}, false
+	}
+	return childReview{Port: port, Token: u.Query().Get(tokenParam)}, true
+}
+
+// childReviewMu makes one request at a time start a child review, so two clicks
+// don't start two servers on one store. A click on a review that is already
+// running does not wait for it.
+var childReviewMu sync.Mutex
+
+// ensureChildReview returns the review whose store is store, starting one on
+// target (`prereview --agent <target>`, bound to the interface this request
+// arrived on) when none is running.
+func ensureChildReview(r *http.Request, libraryDir, target, store string) (childReview, error) {
+	if child, ok := runningChild(store); ok {
+		return child, nil
+	}
+	childReviewMu.Lock()
+	defer childReviewMu.Unlock()
+	if child, ok := runningChild(store); ok { // started while this request waited
+		return child, nil
+	}
+	logDir := review.LibraryStoreDir(libraryDir)
+	if err := os.MkdirAll(logDir, 0o755); err != nil {
+		return childReview{}, err
+	}
+	logPath := filepath.Join(logDir, "library-review.log")
 	bind := localIP(r)
 	if bind == "" {
 		bind = "127.0.0.1"
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return libraryReview{}, err
+		return childReview{}, err
 	}
-	logf, err := os.OpenFile(filepath.Join(store, "library-review.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	logf, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
-		return libraryReview{}, err
+		return childReview{}, err
 	}
 	// --no-update: the parent already decided about updates for this launch.
-	cmd := exec.Command(exe, "--agent", "--no-update", "--host", bind, "--port", "0", libraryDir)
+	cmd := exec.Command(exe, "--agent", "--no-update", "--host", bind, "--port", "0", target)
 	cmd.Stderr = logf
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		logf.Close()
-		return libraryReview{}, err
+		return childReview{}, err
 	}
 	if err := cmd.Start(); err != nil {
 		logf.Close()
-		return libraryReview{}, err
+		return childReview{}, err
 	}
 	go func() {
 		_ = cmd.Wait()
 		logf.Close()
-		// It's gone: drop the record, unless a newer server has replaced it.
-		if b, err := os.ReadFile(rec); err == nil {
-			var r libraryReview
-			if json.Unmarshal(b, &r) == nil && r.PID == cmd.Process.Pid {
-				_ = os.Remove(rec)
-			}
-		}
 	}()
 
-	ready := make(chan libraryReview, 1)
+	ready := make(chan childReview, 1)
 	go func() {
 		sc := bufio.NewScanner(stdout)
 		sent := false
 		for sc.Scan() {
 			if u, ok := strings.CutPrefix(sc.Text(), "READY "); ok && !sent {
-				if pu, err := url.Parse(strings.TrimSpace(u)); err == nil {
-					if p, err := strconv.Atoi(pu.Port()); err == nil {
-						ready <- libraryReview{PID: cmd.Process.Pid, Port: p, Token: pu.Query().Get(tokenParam)}
-						sent = true
-					}
+				if child, ok := childFromReady(u); ok {
+					ready <- child
+					sent = true
 				}
 			}
 		}
@@ -196,20 +235,57 @@ func ensureLibraryReview(r *http.Request, libraryDir string) (libraryReview, err
 	select {
 	case child, ok := <-ready:
 		if !ok {
-			return libraryReview{}, errors.New("it exited before it was ready (see " + filepath.Join(store, "library-review.log") + "); a review of the library may already be running")
+			return childReview{}, errors.New("it exited before it was ready (see " + logPath + ")")
 		}
-		b, _ := json.Marshal(child)
-		// 0600: the record holds the child's token. WriteFile keeps an existing
-		// file's mode, so set it too.
-		if err := os.WriteFile(rec, b, 0o600); err != nil {
-			return libraryReview{}, err
-		}
-		_ = os.Chmod(rec, 0o600)
 		return child, nil
 	case <-time.After(15 * time.Second):
 		_ = cmd.Process.Kill()
-		return libraryReview{}, errors.New("it didn't start within 15s")
+		return childReview{}, errors.New("it didn't start within 15s")
 	}
+}
+
+// libraryEditHandler serves /_library-edit?kind=…&id=…: Edit on a Library row
+// (#304). It opens the row's file in Editing mode, in the library's review when
+// the file is in the library folder and in a review of that one file otherwise.
+// The request names a row, never a path: this route starts a server that can
+// write the file, so it only ever opens a file the Library lists.
+func libraryEditHandler(c *review.PrereviewController) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		path, key, err := c.LibraryEditTarget(r.URL.Query().Get("kind"), r.URL.Query().Get("id"))
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+		var child childReview
+		file := filepath.Base(path)
+		if key != "" {
+			file = key
+			child, err = ensureLibraryReview(r, c.LibraryDir)
+		} else {
+			child, err = ensureFileReview(r, c.LibraryDir, path)
+		}
+		if err != nil {
+			childReviewFailed(w, "Couldn't open "+filepath.Base(path)+" to edit", err)
+			return
+		}
+		http.Redirect(w, r, childReviewURL(r, child)+"#"+gitdiff.EditHash(file), http.StatusSeeOther)
+	}
+}
+
+// childReviewURL is a child review's address on the host this request used,
+// with its launch token.
+func childReviewURL(r *http.Request, child childReview) string {
+	dest := (&url.URL{Scheme: "http", Host: net.JoinHostPort(hostOnly(r.Host), strconv.Itoa(child.Port)), Path: "/"}).String()
+	if child.Token != "" {
+		dest = launchToken{value: child.Token}.url(dest)
+	}
+	return dest
+}
+
+func childReviewFailed(w http.ResponseWriter, what string, err error) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusConflict)
+	fmt.Fprintf(w, "<!doctype html><meta name=viewport content='width=device-width'><p>%s: %s</p>", html.EscapeString(what), html.EscapeString(err.Error()))
 }
 
 // libraryExportHandler serves /_library-export: this machine's learnings as one

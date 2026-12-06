@@ -110,6 +110,7 @@ type SkillsTab struct {
 type ImportedCard struct {
 	Name, PathRel, Path string
 	EditorURL           template.URL
+	EditURL             string   // Edit in prereview's editor (#304), or ""
 	Changed             bool     // its SKILL.md differs from when you imported it
 	Overlay             int      // accepted learnings attached to it (scope = its name)
 	Checks              int      // checks read from its evals/
@@ -128,6 +129,7 @@ type SkillCard struct {
 	ID, Name, Scope   string
 	Source, SourceRel string // its SKILL.md in the library, and as shown (~/…)
 	EditorURL         template.URL
+	EditURL           string // Edit in prereview's editor (#304), or ""
 	Lines             int
 	Checkers, Judges  int
 	Edited            bool // you edited SKILL.md: prereview stopped regenerating it
@@ -159,6 +161,7 @@ func (c *PrereviewController) applySkillsTab(state *PrereviewState) {
 	for _, s := range rep.Skills {
 		card := SkillCard{ID: s.ID, Name: s.Name, Scope: s.Scope, Source: s.Source, SourceRel: library.HomeLabel(env.Home, s.Source),
 			EditorURL: editorURL(state.Editor, state.EditorTemplate, state.EditorSSHHost, s.Source, 1),
+			EditURL:   libraryEditURL(LibEditSkill, s.ID, s.Source),
 			Lines:     len(s.Lines), Edited: s.Edited}
 		for _, ch := range s.Checks {
 			if ch.Judge {
@@ -183,6 +186,7 @@ func (c *PrereviewController) applySkillsTab(state *PrereviewState) {
 	for _, ir := range rep.Imports {
 		card := ImportedCard{Name: ir.Name, Path: ir.Path, PathRel: library.HomeLabel(env.Home, ir.Path),
 			EditorURL: editorURL(state.Editor, state.EditorTemplate, state.EditorSSHHost, ir.Path, 1),
+			EditURL:   libraryEditURL(LibEditImport, ir.Name, ir.Path),
 			Changed:   ir.Changed, Overlay: len(skills.Overlay(ls, ir.Name)), Checks: len(ir.Checks)}
 		for _, sk := range ir.Skipped {
 			card.Skipped = append(card.Skipped, sk.Label+": "+sk.Reason)

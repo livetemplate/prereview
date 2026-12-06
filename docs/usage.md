@@ -212,6 +212,10 @@ for the file; close the keyboard to get them back. A Markdown file gets more but
 The toolbar has the same four, plus heading, list, numbered list, task list and
 quote. A second tap takes the marks off.
 
+Because these buttons write Markdown marks such as `**` and `[]()`, a file that
+is not Markdown does not get them. A YAML rule or a source file shows **Undo**,
+**Redo** and **Comment** only. It is the same editor.
+
 ### Checks and suggestions while you write
 
 Checks run on your text 300 ms after you stop typing. With a check selected,
@@ -306,9 +310,9 @@ waits for work. The page shows the new text with no reload, the file header
 says **Edited in another editor**, and the agent waits as it does for an edit
 made here.
 
-To open the file in your editor from the review, choose the editor once in the
-**Library** (the **Editor** item in the ⋯ menu takes you there). The file header
-then shows **Open in editor**, which opens the file at the line you are on. Set
+To open the file in your IDE from the review, choose the IDE once in the
+**Library** (the **IDE** item in the ⋯ menu takes you there). The file header
+then shows **Edit in IDE**, which opens the file at the line you are on. Set
 the SSH host there too if the browser is on a different device than the files.
 
 ## Sending work to your agent
@@ -571,12 +575,23 @@ the repo (remembered per repo, for you), its rules run through
 [vale](https://vale.sh) when it's installed; without vale the page says the
 config isn't applied.
 
-**Open in editor** on a rule's row opens the file in VS Code, Cursor, Zed, or a
-custom URL (`{path}`, `{line}`, `{host}`); pick one under **Open rule files in**
-at the top of the page.
-Set **SSH host** when your browser is on another device than the review, so the
-link opens the file over the editor's remote-SSH support. With no editor chosen,
-the row shows the file's path to copy.
+A rule you own has two ways to change it. **Edit** opens the rule file in a
+new tab, in prereview's own editor: a review of that file in Editing mode, with
+Checks, comments and your agent. It works on a phone, with no other program.
+**Edit in IDE** opens the file in VS Code, Cursor, Zed, or a custom URL
+(`{path}`, `{line}`, `{host}`); pick one under **Edit in IDE uses** at the top
+of the page.
+
+Because the link must reach your IDE from the device in your hand, set **SSH
+host** when your browser is on another device than the review. The link then
+opens the file over the IDE's remote-SSH support. With no IDE chosen, the row
+shows **Edit** and the file's path to copy.
+
+A skill's `SKILL.md` and a benchmark's definition have the same two buttons on
+the **Skills** and **Benchmarks** tabs. A file over 1 MB, or one that is not
+text, shows **Edit in IDE** only. After you edit a skill that prereview
+generated, prereview stops regenerating it; **Regenerate from learnings** on
+its card undoes that.
 
 `prereview check <file>…` runs the same checks from the terminal and exits 1 when
 any fails.
@@ -695,9 +710,10 @@ your Accept (an import, or everything with the switch off), it opens on
 - **A learning can carry a check.** When your agent proposes a lesson that can be
   checked, it can draft the checker (banned words, a preferred spelling) or judge
   (a yes/no rubric) with it. The card shows it before you accept.
-- **Review in prereview** (the Library header) opens a review of the library
-  folder itself (`~/.config/prereview`) in a new tab. You can comment on your rule
-  files there and have your agent change them, with the same version history.
+- **Edit library** (the Library header) opens the library folder itself
+  (`~/.config/prereview`) in a new tab, with its first file in Editing mode. It
+  is a review like any other: you can type in a rule file, or comment on it and
+  have your agent change it, with the same version history.
 
 ## Skills
 

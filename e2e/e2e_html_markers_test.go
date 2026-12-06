@@ -9,6 +9,7 @@ import (
 	"time"
 
 	cdpinput "github.com/chromedp/cdproto/input"
+	cdpruntime "github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 )
 
@@ -284,12 +285,40 @@ func checkAnnotationBar(t *testing.T, p *runningPrereview, marker string, diag f
 
 // tapCentred scrolls sel to the middle of the viewport, clear of the sticky
 // header, and clicks it.
+//
+// On a loaded machine Chromium drops a click that CDP sends in the first
+// moments after a page's frames change: no pointerdown reaches the page at all.
+// The tap is sent again until the page has seen it. A click that arrives and
+// does nothing is not retried: the caller's next wait fails on that.
 func tapCentred(t *testing.T, p *runningPrereview, sel, what string, diag func() string) {
 	t.Helper()
-	if err := chromedp.Run(p.ctx,
-		chromedp.Evaluate(`document.querySelector('`+sel+`').scrollIntoView({block: 'center'}), true`, nil),
-		chromedp.Click(sel, chromedp.ByQuery),
-	); err != nil {
-		t.Fatalf("%s: %v%s", what, err, diag())
+	const tries = 4
+	for attempt := 1; ; attempt++ {
+		var seen bool
+		if err := chromedp.Run(p.ctx,
+			chromedp.Evaluate(`(() => {
+				const el = document.querySelector('`+sel+`');
+				el.scrollIntoView({block: 'center'});
+				window.__tapSeen = false;
+				el.addEventListener('pointerdown', () => { window.__tapSeen = true; }, {capture: true, once: true});
+				return true;
+			})()`, nil),
+			chromedp.Click(sel, chromedp.ByQuery),
+			chromedp.Evaluate(`new Promise(done => {
+				const t0 = performance.now();
+				(function wait() {
+					if (window.__tapSeen || performance.now() - t0 > 700) done(!!window.__tapSeen);
+					else setTimeout(wait, 25);
+				})();
+			})`, &seen, func(ep *cdpruntime.EvaluateParams) *cdpruntime.EvaluateParams { return ep.WithAwaitPromise(true) }),
+		); err != nil {
+			t.Fatalf("%s: %v%s", what, err, diag())
+		}
+		if seen {
+			return
+		}
+		if attempt == tries {
+			t.Fatalf("%s: the tap never reached the page in %d tries%s", what, tries, diag())
+		}
 	}
 }

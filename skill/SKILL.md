@@ -809,7 +809,7 @@ A review started before this version may still hold an `"request":"extraction"`
 comment: answer it the same way, without `--job` (its learnings wait for the
 reviewer), then `done` it.
 
-**The library review.** The Library's "Review in prereview" opens a review of the
+**The library review.** The Library's "Edit library" opens a review of the
 library folder (`~/.config/prereview`), with its own store
 (`~/.config/prereview/.prereview`). While it's open, also `watch` that store: its
 comments are about the reviewer's rule files, and you answer them like any review's.

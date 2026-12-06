@@ -165,6 +165,9 @@ func cutText(s string) string {
 // settle (the reviewer-edit version), when the reviewer leaves Editing mode,
 // and at End session. With "Learn from my edits" off the windows still close,
 // and nothing is written.
+// recordClock is the time an edit record is stamped with; a test sets it.
+var recordClock = time.Now
+
 func (c *PrereviewController) closeEditWindows() {
 	c.editMu.Lock()
 	var records []library.EditRecord
@@ -183,10 +186,10 @@ func (c *PrereviewController) closeEditWindows() {
 	if len(records) == 0 || c.CSVPath == "" || loadUIPrefs(c.UIPrefsPath).LearnEditsOff {
 		return
 	}
-	now := time.Now().UTC()
+	now := recordClock().UTC()
 	stamp := fmt.Sprintf("e-%x", now.UnixMilli())
 	for i := range records {
-		records[i].ID, records[i].At = fmt.Sprintf("%s-%d", stamp, i+1), now.Format(time.RFC3339)
+		records[i].ID, records[i].At = fmt.Sprintf("%s-%d", stamp, c.editRecordSeq.Add(1)), now.Format(time.RFC3339)
 	}
 	if err := library.AppendEditRecords(filepath.Dir(c.CSVPath), records); err != nil {
 		slog.Warn("write reviewer edit records", "err", err)

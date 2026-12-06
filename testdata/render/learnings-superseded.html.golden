@@ -434,7 +434,7 @@
     </button>
   </form>
   
-  <form method="POST" title="Choose the editor that Open in editor uses">
+  <form method="POST" title="Choose the IDE that Edit in IDE uses">
     <button type="submit" name="toggleLibrary" class="menu-item menu-editor" role="menuitem">
       <span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
   d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
@@ -444,7 +444,7 @@
   stroke-linecap="round"
   stroke-linejoin="round"
 /></svg></span>
-      <span class="menu-label">Editor: none</span>
+      <span class="menu-label">IDE: none</span>
     </button>
   </form>
   
@@ -621,9 +621,9 @@
     stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Library</strong>
     <span class="lib-src">shared by every review on this machine · changes show up live</span>
     <details class="lib-editor">
-      <summary>Open rule files in: None (show path)</summary>
+      <summary>Edit in IDE uses: None (show path)</summary>
       <form method="POST" class="checks-editor">
-        <label>Editor
+        <label>IDE
           <select name="editor">
             <option value="" selected>None (show path)</option><option value="vscode">VS Code</option><option value="cursor">Cursor</option><option value="zed">Zed</option><option value="custom">Custom URL…</option>
           </select>
@@ -633,7 +633,7 @@
         <button type="submit" name="setEditor" class="outline">Save</button>
       </form>
     </details>
-    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review" target="_blank" rel="noopener" title="Open the library folder as a review: comments and suggestions on library files go to your agent">Review in prereview</a>
+    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review?k=" target="_blank" rel="noopener" title="Open the library folder in prereview's editor: every rule, skill and benchmark. Comments there go to your agent.">Edit library</a>
     <form method="POST" class="lib-back"><button type="submit" name="toggleLibrary" class="outline contrast">Back</button></form></span>
   </header>
   <div class="lib-tabs" role="tablist">
@@ -682,8 +682,8 @@
   </ul>
   <div class="lib-io">
     <span>Review on another machine too? Carry your learnings across: newer ones win.</span>
-    <a role="button" class="outline" href="/_library-export" download>Export learnings</a>
-    <form method="POST" action="/_library-import" enctype="multipart/form-data" class="lib-import" lvt-form:no-intercept>
+    <a role="button" class="outline" href="/_library-export?k=" download>Export learnings</a>
+    <form method="POST" action="/_library-import?k=" enctype="multipart/form-data" class="lib-import" lvt-form:no-intercept>
       <input type="file" name="file" accept=".jsonl,application/x-ndjson,application/json" aria-label="Learnings file to import" required>
       <button type="submit" class="outline">Import</button>
     </form>

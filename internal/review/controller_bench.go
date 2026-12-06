@@ -46,6 +46,7 @@ type BenchCard struct {
 	Asking                  bool // its judges were asked for and not all answered
 	DefPath                 string
 	EditorURL               template.URL
+	EditURL                 string // Edit in prereview's editor (#304), or ""
 }
 
 // BenchRow is one case of the latest run.
@@ -99,6 +100,7 @@ func (c *PrereviewController) applyBenchTab(state *PrereviewState) {
 func (c *PrereviewController) benchCard(state *PrereviewState, bm bench.Benchmark, runs []bench.Run, rules map[string]*checks.Rule) BenchCard {
 	card := BenchCard{ID: bm.ID, Name: bm.Name, Cases: len(bm.Cases), DefPath: bench.DefPath(c.LibraryDir, bm.ID)}
 	card.EditorURL = editorURL(state.Editor, state.EditorTemplate, state.EditorSSHHost, card.DefPath, 1)
+	card.EditURL = libraryEditURL(LibEditBench, bm.ID, card.DefPath)
 	for _, k := range bm.Checks {
 		name := k.ID
 		if r := rules[k.ID]; r != nil {

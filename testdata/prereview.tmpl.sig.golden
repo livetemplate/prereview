@@ -115,7 +115,8 @@
       <div class="lc-actions">
         <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="runBenchmark"{{if or (not .Rows) (not .Headers)}} disabled{{end}}>Run benchmark</button></form>
         {{if $canAdd}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="addBenchmarkCase" class="outline">Add the open file as a case</button></form>{{end}}
-        {{if .EditorURL}}<a role="button" class="outline secondary" href="{{.EditorURL}}" title="{{.DefPath}}">Open in editor</a>{{end}}
+        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit this definition in prereview">Edit</a>{{end}}
+        {{if .EditorURL}}<a role="button" class="outline secondary lib-edit-ide" href="{{.EditorURL}}" title="{{.DefPath}}">Edit in IDE</a>{{end}}
       </div>
       {{if not .EditorURL}}<input class="check-path" type="text" readonly value="{{.DefPath}}" aria-label="Benchmark file path">{{end}}
     </li>
@@ -241,7 +242,7 @@
                 <span>{{.Detail}} · category <b>{{.Category}}</b>{{with .Agreement}} · {{.}}{{end}}{{with .RulePath}} · <code>{{.}}</code>{{end}}</span>
                 <span class="ckp-rule-actions">
                   {{if eq .Source "learned"}}<span class="ck-src">from a learning: change it on the Learnings tab</span>
-                  {{else}}{{if .EditorURL}}<a role="button" class="outline" href="{{.EditorURL}}" title="{{.RulePath}}">Open in editor</a>
+                  {{else}}{{if or .EditURL .EditorURL}}{{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit this rule in prereview">Edit</a>{{end}}{{if .EditorURL}} <a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.RulePath}}">Edit in IDE</a>{{end}}
                   {{else}}{{if eq .Source "builtin"}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="copyCheckToUserFolder" class="outline" title="Copy this built-in to your checks folder to change it">Edit a copy</button></form>{{end}}{{end}}{{end}}
                   {{if ne .Source "vale"}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="toggleCheckEnabled" class="outline">{{if eq .Status "off"}}Turn on{{else}}Turn off{{end}}</button></form>{{end}}
                 </span>
@@ -511,7 +512,7 @@
     </span>
     
     <span class="file-head-actions">
-    {{with $.FileEditorURL}}<a role="button" class="outline file-head-open" href="{{.}}" title="Open this file in your editor, at this line" aria-label="Open in editor">{{template "iconOpenExternal"}}<span class="file-head-edit-label">Open in editor</span></a>{{end}}{{if and $.AgentWorks (not $.Editing) (not $.EditOffByFile)}}
+    {{with $.FileEditorURL}}<a role="button" class="outline file-head-open" href="{{.}}" title="Edit this file in your IDE, at this line" aria-label="Edit in IDE">{{template "iconOpenExternal"}}<span class="file-head-edit-label">Edit in IDE</span></a>{{end}}{{if and $.AgentWorks (not $.Editing) (not $.EditOffByFile)}}
     <form method="POST" class="file-head-edit" title="{{$.EditOff}}">
       <button type="submit" name="askUnlock" class="outline file-head-locked" aria-label="Editing is locked. Unlock?">{{template "iconLock"}}<span class="file-head-edit-label">Locked</span></button>
     </form>
@@ -761,8 +762,8 @@
   </ul>
   <div class="lib-io">
     <span>Review on another machine too? Carry your learnings across: newer ones win.</span>
-    <a role="button" class="outline" href="/_library-export" download>Export learnings</a>
-    <form method="POST" action="/_library-import" enctype="multipart/form-data" class="lib-import" lvt-form:no-intercept>
+    <a role="button" class="outline" href="/_library-export?k={{$.LibKey}}" download>Export learnings</a>
+    <form method="POST" action="/_library-import?k={{$.LibKey}}" enctype="multipart/form-data" class="lib-import" lvt-form:no-intercept>
       <input type="file" name="file" accept=".jsonl,application/x-ndjson,application/json" aria-label="Learnings file to import" required>
       <button type="submit" class="outline">Import</button>
     </form>
@@ -785,9 +786,9 @@
     <strong class="lib-title">{{template "iconLibrary"}} Library</strong>
     <span class="lib-src">shared by every review on this machine · changes show up live</span>
     <details class="lib-editor">
-      <summary>Open rule files in: {{range $.EditorOptions}}{{if .Selected}}{{.Label}}{{end}}{{end}}</summary>
+      <summary>Edit in IDE uses: {{range $.EditorOptions}}{{if .Selected}}{{.Label}}{{end}}{{end}}</summary>
       <form method="POST" class="checks-editor">
-        <label>Editor
+        <label>IDE
           <select name="editor">
             {{range $.EditorOptions}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}
           </select>
@@ -797,7 +798,7 @@
         <button type="submit" name="setEditor" class="outline">Save</button>
       </form>
     </details>
-    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review" target="_blank" rel="noopener" title="Open the library folder as a review: comments and suggestions on library files go to your agent">Review in prereview</a>
+    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review?k={{$.LibKey}}" target="_blank" rel="noopener" title="Open the library folder in prereview's editor: every rule, skill and benchmark. Comments there go to your agent.">Edit library</a>
     <form method="POST" class="lib-back"><button type="submit" name="toggleLibrary" class="outline contrast">Back</button></form></span>
   </header>
   <div class="lib-tabs" role="tablist">
@@ -1008,10 +1009,10 @@
     </button>
   </form>
   
-  <form method="POST" title="Choose the editor that Open in editor uses">
+  <form method="POST" title="Choose the IDE that Edit in IDE uses">
     <button type="submit" name="toggleLibrary" class="menu-item menu-editor" role="menuitem">
       <span class="menu-icon">{{template "iconOpenExternal"}}</span>
-      <span class="menu-label">Editor: {{with $.EditorLabel}}{{.}}{{else}}none{{end}}</span>
+      <span class="menu-label">IDE: {{with $.EditorLabel}}{{.}}{{else}}none{{end}}</span>
     </button>
   </form>
   
@@ -1606,7 +1607,8 @@
       {{with .History}}{{template "libHistory" .}}{{end}}
       <div class="lc-actions">
         {{if .Versions}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="expandSkill" class="outline" aria-expanded="{{if .History}}true{{else}}false{{end}}">{{if .History}}Hide history{{else}}History ({{.Versions}}){{end}}</button></form>{{end}}
-        {{if .EditorURL}}<a role="button" class="outline" href="{{.EditorURL}}" title="{{.Source}}">Open SKILL.md in editor</a>{{end}}
+        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit SKILL.md in prereview. prereview then stops regenerating it from your learnings.">Edit</a>{{end}}
+        {{if .EditorURL}}<a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.Source}}">Edit in IDE</a>{{end}}
         {{if .Edited}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="regenerateSkill" class="outline">Regenerate from learnings</button></form>{{end}}
       </div>
       {{if not .EditorURL}}<input class="check-path" type="text" readonly value="{{.Source}}" aria-label="Skill file path">{{end}}
@@ -1618,8 +1620,9 @@
       {{with .Skipped}}<details class="lc-drafted"><summary>{{len .}} grader{{if ne (len .) 1}}s{{end}} not used</summary><ul class="lc-evidence">{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
       {{if .Overlay}}<div class="lc-conflict"><b>{{.Overlay}} learning{{if ne .Overlay 1}}s{{end}} attached as an overlay</b> (their scope is “{{.Name}}”).{{if .Changed}} The skill changed since you imported it, so check where the patch lands.{{end}} Export them as a patch to apply to the skill yourself.</div>{{end}}
       <div class="lc-actions">
-        {{if .Overlay}}<a role="button" class="outline" href="/_library-skill-patch?name={{.Name}}" download>Export patch</a>{{end}}
-        {{if .EditorURL}}<a role="button" class="outline" href="{{.EditorURL}}" title="{{.Path}}">Open in editor</a>{{end}}
+        {{if .Overlay}}<a role="button" class="outline" href="/_library-skill-patch?name={{.Name}}&amp;k={{$.LibKey}}" download>Export patch</a>{{end}}
+        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit SKILL.md in prereview">Edit</a>{{end}}
+        {{if .EditorURL}}<a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.Path}}">Edit in IDE</a>{{end}}
         <form method="POST"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" name="forgetImport" class="outline secondary">Stop tracking</button></form>
       </div>
     </li>

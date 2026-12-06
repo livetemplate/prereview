@@ -600,7 +600,7 @@
     </button>
   </form>
   
-  <form method="POST" title="Choose the editor that Open in editor uses">
+  <form method="POST" title="Choose the IDE that Edit in IDE uses">
     <button type="submit" name="toggleLibrary" class="menu-item menu-editor" role="menuitem">
       <span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
   d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
@@ -610,7 +610,7 @@
   stroke-linecap="round"
   stroke-linejoin="round"
 /></svg></span>
-      <span class="menu-label">Editor: none</span>
+      <span class="menu-label">IDE: none</span>
     </button>
   </form>
   
