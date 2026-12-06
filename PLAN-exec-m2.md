@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 2
 
-State: `Done: nothing. Next: the reviewer rules on this plan, then Phase 1's audit.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: nothing. The plan was approved on 2026-12-06. Next: Phase 1's audit, a second real run on main.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 Milestone 1 takes an issue to a pull request ([PLAN-exec.md](PLAN-exec.md)). Its first real run cost nine stops, two dead ends and three unguarded steps after the pull request ([PLAN-exec-learnings.md](PLAN-exec-learnings.md)). This milestone fixes those:
 
