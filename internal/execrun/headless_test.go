@@ -46,7 +46,7 @@ func (a *scripted) Do(_ context.Context, t Task) error {
 				return err
 			}
 		}
-	case t.Stage == StageOpenPR:
+	case t.Stage == StageCommit:
 		execruntest.Git(a.t, t.Dir, "add", "-A", "--", ".", ":(exclude).prereview")
 		execruntest.Git(a.t, t.Dir, "commit", "-q", "-m", "Retry the login once")
 		return os.WriteFile(t.Output, []byte("Retry the login once\n\nIt retries.\n"), 0o600)
@@ -93,7 +93,7 @@ func TestHeadless_RunToPullRequest(t *testing.T) {
 			t.Errorf("%s: dir %q run dir %q", task.Stage, task.Dir, task.RunDir)
 		}
 	}
-	if want := []TaskKind{TaskDraft, TaskReview, TaskGoal, TaskReview, TaskWork}; !slices.Equal(kinds, want) {
+	if want := []TaskKind{TaskDraft, TaskReview, TaskGoal, TaskReview, TaskWork, TaskReview}; !slices.Equal(kinds, want) {
 		t.Errorf("task kinds = %v, want %v", kinds, want)
 	}
 	if build := a.tasks[2]; !strings.Contains(build.Goal, "## Done when") || !strings.Contains(build.Text, "Do not commit or push") {
@@ -254,7 +254,7 @@ func TestAgentClaude_Args(t *testing.T) {
 	c := Claude{Bin: bin, Out: &out, BudgetUSD: 3}
 	draft := Task{Kind: TaskDraft, Stage: StageGoalDraft, Text: "Draft the goal.", Notes: []string{"last time it had no parts"}, Dir: dir, RunDir: run, Output: filepath.Join(run, "goal.md")}
 	build := Task{Kind: TaskGoal, Stage: StageBuild, Text: "Do the work. Do not commit.", Goal: "## Done when\n- `true` exits 0.\n", Dir: dir, RunDir: run}
-	prTask := Task{Kind: TaskWork, Stage: StageOpenPR, Text: "Commit the work.", Dir: dir, RunDir: run}
+	prTask := Task{Kind: TaskWork, Stage: StageCommit, Text: "Commit the work.", Dir: dir, RunDir: run}
 	for _, task := range []Task{draft, build, prTask} {
 		if err := c.Do(context.Background(), task); err != nil {
 			t.Fatalf("%s: %v", task.Stage, err)
@@ -329,7 +329,7 @@ func TestBuild_TimeLimitPauses(t *testing.T) {
 // reason a person can act on.
 func TestAgentClaude_Failures(t *testing.T) {
 	var out strings.Builder
-	task := Task{Kind: TaskWork, Stage: StageOpenPR, Text: "x", Dir: t.TempDir(), RunDir: t.TempDir()}
+	task := Task{Kind: TaskWork, Stage: StageCommit, Text: "x", Dir: t.TempDir(), RunDir: t.TempDir()}
 	var failed *AgentError
 
 	bin, _ := fakeClaude(t, `echo '{"is_error":true,"subtype":"error_max_budget_usd","num_turns":7}'; exit 1`)
@@ -420,4 +420,23 @@ func TestHeadless_RealClaude(t *testing.T) {
 		t.Errorf("pushed hello.txt = %q", got)
 	}
 	t.Logf("pushed: %s; pull request text: %q", execruntest.Git(t, bare, "log", "--format=%s", r.Base+".."+r.Branch), s.forge.prs)
+}
+
+// TestAgentClaude_ReviewEndsOnTheAnswer: headless, a review whose task names a
+// question stops being watched once the reviewer answers it. They do not
+// have to end the review as well.
+func TestAgentClaude_ReviewEndsOnTheAnswer(t *testing.T) {
+	open := []ReviewEvents{{}, {}, {}, {}, {}}
+	rv := &fakeReviews{events: append([]ReviewEvents(nil), open...)}
+	c := Claude{Bin: "unused", Out: &strings.Builder{}, Reviews: rv}
+	rv.picked = []string{changeGoal}
+	if err := c.Do(context.Background(), Task{Kind: TaskReview, Store: "s", Until: "exec-paused-1"}); err != nil || rv.watches != 1 {
+		t.Fatalf("answered: err %v after %d watch(es), want the first", err, rv.watches)
+	}
+	// No question named: the same events are watched to the review's end.
+	rv = &fakeReviews{events: append([]ReviewEvents(nil), open...), picked: []string{changeGoal}}
+	c.Reviews = rv
+	if err := c.Do(context.Background(), Task{Kind: TaskReview, Store: "s"}); err != nil || rv.watches != len(open)+1 {
+		t.Fatalf("no question: err %v after %d watch(es), want %d", err, rv.watches, len(open)+1)
+	}
 }

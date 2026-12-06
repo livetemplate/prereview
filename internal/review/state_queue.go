@@ -143,9 +143,12 @@ func (s PrereviewState) suggestionQueueState(sg Suggestion) string {
 // questionQueueState classifies a question set like an accepted suggestion: a
 // set the reviewer submitted is the agent's work, queued until the agent marks
 // it done. An unsubmitted set is the reviewer's own work, so it is not queued
-// ("").
+// (""). A NoWork set is never queued: nobody marks it done, so "queued" would
+// read as an agent ignoring the reviewer.
 func (s PrereviewState) questionQueueState(set QuestionSet) string {
 	switch {
+	case set.NoWork:
+		return ""
 	case s.questionResolved(set):
 		return "" // closed by the reviewer, like a resolved comment
 	case s.QuestionsDone[set.ID]:

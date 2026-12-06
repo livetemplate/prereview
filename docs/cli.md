@@ -388,7 +388,7 @@ left alone: no branch switch and no file write. The run stops where your
 judgment is needed, starting with the goal.
 
 ```
-prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] <prompt or issue URL>
+prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] <prompt or issue URL>
 prereview exec next <run-id>
 prereview exec pause <run-id> --reason "<why>"
 prereview exec resume [--agent] <run-id>
@@ -420,7 +420,10 @@ with what to fix. The stages so far:
    true"), and when to stop and ask. A goal with numbered steps, or without one
    of the parts, is sent back. `exec` adds the stop conditions if the draft has
    none.
-2. **Goal review.** `exec` opens a review of the goal and prints its link. On
+2. **Goal review.** `exec` opens a review of the goal and prints its link. When
+   the review's address is this machine, `exec` also opens it in your browser;
+   `--no-open` turns that off. A review you reach from another device is not
+   opened: use the printed link, or `--notify` to have it sent to you. On
    the goal you see the commands `exec` will run to check the work (each "Done
    when" line that opens with a command in backticks) and can answer **Run
    nothing**. Only **Approve and end** moves the run on; a plain **End
@@ -436,13 +439,19 @@ with what to fix. The stages so far:
    protected file changed, or when the agent reaches one of the goal's "Stop and
    ask when" conditions and runs `prereview exec pause`. `exec` opens a review
    of the work so far with the reason and one question:
-   - **Give instructions**: comment on the work, or type what to do. The agent
-     carries on from where it stopped.
+   - **Allow the change**: offered when the work has changed a file the goal
+     protects. The change stays and the goal stops protecting
+     that file. Carrying on then means the agent puts the file back.
+   - **Carry on**: the agent carries on from where it stopped. To tell it what
+     to do, comment on the work before you answer, or type it in place of
+     picking.
    - **Change the goal**: the goal goes back to its review.
    - **Abandon the run**: nothing is merged; the branch and the worktree stay.
 
-   End the review either way once you have answered. A paused run never
-   restarts by itself.
+   Your answer moves the run on: you do not have to end the review as well.
+   `exec` then says on the question what your answer did, and the page stays
+   open until the run's next review opens. A paused run never restarts by
+   itself.
 
 6. **Code review.** When the checks pass, `exec` opens a review of the work:
    the worktree against the commit the run started from. The agent answers
@@ -451,25 +460,32 @@ with what to fix. The stages so far:
    the approval does not count and the review opens again.
 
    Approving does not commit or push anything. The review asks one question,
-   with no answer chosen for you: what may be done with the work once you
+   with no answer chosen for you: may the agent commit the work once you
    approve.
-   - **Commit, push and open the pull request**: the run goes on to step 7.
-   - **Commit only**: the agent commits in the run's worktree, and the run
-     stops. `prereview exec resume` opens the review again to ask about the push.
-   - **Neither yet**, or no answer: the work stays uncommitted and the run stops.
+   - **Commit it**: the run goes on to step 7.
+   - **Not yet**, or no answer: the work stays uncommitted and the run stops.
 
-   If you allowed a commit, `exec` first runs the checks once more on what you
-   approved. A failure goes back to the agent, and the fixed work comes back to
-   you.
+   If you allowed the commit, `exec` first runs the checks once more on what
+   you approved. A failure goes back to the agent, and the fixed work comes
+   back to you.
 
    The agent is told not to commit before you allow it. If it does, `exec`
    sends it back to undo the commit before the work reaches you.
-7. **Pull request.** If you allowed it, the agent commits the approved work and
-   writes the title and description. `exec` makes no commit itself. It checks that the branch's
-   last commit holds exactly what you approved, pushes the branch
-   `exec/<run-id>`, and opens the pull request with the `gh` CLI. The branch
-   goes to the repository's `remote.pushDefault`, else its only remote, else
-   `origin`. It prints a `PUSH` line for each commit, then `DONE <address>`.
+7. **Commit.** The agent commits the approved work and writes the pull
+   request's title and description. `exec` makes no commit itself. It checks
+   that the branch's last commit holds exactly what you approved, and prints a
+   `COMMIT` line for each commit. Nothing is pushed.
+8. **Last review.** `exec` opens one more review, of one page. It shows the
+   pull request's title and description, each commit's message, and the change
+   the commits make. Comment on the text to have the agent change it.
+   **Approve and end** pushes the branch `exec/<run-id>` and opens the pull
+   request with the `gh` CLI. Ending the review any other way pushes nothing,
+   and `prereview exec resume` opens it again.
+
+   The branch goes to the repository's `remote.pushDefault`, else its only
+   remote, else `origin`. `exec` prints a `PUSH` line for each commit, then
+   `DONE <address>`. If the push fails after you approved, a resume does not
+   ask you again.
 
    Because the agent commits, your repository's commit hooks run as usual. Work
    that changed after your approval, by the agent or by a commit hook, is not
@@ -668,6 +684,7 @@ second, random port. prereview refuses `--external` with `--public-url`.
 | `PREREVIEW_CHECKS_DIR` | Override the checks rule folder (default `~/.config/prereview/checks`). |
 | `PREREVIEW_LIBRARY_DIR` | Override the per-user library folder: learnings, sessions, the first-launch answer, and the default `checks`, `prompts`, `quizzes` and `explain` folders inside it (default `~/.config/prereview`). |
 | `PREREVIEW_EXEC_CLAUDE` | The Claude Code binary a headless `prereview exec` starts (default `claude` on your `PATH`). |
+| `PREREVIEW_EXEC_NO_OPEN` | Set to any value to keep `prereview exec` from opening a review in this machine's browser, as `--no-open` does for one run. |
 | `PREREVIEW_SCAN_HOME` | Where the first-launch scan looks for past reviews (default your home folder). |
 | `PREREVIEW_HOME` | The home folder prereview writes agent integrations under: its own skill (`--install-skill`, the startup sync) and generated skills (default your home folder). |
 

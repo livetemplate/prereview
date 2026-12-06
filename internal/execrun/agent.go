@@ -42,6 +42,9 @@ type Task struct {
 	// during the review.
 	Store string
 	Batch string
+	// Until names a question on the review whose answer ends the task, with
+	// the review still open. Empty waits for the review's end.
+	Until string
 }
 
 // TaskKind is what a task lets the agent do.
@@ -90,15 +93,26 @@ type Session struct{ Out io.Writer }
 // Do prints the task in the form the prereview skill teaches an agent to read:
 // a DO line naming the stage, the task indented under it, and the command to
 // run when it is done.
+// outsideRun closes every task a session agent is handed. The run's checks
+// happen only when the agent calls exec, so an agent that carries on without
+// it does the work unchecked.
+const outsideRun = "If that command, or any other exec command, fails or is not found, stop and\n" +
+	"tell the user what it printed. Do not go on with this run's work outside it:\n" +
+	"prereview checks the work only when you call it."
+
 func (s Session) Do(_ context.Context, t Task) error {
 	fmt.Fprintf(s.Out, "DO     %s\n", t.Stage)
-	body := taskText(t) + "\n\nThen run:  " + Command + " exec next " + t.Run
+	body := taskText(t) + "\n\nThen run:  " + Command + " exec next " + t.Run + "\n\n" + outsideRun
 	for _, line := range strings.Split(body, "\n") {
 		fmt.Fprintln(s.Out, strings.TrimRight("       "+line, " "))
 	}
 	return ErrHandedOff
 }
 
+// prompts/writing.md is the plain-English rule set the drafts are written to.
+// It is adapted from the Simple English skill (github.com/AminBlg/SimpleEnglish,
+// MIT), which follows ASD-STE100.
+//
 //go:embed prompts/*.md
 var promptFS embed.FS
 

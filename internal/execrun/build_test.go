@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -54,6 +55,13 @@ func TestBuild_Task(t *testing.T) {
 	}
 	if strings.Contains(out, planFile) {
 		t.Errorf("a --no-plan build names a plan:\n%s", out)
+	}
+	// The agent stops when the goal is in its way, and notes its own decisions
+	// for the reviewer instead of settling them.
+	for _, want := range []string{"do not design around it", filepath.Join(s.store.Dir(s.id), decisionsFile), "They rule on"} {
+		if !strings.Contains(strings.Join(strings.Fields(out), " "), want) {
+			t.Errorf("the build task has no %q:\n%s", want, out)
+		}
 	}
 	// Only the file the goal names is locked: not the folder, not the test's name.
 	if len(r.Locked) != 1 || r.Locked["a.txt"] == "" {
@@ -154,7 +162,7 @@ func TestBuild_PauseCarriesTheReason(t *testing.T) {
 		t.Fatalf("no answer: stage %q err %v", r.Stage, err)
 	}
 
-	// Give instructions: the build is handed out again, with what they wrote.
+	// Carry on: the build is handed out again, with what they wrote.
 	s.reviews.picked, s.reviews.typed = []string{giveInstructions}, "the password is in the vault under db/staging"
 	out, r, err := s.call(true)
 	if !errors.Is(err, ErrHandedOff) || r.Stage != StageBuild || r.PausedReason != "" {
@@ -162,6 +170,19 @@ func TestBuild_PauseCarriesTheReason(t *testing.T) {
 	}
 	if !strings.Contains(out, "DO     build") || !strings.Contains(out, "the password is in the vault under db/staging") || !strings.Contains(out, "the staging database needs a password") {
 		t.Errorf("the build task does not carry the instructions:\n%s", out)
+	}
+
+	// The answer alone decides: with the review still open, the run moves on
+	// and the review's server is stopped.
+	s, _ = pause(t)
+	s.reviews.picked = []string{giveInstructions}
+	_, r, err = s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageBuild {
+		t.Fatalf("an answer on an open review: stage %q err %v", r.Stage, err)
+	}
+	// The reviewer is told on the card, and the page stays up to show it.
+	if len(s.reviews.acks) != 1 || !strings.Contains(s.reviews.acks[0], "Your answer is in.") || !strings.Contains(s.reviews.acks[0], "carrying on") || slices.Contains(s.stopped, r.ReviewStore) {
+		t.Fatalf("acknowledged %v, stopped %v", s.reviews.acks, s.stopped)
 	}
 
 	// Change the goal: the goal is no longer approved and goes back to review.
@@ -272,5 +293,70 @@ func TestTailWriter(t *testing.T) {
 	short.Write([]byte(" ok\n"))
 	if got := short.String(); got != "ok" {
 		t.Errorf("tail = %q", got)
+	}
+}
+
+// TestBuild_ProtectedFileChange: the work changed a file the goal protects.
+// The run pauses, and the question lets the reviewer allow the change: no
+// option is recommended, and carrying on means the agent undoes it. Allowing
+// it unlocks only those files and runs the checks again, so the run does not
+// pause on the same file a second time.
+func TestBuild_ProtectedFileChange(t *testing.T) {
+	s, r := toBuild(t, buildGoal)
+	work(t, r, "a.txt", "changed\n")
+	work(t, r, "done.txt", "ok\n")
+	_, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePaused || len(r.PausedFiles) != 1 || r.PausedFiles[0] != "a.txt" {
+		t.Fatalf("paused: %+v err %v", r, err)
+	}
+	q := s.reviews.asked[len(s.reviews.asked)-1].Steps[0]
+	if len(q.Options) != 4 || q.Options[0].Label != allowChange || q.Recommended != nil ||
+		!strings.Contains(q.Options[0].Detail, "a.txt") || !strings.Contains(q.Options[1].Detail, "puts a.txt back") {
+		t.Fatalf("the question does not offer to allow the change: %+v", q)
+	}
+
+	// Carry on with the file still changed pauses again, on the same question.
+	s.reviews.picked = []string{giveInstructions}
+	if _, r, _ = s.call(true); r.Stage != StageBuild {
+		t.Fatalf("carry on: stage %q", r.Stage)
+	}
+	if _, r, _ = s.call(true); r.Stage != StagePaused || len(r.PausedFiles) != 1 {
+		t.Fatalf("carry on with the file still changed: %+v", r)
+	}
+
+	// Allow the change: the file is unlocked, the checks run, and the work
+	// goes to the code review.
+	s.reviews.picked = []string{allowChange}
+	out, r, _ := s.call(true)
+	if r.Stage != StageCodeReview || len(r.Locked) != 0 || r.PausedFiles != nil || r.GoalHash == "" {
+		t.Fatalf("allowed: %+v\n%s", r, out)
+	}
+	if ack := s.reviews.acks[len(s.reviews.acks)-1]; !strings.Contains(ack, "The change to a.txt is allowed") || !strings.Contains(out, "GOAL   the reviewer allowed the change to: a.txt") {
+		t.Errorf("not told: ack %q\n%s", ack, out)
+	}
+
+	// A pause for another reason has no such option, and picking its label
+	// by hand allows nothing.
+	if q := pausedQuestionFor("q", "f", "the checks still fail", nil).Steps[0]; len(q.Options) != 3 || q.Options[0].Label != giveInstructions || q.Recommended == nil {
+		t.Errorf("a pause with no protected file: %+v", q)
+	}
+}
+
+// The agent stops the run itself to say a protected file is in its way. The
+// pause still offers to allow the change, and allowing it hands the build
+// back with the file unlocked.
+func TestBuild_AgentPauseOverProtectedFile(t *testing.T) {
+	s, r := toBuild(t, buildGoal)
+	work(t, r, "a.txt", "changed\n")
+	if err := s.store.RequestPause(s.id, "the fix has to edit a.txt, which the goal locks"); err != nil {
+		t.Fatal(err)
+	}
+	_, r, _ = s.call(true)
+	if q := s.reviews.asked[len(s.reviews.asked)-1].Steps[0]; r.Stage != StagePaused || r.PausedAt != StageBuild || q.Options[0].Label != allowChange {
+		t.Fatalf("paused: %+v, question %+v", r, s.reviews.asked[len(s.reviews.asked)-1].Steps[0])
+	}
+	s.reviews.picked = []string{allowChange}
+	if _, r, _ = s.call(true); r.Stage != StageBuild || len(r.Locked) != 0 {
+		t.Fatalf("allowed: %+v", r)
 	}
 }

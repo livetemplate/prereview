@@ -1,5 +1,6 @@
-The reviewer approved the work and allowed it to be committed, not pushed.
-Change no file in the worktree: a change now would need their review again.
+The reviewer approved the work and allowed it to be committed. Commit it and
+write the pull request's text. Change no file in the worktree: a change now
+would need their review again.
 
 Commit the work in {{.Dir}}, on the branch it is on: every changed file as it
 is now, in one commit or several, and nothing else. Leave out any .prereview
@@ -7,5 +8,12 @@ folder; it is a review's store, not the work. Let the repository's commit
 hooks run: do not skip them. If a hook changes a file, the work goes back to
 the reviewer.
 
-Do not push. prereview checks that the last commit holds exactly what the
-reviewer approved, and the run stops there.
+Then write {{.Output}}. Its first line is the pull request's title. After a
+blank line comes the description: what changed and why, and how it was checked.
+The goal is in {{.GoalPath}} and the task in {{.InputPath}}.
+
+{{template "writing.md" .}}
+prereview makes no commit itself. It checks that the last commit holds exactly
+what the reviewer approved, then shows the reviewer your commits and this text
+in a last review. Only their approval there pushes the branch and opens the
+pull request. Do not push or open a pull request yourself.

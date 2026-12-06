@@ -26,6 +26,10 @@ func toCodeReview(t *testing.T) (*session, *Run) {
 	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || !strings.Contains(out, "DO     code-review") {
 		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
 	}
+	// The code review task has the agent put its decisions to the reviewer.
+	if flat := strings.Join(strings.Fields(out), " "); !strings.Contains(flat, "put your decisions to them") || !strings.Contains(flat, filepath.Join(s.store.Dir(s.id), decisionsFile)) {
+		t.Fatalf("the code review task does not ask for the agent's decisions:\n%s", out)
+	}
 	return s, r
 }
 
@@ -46,6 +50,21 @@ func commit(t *testing.T, r *Run, subject string) {
 	t.Helper()
 	execruntest.Git(t, r.Worktree, "add", "-A", "--", ".", ":(exclude).prereview")
 	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", subject)
+}
+
+// ship is the agent's `exec next` after its commit, then the reviewer's
+// approval of the last review, then the agent's `exec next` after that. It
+// stops early, and returns what it has, when the run does not reach the last
+// review.
+func (s *session) ship() (string, *Run, error) {
+	s.t.Helper()
+	out, r, err := s.call(true)
+	if r.Stage != StagePushReview || !errors.Is(err, ErrHandedOff) {
+		return out, r, err
+	}
+	s.approve()
+	more, r, err := s.call(true)
+	return out + more, r, err
 }
 
 // TestGate_CodeReviewUsesRecordedBase: the code review diffs against the
@@ -80,22 +99,23 @@ func TestGate_UnaskedCommitGoesBack(t *testing.T) {
 	}
 }
 
-// Approving the work does not send it. With no answer, or "Neither yet",
-// nothing is committed or pushed and the run stops; the question has no
-// default. "Commit only" commits and stops; a resume asks again before a push.
+// Approving the work does not send it. With no answer, or "Not yet", nothing
+// is committed and the run stops; the question has no default. "Commit it"
+// lets the agent commit, and still pushes nothing: the commits go to a last
+// review, and only its approval pushes them.
 func TestGate_CommitAndPushNeedTheReviewersWord(t *testing.T) {
 	for _, answer := range [][]string{{}, {shipNothing}} {
 		s, r := toCodeReview(t)
 		bare := origin(t, r)
 		q := s.reviews.asked[len(s.reviews.asked)-1]
-		if !strings.HasPrefix(q.ID, shipQuestion) || q.Steps[0].Recommended != nil || len(q.Steps[0].Options) != 3 {
+		if !strings.HasPrefix(q.ID, shipQuestion) || q.Steps[0].Recommended != nil || len(q.Steps[0].Options) != 2 {
 			t.Fatalf("the code review's question = %+v", q)
 		}
 		s.reviews.picked = answer
 		s.approve()
 		var stop *StopError
 		_, r, err := s.call(true)
-		if !errors.As(err, &stop) || r.Stage != StageCodeReview || r.CodeApproved != "" || r.Ship != "" || !strings.Contains(stop.Reason, "did not say it may be committed or pushed") {
+		if !errors.As(err, &stop) || r.Stage != StageCodeReview || r.CodeApproved != "" || r.Ship != "" || !strings.Contains(stop.Reason, "did not say it may be committed") {
 			t.Fatalf("answer %v: stage %q err %v", answer, r.Stage, err)
 		}
 		if head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD"); head != r.Base {
@@ -110,35 +130,47 @@ func TestGate_CommitAndPushNeedTheReviewersWord(t *testing.T) {
 		}
 	}
 
-	s, r := toCodeReview(t)
-	bare := origin(t, r)
-	s.reviews.picked = []string{shipCommit}
-	s.approve()
-	out, r, err := s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "DO     open-pr") || !strings.Contains(out, "not pushed") || strings.Contains(out, "pull request's text") {
-		t.Fatalf("commit only: stage %q err %v\n%s", r.Stage, err, out)
-	}
+	s, r, bare := toPR(t)
 	commit(t, r, "Retry the login once")
+	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
+	head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD")
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePushReview || !strings.Contains(out, "COMMIT "+head[:7]) || !strings.Contains(out, "DO     push-review") {
+		t.Fatalf("committed: stage %q err %v\n%s", r.Stage, err, out)
+	}
+	// The last review shows the text, each commit and the change.
+	doc := s.read(pushFile)
+	for _, want := range []string{"# Retry the login once", "A failed refresh now retries.", pushMarker, "`" + head[:7] + "` Retry the login once", "login.go", "+package login", "pushes these commits to the branch `" + r.Branch + "`"} {
+		if !strings.Contains(doc, want) {
+			t.Errorf("the last review has no %q:\n%s", want, doc)
+		}
+	}
+	notPushed := func(when string) {
+		t.Helper()
+		if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" || len(s.forge.prs) != 0 {
+			t.Fatalf("%s: pushed %q, pull requests %d", when, pushed, len(s.forge.prs))
+		}
+	}
+	notPushed("before the last review ends")
+	// Still open, then ended without approval: nothing is pushed.
 	var stop *StopError
-	out, r, err = s.call(true)
-	if !errors.As(err, &stop) || !strings.Contains(stop.Reason, "committed on "+r.Branch) || !strings.Contains(stop.Reason, "not pushed") || !strings.Contains(out, "COMMIT ") || len(s.forge.prs) != 0 {
-		t.Fatalf("commit only, committed: stage %q err %v\n%s", r.Stage, err, out)
+	if _, r, err = s.call(true); !errors.As(err, &stop) || r.Stage != StagePushReview {
+		t.Fatalf("open: stage %q err %v", r.Stage, err)
 	}
-	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
-		t.Errorf("commit only: the branch was pushed")
+	s.reviews.state = ReviewEndedUnapproved
+	if _, r, err = s.call(true); !errors.As(err, &stop) || r.Stage != StagePushReview {
+		t.Fatalf("ended unapproved: stage %q err %v", r.Stage, err)
 	}
-	// Resumed: the review opens again, and the push needs its own answer.
-	if out, r, err = s.call(false); !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || !strings.Contains(out, "DO     code-review") {
-		t.Fatalf("resume: stage %q err %v\n%s", r.Stage, err, out)
+	notPushed("after a review ended without approval")
+	// A comment changed the title; the reviewer approves what the page shows.
+	s.call(false)
+	s.write(pushFile, strings.Replace(s.read(pushFile), "# Retry the login once", "# Retry the login one time", 1))
+	s.approve()
+	if _, r, err = s.call(true); err != nil || r.Stage != StageDone || len(s.forge.prs) != 1 || !strings.Contains(s.forge.prs[0], "\x00Retry the login one time\x00A failed refresh now retries.") {
+		t.Fatalf("approved: stage %q err %v, pull requests %q", r.Stage, err, s.forge.prs)
 	}
-	s.approve() // allows the push
-	s.call(true)
-	s.write(prFile, "Retry the login once\n")
-	if _, r, err = s.call(true); err != nil || r.Stage != StageDone || len(s.forge.prs) != 1 {
-		t.Fatalf("push after commit only: stage %q err %v", r.Stage, err)
-	}
-	if n := execruntest.Git(t, bare, "rev-list", "--count", r.Base+".."+r.Branch); n != "1" {
-		t.Errorf("%s commits pushed, want the one", n)
+	if pushed := execruntest.Git(t, bare, "rev-parse", r.Branch); pushed != head {
+		t.Errorf("pushed %s, want the agent's commit %s", pushed, head)
 	}
 }
 
@@ -196,7 +228,7 @@ func toPR(t *testing.T) (*session, *Run, string) {
 	bare := origin(t, r)
 	s.approve()
 	out, r, err := s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "DO     open-pr") || !strings.Contains(out, "CHECK  test -f done.txt   ok") {
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCommit || !strings.Contains(out, "DO     commit") || !strings.Contains(out, "CHECK  test -f done.txt   ok") {
 		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
 	}
 	return s, r, bare
@@ -209,11 +241,11 @@ func TestOpenPR_PushesAndOpens(t *testing.T) {
 	commit(t, r, "Retry the login once")
 	head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD")
 
-	if out, r, _ := s.call(true); r.Stage != StageOpenPR || !strings.Contains(out, "There is no pull request text") {
+	if out, r, _ := s.call(true); r.Stage != StageCommit || !strings.Contains(out, "There is no pull request text") {
 		t.Fatalf("no text: stage %q\n%s", r.Stage, out)
 	}
 	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n\nChecked with `test -f done.txt`.\n")
-	out, r, err := s.call(true)
+	out, r, err := s.ship()
 	if err != nil || r.Stage != StageDone || r.PR != "https://github.com/acme/app/pull/431" || !strings.Contains(out, "DONE   https://github.com/acme/app/pull/431") {
 		t.Fatalf("open: %+v err %v\n%s", r, err, out)
 	}
@@ -242,10 +274,10 @@ func TestOpenPR_PushesAndOpens(t *testing.T) {
 			t.Errorf("a notice carries the work: %+v", n)
 		}
 	}
-	if len(stages) != 3 || stages[0] != StageGoalReview || stages[1] != StageCodeReview || stages[2] != StageOpenPR {
-		t.Errorf("notified at %v", stages)
+	if len(stages) != 4 || stages[0] != StageGoalReview || stages[1] != StageCodeReview || stages[2] != StagePushReview || stages[3] != StagePushReview {
+		t.Fatalf("notified at %v", stages)
 	}
-	if last := s.notes.notices[2]; last.URL != r.PR {
+	if last := s.notes.notices[3]; last.URL != r.PR {
 		t.Errorf("the last notice does not carry the pull request: %+v", last)
 	}
 }
@@ -273,9 +305,9 @@ func TestOpenPR_NoRemoteStops(t *testing.T) {
 	s.call(true)
 	commit(t, r, "Retry the login once")
 	s.write(prFile, "Retry the login once\n")
-	_, r, err := s.call(true)
+	_, r, err := s.ship()
 	var stop *StopError
-	if !errors.As(err, &stop) || r.Stage != StageOpenPR || !strings.Contains(stop.Reason, "could not be pushed") {
+	if !errors.As(err, &stop) || r.Stage != StagePushReview || !strings.Contains(stop.Reason, "could not be pushed") {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
 	if n := execruntest.Git(t, r.Worktree, "rev-list", "--count", r.Base+"..HEAD"); n != "1" {
@@ -289,7 +321,7 @@ func TestOpenPR_MakesNoCommit(t *testing.T) {
 	s, r, bare := toPR(t)
 	s.write(prFile, "Retry the login once\n")
 	out, r, err := s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "is not all committed") || len(s.forge.prs) != 0 {
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCommit || !strings.Contains(out, "is not all committed") || len(s.forge.prs) != 0 {
 		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
 	}
 	if head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD"); head != r.Base {
@@ -300,7 +332,7 @@ func TestOpenPR_MakesNoCommit(t *testing.T) {
 	}
 	// Committed, it goes through.
 	commit(t, r, "Retry the login once")
-	if _, r, err := s.call(true); err != nil || r.Stage != StageDone {
+	if _, r, err := s.ship(); err != nil || r.Stage != StageDone {
 		t.Fatalf("after the commit: stage %q err %v", r.Stage, err)
 	}
 }
@@ -312,7 +344,7 @@ func TestOpenPR_CommittedStoreIsRefused(t *testing.T) {
 	execruntest.Git(t, r.Worktree, "add", "-A", "-f")
 	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "everything, the store too")
 	s.write(prFile, "Retry the login once\n")
-	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, ".prereview folder") {
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageCommit || !strings.Contains(out, ".prereview folder") {
 		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
 	}
 	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
@@ -328,7 +360,7 @@ func TestOpenPR_BranchOffItsBaseStops(t *testing.T) {
 	execruntest.Git(t, r.Worktree, "reset", "-q", "--soft", orphan)
 	s.write(prFile, "Retry the login once\n")
 	var stop *StopError
-	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageOpenPR || !strings.Contains(stop.Reason, "no longer starts from") {
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageCommit || !strings.Contains(stop.Reason, "no longer starts from") {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
 	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
@@ -458,7 +490,7 @@ func TestOpenPR_ReviewStoreIsNotWork(t *testing.T) {
 	work(t, r, ".prereview/comments.csv", "id,body\n")
 	commit(t, r, "Retry the login once")
 	s.write(prFile, "Retry the login once\n")
-	if _, r, err := s.call(true); err != nil || r.Stage != StageDone {
+	if _, r, err := s.ship(); err != nil || r.Stage != StageDone {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
 	if files := execruntest.Git(t, bare, "ls-tree", "-r", "--name-only", r.Branch); strings.Contains(files, ".prereview") {
@@ -589,7 +621,7 @@ func TestOpenPR_PushesTheAgentsCommits(t *testing.T) {
 	commit(t, r, "Mark it done")
 	head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD")
 	s.write(prFile, "Retry the login once\n")
-	out, r, err := s.call(true)
+	out, r, err := s.ship()
 	if err != nil || r.Stage != StageDone || strings.Count(out, "PUSH   ") != 2 {
 		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
 	}
@@ -606,7 +638,7 @@ func TestOpenPR_PushesTheAgentsCommits(t *testing.T) {
 	os.Remove(filepath.Join(r.Worktree, "scratch.txt"))
 	commit(t, r, "remove the scratch file")
 	s.write(prFile, "Retry the login once\n")
-	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "other than the work the reviewer approved, in: scratch.txt") {
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageCommit || !strings.Contains(out, "other than the work the reviewer approved, in: scratch.txt") {
 		t.Fatalf("a stray file in the history: stage %q err %v\n%s", r.Stage, err, out)
 	}
 	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
@@ -621,7 +653,7 @@ func TestOpenPR_PushesTheAgentsCommits(t *testing.T) {
 	work(t, r, "login.go", string(approvedText))
 	commit(t, r, "the approved version")
 	s.write(prFile, "Retry the login once\n")
-	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageOpenPR || !strings.Contains(out, "in: login.go") {
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageCommit || !strings.Contains(out, "in: login.go") {
 		t.Fatalf("other text in the history: stage %q err %v\n%s", r.Stage, err, out)
 	}
 	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
@@ -649,7 +681,7 @@ func TestOpenPR_WrongBranchStops(t *testing.T) {
 	s.write(prFile, "Retry the login once\n")
 	execruntest.Git(t, r.Worktree, "checkout", "-q", "-b", "elsewhere")
 	var stop *StopError
-	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageOpenPR || !strings.Contains(stop.Reason, "not on the run's branch") {
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageCommit || !strings.Contains(stop.Reason, "not on the run's branch") {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
 }
@@ -660,22 +692,57 @@ func TestOpenPR_ResumeAfterAFailedPush(t *testing.T) {
 	s, r := toCodeReview(t)
 	execruntest.Git(t, r.Repo, "config", "user.name", "t")
 	execruntest.Git(t, r.Repo, "config", "user.email", "t@example.com")
+	// The remote is named, and not there yet.
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	execruntest.Git(t, r.Repo, "remote", "add", "origin", bare)
 	s.approve()
 	s.call(true)
 	commit(t, r, "Retry the login once")
 	s.write(prFile, "Retry the login once\n")
 	var stop *StopError
-	if _, _, err := s.call(true); !errors.As(err, &stop) {
+	if _, _, err := s.ship(); !errors.As(err, &stop) || !strings.Contains(stop.Reason, "could not be pushed") {
 		t.Fatalf("no remote: err %v", err)
 	}
-	bare := filepath.Join(t.TempDir(), "origin.git")
 	execruntest.Git(t, t.TempDir(), "init", "-q", "--bare", bare)
-	execruntest.Git(t, r.Repo, "remote", "add", "origin", bare)
-	s.call(false) // resume: the text is asked for again
-	if _, r, err := s.call(true); err != nil || r.Stage != StageDone || len(s.forge.prs) != 1 {
+	// Resumed: the reviewer approved this very file, so they are not asked again.
+	opens := s.reviews.opens
+	if _, r, err := s.call(false); err != nil || r.Stage != StageDone || len(s.forge.prs) != 1 || s.reviews.opens != opens {
 		t.Fatalf("after the resume: stage %q err %v prs %d", r.Stage, err, len(s.forge.prs))
 	}
 	if n := execruntest.Git(t, bare, "rev-list", "--count", r.Base+".."+r.Branch); n != "1" {
 		t.Errorf("%s commits were pushed, want 1", n)
 	}
+}
+
+// TestReview_OpensTheBrowserOnlyOnThisMachine: a review at this machine's own
+// address is opened in the browser; one at any other address is not, because
+// the reviewer reaches it from another device. NoOpen turns it off.
+func TestReview_OpensTheBrowserOnlyOnThisMachine(t *testing.T) {
+	for _, c := range []struct {
+		link   string
+		noOpen bool
+		want   bool
+	}{
+		{"http://127.0.0.1:4100/?token=t", false, true},
+		{"http://localhost:4100/?token=t", false, true},
+		{"http://[::1]:4100/?token=t", false, true},
+		{"http://127.0.0.1:4100/?token=t", true, false},
+		{"http://100.123.67.113:4100/?token=t", false, false}, // the tailnet: another device
+		{"http://devbox.tail262784.ts.net:4100/?token=t", false, false},
+		{"http://192.168.1.20:4100/?token=t", false, false},
+		{"::not a url", false, false},
+	} {
+		var opened []string
+		var out strings.Builder
+		d := Deps{Out: &out, Browser: func(l string) error { opened = append(opened, l); return nil }}
+		d.openReview(&Run{ID: "r-1", NoOpen: c.noOpen}, Review{Ready: c.link})
+		if got := len(opened) == 1 && opened[0] == c.link; got != c.want {
+			t.Errorf("%s (no-open %v): opened %v, want %v", c.link, c.noOpen, opened, c.want)
+		}
+		if strings.Contains(out.String(), "OPENED") != c.want {
+			t.Errorf("%s: printed %q", c.link, out.String())
+		}
+	}
+	// No opener (a test, or PREREVIEW_EXEC_NO_OPEN): nothing happens.
+	Deps{Out: io.Discard}.openReview(&Run{}, Review{Ready: "http://127.0.0.1:1/"})
 }

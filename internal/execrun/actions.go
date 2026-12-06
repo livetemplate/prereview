@@ -29,6 +29,12 @@ type Deps struct {
 	// Notifier tells the reviewer at each stop. Nil sends nothing; the stop is
 	// printed at the terminal either way.
 	Notifier Notifier
+	// Browser opens a link in the browser of the machine exec runs on. It is
+	// called for a review whose address is this machine. Nil opens nothing.
+	Browser func(link string) error
+	// StopReview stops the review server running for store, if one is. It is
+	// called for a review that a stop left open. Nil leaves the server running.
+	StopReview func(store string)
 	// Next is true for `prereview exec next`: the calling agent says it has
 	// finished the task it was handed.
 	Next bool
@@ -57,9 +63,15 @@ const (
 	goalFile  = "goal.md"
 	planFile  = "plan.md"
 	prFile    = "pr.md"
+	pushFile  = "push.md"
+	// decisionsFile is where the agent notes, while it builds, each decision
+	// it made that the reviewer has not. The code review puts them to the reviewer.
+	decisionsFile = "decisions.md"
 	// checksQuestion starts the id of the question that shows the reviewer
 	// which commands exec will run; runNothing is its second option.
-	checksQuestion = "exec-checks-"
+	// ownQuestion opens the id of every question a run asks for itself.
+	ownQuestion    = "exec-"
+	checksQuestion = ownQuestion + "checks-"
 	runNothing     = "Run nothing"
 )
 
@@ -74,7 +86,8 @@ func Actions(d Deps) map[Stage]Action {
 		StageBuild:      d.build,
 		StageCheck:      d.check,
 		StageCodeReview: d.codeReview,
-		StageOpenPR:     d.openPR,
+		StageCommit:     d.openPR,
+		StagePushReview: d.pushReview,
 		StagePaused:     d.paused,
 	}
 	return acts
@@ -179,7 +192,7 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// The reviewer may edit the goal in the review, so the goal from here on is
 	// the text they approved, not the draft read above.
-	approved, err := d.reviewStage(ctx, r, path, "the goal", checksQuestionFor(ParseGoal(string(data))))
+	approved, err := d.reviewStage(ctx, r, path, "the goal", checksQuestionFor(ParseGoal(string(data))), "")
 	if err != nil {
 		return "", err
 	}
@@ -233,7 +246,7 @@ func checksQuestionFor(g Goal) *review.QuestionSet {
 	// was given for.
 	rec := 0
 	return &review.QuestionSet{
-		ID: checksQuestion + hashBytes([]byte(strings.Join(checks, "\n")))[:8], File: goalFile, Kind: review.QuestionKindLine, FromLine: g.DoneLine, ToLine: g.DoneLine, Side: "new",
+		ID: checksQuestion + hashBytes([]byte(strings.Join(checks, "\n")))[:8], File: goalFile, NoWork: true, Kind: review.QuestionKindLine, FromLine: g.DoneLine, ToLine: g.DoneLine, Side: "new",
 		Steps: []review.QuestionStep{{
 			ID: "run", Header: "Checks",
 			Prompt: "After each round of work, prereview will run these commands on this machine to check the goal: `" +
@@ -259,7 +272,7 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 }
 
 func (d Deps) planReview(ctx context.Context, r *Run) (Stage, error) {
-	if _, err := d.reviewStage(ctx, r, d.path(r, planFile), "the plan", nil); err != nil {
+	if _, err := d.reviewStage(ctx, r, d.path(r, planFile), "the plan", nil, ""); err != nil {
 		return "", err
 	}
 	fmt.Fprintln(d.Out, "PLAN   approved")
@@ -273,9 +286,11 @@ func (d Deps) planReview(ctx context.Context, r *Run) (Stage, error) {
 // not whatever the file holds when exec next looks: an edit that lands after
 // the approval (the agent applying one more comment, say) is not approved, and
 // the run stops instead of taking it.
-func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet) (string, error) {
-	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", map[string]string{"What": what, "Output": file},
-		map[string]string{"Where": file, "Code": ""})
+//
+// extra is added to what the agent is told about working the review.
+func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet, extra string) (string, error) {
+	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", map[string]string{"What": what, "Output": file, "Extra": extra},
+		map[string]string{"Where": file, "Code": ""}, false)
 	if err != nil {
 		return "", err
 	}
@@ -319,12 +334,20 @@ func approved(r *Run, out ReviewOutcome, what string, current map[string]string)
 //
 // batch is the data for what an agent prereview starts is told for each batch
 // of the reviewer's comments; nil when comments are not worked during the review.
-func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.QuestionSet, promptName string, data, batch map[string]string) (ReviewOutcome, error) {
+//
+// answerEnds says the reviewer's answer to ask is the whole decision: the stop
+// is over once they answer, with the review still open. That review stays up
+// to show them what their answer did, until the run's next review opens.
+func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.QuestionSet, promptName string, data, batch map[string]string, answerEnds bool) (ReviewOutcome, error) {
 	if !(r.Handed && d.Next) {
 		o.Host, o.Log = r.Host, d.path(r, string(r.Stage)+".log")
 		rv, err := d.Reviews.Open(ctx, o)
 		if err != nil {
 			return ReviewOutcome{}, err
+		}
+		// A stop that ended on an answer left its review open: close it now.
+		if r.ReviewStore != "" && r.ReviewStore != rv.Store {
+			d.stopReview(r.ReviewStore)
 		}
 		r.ReviewStore, r.ReviewLink, r.AskedQuestion = rv.Store, rv.Link(), ""
 		if ask != nil {
@@ -334,10 +357,14 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 			r.AskedQuestion = ask.ID
 		}
 		d.printLinks(rv)
+		d.openReview(r, rv)
 		d.notifyReview(ctx, r, rv)
 	}
 	data["Link"], data["Store"] = r.ReviewLink, r.ReviewStore
 	t := Task{Kind: TaskReview, Store: r.ReviewStore, Text: prompt(promptName, data)}
+	if answerEnds {
+		t.Until = r.AskedQuestion
+	}
 	if batch != nil {
 		batch["Store"], batch["Cmd"] = r.ReviewStore, Command
 		t.Batch = prompt("batch", batch)
@@ -346,6 +373,11 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 		return ReviewOutcome{}, err
 	}
 	out, err := d.Reviews.Outcome(r.ReviewStore)
+	if err == nil && out.State == ReviewOpen && answerEnds {
+		if picked, typed, aerr := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion); aerr == nil && (len(picked) > 0 || typed != "") {
+			return out, nil
+		}
+	}
 	if err == nil && out.State == ReviewOpen {
 		err = &StopError{Reason: "The review is still open. Keep working it until its end event, then run `" + Command + " exec next " + r.ID + "`."}
 	}
@@ -358,7 +390,27 @@ var reviewSummary = map[Stage]string{
 	StageGoalReview: "The goal is ready for your review.",
 	StagePlanReview: "The plan is ready for your review.",
 	StageCodeReview: "The code is ready for your review.",
+	StagePushReview: "The commits and the pull request text are ready for your last review. Nothing is pushed yet.",
 	StagePaused:     "The run is paused and needs you.",
+}
+
+func (d Deps) stopReview(store string) {
+	if d.StopReview != nil {
+		d.StopReview(store)
+	}
+}
+
+// openReview opens a new review in the browser when its address is this
+// machine: the reviewer is then sitting at it. A review at any other address
+// is reached from another device, which exec cannot open a browser on; its
+// link is printed, and sent by the run's notifier.
+func (d Deps) openReview(r *Run, rv Review) {
+	if d.Browser == nil || r.NoOpen || !LocalLink(rv.Ready) {
+		return
+	}
+	if err := d.Browser(rv.Ready); err == nil {
+		fmt.Fprintln(d.Out, "OPENED the review in your browser")
+	}
 }
 
 // printLinks prints a review's links the way a review prints them at launch.

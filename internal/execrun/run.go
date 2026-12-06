@@ -38,7 +38,8 @@ const (
 	StageBuild      Stage = "build"
 	StageCheck      Stage = "check"
 	StageCodeReview Stage = "code-review"
-	StageOpenPR     Stage = "open-pr"
+	StageCommit     Stage = "commit"
+	StagePushReview Stage = "push-review"
 	StageDone       Stage = "done"
 	StagePaused     Stage = "paused"
 	StageAbandoned  Stage = "abandoned"
@@ -48,7 +49,7 @@ const (
 // the order: a run enters them from any stage.
 var Stages = []Stage{
 	StageInput, StageGoalDraft, StageGoalReview, StagePlanDraft, StagePlanReview,
-	StageBuild, StageCheck, StageCodeReview, StageOpenPR, StageDone,
+	StageBuild, StageCheck, StageCodeReview, StageCommit, StagePushReview, StageDone,
 }
 
 // Closed reports whether nothing more will run: the run finished or was abandoned.
@@ -72,11 +73,16 @@ type Run struct {
 	NoPlan bool   `json:"no_plan,omitempty"`
 	Notify string `json:"notify,omitempty"`
 	Host   string `json:"host,omitempty"`
+	// NoOpen keeps the run from opening a review in this machine's browser.
+	NoOpen bool `json:"no_open,omitempty"`
 	// PausedAt is the stage that paused the run; PausedReason says why. Both
 	// are set by Pause and empty unless Stage is paused.
 	PausedAt     Stage  `json:"paused_at,omitempty"`
 	PausedReason string `json:"paused_reason,omitempty"`
-	GoalRuns     int    `json:"goal_runs,omitempty"`
+	// PausedFiles is the files the goal protects that had changed when the
+	// pause was put to the reviewer, who can allow those changes.
+	PausedFiles []string `json:"paused_files,omitempty"`
+	GoalRuns    int      `json:"goal_runs,omitempty"`
 	// Handed is true while a session agent holds the stage's task; `exec next`
 	// says it is done. Drive sets it when a task is handed out and clears it
 	// when the stage is settled.
@@ -102,13 +108,16 @@ type Run struct {
 	// tree of the work, which holds every file's content and mode and every
 	// deletion. It is cleared when the agent works again.
 	CodeApproved string `json:"code_approved,omitempty"`
-	// Ship is what the reviewer said may be done with the approved work, at the
-	// code review: ShipPush, ShipCommit, or empty for nothing. Nothing is
-	// committed or pushed without it.
+	// Ship is what the reviewer allowed for the approved work at the code
+	// review: ShipCommit, or empty for nothing. Nothing is committed without
+	// it, and the push is decided later, at the last review.
 	Ship string `json:"ship,omitempty"`
 	// Committed is the branch's last commit as it stood when the reviewer had
 	// allowed a commit. Any other commit on the branch was made unasked.
 	Committed string `json:"committed,omitempty"`
+	// PushApproved is the hash of the last review's file as the reviewer
+	// approved it: the pull request text and the commits it showed.
+	PushApproved string `json:"push_approved,omitempty"`
 	// Unasked counts the times in a row the agent committed unasked.
 	Unasked int `json:"unasked,omitempty"`
 	// Redos counts how many times in a row the current stage was asked for again.
@@ -144,6 +153,7 @@ type Options struct {
 	NoPlan bool   // skip the plan stages
 	Notify string // webhook to tell at each stop
 	Host   string // address the run's reviews bind on; empty lets prereview choose
+	NoOpen bool   // do not open a review in this machine's browser
 }
 
 // Create starts a run at the input stage and writes it.
@@ -167,7 +177,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, Notify: o.Notify, Host: o.Host, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")
@@ -248,7 +258,7 @@ func (s Store) Abandon(id string) (*Run, error) {
 	if r.Stage.Closed() {
 		return r, nil
 	}
-	r.Stage, r.PausedAt, r.PausedReason = StageAbandoned, "", ""
+	r.Stage, r.PausedAt, r.PausedReason, r.PausedFiles = StageAbandoned, "", "", nil
 	return r, s.Save(r)
 }
 
@@ -310,7 +320,7 @@ func (s Store) lockAndLoad(id string) (*Run, func(), error) {
 // action calls it as `return r.Pause("why"), nil`. The paused stage's own
 // action then asks the reviewer what to do and names the stage that follows.
 func (r *Run) Pause(reason string) Stage {
-	r.PausedAt, r.PausedReason = r.Stage, reason
+	r.PausedAt, r.PausedReason, r.PausedFiles = r.Stage, reason, nil
 	return StagePaused
 }
 
@@ -392,7 +402,7 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 		}
 		if r.Stage == StagePaused {
 			// The reviewer has ruled; the pause is over.
-			r.PausedAt, r.PausedReason = "", ""
+			r.PausedAt, r.PausedReason, r.PausedFiles = "", "", nil
 		}
 		if next == r.Stage {
 			r.Redos++

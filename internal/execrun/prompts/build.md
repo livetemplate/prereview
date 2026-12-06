@@ -12,3 +12,15 @@ the work goes on to the reviewer only if they pass:
 {{end}}{{end}}
 If you reach a "Stop and ask when" condition, stop working and run:
   {{.Cmd}} exec pause {{.Run}} --reason "<which condition, and what you tried>"
+
+If the goal or the plan keeps you from building this the way you judge best,
+for example by a file you may not edit, do not design around it. Stop the
+same way and say what is in the way. A workaround the reviewer has not seen
+is a decision made for them.
+
+While you work, note in {{.DecisionsPath}} each decision you make that the
+reviewer has not made. That is a choice between two real designs, a behaviour
+you changed, a problem you saw and left alone, or a test you edited. Give each one a
+line: what you chose, what you did not, and the file and line that shows it.
+Do not judge for the reviewer that one of them is fine to ship. They rule on
+each at the code review.

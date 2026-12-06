@@ -20,6 +20,7 @@ func execRepo(t *testing.T) string {
 	t.Setenv("PREREVIEW_LIBRARY_DIR", filepath.Join(t.TempDir(), "library"))
 	// No test starts the real Claude Code: a run without --agent finds none.
 	t.Setenv("PREREVIEW_EXEC_CLAUDE", filepath.Join(t.TempDir(), "no-claude"))
+	t.Setenv("PREREVIEW_EXEC_NO_OPEN", "1") // a test must not open the developer's browser
 	return execruntest.GitRepo(t)
 }
 

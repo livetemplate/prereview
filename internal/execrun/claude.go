@@ -79,6 +79,11 @@ func (c Claude) review(ctx context.Context, t Task) error {
 		if ev.Ended {
 			return nil
 		}
+		if t.Until != "" {
+			if picked, typed, err := c.Reviews.Answer(t.Store, t.Until); err == nil && (len(picked) > 0 || typed != "") {
+				return nil
+			}
+		}
 		if ev.Comments == 0 || t.Batch == "" {
 			continue
 		}

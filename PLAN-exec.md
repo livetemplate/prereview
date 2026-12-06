@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 1 — from a prompt to an open pull request
 
-State: `Done: Phases 1 to 5, except Phase 4's dogfood criterion. Next: the reviewer tries a dev build on a real change, in a session and headless.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 to 5. The reviewer's first real run (client issue 149, in a session) reached a pull request and found the faults listed under Phase 4's Learn, all fixed. Next: a second real run on the fixed build, then the full browser suite, then the open questions Q1 to Q3.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 `prereview exec` takes a prompt or an issue link and drives an agent to an open
 pull request. It stops only where the reviewer's judgment is needed: the goal,
@@ -87,13 +87,15 @@ flowchart TD
   H -->|comments| F
   H -->|approved, commit allowed| J[Agent commits the approved work]
   H -->|approved, nothing allowed| S[Run stops, nothing committed]
-  J -->|push allowed| I[exec checks the commit, pushes, opens the pull request]
+  J --> L{Reviewer reviews the commits and the pull request text}
+  L -->|approved| I[exec pushes and opens the pull request]
+  L -->|not approved| T[Run stops, nothing pushed]
   classDef agent fill:#268bd2,stroke:#268bd2,color:#fff
   classDef reviewer fill:#cb4b16,stroke:#cb4b16,color:#fff
   classDef tool fill:#586e75,stroke:#586e75,color:#fff
   class B,D,F,J agent
-  class C,E,H,P reviewer
-  class A,G,I,X,S tool
+  class C,E,H,P,L reviewer
+  class A,G,I,X,S,T tool
 ```
 
 Blue is the agent, orange is the reviewer, grey is `exec`.
@@ -237,11 +239,18 @@ reviewer sees what will be run on their machine before they approve.
   `.prereview` segment is read as a store (`hasStoreSegment`, `store_dir.go:57`),
   and the worktree's store goes when the worktree is removed.
 - No commit and no push happens without the reviewer saying so. The code review
-  asks what may be done with the work: commit, push and open the pull request;
-  commit only; or neither. It has no default, and no answer means neither.
+  asks whether the agent may commit. It has no default, and no answer means no.
   alternative: approving the code sends it, with no further question.
   because: decided by the user on 2026-12-06. Approving what the work says and
   allowing it to leave the machine are two decisions.
+- The push is decided at a last review, after the commit. It is one page: the
+  pull request's title and description, each commit's message, and the change.
+  Only **Approve and end** there pushes and opens the pull request.
+  alternative: one question at the code review with a "commit, push and open
+  the pull request" answer, which is what the first real run used.
+  because: decided by the user on 2026-12-06, after that run pushed with no
+  further stop. They had not seen the title, the description or the commit
+  message, and there is now one place where work leaves the machine.
 - The agent is told not to commit before the reviewer allows it. A commit made
   unasked sends the run back to the agent to undo it.
   alternative: none considered.
@@ -363,7 +372,7 @@ type Notice struct{ Run, Stage, Summary, URL, Text string }   // JSON body of th
 ```
 
 Stages, in order: `input`, `goal-draft`, `goal-review`, `plan-draft`,
-`plan-review`, `build`, `check`, `code-review`, `open-pr`, `done`; plus `paused`
+`plan-review`, `build`, `check`, `code-review`, `commit`, `push-review`, `done`; plus `paused`
 and `abandoned`.
 
 What a session agent reads on stdout, one per call: `DO <stage>` with the task
@@ -487,7 +496,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - [x] `TestGate_CodeApproval`: unapproved, edited after approval, and approved-but-failing work all stay out of the pull request
   - [x] `TestOpenPR_PushesAndOpens`, `TestOpenPR_ChangedWorkGoesBackToReview`, `TestOpenPR_NoRemoteStops`, `TestOpenPR_ReviewStoreIsNotWork`
   - [x] `TestOpenPR_MakesNoCommit`, `TestOpenPR_PushesTheAgentsCommits`, `TestOpenPR_CommittedStoreIsRefused`, `TestOpenPR_BranchOffItsBaseStops`: `exec` commits nothing and pushes only a branch whose last commit is the approved tree
-  - [x] `TestGate_CommitAndPushNeedTheReviewersWord`, `TestGate_UnaskedCommitGoesBack`: no answer and **Neither yet** commit and push nothing; **Commit only** stops before the push; an unasked commit goes back to the agent
+  - [x] `TestGate_CommitAndPushNeedTheReviewersWord`, `TestGate_UnaskedCommitGoesBack`: no answer and **Not yet** commit and push nothing; **Commit it** stops at the last review, and only its approval pushes; an unasked commit goes back to the agent
   - [x] `TestNotifyWebhook_Body`: stage, summary and run id; no code and no comment text
   - [x] `TestNotify_LinkOnlyForPrivateAddress`: a `127.0.0.1` or tailnet address gets the link, a public one gets none
   - [x] `TestForgeGH_OpenPR` against a fake `gh`
@@ -498,6 +507,24 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - The checks run again after the code is approved, on exactly the approved files, because answering comments changes the work. A failure sends it to the agent and then back to the reviewer.
   - The browser test found the code review's own store in the worktree, counted as work and about to be committed. A run's reviews now keep their store in the run's folder (`--out`), and a store folder is never work.
   - The webhook body has a fifth field, `text`: the notice as one line, which a chat webhook shows.
+  - The reviewer's first real run (client issue 149, 2026-12-06, in a session) is written up in full in [PLAN-exec-learnings.md](PLAN-exec-learnings.md): what happened, what held, and every learning with its status. The faults it found, and what was done about each:
+    - The goal ran to 23 lines of several sentences each. `prompts/goal-draft.md` now limits each part, each line and the file, and names what to leave out.
+    - The agent ran `prereview watch` in the foreground, so Claude Code held the reviewer's messages until it returned. `prompts/review.md` tells the agent to run each watch in the background and end its turn.
+    - The answer to `exec`'s own checks question stayed "queued", which read as an agent ignoring the reviewer. A question set can be `NoWork` (`TestQuestionQueueState_NoWorkIsNeverQueued`): the queue never counts it. The checks and commit-and-push questions are; the paused question is not, because its answer is work.
+    - The agent gave the review link as link text, and a terminal shows only the text. The review tasks now ask for the address in full on its own line. `exec` also opens a review in the browser when its address is this machine (`TestReview_OpensTheBrowserOnlyOnThisMachine`); `--no-open` and `PREREVIEW_EXEC_NO_OPEN` turn that off. A review at any other address is printed and sent by `--notify`.
+    - The plan read as machine-written. The goal, the plan and the pull request text are now drafted to `prompts/writing.md`, a short plain-English rule set adapted from the Simple English skill (MIT). An agent that has that skill is told to load it, and the reviewer's own writing skills come first where they differ.
+    - The goal's "Must stay true" named a file to say its behaviour must stay, and the goal lock locked the whole file, which the fix has to edit. The plan then spent a section on how the run would pause. `prompts/goal-draft.md` now says what naming a file there does, and `prompts/plan-draft.md` keeps the run's mechanics out of the plan.
+    - Another session replaced the dev binary during the run, so `exec next` failed after the plan was approved. The agent then did the build outside the run, and no check or lock was applied. Every session task now ends by telling the agent to stop and tell the user when an `exec` command fails. Printed commands carry the binary's full path, so a name on `PATH` cannot change under a run. A file replaced at that same path is not detected.
+    - At the pause, the reviewer picked an option and nothing happened: the run waited for them to end the review as well, and the answer read "queued". The answer to the pause question now ends the stop by itself (`TestAgentClaude_ReviewEndsOnTheAnswer`, and the open-review case in the pause test). `exec` says on the question's card what the answer did (`Reviews.Acknowledge`, checked in `TestE2E_ExecPaused`) and keeps that page up until the run's next review opens. The option is named **Carry on**, and the question is `NoWork`. The paused task also tells the agent to stop work first: it had gone on editing through the pause.
+    - A pause for a protected file could not be passed: **Carry on** ran the same check and paused again, and only **Change the goal** got out, which redoes the goal and the plan. That pause now offers **Allow the change** first, with no option recommended (`TestBuild_ProtectedFileChange`). It unlocks only the files named and runs the checks again.
+    - The code review showed four settled pause questions above the commit-and-push question, because every pause and the code review share the work's store. When a run asks a question it now closes its earlier ones in that store (`TestReviewsBin_AskClosesTheRunsEarlierQuestions`, and the second pause in `TestE2E_ExecPaused`). The commit-and-push question says that the pick takes effect at **Approve and end**.
+    - Changing the goal at a pause sends the plan through its stage again, although the plan is approved and the work is done. Not changed: see the tracker.
+    - The run finished: one commit by the agent, pushed by `exec`, and pull request 182 on the client repository. This is the first real change taken from an issue to a pull request, in another repository.
+    - The run pushed and opened the pull request straight after the agent's commit. The reviewer expected to see what would be pushed first. There is now a `push-review` stage (`pushReview`, `TestGate_CommitAndPushNeedTheReviewersWord`, `TestE2E_ExecCodeReview`, `TestE2E_ExecHeadless`). The code review's question is only **Commit it** or **Not yet**, and the `open-pr` stage is named `commit`. An approval that was followed by a failed push is kept, so a resume does not ask again (`TestOpenPR_ResumeAfterAFailedPush`).
+    - The goal said how the fix was to be built: it named a file that must not be edited. Twice the agent learned the fix belonged in such a file, once at the build and once on the open pull request, and each time the reviewer had to decide. `prompts/goal-draft.md` now asks for the outcome and the behaviour to keep, and tells the agent not to say which files to edit or leave alone.
+    - The locked file also bent the design: the agent built around the file it could not edit, and settled some choices as fine to merge without showing them. The build task now tells the agent to stop when the goal is in its way, and to note each decision it makes in `decisions.md` in the run's folder. The code review task has it ask each one as a question with options. This is the agent's own report; what `exec` can find by itself is milestone 2.
+  - The reviewer wants a run page with a timeline at one stable address, in place of a new link at every stop. To be designed; nothing is built.
+  - The background watch and the visible link are instructions to the agent, so only a real session shows whether they hold.
   - A pause sends "The run is paused and needs you." without its reason, since a reason can hold a check's output.
   - `/simplify` findings applied. The "private address" rule is `netaddr.PrivateHost`, shared. One list of the run's changed files reads non-ASCII names correctly; they had dropped out of the approval. A file deleted after approval stops the run. A commit hook can rewrite files, so work that differs from the approval after the commit goes back to the reviewer (`TestOpenPR_HookRewriteGoesBackToReview`). The branch goes to the repository's push default, else its only remote, else `origin`.
   - A notice that cannot carry the link says to run `prereview links`, which prints the links of every running review. The decision above said `prereview exec list`; `links` is the command that has them.
@@ -540,6 +567,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 |---|---|---|---|---|
 | Q1 | Question | Should a notification carry the review link, which holds the access token? | High | Decided 2026-12-05: only when the review address is private |
 | Q3 | Question | How `exec` knows it is in a session: the `--agent` flag, or detect it from the environment? | High | Decided 2026-12-05: the `--agent` flag |
+| Q4 | Gap | Headless, no agent is in the code review to ask the reviewer about the decisions in `decisions.md`. `exec` would have to show them itself. | Medium | Open: fold into milestone 2, the decisions brief |
 | A4 | Assumption | `/goal` works in a new worktree under `-p`. It is unavailable when `disableAllHooks` is set in any settings file, when `allowManagedHooksOnly` is set, or when the folder is not trusted. | High | Holds: a goal run in a new repository finished and wrote the file (2026-12-06) |
 | A5 | Assumption | `claude -p --output-format json` returns the last message and turn count that `Result` needs. | High | Holds: `result`, `num_turns`, `total_cost_usd`, `is_error`, `subtype` |
 | R1 | Risk | The agent runs commands unattended in `auto` mode. The worktree limits what it edits, not what it runs. Stated in `docs/security.md`. | High | Accepted for milestone 1 |
@@ -548,6 +576,9 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
 | R4 | Risk | The agent runs as the user, so it can write the review's approval record or the run's state. `exec` guards against an agent's mistakes, not a hostile one; the agent's own permission settings are the limit. Stated in `docs/security.md`. | High | Accepted; no fix inside prereview |
 | R5 | Risk | The agent's commits are pushed as they are, and the approval covers only the last one's tree. `exec` refuses a merge and any commit that holds something other than the approved state of a file, so the history gap is closed. It cannot tell whether a commit hook was skipped. Stated in `docs/cli.md` and `docs/security.md`. | Low | Accepted 2026-12-06 by the user's decision |
 | R6 | Risk | Headless, the agent that answers comments on the goal or plan runs in `auto` mode before the goal is approved. It gets the comments and the draft, not the task's text, but a draft made from a hostile issue could steer it. Making it read-only would stop it marking comments done. Stated in `docs/security.md`. | Medium | Accepted for milestone 1; raised by the security review of Phase 5 |
+| Q1 | Question | After **Change the goal** at a pause, should a run with an approved plan go straight back to the stage it paused at, without a second plan review? | Medium | Open: the reviewer has not decided. Seen in the first real run |
+| Q2 | Question | One run page with a timeline at a stable address, in place of a review on a new port at each stop. | High | Open: the reviewer wants to design it first |
+| Q3 | Question | After the pull request is open, the run watches it. It fixes what review bots ask for. It brings replies, and anything that needs judgment, to the reviewer in a prereview review. It repeats until the pull request is approved or a limit of rounds is reached. | High | Open: asked for by the reviewer on 2026-12-06; needs its own plan before it is built |
 | Q4 | Question | The commands in an approved goal run unless the reviewer answers **Run nothing**. Should they need an explicit **Run them** instead? | Medium | Decided 2026-12-05: they run unless the reviewer says no. Approving the goal approves its commands, and the approval is bound to the exact text |
 | A6 | Assumption | `--append-system-prompt-file` and `--max-budget-usd` behave under `/goal` as they do for a plain prompt. | Medium | Holds: the goal run read a word given only in the system prompt file |
 | A3 | Assumption | `--permission-mode plan` lets the agent read the repository and return text under `-p`. | Medium | Holds; it also refuses to write, so the draft's reply is saved by `exec` |

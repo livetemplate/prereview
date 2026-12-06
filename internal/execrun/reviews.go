@@ -2,6 +2,7 @@ package execrun
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -29,6 +30,9 @@ type Reviews interface {
 	// option labels they chose, and what they typed instead of choosing. Both
 	// are empty when they have not answered it.
 	Answer(store, id string) (picked []string, typed string, err error)
+	// Acknowledge tells the reviewer, on question set id's card, what their
+	// answer set in motion, and marks the set handled so the answer is final.
+	Acknowledge(ctx context.Context, store, id, body string) error
 	// Outcome reports whether the reviewer has ended the review, and how.
 	Outcome(store string) (ReviewOutcome, error)
 	// Watch waits for the review's next events after seq since (-1 for all
@@ -178,6 +182,22 @@ func (BinReviews) Ask(store string, set review.QuestionSet) error {
 	if err := review.ValidateQuestionSet(set); err != nil {
 		return err
 	}
+	// A run asks one question at a time. Its earlier ones in this store are
+	// settled, whatever their answer: close them, so the page shows only the
+	// question that waits for the reviewer.
+	statusPath := filepath.Join(store, review.QuestionStatusFileName)
+	closed, _ := os.ReadFile(statusPath)
+	var old []any
+	for _, q := range review.LoadQuestionSets(filepath.Join(store, review.CommentsFileName)) {
+		if strings.HasPrefix(q.ID, ownQuestion) && q.ID != set.ID && !bytes.Contains(closed, []byte(`"`+q.ID+`"`)) {
+			old = append(old, review.QuestionStatus{SetID: q.ID, Resolved: true, At: time.Now().UnixNano()})
+		}
+	}
+	if len(old) > 0 {
+		if err := review.AppendJSONL(statusPath, old...); err != nil {
+			return err
+		}
+	}
 	return review.AppendJSONL(filepath.Join(store, review.QuestionsFileName), set)
 }
 
@@ -198,6 +218,16 @@ func (BinReviews) Answer(store, id string) (picked []string, typed string, err e
 		}
 	}
 	return picked, typed, nil
+}
+
+// Acknowledge runs `prereview reply` and `prereview done` on the set.
+func (b BinReviews) Acknowledge(ctx context.Context, store, id, body string) error {
+	for _, args := range [][]string{{"reply", "--out", store, id, "--body", body}, {"done", "--out", store, id}} {
+		if out, err := exec.CommandContext(ctx, b.Bin, args...).CombinedOutput(); err != nil {
+			return fmt.Errorf("%s the question: %w: %s", args[0], err, strings.TrimSpace(string(out)))
+		}
+	}
+	return nil
 }
 
 // Watch runs `prereview watch`, which also shows the reviewer that an agent

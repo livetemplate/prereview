@@ -26,6 +26,7 @@ type fakeReviews struct {
 	outs     []string // where each review was told to keep its store
 	events   []ReviewEvents
 	watches  int
+	acks     []string // what exec told the reviewer on a question's card
 }
 
 func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {
@@ -56,6 +57,11 @@ func (f *fakeReviews) Watch(context.Context, string, int) (ReviewEvents, error) 
 	f.events = f.events[1:]
 	ev.Seq = f.watches
 	return ev, nil
+}
+
+func (f *fakeReviews) Acknowledge(_ context.Context, _, id, body string) error {
+	f.acks = append(f.acks, id+": "+body)
+	return nil
 }
 
 func (f *fakeReviews) Outcome(string) (ReviewOutcome, error) {
@@ -91,6 +97,7 @@ type session struct {
 	notes   *fakeNotifier
 	id      string
 	out     bytes.Buffer
+	stopped []string // the review stores exec stopped the server of
 }
 
 func newSession(t *testing.T, input string, o Options) *session {
@@ -109,7 +116,8 @@ func newSession(t *testing.T, input string, o Options) *session {
 func (s *session) call(next bool) (string, *Run, error) {
 	s.t.Helper()
 	s.out.Reset()
-	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next}
+	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next,
+		StopReview: func(store string) { s.stopped = append(s.stopped, store) }}
 	_, err := Machine{Store: s.store, Actions: Actions(d), Resume: d.ResumeCommand}.Drive(context.Background(), s.id)
 	saved, lerr := s.store.Load(s.id)
 	if lerr != nil {
@@ -136,11 +144,11 @@ func (s *session) approve() {
 		s.reviews.approved = work
 		// They also allow the commit and the push, unless the test says otherwise.
 		if s.reviews.picked == nil {
-			s.reviews.picked = []string{shipPush}
+			s.reviews.picked = []string{shipCommit}
 		}
 		return
 	}
-	for _, name := range []string{goalFile, planFile} {
+	for _, name := range []string{goalFile, planFile, pushFile} {
 		if data, err := os.ReadFile(filepath.Join(s.store.Dir(s.id), name)); err == nil {
 			s.reviews.approved[name] = hashBytes(data)
 		}
@@ -154,6 +162,15 @@ func (s *session) write(name, text string) {
 	}
 }
 
+func (s *session) read(name string) string {
+	s.t.Helper()
+	data, err := os.ReadFile(filepath.Join(s.store.Dir(s.id), name))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return string(data)
+}
+
 // TestSession_HandOffAndNext: a stage prints DO once and marks the run as
 // handed; `next` checks what the agent left and moves on; a plain resume
 // prints the task again.
@@ -163,6 +180,11 @@ func TestSession_HandOffAndNext(t *testing.T) {
 	out, r, err := s.call(false)
 	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalDraft || !r.Handed {
 		t.Fatalf("first call: stage %q handed %v err %v", r.Stage, r.Handed, err)
+	}
+	// Every task ends with what to do when exec cannot be reached: stop, and
+	// do not do the run's work outside it.
+	if !strings.Contains(out, "stop and") || !strings.Contains(out, "outside it") {
+		t.Errorf("the task does not say to stop when exec fails:\n%s", out)
 	}
 	if !strings.Contains(out, "DO     goal-draft") || !strings.Contains(out, "Then run:  prereview exec next "+s.id) {
 		t.Errorf("first call printed:\n%s", out)
@@ -430,11 +452,21 @@ func TestBinReviews_StateAndAsk(t *testing.T) {
 // Every prompt renders: they are parsed on first use, so a bad one would
 // otherwise surface only when its stage runs.
 func TestPromptsRender(t *testing.T) {
-	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s"}
+	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s", "Extra": ""}
 	for _, name := range []string{"goal-draft", "plan-draft", "review"} {
 		if prompt(name, data) == "" {
 			t.Errorf("%s rendered empty", name)
 		}
+	}
+	// What the reviewer reads is drafted in plain English by default.
+	for _, name := range []string{"goal-draft", "plan-draft"} {
+		if !strings.Contains(prompt(name, data), "Write it in plain English") {
+			t.Errorf("%s does not carry the writing rules", name)
+		}
+	}
+	// A review task shows the address itself and keeps the session free.
+	if p := prompt("review", data); !strings.Contains(p, "on a line of its own") || !strings.Contains(p, "background command") {
+		t.Errorf("the review task lost the link or background-watch instruction:\n%s", p)
 	}
 }
 
@@ -514,4 +546,22 @@ func workState(ctx context.Context, r *Run) (map[string]string, error) {
 		}
 	}
 	return work, nil
+}
+
+// A run's earlier questions in a store are closed when it asks a new one, so
+// the review shows only the question that waits. Another asker's question is
+// left alone.
+func TestReviewsBin_AskClosesTheRunsEarlierQuestions(t *testing.T) {
+	store := t.TempDir()
+	b := BinReviews{}
+	agents := pausedQuestionFor("an-agents-question", "a.txt", "why", nil)
+	for _, q := range []review.QuestionSet{pausedQuestionFor(pausedQuestion+"one", "a.txt", "first", nil), agents, pausedQuestionFor(pausedQuestion+"two", "a.txt", "second", nil)} {
+		if err := b.Ask(store, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, _ := os.ReadFile(filepath.Join(store, review.QuestionStatusFileName))
+	if got := string(data); strings.Count(got, `"resolved":true`) != 1 || !strings.Contains(got, pausedQuestion+"one") {
+		t.Fatalf("closed: %q, want only the first pause question", got)
+	}
 }

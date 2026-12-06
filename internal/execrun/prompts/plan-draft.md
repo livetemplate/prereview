@@ -4,3 +4,10 @@ The approved goal is in {{.GoalPath}} and the task is in {{.InputPath}}. Read
 them and the code in {{.Dir}}, then write {{.Output}} as Markdown: the steps
 you will take, the files you will change, and what you decided along the way.
 Keep it short enough to review in one sitting.
+
+Write about the work only. Leave out prereview, this run, its stages, its
+pauses and its reviews: the reviewer knows how those go. If the approved goal
+is in the way of the work, say which line of the goal and why, in one
+sentence at the top.
+
+{{template "writing.md" .}}

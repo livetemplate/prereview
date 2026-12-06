@@ -61,6 +61,11 @@ type QuestionSet struct {
 	Steps     []QuestionStep `json:"steps"`
 	CreatedAt string         `json:"created_at,omitempty"`
 
+	// NoWork marks a set whose answer the asking tool reads for itself, so the
+	// agent has nothing to do with it. Its answer is never queue work: the card
+	// shows the pick, and the queue does not count it.
+	NoWork bool `json:"no_work,omitempty"`
+
 	// AnchorStatus is derived against the change index, never written.
 	AnchorStatus string `json:"-"`
 }

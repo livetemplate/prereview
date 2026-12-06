@@ -18,7 +18,7 @@ import (
 )
 
 const execUsage = `Usage:
-  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] <prompt or issue URL>
+  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] <prompt or issue URL>
   prereview exec next <run-id>            (an agent: the task it was given is done)
   prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
   prereview exec resume [--agent] <run-id>   (also: --resume <run-id>)
@@ -37,7 +37,11 @@ keeps running until the pull request is open or the run needs you. Each run of
 the agent is limited to 45 minutes and 5 USD. PREREVIEW_EXEC_CLAUDE names
 another claude binary.
 
-Nothing is committed or pushed unless you choose it at the code review.
+Each review's link is printed. When the review's address is this machine, exec
+also opens it in your browser; --no-open turns that off.
+
+Nothing is committed unless you choose it at the code review. Nothing is
+pushed until you approve a last review of the commits and the pull request text.
 `
 
 // execRuns is where runs are kept: in the per-user library folder, beside the
@@ -50,21 +54,13 @@ func execRuns() (execrun.Store, error) {
 	return execrun.Store{Root: filepath.Join(lib, "runs")}, nil
 }
 
-// selfCommand is how to call this binary again: its name when that name on
-// PATH is this binary, else its full path. A dev build under another name
-// then prints commands that reach it and not an installed release.
+// selfCommand is how to call this binary again: its full path. A name alone
+// is looked up on PATH at each call, and a run lasts many calls: a dev build
+// or another install under that name would then take the run over part way.
 func selfCommand() string {
 	exe, err := os.Executable()
 	if err != nil {
 		return "prereview"
-	}
-	name := filepath.Base(os.Args[0])
-	if found, err := exec.LookPath(name); err == nil {
-		a, aerr := os.Stat(found)
-		b, berr := os.Stat(exe)
-		if aerr == nil && berr == nil && os.SameFile(a, b) {
-			return name
-		}
 	}
 	return exe
 }
@@ -105,6 +101,7 @@ func runExec(args []string, stdout io.Writer) error {
 	resume := fs.String("resume", "", "continue the stopped run with this id (same as `exec resume <id>`)")
 	notify := fs.String("notify", "", "webhook to POST to at each stop")
 	noPlan := fs.Bool("no-plan", false, "skip the plan review")
+	noOpen := fs.Bool("no-open", false, "do not open a review in this machine's browser")
 	host := fs.String("host", "", "address the run's reviews bind on, as for `prereview --host` (default: prereview chooses)")
 	if err := parseInterspersedText(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -133,7 +130,7 @@ func runExec(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify, Host: *host})
+	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen})
 	if err != nil {
 		return err
 	}
@@ -223,6 +220,10 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 		return err
 	}
 	deps := execrun.Deps{Store: store, Out: stdout, Forge: execrun.GH{}, Reviews: execrun.BinReviews{Bin: bin}, Next: mode.next}
+	deps.StopReview = stopReviewServer
+	if os.Getenv("PREREVIEW_EXEC_NO_OPEN") == "" {
+		deps.Browser = openBrowser
+	}
 	if saved.Notify != "" {
 		deps.Notifier = execrun.Webhook{URL: saved.Notify}
 	}

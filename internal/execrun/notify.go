@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/livetemplate/prereview/internal/netaddr"
@@ -74,6 +76,21 @@ func (w Webhook) Notify(ctx context.Context, n Notice) error {
 func PrivateLink(link string) bool {
 	u, err := url.Parse(link)
 	return err == nil && netaddr.PrivateHost(u.Hostname())
+}
+
+// LocalLink reports whether link is at this machine's own address, so only a
+// browser on this machine can open it.
+func LocalLink(link string) bool {
+	u, err := url.Parse(link)
+	if err != nil {
+		return false
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // notifyReview tells the reviewer a review is waiting for them. The review's

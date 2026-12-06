@@ -31,7 +31,8 @@ const (
 
 	pausedQuestion   = "exec-paused-"
 	shipQuestion     = "exec-ship-"
-	giveInstructions = "Give instructions"
+	allowChange      = "Allow the change"
+	giveInstructions = "Carry on"
 	changeGoal       = "Change the goal"
 	abandonRun       = "Abandon the run"
 )
@@ -49,7 +50,7 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 	if err != nil {
 		return "", err
 	}
-	data := map[string]any{"Run": r.ID, "Cmd": Command, "Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil)}
+	data := map[string]any{"Run": r.ID, "Cmd": Command, "Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil), "DecisionsPath": d.path(r, decisionsFile)}
 	if !r.NoPlan {
 		data["PlanPath"] = d.path(r, planFile)
 	}
@@ -126,7 +127,7 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 		r.Unasked = 0
 		if r.CodeApproved != "" {
 			// The reviewer approved this code and it still passes: on to the pull request.
-			return StageOpenPR, nil
+			return StageCommit, nil
 		}
 		return StageCodeReview, nil
 	case r.SendBacks < maxSendBacks:
@@ -262,26 +263,49 @@ func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
 		if err != nil {
 			return "", err
 		}
-		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason)
+		// Whatever paused the run, protected files that changed stand in its
+		// way: the agent may have stopped to say so itself. Offer to allow them.
+		r.PausedFiles = changedLocked(r)
+		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles)
 		ask = &q
 	}
-	// Any end of the review will do: the answer, not an approval, decides.
-	if _, err := d.review(ctx, r, d.workReview(r), ask, "paused", map[string]string{"Reason": r.PausedReason}, nil); err != nil {
+	// The answer decides, not an approval: the stop is over once the reviewer
+	// answers, and they need not end the review as well.
+	if _, err := d.review(ctx, r, d.workReview(r), ask, "paused", map[string]string{"Reason": r.PausedReason, "Cmd": Command, "Run": r.ID}, nil, true); err != nil {
 		return "", err
 	}
 	picked, typed, err := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion)
 	if err != nil {
 		return "", err
 	}
+	// The reviewer sees on the question's card what their answer did.
+	ack := func(what string) {
+		if err := d.Reviews.Acknowledge(ctx, r.ReviewStore, r.AskedQuestion, "Your answer is in. "+what); err != nil {
+			fmt.Fprintf(d.Out, "NOTE   the answer was not acknowledged on the review: %v\n", err)
+		}
+	}
 	switch {
+	case slices.Contains(picked, allowChange) && len(r.PausedFiles) > 0:
+		// The reviewer saw the changes in this review and let them stand: the
+		// files are no longer protected, and the check runs again.
+		ack("The change to " + strings.Join(r.PausedFiles, ", ") + " is allowed. The checks run next, and you get a new link when the work is ready for review.")
+		for _, f := range r.PausedFiles {
+			delete(r.Locked, f)
+		}
+		fmt.Fprintf(d.Out, "GOAL   the reviewer allowed the change to: %s\n", strings.Join(r.PausedFiles, ", "))
+		return r.PausedAt, nil
 	case slices.Contains(picked, abandonRun):
+		ack("The run is closed. The branch and the worktree are kept.")
+		d.stopReview(r.ReviewStore)
 		fmt.Fprintf(d.Out, "RUN    %s   abandoned by the reviewer. Kept: worktree %s, branch %s\n", r.ID, r.Worktree, r.Branch)
 		return StageAbandoned, nil
 	case slices.Contains(picked, changeGoal):
+		ack("The goal goes back to its review, and the agent gives you the link. This page closes when that review opens.")
 		// The goal is no longer approved: it goes through its review again.
 		r.GoalHash, r.Locked, r.SendBacks = "", nil, 0
 		return StageGoalReview, nil
 	case slices.Contains(picked, giveInstructions), typed != "":
+		ack("The agent is carrying on from where it stopped. You get a new link when the work is ready for review.")
 		r.SendBacks = 0
 		r.Notes = []string{"The run was paused. " + r.PausedReason,
 			"The reviewer's instructions are their comments in the review at " + r.ReviewStore + " (`" + Command + " comments --out` lists them)."}
@@ -303,19 +327,33 @@ func randomID() (string, error) {
 	return hex.EncodeToString(id[:]), nil
 }
 
-func pausedQuestionFor(id, file, reason string) review.QuestionSet {
-	rec := 0
+// pausedQuestionFor is the question a paused run asks. protected is the files
+// the goal protects that the work has changed: the
+// reviewer can then allow the change, and carrying on means undoing it.
+func pausedQuestionFor(id, file, reason string, protected []string) review.QuestionSet {
+	carryOn := "The agent carries on from where it stopped, as soon as you pick this. To tell it what to do, comment on the work first, or type it here instead."
+	var options []review.QuestionOption
+	var recommended *int
+	if len(protected) > 0 {
+		// No option is recommended: whether a protected file may change is the
+		// reviewer's call, made on the diff this review shows.
+		options = append(options, review.QuestionOption{Label: allowChange, Detail: "The change stays, and the goal no longer protects " + strings.Join(protected, ", ") + ". The rest of the goal is as you approved it."})
+		carryOn = "The agent puts " + strings.Join(protected, ", ") + " back as it was and carries on. To tell it more, comment on the work first, or type it here instead."
+	} else {
+		rec := 0
+		recommended = &rec
+	}
+	options = append(options,
+		review.QuestionOption{Label: giveInstructions, Detail: carryOn},
+		review.QuestionOption{Label: changeGoal, Detail: "The goal goes back to its review, with its current text."},
+		review.QuestionOption{Label: abandonRun, Detail: "Nothing is merged. The branch and the worktree are kept."})
 	return review.QuestionSet{
-		ID: id, File: file, Kind: review.QuestionKindFile, Side: "new",
+		ID: id, File: file, Kind: review.QuestionKindFile, Side: "new", NoWork: true,
 		Steps: []review.QuestionStep{{
 			ID: "next", Header: "Paused",
-			Prompt: "The run is paused. " + reason + " What should happen?",
-			Options: []review.QuestionOption{
-				{Label: giveInstructions, Detail: "Comment on the work, or type what to do here. The agent carries on from where it stopped."},
-				{Label: changeGoal, Detail: "The goal goes back to its review, with its current text."},
-				{Label: abandonRun, Detail: "Nothing is merged. The branch and the worktree are kept."},
-			},
-			Recommended: &rec,
+			Prompt:      "The run is paused. " + reason + " What should happen?",
+			Options:     options,
+			Recommended: recommended,
 		}},
 	}
 }
