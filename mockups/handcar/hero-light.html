@@ -1,0 +1,118 @@
+<!doctype html>
+<!--
+  HANDCAR DIRECTION MOCKUP: landing-page hero, light.
+  Static, not the shipped app. See PLAN-exec.md, "Rename: prereview becomes handcar".
+  Colours are the shipped Solarized tokens; fonts are the bundled Geist and JetBrains Mono.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Handcar landing hero, light</title>
+<style>
+@font-face{font-family:Geist;font-weight:400;src:url("../../internal/assets/fonts/Geist-Regular.woff2") format("woff2")}
+@font-face{font-family:Geist;font-weight:500;src:url("../../internal/assets/fonts/Geist-Medium.woff2") format("woff2")}
+@font-face{font-family:Geist;font-weight:600 700;src:url("../../internal/assets/fonts/Geist-SemiBold.woff2") format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-weight:400;src:url("../../internal/assets/fonts/JetBrainsMono-Regular.woff2") format("woff2")}
+@font-face{font-family:"JetBrains Mono";font-weight:700;src:url("../../internal/assets/fonts/JetBrainsMono-Bold.woff2") format("woff2")}
+</style>
+<style>
+body{margin:0;font-family:Geist,system-ui,sans-serif;background:#fdf6e3}
+a{color:#073642}a:hover{color:#1f6fa8}
+</style>
+</head>
+<body>
+<div style="min-height: 960px; box-sizing: border-box; background: #fdf6e3; color: #586e75; padding: 24px 6vw 56px">
+<div style="max-width: 1260px; margin: 0 auto; display: flex; flex-direction: column; gap: 48px">
+<nav style="display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center">
+<a href="#top" style="display: flex; gap: 12px; align-items: center; text-decoration: none; min-height: 44px">
+<span style="width: 38px; height: 38px; display: block">
+<svg viewBox="0 0 64 64" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width: 100%; height: 100%; display: block">
+<path d="M4 59H60" stroke="#93a1a1" stroke-width="3"></path>
+<rect x="8" y="37" width="48" height="6" rx="3" fill="#073642"></rect>
+<circle cx="19" cy="50" r="6.5" stroke="#073642" stroke-width="4"></circle>
+<circle cx="45" cy="50" r="6.5" stroke="#073642" stroke-width="4"></circle>
+<path d="M25 37L32 20L39 37" stroke="#073642" stroke-width="4"></path>
+<path d="M11 26L53 14" stroke="#073642" stroke-width="4"></path>
+<circle cx="11" cy="26" r="5" fill="#268bd2"></circle>
+<circle cx="53" cy="14" r="5" fill="#cb4b16"></circle>
+</svg>
+</span>
+<span style="font-size: 24px; font-weight: 700; letter-spacing: -.5px">handcar</span>
+</a>
+<div style="display: flex; flex-wrap: wrap; gap: 28px; align-items: center; font-size: 15px">
+<a href="#how" style="text-decoration: none; padding: 12px 0">How it works</a>
+<a href="#docs" style="text-decoration: none; padding: 12px 0">Docs</a>
+<a href="#github" style="text-decoration: none; padding: 12px 0">GitHub</a>
+</div>
+</nav>
+<div id="top" style="display: flex; flex-wrap: wrap; gap: 48px; align-items: center">
+<div style="flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 26px">
+<h1 style="margin: 0; font-size: clamp(38px, 4.6vw, 64px); line-height: 1.04; font-weight: 700; letter-spacing: -1.8px; color: #073642"><span style="color: #268bd2">Your agent builds.</span><br><span style="color: #cb4b16">You review.</span><br>Take turns until it ships.</h1>
+<p style="margin: 0; font-size: 18px; line-height: 1.55; max-width: 520px">Handcar takes a prompt or an issue link and drives your coding agent to a merged pull request. Every judgment call lands in a review page on your machine: read the diff, mark a line, and hand your comments back.</p>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 15px; background: #073642; color: #eee8d5; border-radius: 10px; padding: 16px 18px; max-width: 520px; box-sizing: border-box; overflow-x: auto; white-space: nowrap"><span style="color: #f08a5d">$</span> handcar exec "add retries to payment capture"</div>
+<div style="display: flex; flex-wrap: wrap; gap: 14px">
+<a href="#start" style="background: #1f6fa8; color: #ffffff; font-weight: 600; font-size: 16px; text-decoration: none; padding: 14px 24px; border-radius: 8px">Get started</a>
+<a href="#how" style="border: 1px solid #d0c8ac; background: #efe7d1; font-weight: 600; font-size: 16px; text-decoration: none; padding: 13px 24px; border-radius: 8px">See how it works</a>
+</div>
+</div>
+<div style="flex: 1.25 1 520px; min-width: 0; background: #fdf6e3; border: 1px solid #d0c8ac; border-radius: 12px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,43,54,.12)">
+<div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; padding: 10px 14px; background: #f1ead4; border-bottom: 1px solid #ddd5bd">
+<div style="display: flex; gap: 10px; align-items: center; font-size: 14px"><span style="font-family: 'JetBrains Mono', monospace; font-weight: 700; color: #073642">payment.go</span><span style="color: #5b6e00; font-weight: 600">+6</span><span style="color: #b21f1c; font-weight: 600">-1</span></div>
+<div style="display: flex; gap: 8px; align-items: center"><span style="font-size: 13px; padding: 6px 10px; border-radius: 6px; border: 1px solid #d0c8ac; background: #efe7d1; color: #073642">Diff</span><span style="display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 6px; background: #073642; color: #eee8d5"><span style="width: 8px; height: 8px; border-radius: 50%; background: #93a300; display: inline-block"></span>Queue 2</span></div>
+</div>
+<div style="font-family: 'JetBrains Mono', monospace; font-size: 13px; line-height: 1.6; padding: 8px 0; overflow-x: auto">
+<div style="display: grid; grid-template-columns: 18px 30px minmax(0, 1fr); background: transparent; padding: 1px 12px; white-space: pre"><span style="color: #657b83"> </span><span style="color: #657b83">12</span><span style="color: #073642">}</span></div>
+<div style="display: grid; grid-template-columns: 18px 30px minmax(0, 1fr); background: rgba(220,50,47,.13); padding: 1px 12px; white-space: pre"><span style="color: #657b83">-</span><span style="color: #657b83">13</span><span style="color: #073642">return gateway.Submit(orderID, cents)</span></div>
+<div style="display: grid; grid-template-columns: 18px 30px minmax(0, 1fr); background: rgba(133,153,0,.16); padding: 1px 12px; white-space: pre"><span style="color: #657b83">+</span><span style="color: #657b83">13</span><span style="color: #073642">for attempt := 0; attempt &lt; maxRetries; attempt++ {</span></div>
+<div style="display: grid; grid-template-columns: 18px 30px minmax(0, 1fr); background: rgba(133,153,0,.16); padding: 1px 12px; white-space: pre"><span style="color: #657b83">+</span><span style="color: #657b83">14</span><span style="color: #073642">    if err := gateway.Submit(orderID, cents); err == nil {</span></div>
+<div style="display: grid; grid-template-columns: 18px 30px minmax(0, 1fr); background: rgba(133,153,0,.16); padding: 1px 12px; white-space: pre"><span style="color: #657b83">+</span><span style="color: #657b83">15</span><span style="color: #073642">        return nil</span></div>
+<div style="display: grid; grid-template-columns: 18px 30px minmax(0, 1fr); background: rgba(133,153,0,.16); padding: 1px 12px; white-space: pre"><span style="color: #657b83">+</span><span style="color: #657b83">16</span><span style="color: #073642">    }</span></div>
+</div>
+<div style="margin: 4px 14px 12px; padding: 12px 14px; background: #fbf3df; border: 1px solid #d0c8ac; border-left: 3px solid #cb4b16; border-radius: 8px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 8px; align-items: center; font-size: 12px; color: #657b83"><span style="font-weight: 700; color: #073642">You</span><span>L13-L16</span><span style="font-size: 11px; font-weight: 700; letter-spacing: .4px; padding: 2px 7px; border-radius: 999px; background: rgba(38,139,210,.14); color: #1f6fa8">QUEUED</span></div>
+<div style="font-size: 15px; line-height: 1.45; color: #073642">Retry loop has no backoff or ctx. A failing gateway gets hammered.</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><button type="button" style="font-family: inherit; font-size: 14px; font-weight: 500; padding: 7px 14px; border-radius: 6px; background: transparent; border: 1px solid #1f6fa8; color: #1f6fa8">Resolve</button><button type="button" style="font-family: inherit; font-size: 14px; font-weight: 500; padding: 7px 14px; border-radius: 6px; background: transparent; border: 1px solid #1f6fa8; color: #1f6fa8">Reply</button><button type="button" style="font-family: inherit; font-size: 14px; font-weight: 500; padding: 7px 14px; border-radius: 6px; background: transparent; border: 1px solid #1f6fa8; color: #1f6fa8">Edit</button></div>
+</div>
+<div style="margin: 0 14px 14px 38px; padding: 12px 14px; background: #fbf3df; border: 1px solid #d0c8ac; border-left: 3px solid #268bd2; border-radius: 8px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; gap: 8px; align-items: center; font-size: 12px; color: #657b83"><span style="font-weight: 700; color: #073642">Agent</span><span>reply</span></div>
+<div style="font-size: 15px; line-height: 1.45; color: #073642">Added exponential backoff and a ctx check before each attempt.</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; padding: 12px 14px; background: #f1ead4; border-top: 1px solid #ddd5bd">
+<span style="font-size: 13px">Goal: capture retries with backoff, tests pass</span>
+<div style="display: flex; gap: 8px"><button type="button" style="font-family: inherit; font-size: 14px; font-weight: 600; padding: 9px 14px; border-radius: 6px; border: 1px solid #d0c8ac; background: #efe7d1; color: #073642">Hand off comments</button><button type="button" style="font-family: inherit; font-size: 14px; font-weight: 600; padding: 9px 14px; border-radius: 6px; border: 1px solid #1f6fa8; background: #1f6fa8; color: #ffffff">Approve</button></div>
+</div>
+</div>
+</div>
+<div id="how" style="display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-wrap: wrap; gap: 24px; font-size: 14px">
+<span style="display: flex; gap: 8px; align-items: center"><span style="width: 12px; height: 12px; border-radius: 50%; background: #268bd2; display: inline-block"></span>The agent works</span>
+<span style="display: flex; gap: 8px; align-items: center"><span style="width: 12px; height: 12px; border-radius: 50%; background: #cb4b16; display: inline-block"></span>You review and decide</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 0 4px">
+<div style="flex: 1 1 120px; display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 3px solid #cb4b16">
+<div style="display: flex; gap: 10px; align-items: center"><span style="width: 14px; height: 14px; border-radius: 50%; background: #cb4b16; display: inline-block"></span><span style="font-size: 19px; font-weight: 700; color: #073642">Prompt</span></div>
+<div style="font-size: 14px; color: #586e75">A sentence or an issue link</div>
+</div>
+<div style="flex: 1 1 120px; display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 3px solid #cb4b16">
+<div style="display: flex; gap: 10px; align-items: center"><span style="width: 14px; height: 14px; border-radius: 50%; background: #cb4b16; display: inline-block"></span><span style="font-size: 19px; font-weight: 700; color: #073642">Goal</span></div>
+<div style="font-size: 14px; color: #586e75">Drafted for you to approve</div>
+</div>
+<div style="flex: 1 1 120px; display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 3px solid #268bd2">
+<div style="display: flex; gap: 10px; align-items: center"><span style="width: 14px; height: 14px; border-radius: 50%; background: #268bd2; display: inline-block"></span><span style="font-size: 19px; font-weight: 700; color: #073642">Build</span></div>
+<div style="font-size: 14px; color: #586e75">The agent works to the goal</div>
+</div>
+<div style="flex: 1 1 120px; display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 3px solid #cb4b16">
+<div style="display: flex; gap: 10px; align-items: center"><span style="width: 14px; height: 14px; border-radius: 50%; background: #cb4b16; display: inline-block"></span><span style="font-size: 19px; font-weight: 700; color: #073642">Review</span></div>
+<div style="font-size: 14px; color: #586e75">Your comments, its fixes</div>
+</div>
+<div style="flex: 1 1 120px; display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 3px solid #cb4b16">
+<div style="display: flex; gap: 10px; align-items: center"><span style="width: 14px; height: 14px; border-radius: 50%; background: #cb4b16; display: inline-block"></span><span style="font-size: 19px; font-weight: 700; color: #073642">Merge</span></div>
+<div style="font-size: 14px; color: #586e75">You approve, it lands</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</body>
+</html>
