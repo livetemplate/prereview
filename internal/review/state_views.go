@@ -318,9 +318,14 @@ func (s PrereviewState) hiddenOnSelected() []Suggestion {
 		return nil
 	}
 	hidden := s.hiddenFingerprints()
+	gone := map[string]bool{}
+	for _, h := range s.Hidden {
+		gone[h.SuggestionID] = h.Gone
+	}
 	var out []Suggestion
 	for _, sg := range s.scopedSuggestions() {
-		if sg.File == s.SelectedFile && isHidden(hidden, sg) {
+		// A gone suggestion is hidden with nothing to show for it (hidden.go).
+		if sg.File == s.SelectedFile && isHidden(hidden, sg) && !gone[sg.ID] {
 			out = append(out, sg)
 		}
 	}

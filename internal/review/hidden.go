@@ -31,6 +31,11 @@ const HiddenSuggestionFileName = "hidden-suggestions.jsonl"
 type HiddenSuggestion struct {
 	SuggestionID string `json:"suggestion_id"`
 	Fingerprint  string `json:"fingerprint"`
+	// Gone: the reviewer rewrote the text the suggestion quotes, in Editing
+	// mode (#304 M3). It is out of view for good, with no marker to bring it
+	// back: it proposes a change to text that is no longer there. Like any
+	// hide, it ends when the agent revises the suggestion.
+	Gone bool `json:"gone,omitempty"`
 }
 
 // HiddenSuggestionPath returns the hidden-set path for a store whose CSV lives at

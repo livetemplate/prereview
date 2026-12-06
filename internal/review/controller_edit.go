@@ -53,6 +53,7 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	if err != nil {
 		return state, fmt.Errorf("edit %s: %w", req.Path, err)
 	}
+	c.noteTouched(req.Path, pre, post, time.Now())
 	state.EditAck = req.Ops[len(req.Ops)-1].Seq
 	state.EditEscArmed = false
 	diff, err := c.loadDiffCached(state.Base, req.Path)
@@ -85,10 +86,49 @@ func (c *PrereviewController) Edit(state PrereviewState, ctx *livetemplate.Conte
 	// Not reloadLiveDiff: an edit changes no version, so the version list stays.
 	c.showDiff(&state, diff)
 	c.relocateSelected(&state)
+	c.dropOutdatedSuggestions(&state, req.Path)
 	if agentItemsMoved {
 		c.restampAgentItems(&state)
 	}
 	return state, nil
+}
+
+// dropOutdatedSuggestions takes out of view each open suggestion on file whose
+// quoted text the reviewer's edit has just changed or removed. Such a
+// suggestion proposes a change to text that is gone, and a new one comes for
+// the new text once it settles. A decided or applied suggestion stays, and so
+// does a clash card, whose two texts the reviewer still has to choose between.
+func (c *PrereviewController) dropOutdatedSuggestions(state *PrereviewState, file string) {
+	if len(state.Suggestions) == 0 || state.CurrentDiff == nil {
+		return
+	}
+	relocateSuggestions(state.Suggestions, file, state.CurrentDiff)
+	decided := map[string]bool{}
+	for _, d := range state.Decisions {
+		decided[d.SuggestionID] = true
+	}
+	already := map[string]HiddenSuggestion{}
+	for _, h := range state.Hidden {
+		already[h.SuggestionID] = h
+	}
+	next, changed := state.Hidden, false
+	for _, sg := range state.Suggestions {
+		if sg.File != file || sg.Origin == suggestionOriginClash || decided[sg.ID] || state.Applied[sg.ID] ||
+			sg.AnchorStatus == anchorOK || sg.AnchorStatus == anchorMoved {
+			continue
+		}
+		gone := NewHidden(sg)
+		gone.Gone = true
+		if already[sg.ID] == gone {
+			continue
+		}
+		// One the reviewer had hidden goes too: its marker would bring back a
+		// suggestion for text that is no longer there.
+		next, changed = upsertHidden(slices.Clone(next), gone), true
+	}
+	if changed {
+		c.commitHidden(state, next)
+	}
 }
 
 // errAgentHasTurn refuses an edit that arrives while the editor is locked.

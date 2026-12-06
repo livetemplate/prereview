@@ -266,3 +266,26 @@ func TestE2E_EditChangeBars(t *testing.T) {
 		t.Fatalf("a new line's gutter has no bar (box-shadow %q)%s", shadow, s.diag())
 	}
 }
+
+// A suggestion quotes the text it wants to change. When the reviewer rewrites
+// that text, the suggestion goes away on its own, with no marker left behind:
+// it proposes a change to text that is gone.
+func TestE2E_EditOutdatedSuggestionGoes(t *testing.T) {
+	s := openEditorAgent(t)
+	submitSuggestions(t, s.binary, s.repo, exactSuggestion)
+	s.run("the suggestion arrives", chromedp.WaitVisible(`.code.editing .sg-closed-line`, chromedp.ByQuery))
+	s.run("rewrite the line it quotes", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
+	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))
+	waitJSTrue(t, s.ctx, `document.querySelectorAll('.code.editing .sg-closed-line, .code.editing .inline-suggestion, .code.editing .sg-hidden-marker').length === 0`,
+		3*time.Second, "the suggestion for the old text is gone, with no card and no marker")
+	hidden, err := os.ReadFile(filepath.Join(s.store, "hidden-suggestions.jsonl"))
+	if err != nil || !strings.Contains(string(hidden), `"gone":true`) {
+		t.Fatalf("the store does not record it as gone (%v): %s%s", err, hidden, s.diag())
+	}
+	// Back in the review it stays out of view too.
+	s.viewAction("toggleEditing")
+	s.run("leave Editing mode", chromedp.WaitNotPresent(`.code.editing`, chromedp.ByQuery), chromedp.Sleep(300*time.Millisecond))
+	if n := countSel(t, s.runningPrereview, `.inline-suggestion, .sg-hidden-marker`); n != 0 {
+		t.Fatalf("the outdated suggestion shows again in the review (%d)%s", n, s.diag())
+	}
+}

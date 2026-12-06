@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -547,6 +548,21 @@ func (h *settleHarness) reviewerEdits() []StreamEvent {
 	return out
 }
 
+// setLines types new text into several lines (1-based) in one batch of ops,
+// so they are touched at the same moment.
+func (h *settleHarness) setLines(state PrereviewState, seq int, texts map[int]string) PrereviewState {
+	h.t.Helper()
+	var ops []map[string]any
+	for n, text := range texts {
+		ops = append(ops, map[string]any{"seq": seq + len(ops), "set": state.EditIDs[n-1], "text": text})
+	}
+	state, err := h.c.Edit(state, editCtx("doc.md", ops...))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return state
+}
+
 // setLine types text into line n (1-based) of the open file.
 func (h *settleHarness) setLine(state PrereviewState, seq, n int, text string) PrereviewState {
 	h.t.Helper()
@@ -565,15 +581,13 @@ func TestStream_ReviewerEditRanges(t *testing.T) {
 		t.Fatalf("the first pause event: %+v, want lines 1 to 12, the hold still on, and no version", ev)
 	}
 
-	state = h.setLine(state, 3, 2, "l2 changed")
-	state = h.setLine(state, 4, 8, "l8 changed")
+	state = h.setLines(state, 3, map[int]string{2: "l2 changed", 8: "l8 changed"})
 	h.waitFor("the pause event of two edits apart", 3*time.Second, func() bool { return len(h.reviewerEdits()) == 2 })
 	if ev := h.reviewerEdits()[1]; !reflect.DeepEqual(ev.Ranges, map[string][][2]int{"doc.md": {{2, 2}, {8, 8}}}) {
 		t.Fatalf("two edits five lines apart: ranges %v, want [2,2] and [8,8], and none of the lines told before", ev.Ranges)
 	}
 
-	state = h.setLine(state, 5, 4, "l4 changed")
-	h.setLine(state, 6, 5, "l5 changed")
+	h.setLines(state, 5, map[int]string{4: "l4 changed", 5: "l5 changed"})
 	h.waitFor("the pause event of two edits that touch", 3*time.Second, func() bool { return len(h.reviewerEdits()) == 3 })
 	if ev := h.reviewerEdits()[2]; !reflect.DeepEqual(ev.Ranges, map[string][][2]int{"doc.md": {{4, 5}}}) {
 		t.Fatalf("two edits on touching lines: ranges %v, want the one range [4,5]", ev.Ranges)
@@ -648,5 +662,44 @@ func TestWatch_ReviewerEditNoVersionAt5s(t *testing.T) {
 	}
 	if len(changed) != 1 {
 		t.Fatalf("files_changed events: %+v, want the pause event alone", changed)
+	}
+}
+
+// A line is told to the agent only once the reviewer has left it alone for the
+// quiet period. A line they are still typing in waits, while a line they
+// finished earlier goes out, and a line is never told half-written.
+func TestStream_ReviewerEditWaitsForLine(t *testing.T) {
+	const quiet = 300 * time.Millisecond
+	h, state := pauseHarness(t, quiet)
+	seeded := len(h.reviewerEdits())
+	// linesTold is every line the events since the seed have named, in order.
+	linesTold := func() []int {
+		var out []int
+		for _, ev := range h.reviewerEdits()[seeded:] {
+			for _, r := range ev.Ranges["doc.md"] {
+				for n := r[0]; n <= r[1]; n++ {
+					out = append(out, n)
+				}
+			}
+		}
+		return out
+	}
+	state = h.setLine(state, 3, 2, "l2 done")
+	// The reviewer keeps typing in line 8 for longer than the quiet period.
+	for i, seq := 0, 4; i < 8; i, seq = i+1, seq+1 {
+		time.Sleep(quiet / 4)
+		state = h.setLine(state, seq, 8, fmt.Sprintf("l8 typing %d", i))
+		if told := linesTold(); slices.Contains(told, 8) {
+			t.Fatalf("line 8 was told while the reviewer was typing in it: lines %v", told)
+		}
+	}
+	if told := linesTold(); !reflect.DeepEqual(told, []int{2}) {
+		t.Fatalf("while line 8 was being typed: lines %v told, want line 2 alone, which was left long ago", told)
+	}
+	// The reviewer stops: line 8 goes out once, with its last text.
+	h.waitFor("line 8, once it is left alone", 3*time.Second, func() bool { return slices.Contains(linesTold(), 8) })
+	time.Sleep(2 * quiet)
+	if told := linesTold(); !reflect.DeepEqual(told, []int{2, 8}) {
+		t.Fatalf("after the reviewer stopped: lines %v told, want 2 and then 8, each once", told)
 	}
 }

@@ -217,10 +217,12 @@ the next run, a finding stays on its line when you add lines above it, and a
 line that you changed shows no finding. A judge's verdict goes out of date on
 your first edit; run the judges again when you want a new one.
 
-With an agent attached, it can suggest edits as you go. Five seconds after you
-stop typing, it gets the lines that you changed. A suggestion arrives as one
-line under its text, **Agent suggests · Show**, so it does not push the text
-you are reading. **Show** opens the card.
+With an agent attached, it can suggest edits as you go. It gets a line that
+you changed once you have left that line alone for 8 seconds, so it does not
+suggest on half a sentence. A suggestion arrives as one line under its text,
+**Agent suggests · Show**, so it does not push the text you are reading.
+**Show** opens the card. When you rewrite text that a suggestion quotes, the
+suggestion goes away by itself.
 
 **Suggestions on** in the editing toolbar turns the asking off, for you in every
 review. The agent then still learns which lines changed, and sends no

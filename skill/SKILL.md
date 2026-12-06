@@ -189,15 +189,18 @@ Track this as a checklist; run it until you see the `end` event.
      `ranges` (the lines they changed, per file), and then the snapshot. Read those
      ranges before you act on any comment: their text may already answer a comment,
      or go against what you planned. Say which in your reply.
-   - **When the reviewer pauses, they may ask for suggestions.** A
+   - **While the reviewer writes, they may ask for suggestions.** A
      `reviewer_edit` event with no `hold_ended` arrives while they still write.
-     Its `ranges` are the lines they changed since the last such event. With
-     `suggest:true`, they want suggestions for those lines:
+     Its `ranges` are lines they changed and have then left alone for a few
+     seconds, so each holds a finished thought. With `suggest:true`, they want
+     suggestions for those lines:
      1. Read each range and the five lines around it.
      2. Send at most three suggestions per event, with `prereview suggest`.
      3. Send none when the text is good.
      4. Do not edit the file: the reviewer is writing in it.
-     5. Skip a range that already holds an open suggestion of yours.
+     5. Skip a range that already holds an open suggestion of yours whose
+        `original` is still the text of its lines. One whose text the reviewer
+        has rewritten is gone from their view; suggest for the new text.
 
      Without `suggest`, only re-read those lines: your copy of them is stale.
      The event that ends the hold (`hold_ended:true`) lists the files again. Its

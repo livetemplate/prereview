@@ -240,11 +240,13 @@ Four event types:
   a save from their own editor while your `watch` blocks. Both carry `ranges`,
   the changed lines per file as `[from, to]` pairs in the file as it is now.
   - `reviewer_edit`, with no `hold_ended`: the reviewer paused and still has
-    the turn. `ranges` are the lines changed since the last such event. With
+    the turn. `ranges` are lines they changed and then left alone for a few
+    seconds; a line they are still typing in comes in a later event. With
     `suggest:true` they want suggestions for those lines. Read each range and
     five lines around it. Send at most three with `prereview suggest`, and
     none when the text is good. Skip a range that holds an open suggestion of
-    yours, and do not edit the file. `suggest` is absent when the reviewer
+    yours whose `original` is still there, and do not edit the file. A
+    suggestion whose text the reviewer rewrote is taken out of their view. `suggest` is absent when the reviewer
     turned "Suggest as I write" off or paused the queue; the ranges still say
     what is stale. The event records no version.
   - `reviewer_edit`, with `hold_ended:true`: the reviewer wrote and has now
