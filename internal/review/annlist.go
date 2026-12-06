@@ -52,7 +52,7 @@ func (s PrereviewState) annotations() []annEntry {
 			Surface: it.File, Settled: it.Answered, quiz: it,
 		})
 	}
-	sets := s.scopedQuestionSets()
+	sets := s.shownQuestionSets()
 	for i := range sets {
 		set := &sets[i]
 		out = append(out, annEntry{

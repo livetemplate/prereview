@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,13 @@ const (
 	EvidenceComment    = "comment"
 	EvidenceSuggestion = "suggestion"
 	EvidenceReply      = "reply"
+	// EvidenceEdit is a rewrite the reviewer made in Editing mode (#304 M4): an
+	// EditRecord, with its text before and after.
+	EvidenceEdit = "edit"
+	// EvidenceAnswer is the reviewer's answer to a question the learner asked
+	// about an edit: why they made it, as the option they picked or the reason
+	// they typed. One edit and its answer are enough for a lesson.
+	EvidenceAnswer = "answer"
 )
 
 // Evidence is one real record a learning cites — a comment, a suggestion or a
@@ -30,6 +38,9 @@ type Evidence struct {
 	Line  int    `json:"line,omitempty"`
 	Quote string `json:"quote,omitempty"` // the signal's text, for the card
 	At    string `json:"at,omitempty"`    // when it was made (RFC 3339)
+	// Before and After are an edit's text on each side, for the diff on its card.
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
 }
 
 // Store layout: the review store's directory and sidecar names. The library
@@ -43,6 +54,8 @@ const (
 	AgentRepliesFile    = "agent-replies.jsonl"
 	ReviewerRepliesFile = "reviewer-replies.jsonl"
 	QuizFile            = "quiz.jsonl"
+	QuestionsFile       = "questions.jsonl"
+	QuestionAnswersFile = "question-answers.jsonl"
 	VersionsDirName     = "versions"
 	TimelineFileName    = "timeline.jsonl"
 	// TargetsDir is where a directory's per-target (single-file review) stores
@@ -125,7 +138,108 @@ func Resolve(ref string) (Evidence, error) {
 	if _, _, ok := r.question(id); ok {
 		return refuse("that's the agent's quiz question, not a reviewer signal; cite the reviewer's reply on it")
 	}
-	return refuse("no comment, suggestion or reply with that id in " + abs)
+	if set, ok := r.learnerQuestion(id); ok {
+		reason, ok := r.learnerAnswer(set)
+		if !ok {
+			return refuse("the reviewer has not answered that question yet")
+		}
+		ev := Evidence{Store: abs, ID: id, Kind: EvidenceAnswer, File: set.File, Line: set.FromLine, Quote: reason, At: set.CreatedAt}
+		if rec, ok := EditRecordByID(abs, set.Edit); ok {
+			if rec.NoRule {
+				return refuse("the reviewer answered that the edit was a one-time fix, so it is evidence of no rule")
+			}
+			ev.Before, ev.After = rec.Before, rec.After
+		}
+		return ev, nil
+	}
+	// A record holds only lines the reviewer alone changed: the server writes
+	// none for a block the agent or another writer had a hand in.
+	if rec, ok := EditRecordByID(abs, id); ok {
+		if rec.NoRule {
+			return refuse("the reviewer said that edit was a one-time fix, so it is evidence of no rule")
+		}
+		return Evidence{Store: abs, ID: id, Kind: EvidenceEdit, File: rec.File, Line: rec.Line,
+			Quote: editQuote(rec), At: rec.At, Before: rec.Before, After: rec.After}, nil
+	}
+	return refuse("no comment, suggestion, reply, edit or answer with that id in " + abs)
+}
+
+// LearnerQuestion is the part of a question set the library reads: a set the
+// learner asked about an edit (its Edit names the record), and its one step.
+// The review package owns the full shape (QuestionSet).
+type LearnerQuestion struct {
+	ID        string `json:"id"`
+	Edit      string `json:"edit"`
+	Job       string `json:"job"`
+	File      string `json:"file"`
+	FromLine  int    `json:"from_line"`
+	CreatedAt string `json:"created_at"`
+	Steps     []struct {
+		ID      string `json:"id"`
+		Options []struct {
+			Label string `json:"label"`
+		} `json:"options"`
+	} `json:"steps"`
+}
+
+// OneTimeFix is the last option of every question the learner asks: the edit
+// was a fix of one place, and no rule follows from it.
+const OneTimeFix = "A one-time fix, no rule"
+
+// LearnerQuestions is the questions the learner asked in a store, oldest first
+// (last write per id).
+func LearnerQuestions(store string) []LearnerQuestion {
+	all := foldByID(filepath.Join(store, QuestionsFile), func(q LearnerQuestion) string { return q.ID },
+		func(_, next LearnerQuestion) LearnerQuestion { return next })
+	// The file holds the agent's question sets too: those have no edit.
+	return slices.DeleteFunc(all, func(q LearnerQuestion) bool { return q.Edit == "" })
+}
+
+func (r storeReader) learnerQuestion(id string) (LearnerQuestion, bool) {
+	for _, q := range LearnerQuestions(r.dir) {
+		if q.ID == id {
+			return q, true
+		}
+	}
+	return LearnerQuestion{}, false
+}
+
+// learnerAnswer is the reviewer's reason for the edit q asks about: the label
+// of the option they picked, or the text they typed. ok is false while there
+// is no answer.
+func (r storeReader) learnerAnswer(q LearnerQuestion) (string, bool) {
+	if len(q.Steps) == 0 {
+		return "", false
+	}
+	reason, ok := "", false
+	eachLine(filepath.Join(r.dir, QuestionAnswersFile), func(b []byte) {
+		var a struct {
+			SetID  string `json:"set_id"`
+			StepID string `json:"step_id"`
+			Picked []int  `json:"picked"`
+			Other  string `json:"other"`
+		}
+		if json.Unmarshal(b, &a) != nil || a.SetID != q.ID || a.StepID != q.Steps[0].ID {
+			return
+		}
+		switch {
+		case a.Other != "":
+			reason, ok = a.Other, true
+		case len(a.Picked) > 0 && a.Picked[0] >= 0 && a.Picked[0] < len(q.Steps[0].Options):
+			reason, ok = q.Steps[0].Options[a.Picked[0]].Label, true
+		default:
+			reason, ok = "", false
+		}
+	})
+	return reason, ok
+}
+
+// editQuote is an edit as one line of text, for a place that shows no diff.
+func editQuote(r EditRecord) string {
+	if r.After == "" {
+		return "deleted: " + r.Before
+	}
+	return r.Before + " → " + r.After
 }
 
 // QuizThreadID is a question's identity for THREADS. Question ids are only unique

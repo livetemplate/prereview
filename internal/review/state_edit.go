@@ -31,6 +31,9 @@ type EditLine struct {
 	Composer bool
 	// Row is the key of the per-row maps, as in the diff view ("<n>-new").
 	Row string
+	// Questions are the question cards that end on the line: the agent's, and
+	// the learner's about an edit.
+	Questions []EditQuestion
 	// Change is the row's classes for its change against the base: "",
 	// " chg-add" or " chg-mod", then " chg-del-above" and " chg-del-below" for
 	// deleted lines next to it. One string, so a row whose change is the same
@@ -52,6 +55,7 @@ func (s PrereviewState) EditLines() []EditLine {
 	// The selected check's findings: their marks in the text and their cards.
 	marks, findings := s.findingMarksByLine(), s.FindingsByRow()
 	hiddenAt := s.HiddenSuggestionLines() // the marker that brings hidden suggestions back
+	questions := s.editQuestions()
 	// The comment box opens under the last selected line, as in the diff view.
 	composerAt := 0
 	if s.SelectionSide != "old" && (s.CommentMode == "" || s.CommentMode == commentKindText) {
@@ -72,7 +76,7 @@ func (s PrereviewState) EditLines() []EditLine {
 			}
 		}
 		row := rowKeysFor(n, "new")[0]
-		return len(findings[row]) > 0 || hiddenAt[row] != nil
+		return len(findings[row]) > 0 || hiddenAt[row] != nil || len(questions[n]) > 0
 	}
 	out := make([]EditLine, len(s.EditIDs))
 	for _, line := range s.CurrentDiff.Lines {
@@ -87,7 +91,7 @@ func (s PrereviewState) EditLines() []EditLine {
 			out[i].HTML = template.HTML(template.HTMLEscapeString(s.EditTexts[i]))
 		}
 		out[i].ID, out[i].Num, out[i].HasCards, out[i].Composer = id, i+1, hasCards(i+1), i+1 == composerAt
-		out[i].Row = rowKeysFor(i+1, "new")[0]
+		out[i].Row, out[i].Questions = rowKeysFor(i+1, "new")[0], questions[i+1]
 		if len(s.EditChanges) == len(out) {
 			out[i].Change = s.EditChanges[i]
 		}
@@ -238,26 +242,79 @@ func (s PrereviewState) editOffByKind() string {
 	return ""
 }
 
-// closeNewSuggestions marks as closed each suggestion that is not in before,
-// while the file is open in Editing mode. A clash card stays open: the
-// reviewer has to choose between two texts for a line they are in.
-func (s *PrereviewState) closeNewSuggestions(before map[string]bool) {
-	if !s.ShowEdit() {
+// closeInEdit marks cards as closed, by key, while the file is open in Editing
+// mode: a card that arrives while the reviewer writes shows as one line, so it
+// does not push the text under the caret. The map is made anew: the state is
+// a value, and one tab's map must not be another's.
+func (s *PrereviewState) closeInEdit(keys []string) {
+	if !s.ShowEdit() || len(keys) == 0 {
 		return
 	}
-	for _, sg := range s.Suggestions {
-		if before[sg.ID] || sg.Origin == suggestionOriginClash || s.EditClosed[sg.ID] {
-			continue
-		}
-		// A new map each time: the state is a value, and a tab's map must not
-		// be another's.
-		closed := maps.Clone(s.EditClosed)
-		if closed == nil {
-			closed = map[string]bool{}
-		}
-		closed[sg.ID] = true
-		s.EditClosed = closed
+	closed := maps.Clone(s.EditClosed)
+	if closed == nil {
+		closed = map[string]bool{}
 	}
+	for _, k := range keys {
+		closed[k] = true
+	}
+	s.EditClosed = closed
+}
+
+// closeNewSuggestions closes each suggestion that is not in before. A clash
+// card stays open: the reviewer has to choose between two texts for a line
+// they are in.
+func (s *PrereviewState) closeNewSuggestions(before map[string]bool) {
+	var keys []string
+	for _, sg := range s.Suggestions {
+		if !before[sg.ID] && sg.Origin != suggestionOriginClash {
+			keys = append(keys, sg.ID)
+		}
+	}
+	s.closeInEdit(keys)
+}
+
+// closedQuestionKey is a question set's key in EditClosed, apart from a
+// suggestion's id: the key its nav anchor has.
+func closedQuestionKey(setID string) string { return navAnchorPrefix[navQuestion] + setID }
+
+// closeNewQuestions closes each question set that is not in before.
+func (s *PrereviewState) closeNewQuestions(before map[string]bool) {
+	var keys []string
+	for _, set := range s.QuestionSets {
+		if !before[set.ID] {
+			keys = append(keys, closedQuestionKey(set.ID))
+		}
+	}
+	s.closeInEdit(keys)
+}
+
+// editQuestions is the open file's question cards for the edit view, by the
+// line they end on, each with whether it is closed.
+func (s PrereviewState) editQuestions() map[int][]EditQuestion {
+	byLine := s.QuestionsByEndLine()
+	if len(byLine) == 0 {
+		return nil
+	}
+	out := make(map[int][]EditQuestion, len(byLine))
+	for line, cards := range byLine {
+		for _, c := range cards {
+			if c.Side == "old" {
+				continue
+			}
+			key := closedQuestionKey(c.ID)
+			out[line] = append(out[line], EditQuestion{QuestionCard: c, Closed: s.EditClosed[key], ClosedKey: key})
+		}
+	}
+	return out
+}
+
+// EditQuestion is a question card in the edit view.
+type EditQuestion struct {
+	QuestionCard
+	// Closed: the card arrived while the reviewer writes and has not been
+	// opened. ClosedKey is what its Show button sends.
+	Closed    bool
+	ClosedKey string
 }
 
 // EditClosedSet gives the edit view EditClosed. A method, because the field

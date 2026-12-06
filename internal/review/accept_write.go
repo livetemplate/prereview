@@ -103,7 +103,7 @@ func (c *PrereviewController) swapLines(swaps []lineSwap) error {
 		if len(ops) == 0 {
 			continue
 		}
-		if _, err := buf.Apply(ops); err != nil {
+		if _, err := buf.ApplyBy(ops, byAccept); err != nil {
 			return err
 		}
 		if err := c.writeBufferLocked(full, buf); err != nil {

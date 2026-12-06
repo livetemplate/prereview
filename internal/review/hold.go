@@ -204,6 +204,15 @@ func (c *PrereviewController) noteOutsideEdit(prev, cur map[string]string, attac
 	if lines > outsideEditMaxLines || !c.holdFor(bases, now) {
 		return false
 	}
+	// The buffer of each file learns whose text this state is (diskWriterLocked).
+	c.editMu.Lock()
+	if c.reviewerSaves == nil {
+		c.reviewerSaves = map[string]string{}
+	}
+	for _, full := range changed {
+		c.reviewerSaves[full] = cur[full]
+	}
+	c.editMu.Unlock()
 	c.outsideSeq.Add(1)
 	return true
 }

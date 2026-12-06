@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/prereview/internal/library"
 )
 
 // Agent questions: the agent asks the reviewer to pick a direction, or to fill
@@ -23,8 +24,8 @@ import (
 //   - .prereview/question-answers.jsonl is SERVER-owned: the reviewer's picks,
 //     rewritten atomically.
 const (
-	QuestionsFileName       = "questions.jsonl"
-	QuestionAnswersFileName = "question-answers.jsonl"
+	QuestionsFileName       = library.QuestionsFile
+	QuestionAnswersFileName = library.QuestionAnswersFile
 	// QuestionStatusFileName is the reviewer's resolve and hide per set,
 	// server-owned like the answers.
 	QuestionStatusFileName = "question-status.jsonl"
@@ -65,7 +66,17 @@ type QuestionSet struct {
 	AnchorStatus string `json:"-"`
 	// anchorLost: the item's text is gone from its file (agentanchor.go).
 	anchorLost bool
+
+	// Edit and Job are set on a question the background learner asked about one
+	// of the reviewer's rewrites (#304 M4, learnerask.go): the edit record's id
+	// and the learning job. Such a set is the learner's, not the agent's: its
+	// answer is evidence for a lesson and never reaches the agent's snapshot.
+	Edit string `json:"edit,omitempty"`
+	Job  string `json:"job,omitempty"`
 }
+
+// FromLearner reports that the background learner asked the set, about an edit.
+func (s QuestionSet) FromLearner() bool { return s.Edit != "" }
 
 // QuestionStep is one question of a set.
 type QuestionStep struct {

@@ -54,6 +54,19 @@
 <form method="POST" class="sg-hidden-marker sg-closed-line" data-key="sgc-{{.ID}}"><input type="hidden" name="id" value="{{.ID}}"><span class="sg-hidden-label">{{template "iconSuggestion"}} Agent suggests</span> <button type="submit" name="openSuggestion" class="sg-hide-btn">Show</button></form>
 {{- end}}
 
+{{/* Text the reviewer rewrote, before and after: on a question the learner asks
+     about the edit, and in a learning's evidence list. The colours are the
+     suggestion card's. */}}
+{{define "rewriteDiff" -}}
+<div class="sg-diff rewrite-diff{{if not .After}} is-deletion{{end}}"><pre class="sg-old">{{- .Before -}}</pre>{{if .After}}<pre class="sg-new">{{- .After -}}</pre>{{else}}<p class="sg-del-note">you deleted this</p>{{end}}</div>
+{{- end}}
+
+{{/* A question that arrived while the reviewer writes: one line, like a closed
+     suggestion. From the learner it is about an edit of the reviewer's. */}}
+{{define "questionClosed" -}}
+<form method="POST" class="sg-hidden-marker sg-closed-line question-closed-line" data-key="qsc-{{.ID}}"><input type="hidden" name="id" value="{{.ClosedKey}}"><span class="sg-hidden-label">{{template "iconQuiz"}} {{if .FromLearner}}Why did you change this?{{else}}Agent asks{{end}}</span> <button type="submit" name="openSuggestion" class="sg-hide-btn">Show</button></form>
+{{- end}}
+
 {{/* The comment composer — one block shared by every mode. Branches on $.CommentMode
      (region / file / area / else = line-or-block selection) for the container class,
      heading, and textarea placeholder; the tail (draft form + cancel form + Cancel/Save)
@@ -713,7 +726,7 @@
   {{- /* label · step count · line span · status badges, Hide at the right: the
          suggestion card's header, since the agent wrote this card too. In a
          thread it is the agent's reply, so it takes a reply's header instead. */ -}}
-  <header{{if eq $.ScrollToItemKey (printf "qs:%s" .ID)}} lvt-fx:scroll="into-view"{{end}}>{{if eq $.NavAnchor (printf "qs:%s" .ID)}}<span class="nav-anchor" data-key="nav-{{$.NavSteps}}" lvt-fx:scroll="into-view" aria-hidden="true"></span>{{end}}{{if .InThread}}<span class="thread-author">agent</span>{{if .When}} · <small class="thread-when">{{.When}}</small>{{end}}{{else}}<span class="sg-label">{{template "iconQuiz"}} question</span>{{end}}
+  <header{{if eq $.ScrollToItemKey (printf "qs:%s" .ID)}} lvt-fx:scroll="into-view"{{end}}>{{if eq $.NavAnchor (printf "qs:%s" .ID)}}<span class="nav-anchor" data-key="nav-{{$.NavSteps}}" lvt-fx:scroll="into-view" aria-hidden="true"></span>{{end}}{{if .InThread}}<span class="thread-author">agent</span>{{if .When}} · <small class="thread-when">{{.When}}</small>{{end}}{{else}}<span class="sg-label">{{template "iconQuiz"}} {{if .FromLearner}}about your edit{{else}}question{{end}}</span>{{end}}
     {{- if gt .StepCount 1}} <small class="sg-group-tag">{{.StepCount}} questions</small>{{end}}{{if not .InThread}} · <small>{{.AnchorLabel}}</small>{{end}}
     {{- if .Resolved}} · <small class="resolved-badge">resolved</small>{{end}}
     {{- if .Replaced}} · <small class="resolved-badge">replaced</small>{{end}}
@@ -722,6 +735,9 @@
     {{- if and .Ungrounded (not .InThread)}} · <small class="quiz-ungrounded" title="This question cites {{.AnchorLabel}}, which is not in this diff">⚠ not in this diff</small>{{end}}
     {{- if not .InThread}}<span class="sg-hide-actions"><form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="hideQuestion" class="sg-hide-btn" title="Hide this question from view">Hide</button></form></span>{{end}}
   </header>
+  {{- /* a question from the learner shows the rewrite it asks about, as a
+         suggestion shows its before and after */ -}}
+  {{- with .Rewrite}}{{template "rewriteDiff" .}}{{end}}
   {{- /* a replaced card keeps its question but drops the options: a newer
          set in the thread took its place */ -}}
   {{- if or .Sent .Resolved .Replaced}}

@@ -131,6 +131,24 @@ func (c *PrereviewController) dropOutdatedSuggestions(state *PrereviewState, fil
 	}
 }
 
+// diskWriterLocked names who wrote the state fp of full that is now on disk
+// and that the buffer did not write itself. It is the reviewer only when the
+// watcher has taken that very state for the reviewer's save from their own
+// editor (noteOutsideEdit, with its limits on size). The buffer reads the file
+// when a tab next needs it, which can be after the agent's turn has ended: a
+// guess from who has the turn at that moment could take the agent's text for
+// the reviewer's, and record it as a rewrite of theirs. While the agent has
+// the turn it is the agent. Otherwise nobody can say.
+func (c *PrereviewController) diskWriterLocked(full, fp string) string {
+	if c.reviewerSaves[full] == fp && fp != "" {
+		return byReviewer
+	}
+	if c.agentHasTurn() {
+		return byAgent
+	}
+	return byOther
+}
+
 // errAgentHasTurn refuses an edit that arrives while the editor is locked.
 var errAgentHasTurn = errors.New("the agent is working; the editor is locked until it is done")
 
@@ -146,14 +164,17 @@ func (c *PrereviewController) setEditing(state *PrereviewState, on bool) {
 	state.Editing, state.EditEscArmed = on, false
 	state.EditClosed = nil // Reviewing mode shows every card open
 	if !on {
-		c.endHold() // Done gives the turn back at once
+		c.endHold()          // Done gives the turn back at once
+		c.closeEditWindows() // and the rewrites of this sitting are recorded
+		c.learnFromSitting() // while the reviewer still knows why they made them
 	}
 	c.applyTurn(state)
 	c.syncEditing(state)
 	c.keepPlace(state)
 }
 
-// OpenSuggestion opens a suggestion that arrived closed in Editing mode.
+// OpenSuggestion opens a card that arrived closed in Editing mode: a
+// suggestion, by its id, or a question set, by closedQuestionKey.
 func (c *PrereviewController) OpenSuggestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	id := ctx.GetString("id")
 	closed := maps.Clone(state.EditClosed)
@@ -465,7 +486,7 @@ func (c *PrereviewController) bufferLocked(full string) (*FileBuffer, error) {
 	}
 	switch {
 	case buf != nil && buf.Hash() == hashBytes(data):
-	case buf != nil && buf.Sync(full, data) == nil:
+	case buf != nil && buf.SyncBy(full, data, c.diskWriterLocked(full, fp)) == nil:
 		// Another writer changed the file: its lines are in, and every line that
 		// is still there kept its id.
 	default:

@@ -72,7 +72,14 @@ type LearnShortcut struct {
 // LearnEvidence is one cited record on a card.
 type LearnEvidence struct {
 	Where, Quote string
+	// Rewrite is the reviewer's edit, or the edit their answer gives the reason
+	// for; nil for every other kind of evidence.
+	Rewrite *Rewrite
 }
+
+// Rewrite is text the reviewer changed, on each side, for the rewriteDiff
+// partial. An empty After means they deleted it.
+type Rewrite struct{ Before, After string }
 
 // libraryTab is the open Library tab, defaulting to Learnings.
 func (s PrereviewState) libraryTab() string {
@@ -189,7 +196,14 @@ func (s PrereviewState) learnCard(l library.Learning, byID map[string]library.Le
 		c.Shortcut = &LearnShortcut{Label: l.ShortcutLabel, Body: l.ShortcutBody, File: shortcutScope(l.ShortcutScope) == ScopeFile}
 	}
 	for _, e := range l.Evidence {
-		c.Evidence = append(c.Evidence, LearnEvidence{Where: s.evidenceWhere(e), Quote: e.Quote})
+		ev := LearnEvidence{Where: s.evidenceWhere(e), Quote: e.Quote}
+		if e.Before != "" {
+			ev.Rewrite = &Rewrite{Before: e.Before, After: e.After}
+		}
+		if e.Kind == library.EvidenceEdit {
+			ev.Quote = "" // the two sides say it; the quote is the same text on one line
+		}
+		c.Evidence = append(c.Evidence, ev)
 	}
 	return c
 }
@@ -207,6 +221,10 @@ func (s PrereviewState) evidenceWhere(e library.Evidence) string {
 		}
 	case library.EvidenceSuggestion:
 		w = "suggestion decision" // the quote says accepted or rejected
+	case library.EvidenceEdit:
+		w = "your edit"
+	case library.EvidenceAnswer:
+		w = "your reason for an edit"
 	}
 	if e.File != "" {
 		w += " · " + e.File

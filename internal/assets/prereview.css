@@ -2635,22 +2635,24 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
 .inline-suggestion .sg-label svg,
 .question-card .sg-label svg { flex: none; }
 .inline-suggestion .sg-note { margin-bottom: 0.45rem; }
-.inline-suggestion .sg-diff {
+/* The before and after of a change: on a suggestion, on a question the learner
+   asks about an edit, and on an edit in a learning's evidence list. */
+:is(.inline-suggestion, .question-card, .lc-evidence) .sg-diff {
   display: flex; flex-direction: column; gap: 2px;
   border-radius: var(--radius-sm); overflow: hidden;
 }
-.inline-suggestion .sg-diff pre {
+:is(.inline-suggestion, .question-card, .lc-evidence) .sg-diff pre {
   margin: 0; padding: 0.25rem 0.5rem;
   font-family: var(--jbm); font-size: 0.78rem; line-height: 1.45;
   white-space: pre-wrap; word-break: break-word;
 }
-.inline-suggestion .sg-old { background: var(--pr-del-bg); color: var(--pr-del); }
-.inline-suggestion .sg-new { background: var(--pr-add-bg); color: var(--pr-add); }
+:is(.inline-suggestion, .question-card, .lc-evidence) .sg-old { background: var(--pr-del-bg); color: var(--pr-del); }
+:is(.inline-suggestion, .question-card, .lc-evidence) .sg-new { background: var(--pr-add-bg); color: var(--pr-add); }
 /* Pure deletion — no after-pane at all. The before-pane carries the whole
    proposal, so it gets a strike to say "this goes away" rather than "this is
    replaced by nothing", and the caption stands in for the missing green box. */
-.inline-suggestion .sg-diff.is-deletion .sg-old { text-decoration: line-through; text-decoration-thickness: 1px; }
-.inline-suggestion .sg-del-note {
+:is(.inline-suggestion, .question-card, .lc-evidence) .sg-diff.is-deletion .sg-old { text-decoration: line-through; text-decoration-thickness: 1px; }
+:is(.inline-suggestion, .question-card, .lc-evidence) .sg-del-note {
   margin: 0; padding: 0.25rem 0.5rem;
   font-size: 0.74rem; font-weight: 600; letter-spacing: 0.01em;
   background: var(--pr-del-bg); color: var(--pr-del);
@@ -4090,6 +4092,9 @@ button.lib-tab .ck-pill { margin-left: 0.3rem; }
 .lib-card summary { font-size: 0.78rem; color: var(--text-muted); cursor: pointer; }
 .lc-evidence { margin: 0.3rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; }
 .lc-evidence li { margin: 0; padding: 0.3rem 0.5rem; border-radius: var(--radius-sm); background: var(--surface-muted); font-size: 0.78rem; overflow-wrap: anywhere; }
+/* An edit as evidence: its text before and after, as a suggestion shows them. */
+.lc-evidence .rewrite-diff { margin-top: 0.3rem; }
+.question-card .rewrite-diff { margin: 0.35rem 0; }
 .lc-evidence .ev-where { color: var(--text-faint); font-size: 0.72rem; }
 .lc-evidence q { color: var(--text); }
 .lc-conflict {
@@ -4662,6 +4667,13 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   }
   /* Room for the last lines of the file above the toolbar. */
   .code.editing { padding-bottom: 4.5rem; }
+  /* The page's footer goes while the editor is open. The toolbar is fixed to
+     the bottom of the screen, but it lives inside the file's scroll area, and
+     iOS clips a fixed element to the scroll area it is in. With a short file
+     and the keyboard open, the toolbar landed on the footer, outside that
+     area, and only its top edge showed. With no footer the scroll area
+     reaches the bottom of the page. */
+  .theme-root:has(.code.editing) .app-footer { display: none; }
   /* The comment box scrolls to rest above the toolbar (revealComposer). With
      the keyboard open the bars at the top are hidden, so it needs little room
      there. */

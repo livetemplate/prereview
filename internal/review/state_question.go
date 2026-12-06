@@ -21,6 +21,9 @@ type QuestionCard struct {
 	OtherOpen bool
 	// Complete: every question is answered, so Submit can send the set.
 	Complete bool
+	// Rewrite is the reviewer's rewrite that a learner's question asks about,
+	// shown above its options; nil on the agent's cards.
+	Rewrite *Rewrite
 	// Sent: the reviewer sent the answers; Done: the agent marked the set done.
 	// QueueState is the set's queue row state (queued, done), "" before Submit.
 	Sent       bool
@@ -136,6 +139,9 @@ func (s PrereviewState) questionCard(set QuestionSet, threads map[string][]Threa
 		InThread: s.inThread(set), Replaced: s.questionReplaced(set)}
 	if s.ReplyingID == set.ID {
 		c.ReplyingID, c.ReplyDraft = set.ID, s.ReplyDraft
+	}
+	if rec, ok := s.EditRecords[set.Edit]; ok {
+		c.Rewrite = &Rewrite{Before: rec.Before, After: rec.After}
 	}
 	if !c.Sent {
 		c.StepIndex = s.questionStepAt(set)
@@ -343,7 +349,7 @@ func (s PrereviewState) questionCardsWhere(keep func(QuestionSet) bool) []Questi
 		threads  map[string][]ThreadEntry
 		awaiting map[string]bool
 	)
-	for _, set := range s.scopedQuestionSets() {
+	for _, set := range s.shownQuestionSets() {
 		if !keep(set) {
 			continue
 		}

@@ -353,10 +353,16 @@ type PrereviewState struct {
 	// EditChanges is each editor line's change against the base, as its row's
 	// CSS classes, beside EditIDs; nil when it is not known (edit_changes.go).
 	EditChanges []string `json:"-"`
-	// EditClosed lists the suggestions that arrived while this tab was in
-	// Editing mode and that the reviewer has not opened (#304 M3). Each shows as
-	// one line, so a card does not push the text being written. Leaving
-	// Editing mode empties it.
+	// EditRecords is the store's records of the reviewer's rewrites, by id,
+	// loaded while a question from the learner cites one (learnerask.go).
+	EditRecords map[string]library.EditRecord `json:"-"`
+	// editRecordsSeen is the fingerprint of the records file EditRecords was
+	// read from.
+	editRecordsSeen string
+	// EditClosed holds the cards that arrived while this tab was in Editing mode
+	// and that the reviewer has not opened: a suggestion by its id, a question
+	// set by closedQuestionKey (#304 M3, M4). Each shows as one line, so a card
+	// does not push the text being written. Leaving Editing mode empties it.
 	EditClosed map[string]bool `json:"-"`
 	// editOpened is the suggestion Show last opened in the edit view, and when.
 	// The open card's Hide button lands where Show was, so a second tap on the
@@ -367,6 +373,9 @@ type PrereviewState struct {
 	// SuggestOff mirrors the "Suggest as I write" preference (ui-prefs), stored
 	// as off so that on is the zero value.
 	SuggestOff bool `json:"suggest_off"`
+	// LearnEditsOff mirrors the "Learn from my edits" preference (ui-prefs),
+	// stored as off so that on is the zero value.
+	LearnEditsOff bool `json:"learn_edits_off"`
 	// EditWrites counts the writes prereview made into the open file for an
 	// accepted or reverted suggestion. The editor drops its undo steps when it
 	// changes: undo must not take back such a write (Revert on the card does).
@@ -896,7 +905,7 @@ func (s PrereviewState) ResolvedCount() int {
 		}
 	}
 	// Resolved question sets follow the same toggle (questionCards).
-	for _, set := range s.scopedQuestionSets() {
+	for _, set := range s.shownQuestionSets() {
 		if s.QuestionStatus[set.ID].Resolved {
 			n++
 		}

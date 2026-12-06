@@ -2,6 +2,7 @@ package review
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/livetemplate/prereview/gitdiff"
@@ -28,8 +29,15 @@ func TestLineChanges(t *testing.T) {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
-	// A diff that is not of this file (another length) gives no bars, not wrong ones.
-	if got := lineChanges(diff("a\n", "a\nb\n"), 5); got != nil {
-		t.Errorf("a diff of a 2-line file for 5 lines: %v, want nil", got)
+	// A change far from the top of a long file: the diff holds that line and
+	// three around it, and the lines it leaves out are unchanged.
+	long := strings.Repeat("same\n", 40)
+	got := lineChanges(diff(long+"old\n"+long, long+"new\n"+long), 81)
+	if len(got) != 81 || got[40] != " chg-mod" || got[0] != "" || got[80] != "" {
+		t.Errorf("a change at line 41 of 81: %d classes, line 41 %q", len(got), got[min(40, len(got)-1)])
+	}
+	// A diff of a longer file than the editor holds gives no bars, not wrong ones.
+	if got := lineChanges(diff("a\n", "a\nb\nc\n"), 2); got != nil {
+		t.Errorf("a diff of a 3-line file for 2 lines: %v, want nil", got)
 	}
 }
