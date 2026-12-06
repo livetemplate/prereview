@@ -19,7 +19,7 @@ import (
 
 // Library versions (checks M3): every edit to a rule file in your checks folder
 // is checkpointed into the library's own store — <library>/.prereview, the same
-// store `prereview <library>` (Review in prereview) uses — so the Checks tab shows
+// store `prereview <library>` (Edit library) uses — so the Checks tab shows
 // a rule's history with diffs and Restore, and the library review shows the same
 // timeline. Every running server watches the folder and checkpoints into it; the
 // store's cross-process lock and SHA dedupe make that one version per edit.

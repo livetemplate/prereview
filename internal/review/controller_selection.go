@@ -441,6 +441,11 @@ func (c *PrereviewController) moveCursor(state PrereviewState, delta int) Prerev
 func (c *PrereviewController) SetURLHash(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
 	hash := ctx.GetString("hash")
 	parsed := gitdiff.ParseHash(hash)
+	if parsed.Path == "" && parsed.Edit {
+		// ":edit" (#304, Edit library): the file this page opened by itself.
+		c.editFromLink(&state)
+		return state, nil
+	}
 	if parsed.Path == "" {
 		// No path → nothing to do. The directive fires this on the
 		// initial-load case too, so empty hashes are normal.
@@ -499,10 +504,18 @@ func (c *PrereviewController) SetURLHash(state PrereviewState, ctx *livetemplate
 
 	c.relocateSelected(&state)
 	// "path:edit" (#304): a link from the Library opens the file ready to type in.
-	if parsed.Edit && !state.Editing && state.SelectedFile == parsed.Path && state.editOffByKind() == "" && !state.AgentWorks {
-		c.setEditing(&state, true)
+	if parsed.Edit && state.SelectedFile == parsed.Path {
+		c.editFromLink(&state)
 	}
 	return state, nil
+}
+
+// editFromLink turns Editing mode on for the open file, as a link asked. It
+// leaves the mode alone when the file cannot be edited or the agent has the turn.
+func (c *PrereviewController) editFromLink(state *PrereviewState) {
+	if !state.Editing && state.editOffByKind() == "" && !state.AgentWorks {
+		c.setEditing(state, true)
+	}
 }
 
 // OpenFileComment opens the composer in "comment on whole file" mode.

@@ -710,9 +710,10 @@ your Accept (an import, or everything with the switch off), it opens on
 - **A learning can carry a check.** When your agent proposes a lesson that can be
   checked, it can draft the checker (banned words, a preferred spelling) or judge
   (a yes/no rubric) with it. The card shows it before you accept.
-- **Review in prereview** (the Library header) opens a review of the library
-  folder itself (`~/.config/prereview`) in a new tab. You can comment on your rule
-  files there and have your agent change them, with the same version history.
+- **Edit library** (the Library header) opens the library folder itself
+  (`~/.config/prereview`) in a new tab, with its first file in Editing mode. It
+  is a review like any other: you can type in a rule file, or comment on it and
+  have your agent change it, with the same version history.
 
 ## Skills
 

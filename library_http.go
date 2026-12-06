@@ -25,7 +25,7 @@ import (
 )
 
 // childReview is a review server this one started (or found running): the
-// library folder's, for Review in prereview, or one file's, for Edit (#304).
+// library folder's, for Edit library, or one file's, for Edit (#304).
 type childReview struct {
 	Port  int
 	Token string // its launch token, from its READY line
@@ -44,7 +44,7 @@ func libraryReviewHandler(libraryDir string) http.HandlerFunc {
 			childReviewFailed(w, "Couldn't open a review of the library", err)
 			return
 		}
-		http.Redirect(w, r, childReviewURL(r, child), http.StatusSeeOther)
+		http.Redirect(w, r, childReviewURL(r, child)+"#"+gitdiff.EditHash(""), http.StatusSeeOther)
 	}
 }
 

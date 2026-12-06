@@ -146,7 +146,11 @@ func TestParseHash_Edit(t *testing.T) {
 	if got := ParseHash("house.yml:editor"); got.Edit {
 		t.Errorf("house.yml:editor parsed as an edit link: %+v", got)
 	}
-	if EditHash("") != "" {
-		t.Error("EditHash of no path is not empty")
+	// With no path the link asks for the file the review opens by itself.
+	if got := ParseHash(EditHash("")); got.Path != "" || !got.Edit {
+		t.Errorf("ParseHash(EditHash(\"\")) = %+v, want Edit with no path", got)
+	}
+	if got := ParseHash(":L4"); got.Edit || got.Path != "" {
+		t.Errorf(":L4 parsed as %+v, want nothing", got)
 	}
 }

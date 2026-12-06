@@ -3,6 +3,8 @@
 package e2e
 
 import (
+	"context"
+	"fmt"
 	"net"
 	"net/url"
 	"path/filepath"
@@ -258,11 +260,26 @@ func TestE2E_LibraryLinksOverPlainHTTP(t *testing.T) {
 		t.Fatalf("the editor holds %q, want the rule file%s", got, diag())
 	}
 
-	// Review in prereview, from the first review again.
+	// Edit library, from the first review again.
 	s.run("back to the Library", chromedp.Navigate(p.url),
 		chromedp.WaitVisible(`#files-drawer button.file-btn`, chromedp.ByQuery), chromedp.Sleep(time.Second),
 		chromedp.Click(`.library-trigger`, chromedp.ByQuery),
 		chromedp.WaitVisible(`a.lib-review`, chromedp.ByQuery),
+		chromedp.ActionFunc(func(ctx context.Context) error {
+			var label string
+			if err := chromedp.Text(`a.lib-review`, &label, chromedp.ByQuery).Do(ctx); err != nil {
+				return err
+			}
+			if strings.TrimSpace(label) != "Edit library" {
+				return fmt.Errorf("the header button reads %q, want Edit library", label)
+			}
+			return nil
+		}),
 		chromedp.Evaluate(`(() => { const a = document.querySelector('a.lib-review'); a.removeAttribute('target'); a.click(); })()`, nil),
-		chromedp.WaitVisible(`#files-drawer button.file-btn[title="checks/house.yml"]`, chromedp.ByQuery))
+		chromedp.WaitVisible(`#files-drawer button.file-btn[title="checks/house.yml"]`, chromedp.ByQuery),
+		// It lands in Editing mode, on the file the review opened by itself.
+		chromedp.WaitVisible(`.code.editing > .line-row`, chromedp.ByQuery))
+	if got := strings.TrimSpace(textOf(t, p, `a.lib-review`)); got != "" {
+		t.Errorf("the library's own review shows the Library page (%q)", got)
+	}
 }

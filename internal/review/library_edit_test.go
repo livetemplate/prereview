@@ -34,6 +34,10 @@ func TestURLHash_EditTurnsEditingOn(t *testing.T) {
 	if !out.Editing || len(out.EditIDs) != 2 {
 		t.Errorf("doc.md:edit: Editing = %v with %d lines, want the editor open on 2 lines", out.Editing, len(out.EditIDs))
 	}
+	// ":edit" alone: the file this page has open.
+	if out := hash(":edit"); !out.Editing || out.SelectedFile != "doc.md" {
+		t.Errorf(":edit: Editing = %v on %q, want the editor on doc.md", out.Editing, out.SelectedFile)
+	}
 	// No such file: nothing opens.
 	if out := hash("nope.md:edit"); out.Editing {
 		t.Error("a link to a missing file turned Editing mode on")

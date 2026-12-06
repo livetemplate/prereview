@@ -33,7 +33,7 @@ The link prereview prints carries a token: 32 random bytes, new for each launch,
 - **The token stays out of logs and headers.** Every response sets `Referrer-Policy: no-referrer` (`token.go:128`). When the server's output goes to a file, prereview makes that file readable by you only (`token.go:140`).
 - **The HTML preview uses a separate key.** The sandboxed preview iframe gets no cookie, so it loads repo files through `/_files/<key>/`, a second per-launch key that only reads repo files (`token.go:110`). A root-absolute CSS `url(/…)` inside a previewed file isn't rewritten to use the key, so it doesn't load.
 - **Markdown shows raw HTML through an allowlist.** A Markdown file's raw HTML renders the way GitHub's preview does. Elements on an allowlist stay (`gitdiff/rawhtml.go:34`), and scripts, styles, iframes, forms, svg and media are dropped with their contents (`gitdiff/rawhtml.go:59`). Attributes are allowlisted too, so no `on*`, `style`, `class` or `id` gets through. A link keeps its `href` only if it is relative, http(s) or mailto, and an image only if it is a repo file.
-- **The library review has its own link.** "Review in prereview" starts a child server with its own token and sends you to it (`library_http.go:154`).
+- **The library review has its own link.** "Edit library" and a row's "Edit" start a child server with its own token and send you to it (`library_http.go:202`).
 - **A restart makes a new token.** Tabs from the old server get 403 until you open the new link.
 
 ## Where it listens
@@ -62,7 +62,7 @@ No other code opens a connection. git, Vale, the skill sync and the library make
 | `tailscale status --json` | Finds this machine's MagicDNS name for the printed links (`internal/netaddr/netaddr.go:97`) | Any launch on a machine with a 100.64.0.0/10 address |
 | `vale` | Runs the repo's own Vale config (`internal/checks/vale.go:69`) | Only after you click Trust for that repo (`internal/review/controller_checks.go:774`) |
 | Command checks | Runs the `command:` of a check rule on each checked file (`internal/checks/command.go:44`) | Only rules from the built-ins or your own checks folder may run a command (`internal/checks/rule.go:283`). Rules in a reviewed repo are never loaded. |
-| `prereview` (library review) | `prereview --agent --no-update` on the library folder (`library_http.go:154`) | When you click "Review in prereview" in the Library |
+| `prereview` (library review) | `prereview --agent --no-update` on the library folder (`library_http.go:202`) | When you click "Edit library", or "Edit" on a row, in the Library |
 | `prereview` (after an update) | Re-runs the updated binary with the same arguments | Only after an automatic update at launch |
 | The repo's site commands | Each `external.run` command in the repo's `.prereview.yml`, with `sh -c` in the repo. Each gets its own process group, and its output goes to `<STORE>/site.log` (`siterun.go:48`) | Only after you tap Run on the page for that repo and those exact commands (`internal/review/controller_live.go:77`). Ending the review stops them |
 | `lsof` (macOS) | Finds a site already running from the repo: listening sockets and their processes' folders (`sitefind_darwin.go`). On Linux the same comes from `/proc` (`sitefind_linux.go:16`) | Any launch without `--external`, `--no-external` or a declared site |

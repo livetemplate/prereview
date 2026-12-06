@@ -82,6 +82,9 @@ func ParseHash(hash string) ParsedHash {
 	}
 
 	path := decodePath(pathPart)
+	if path == "" && targetPart == editTarget {
+		return ParsedHash{Edit: true} // ":edit": the file that is open
+	}
 	if path == "" {
 		// A hash like ":L42" has no path — useless as a deep link.
 		return ParsedHash{}
@@ -127,10 +130,11 @@ func ParseHash(hash string) ParsedHash {
 // editTarget is the hash target that opens a file in Editing mode.
 const editTarget = "edit"
 
-// EditHash is the hash that opens path in Editing mode.
+// EditHash is the hash that opens path in Editing mode. With no path it asks
+// for the file the review opens by itself.
 func EditHash(path string) string {
 	if path == "" {
-		return ""
+		return ":" + editTarget
 	}
 	return encodePath(path) + ":" + editTarget
 }

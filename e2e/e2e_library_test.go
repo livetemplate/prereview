@@ -396,7 +396,7 @@ func TestE2E_LearnStalledDot(t *testing.T) {
 
 // TestE2E_LibraryVersions: an edit to a rule file on disk becomes a version in
 // that check's history on the Library's Checks tab, with its diff; Restore brings
-// the old content back (as a new version); Review in prereview opens a review of
+// the old content back (as a new version); Edit library opens a review of
 // the library folder whose Versions panel shows the same timeline.
 func TestE2E_LibraryVersions(t *testing.T) {
 	repo := setupFixtureRepoChecks(t, "notes.md")
@@ -444,7 +444,7 @@ func TestE2E_LibraryVersions(t *testing.T) {
 		t.Fatalf("after Restore the rule reads %q, want the first version back", b)
 	}
 
-	// Review in prereview: the same tab follows the link (a new tab is the real
+	// Edit library: the same tab follows the link (a new tab is the real
 	// thing; the redirect and the review behind it are what's under test).
 	var href string
 	if err := chromedp.Run(ctx,
@@ -454,7 +454,7 @@ func TestE2E_LibraryVersions(t *testing.T) {
 	); err != nil {
 		var loc string
 		_ = chromedp.Run(p.ctx, chromedp.Location(&loc))
-		t.Fatalf("Review in prereview (%s → %s): %v%s", href, loc, err, diag())
+		t.Fatalf("Edit library (%s → %s): %v%s", href, loc, err, diag())
 	}
 	var loc string
 	if err := chromedp.Run(ctx, chromedp.Location(&loc)); err != nil || strings.HasPrefix(loc, baseURL(p.url)) {
@@ -473,7 +473,7 @@ func TestE2E_LibraryVersions(t *testing.T) {
 }
 
 // killLibraryReview stops the reviews this repo's server started from the
-// Library (Review in prereview, and Edit on a row). Every review records itself
+// Library (Edit library, and Edit on a row). Every review records itself
 // under the library's running/ folder; the ones whose store is not this repo's
 // are the children.
 func killLibraryReview(t *testing.T, repo string) {
