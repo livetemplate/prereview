@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/library"
@@ -83,18 +84,13 @@ type review struct {
 	token string
 }
 
-var reviewStages = map[execrun.Stage]bool{
-	execrun.StageGoalReview: true, execrun.StagePlanReview: true, execrun.StageCodeReview: true,
-	execrun.StagePushReview: true, execrun.StageGoalChange: true, execrun.StagePaused: true,
-}
-
 func digest(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:6])
 }
 
 func (s Server) current(r *execrun.Run) (review, bool) {
-	if !reviewStages[r.Stage] || r.ReviewLink == "" {
+	if !r.Stage.Review() || r.ReviewLink == "" {
 		return review{}, false
 	}
 	u, err := url.Parse(r.ReviewLink)
@@ -106,7 +102,7 @@ func (s Server) current(r *execrun.Run) (review, bool) {
 	if err != nil || out.State != execrun.ReviewOpen || token == "" {
 		return review{}, false
 	}
-	conn, err := net.Dial("tcp", u.Host)
+	conn, err := net.DialTimeout("tcp", u.Host, time.Second)
 	if err != nil {
 		return review{}, false
 	}
@@ -152,16 +148,19 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden: not this page's own origin.", http.StatusForbidden)
 		return
 	}
+	path := r.URL.Path
+	// The run page's own stylesheets need nothing of the run.
+	if (path == "/pico.min.css" || path == "/prereview.css") && reading {
+		s.Files.ServeHTTP(w, r)
+		return
+	}
 	run, err := s.Store.Load(s.ID)
 	if err != nil {
 		http.Error(w, "This run is gone.", http.StatusNotFound)
 		return
 	}
 	now, live := s.current(run)
-	path := r.URL.Path
 	switch {
-	case path == "/pico.min.css" || path == "/prereview.css":
-		s.Files.ServeHTTP(w, r)
 	case strings.HasPrefix(path, "/_run/"):
 		if !reading {
 			http.Error(w, "Not allowed.", http.StatusMethodNotAllowed)

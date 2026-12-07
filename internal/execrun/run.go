@@ -53,6 +53,11 @@ var Stages = []Stage{
 	StageBuild, StageCheck, StageCodeReview, StageCommit, StagePushReview, StageDone,
 }
 
+// Review reports whether a run at this stage waits at a review.
+func (s Stage) Review() bool {
+	return s == StageGoalReview || s == StagePlanReview || s == StageCodeReview || s == StagePushReview || s == StageGoalChange || s == StagePaused
+}
+
 // Closed reports whether nothing more will run: the run finished or was abandoned.
 func (s Stage) Closed() bool { return s == StageDone || s == StageAbandoned }
 

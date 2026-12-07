@@ -177,7 +177,7 @@ flowchart TD
 - **Audit:** A1, with a throwaway probe. If it fails, stop and bring the other shape to the reviewer.
 - **Implementation:** the run server, the stable address, the timeline, the run header on every stop.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify` (see Learn)
   - [x] `TestE2E_RunPage` at 390 px: the header on a file review and on a code review, the timeline between them, one address throughout, and a tab from the first stop that cannot end the second; console, server and page logs, sockets and HTML captured on failure
   - [x] `TestRunPage_AddressSurvivesStops`: one URL serves two stops, and the earlier page's posts are refused
   - [x] `TestRunPage_NeedsTheToken`: no token, no page; a foreign origin is refused
@@ -186,7 +186,8 @@ flowchart TD
   - No review server needs changing. The run server checks its own token, then adds the current review's cookie to what it forwards, and the review is started with `--public-url` set to the run's address, as `TestE2E_PublicURLBehindProxy` already covers.
   - A review bound to loopback still prints tailnet addresses as alternates, which is meant for people behind their own proxy. The page reaches a review by the address it is bound to.
   - Not built: **Change the goal** as a button on the run page. A change still comes from the agent's proposal or a pause, because something has to drive the run when the button is pressed.
-  - The banners on the goal, plan and last review pages stay. The run header now says the same above them; removing them reopens code the security reviews checked.
+  - The banners on the goal, plan and last review pages stay, though the run header now says the same above them. Removing them reopens code the security reviews checked.
+  - `/simplify` left two things. The run page repeats the review's token and cookie rules, which would move to a shared package. And it uses one color scheme, not the reviewer's saved one.
 
 ### Phase 3 — the pull request loop
 

@@ -482,6 +482,8 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 		}
 		if d.Page != nil {
 			// The run page reads which review is current from the run's state.
+			// The page reaches the review on loopback, by the address it is bound
+			// to, not by a friendlier name that leads elsewhere.
 			r.ReviewLink = rv.Ready
 			if err := d.Store.Save(r); err != nil {
 				return ReviewOutcome{}, err
@@ -491,9 +493,6 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 				return ReviewOutcome{}, err
 			}
 			page.Store = rv.Store
-			// The page reaches the review on loopback, by the address it is bound
-			// to, not by a friendlier name that leads elsewhere.
-			r.ReviewLink = rv.Ready
 			rv, r.ShownLink = page, page.Link()
 		}
 		d.printLinks(rv)

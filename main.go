@@ -62,15 +62,15 @@ Subcommands (for the coding agent; each takes --out <STORE>):
 //go:embed templates/*.tmpl
 var templatesFS embed.FS
 
+// runHeaderJSON is --run-header, read when the review's first state is built.
+var runHeaderJSON string
+
 // templateOrder is the canonical parse order: page.tmpl MUST be first — it is
 // livetemplate's main template (its top-level markup becomes "prereview") and the
 // only file that may carry body text; every other file contributes only {{define}}
 // partials and is parsed into the same set (order among them is irrelevant). Adding
 // a component = create the file + append it here. Single source of truth shared by
 // stageTemplates and the signature guard.
-// runHeaderJSON is --run-header, read when the review's first state is built.
-var runHeaderJSON string
-
 var templateOrder = []string{
 	"page.tmpl", // the shell / entry template — MUST be first
 	// one file per UI component (define-only; parse order among them is irrelevant)

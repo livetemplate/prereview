@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -25,11 +24,8 @@ const pageLingers = time.Hour
 
 // execServe is `exec serve <id>`: the run's page. exec starts it by itself and
 // leaves it running; nobody needs to call it.
-func execServe(store execrun.Store, args []string) error {
-	if len(args) != 1 {
-		return errors.New("usage: prereview exec serve <run-id>")
-	}
-	r, err := store.Load(args[0])
+func execServe(store execrun.Store, id string) error {
+	r, err := store.Load(id)
 	if err != nil {
 		return err
 	}
@@ -59,7 +55,11 @@ func execServe(store execrun.Store, args []string) error {
 	files := http.NewServeMux()
 	files.HandleFunc("/pico.min.css", serveBytes("text/css", assets.PicoCSS()))
 	files.HandleFunc("/prereview.css", serveBytes("text/css", assets.PrereviewCSS()))
-	srv := &http.Server{Handler: runpage.Server{Store: store, ID: r.ID, Token: state.Token, Files: files}, ReadHeaderTimeout: 10 * time.Second}
+	// Open to anyone, as on a review: asked before any token is held.
+	mux := http.NewServeMux()
+	mux.HandleFunc(serverPIDRoute, serveServerPID)
+	mux.Handle("/", runpage.Server{Store: store, ID: r.ID, Token: state.Token, Files: files})
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		for range time.Tick(time.Minute) {
 			now, err := store.Load(r.ID)
@@ -75,17 +75,10 @@ func execServe(store execrun.Store, args []string) error {
 	return nil
 }
 
-// pageUp reports whether the page state names a server that answers.
+// pageUp reports whether the process in the page state is the one serving it,
+// as confirmServer does for a review: a process id alone can be reused.
 func pageUp(s runpage.State) bool {
-	if s.PID <= 0 || s.Port <= 0 || !processAlive(s.PID) {
-		return false
-	}
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(s.Host, strconv.Itoa(s.Port)), time.Second)
-	if err != nil {
-		return false
-	}
-	conn.Close()
-	return true
+	return s.Port > 0 && confirmServer(serverRecord{PID: s.PID, Addr: net.JoinHostPort(s.Host, strconv.Itoa(s.Port))})
 }
 
 // ensureRunPage starts run r's page if it is not running, and returns its
@@ -99,7 +92,7 @@ func ensureRunPage(store execrun.Store, bin string, r *execrun.Run) (execrun.Rev
 			return execrun.Review{}, err
 		}
 		defer log.Close()
-		cmd := exec.CommandContext(context.Background(), bin, "exec", "serve", r.ID)
+		cmd := exec.Command(bin, "exec", "serve", r.ID)
 		cmd.Stdout, cmd.Stderr = log, log
 		execrun.Detach(cmd)
 		if err := cmd.Start(); err != nil {

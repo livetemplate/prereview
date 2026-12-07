@@ -95,7 +95,7 @@ func runExec(args []string, stdout io.Writer) error {
 		return execPause(store, args[1:], stdout)
 	}
 	if len(args) == 2 && args[0] == "serve" && execrun.IsRunID(args[1]) {
-		return execServe(store, args[1:])
+		return execServe(store, args[1])
 	}
 	if len(args) > 1 && args[0] == "goal" && execrun.IsRunID(args[1]) {
 		return execGoal(store, args[1:], stdout)
