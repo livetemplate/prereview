@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 2
 
-State: `Done: Phase 1, committed locally and not pushed. Phase 2's audit (A1) passed. Next: Phase 2's implementation, the run page.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 and 2, committed locally and not pushed. Next: the reviewer audits them in a real run, then Phase 3, the pull request loop.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 Milestone 1 takes an issue to a pull request ([PLAN-exec.md](PLAN-exec.md)). Its first real run cost nine stops, two dead ends and three unguarded steps after the pull request ([PLAN-exec-learnings.md](PLAN-exec-learnings.md)). This milestone fixes those:
 
