@@ -84,6 +84,9 @@ type Run struct {
 	ChangeFrom Stage  `json:"change_from,omitempty"`
 	Notify     string `json:"notify,omitempty"`
 	Host       string `json:"host,omitempty"`
+	// CheckLimit is how long one check command may run, as a duration; "0" is
+	// no limit, empty the default.
+	CheckLimit string `json:"check_limit,omitempty"`
 	// NoOpen keeps the run from opening a review in this machine's browser.
 	NoOpen bool `json:"no_open,omitempty"`
 	// PausedAt is the stage that paused the run; PausedReason says why. Both
@@ -168,6 +171,8 @@ type Options struct {
 	Notify string // webhook to tell at each stop
 	Host   string // address the run's reviews bind on; empty lets prereview choose
 	NoOpen bool   // do not open a review in this machine's browser
+	// CheckLimit is how long one check command may run; see Run.CheckLimit.
+	CheckLimit string
 }
 
 // Create starts a run at the input stage and writes it.
@@ -191,7 +196,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")
@@ -203,6 +208,17 @@ func newID() (string, error) {
 		return "", err
 	}
 	return "r-" + hex.EncodeToString(b[:]), nil
+}
+
+// SetCheckLimit changes how long run id's checks may take.
+func (s Store) SetCheckLimit(id, limit string) error {
+	r, unlock, err := s.lockAndLoad(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	r.CheckLimit = limit
+	return s.Save(r)
 }
 
 // Save writes r atomically, so a crash leaves either the old state or the new.

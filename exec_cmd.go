@@ -12,13 +12,14 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/library"
 )
 
 const execUsage = `Usage:
-  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] <prompt or issue URL>
+  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--check-timeout <d>] <prompt or issue URL>
   prereview exec next <run-id>            (an agent: the task it was given is done)
   prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
   prereview exec goal <run-id> --file <f> --reason "…"   (an agent: propose a new goal)
@@ -37,6 +38,9 @@ Without it, exec starts Claude Code itself for each task ("claude -p") and
 keeps running until the pull request is open or the run needs you. Each run of
 the agent is limited to 45 minutes and 5 USD. PREREVIEW_EXEC_CLAUDE names
 another claude binary.
+
+One of the goal's check commands may run for an hour; --check-timeout changes
+that, also on next and resume.
 
 Each review's link is printed. When the review's address is this machine, exec
 also opens it in your browser; --no-open turns that off.
@@ -108,6 +112,7 @@ func runExec(args []string, stdout io.Writer) error {
 	resume := fs.String("resume", "", "continue the stopped run with this id (same as `exec resume <id>`)")
 	notify := fs.String("notify", "", "webhook to POST to at each stop")
 	noPlan := fs.Bool("no-plan", false, "skip the plan review")
+	checkLimit := fs.String("check-timeout", "", "how long one of the goal's check commands may run, e.g. 90m or 3h; 0 for no limit (default 1h)")
 	noOpen := fs.Bool("no-open", false, "do not open a review in this machine's browser")
 	host := fs.String("host", "", "address the run's reviews bind on, as for `prereview --host` (default: prereview chooses)")
 	if err := parseInterspersedText(fs, args); err != nil {
@@ -116,12 +121,15 @@ func runExec(args []string, stdout io.Writer) error {
 		}
 		return err
 	}
+	if err := validCheckLimit(*checkLimit); err != nil {
+		return err
+	}
 	input := strings.TrimSpace(strings.Join(fs.Args(), " "))
 	switch {
 	case *resume != "" && input != "":
 		return errors.New("--resume continues an existing run; it takes no prompt")
 	case *resume != "":
-		return execDrive(store, *resume, stdout, driveMode{agent: *agent})
+		return execDrive(store, *resume, stdout, driveMode{agent: *agent, checkLimit: *checkLimit})
 	case input == "":
 		fmt.Fprint(os.Stderr, execUsage)
 		return errors.New("give a prompt or an issue URL")
@@ -137,7 +145,7 @@ func runExec(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen})
+	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, CheckLimit: *checkLimit})
 	if err != nil {
 		return err
 	}
@@ -169,6 +177,7 @@ func execContinue(store execrun.Store, verb string, args []string, stdout io.Wri
 	} else {
 		fs.BoolVar(&mode.agent, "agent", false, "print the run's current task for the calling agent")
 	}
+	fs.StringVar(&mode.checkLimit, "check-timeout", "", "how long one check command may run from now on; 0 for no limit")
 	if err := parseInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -206,7 +215,22 @@ func execPause(store execrun.Store, args []string, stdout io.Writer) error {
 
 // driveMode is how one call works on a run: agent picks the session path, and
 // next means the calling agent says the task it was handed is done.
-type driveMode struct{ agent, next bool }
+type driveMode struct {
+	agent, next bool
+	// checkLimit, when set, replaces the run's check limit before it is driven.
+	checkLimit string
+}
+
+// validCheckLimit accepts a duration, "0", or nothing.
+func validCheckLimit(s string) error {
+	if s == "" {
+		return nil
+	}
+	if d, err := time.ParseDuration(s); err != nil || d < 0 {
+		return fmt.Errorf("--check-timeout %q is not a duration such as 90m or 3h (0 for no limit)", s)
+	}
+	return nil
+}
 
 // execDrive works on run id until it closes, hands a task to the calling
 // agent, stops for someone to act, or is interrupted. Every stop says how to
@@ -214,6 +238,14 @@ type driveMode struct{ agent, next bool }
 func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if mode.checkLimit != "" {
+		if err := validCheckLimit(mode.checkLimit); err != nil {
+			return err
+		}
+		if err := store.SetCheckLimit(id, mode.checkLimit); err != nil {
+			return err
+		}
+	}
 	saved, err := store.Load(id)
 	if err != nil {
 		return err

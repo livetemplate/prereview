@@ -398,7 +398,7 @@ left alone: no branch switch and no file write. The run stops where your
 judgment is needed, starting with the goal.
 
 ```
-prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] <prompt or issue URL>
+prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--check-timeout <duration>] <prompt or issue URL>
 prereview exec next <run-id>
 prereview exec pause <run-id> --reason "<why>"
 prereview exec goal <run-id> --file <new goal> --reason "<why>"
@@ -464,6 +464,13 @@ with what to fix. The stages so far:
    it notes each change as a decision for you.
 
    `--no-plan` skips the plan: the goal is reviewed alone.
+
+**How long checks may take.** Each of the goal's commands may run for one hour.
+`--check-timeout 3h` changes that and `0` removes the limit. It is accepted
+when the run starts, and on `exec next` and `exec resume`. A command that
+passes the limit is stopped, with everything it started, and the run stops with
+the command to run. In a session the agent runs `exec next` in the background,
+so its own command limit does not cut a long check off.
 
 4. **Build.** The agent does the work in the run's worktree. When it says it is
    done, `exec` checks three things itself. The goal is still the text you

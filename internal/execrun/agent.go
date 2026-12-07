@@ -102,7 +102,13 @@ const outsideRun = "If that command, or any other exec command, fails or is not 
 
 func (s Session) Do(_ context.Context, t Task) error {
 	fmt.Fprintf(s.Out, "DO     %s\n", t.Stage)
-	body := taskText(t) + "\n\nThen run:  " + Command + " exec next " + t.Run + "\n\n" + outsideRun
+	body := taskText(t) + "\n\nThen run:  " + Command + " exec next " + t.Run
+	if t.Stage == StageBuild || t.Stage == StageCodeReview {
+		// That call runs the goal's checks, which can take longer than an
+		// agent's command tool waits.
+		body += "\nRun it as a background command: it runs the goal's checks, which can take\nlonger than your command tool waits. Wait for it to finish, then do what it prints."
+	}
+	body += "\n\n" + outsideRun
 	for _, line := range strings.Split(body, "\n") {
 		fmt.Fprintln(s.Out, strings.TrimRight("       "+line, " "))
 	}

@@ -918,6 +918,8 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
   tried>"`. Do not work around it.
 - **The link is the run's page** and stays the same at every stop. Give it to
   the user as each task says. Do not build a review's own address.
+- **`exec next` can take a long time** after a build or a code review, because
+  it runs the goal's checks. Run it as a background command and wait for it.
 - **A wrong goal is changed, not worked around.** Propose a new one during the
   build or the code review. Do it when the goal is wrong, and when the reviewer
   asks for a different one:

@@ -23,8 +23,9 @@ const (
 	// maxSendBacks is how many times in a row failed checks send the work back
 	// to the agent before the reviewer is called.
 	maxSendBacks = 1
-	// checkTimeout bounds one check command.
-	checkTimeout = 10 * time.Minute
+	// DefaultCheckLimit bounds one check command when the run sets no limit of
+	// its own: long enough for a full browser suite, short of a hung command.
+	DefaultCheckLimit = time.Hour
 	// checkOutputTail is how much of a failed check's output the agent and the
 	// reviewer are shown: its end, where the failure is.
 	checkOutputTail = 4000
@@ -104,9 +105,15 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 	var failures []string
 	if !r.SkipChecks {
 		for _, cmd := range g.Checks() {
-			out, err := runCheck(ctx, r.Worktree, cmd)
+			limit := r.checkLimit()
+			out, err := runCheck(ctx, r.Worktree, cmd, limit)
 			if ctx.Err() != nil {
 				return "", ctx.Err()
+			}
+			if errors.Is(err, errCheckTimedOut) {
+				// Not something the agent can fix: whoever runs exec raises the limit.
+				fmt.Fprintf(d.Out, "CHECK  %s   TIMED OUT\n", cmd)
+				return "", &StopError{Reason: fmt.Sprintf("`%s` was still running after %s, the limit for one check, and was stopped. Run `%s --check-timeout %s` to give it longer (0 for no limit).", cmd, limit, r.resume, 2*limit)}
 			}
 			if err == nil {
 				fmt.Fprintf(d.Out, "CHECK  %s   ok\n", cmd)
@@ -144,10 +151,27 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 	return r.Pause("The agent said the work was done, and the checks still fail after another attempt. " + strings.Join(failures, "\n")), nil
 }
 
+var errCheckTimedOut = errors.New("the check ran past its limit")
+
+// checkLimit is how long one of the run's checks may take; 0 is no limit.
+func (r *Run) checkLimit() time.Duration {
+	if r.CheckLimit == "" {
+		return DefaultCheckLimit
+	}
+	d, err := time.ParseDuration(r.CheckLimit)
+	if err != nil {
+		return DefaultCheckLimit
+	}
+	return d
+}
+
 // runCheck runs one of the goal's commands in dir, as the reviewer would type
 // it, and returns the end of its output.
-func runCheck(ctx context.Context, dir, command string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
+func runCheck(ctx context.Context, dir, command string, limit time.Duration) (string, error) {
+	cancel := func() {}
+	if limit > 0 {
+		ctx, cancel = context.WithTimeout(ctx, limit)
+	}
 	defer cancel()
 	shell, flag := "sh", "-c"
 	if runtime.GOOS == "windows" {
@@ -155,11 +179,16 @@ func runCheck(ctx context.Context, dir, command string) (string, error) {
 	}
 	cmd := exec.CommandContext(ctx, shell, flag, command)
 	cmd.Dir = dir
+	killsTree(cmd)
+	// A child that outlives the shell must not hold the wait open.
+	cmd.WaitDelay = 10 * time.Second
 	out := &tailWriter{max: checkOutputTail}
 	cmd.Stdout, cmd.Stderr = out, out
 	err := cmd.Run()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("still running after %s", checkTimeout)
+		err = errCheckTimedOut
+	} else if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // the command succeeded; something it started kept the output
 	}
 	return out.String(), err
 }
