@@ -51,7 +51,7 @@ func TestE2E_RunPage(t *testing.T) {
 	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844), chromedp.Navigate(address)); err != nil {
 		t.Fatal(err)
 	}
-	see("the first stop", `.run-header`, "step 1 of 7", "Review the goal and plan", "Approve and end accepts them")
+	see("the first stop", `.run-header`, "step 1 of 8", "Review the goal and plan", "Approve and end accepts them")
 	waitUpgraded(t, statuses, "the run page's socket", full)
 	var wide bool
 	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`document.documentElement.scrollWidth > 390`, &wide)); err != nil || wide {
@@ -106,7 +106,7 @@ func TestE2E_RunPage(t *testing.T) {
 	}
 	store := e.field(out, "STORE")
 	// The timeline page reloads itself into the review that now waits.
-	see("the next stop, without a click", `.run-header`, "step 4 of 7", "Review the code", "Nothing is pushed from this page")
+	see("the next stop, without a click", `.run-header`, "step 4 of 8", "Review the code", "Nothing is pushed from this page")
 
 	// The tab still showing the first stop cannot rule on this one.
 	var clicked bool

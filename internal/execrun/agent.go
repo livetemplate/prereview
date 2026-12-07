@@ -55,6 +55,8 @@ const (
 	TaskDraft                  // read only; the result is saved to Output
 	TaskGoal                   // work until Goal holds, with Text as the instructions
 	TaskReview                 // wait for the review at Store to end, working its comments
+	// TaskWait is nothing to do but wait: only a session agent is given it.
+	TaskWait
 )
 
 // Command is how to call this prereview, in what an agent or the reviewer is
@@ -103,7 +105,7 @@ const outsideRun = "If that command, or any other exec command, fails or is not 
 func (s Session) Do(_ context.Context, t Task) error {
 	fmt.Fprintf(s.Out, "DO     %s\n", t.Stage)
 	body := taskText(t) + "\n\nThen run:  " + Command + " exec next " + t.Run
-	if t.Stage == StageBuild || t.Stage == StageCodeReview {
+	if t.Stage == StageBuild || t.Stage == StageCodeReview || t.Stage == StageFix {
 		// That call runs the goal's checks, which can take longer than an
 		// agent's command tool waits.
 		body += "\nRun it as a background command: it runs the goal's checks, which can take\nlonger than your command tool waits. Wait for it to finish, then do what it prints."

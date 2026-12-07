@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 2
 
-State: `Done: Phases 1 and 2, committed locally and not pushed. Next: the reviewer audits them in a real run, then Phase 3, the pull request loop.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 to 4, committed locally and not pushed. Next: the reviewer audits with a real task from issue to merge, then a release.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 Milestone 1 takes an issue to a pull request ([PLAN-exec.md](PLAN-exec.md)). Its first real run cost nine stops, two dead ends and three unguarded steps after the pull request ([PLAN-exec-learnings.md](PLAN-exec-learnings.md)). This milestone fixes those:
 
@@ -104,7 +104,7 @@ The run page at phone width, drawn with prereview's own styles ([HTML mockup](mo
 - A bot's fix is pushed by itself when the goal is unchanged, its checks pass and no locked file changed. Its size and files are not limited, with one exception: a change to a CI workflow or a hook file comes to the reviewer. So does a fix where one of the three fails.  
   alternative: also limit it to the pull request's files, no test or CI edits, and 40 lines.  
   because: decided by the user.
-- The run ends when the reviewer merges from the run page, or the pull request is merged or closed elsewhere. A GitHub approval is shown, not required.  
+- The run ends when the reviewer approves the merge, a review stop reached from the run page, or when the pull request is merged or closed elsewhere. A GitHub approval is not required.  
   alternative: end when GitHub shows an approval.  
   because: an author cannot approve their own pull request, and the test pull request never showed a review decision.
 - In a session the agent runs `prereview exec watch <run>` in the background, which returns when there is something to do. Headless, `exec` waits itself. After a sleep or a restart, `exec resume` reads the pull request again.  
@@ -195,11 +195,14 @@ flowchart TD
 - **Implementation:** `Forge` reads and replies, `exec watch`, the bot rule, the round limit.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestWatch_BotRule`: a changed goal, a failing check or a changed locked file stops the push; a comment from a person is never auto-pushed, and neither is a CI or hook change
-  - [ ] `TestWatch_ReplyNeedsApproval`
-  - [ ] `TestWatch_RoundLimit` and `TestWatch_ResumeReadsAgain`: no comment is handled twice
-  - [ ] `TestE2E_ExecWatch` against a fake `gh`
+  - [x] `TestWatch_BotFixPushesWithoutReview` and `TestWatch_BotRule`: one case per reason a bot fix goes to the reviewer
+  - [x] `TestWatch_ReplyNeedsApproval`: a person called `claude` gets no unreviewed push, and nothing is posted before the approval
+  - [x] `TestWatch_RoundLimitAndOthersCommits`: nothing handled twice, and no push over another's commit
+  - [x] `TestE2E_ExecWatch` against a fake `gh`
 - **Learn:**
+  - A2 and A3 hold, checked on client pull requests 182 and 184. A bot posts one prose comment with no line numbers, and no review decision exists. The CLI shows the bot's login without `[bot]`, so a bot is told by the account's type alone.
+  - Chosen during the build, for the audit. A reply to a bot is reviewed like a reply to a person. A comment edited in place counts as new. Only a round that pushes or asks counts to the limit. A goal with no command to run never pushes by itself. A failed check follows the bot rule.
+
 
 ### Phase 4 — merge and cleanup
 
@@ -207,9 +210,12 @@ flowchart TD
 - **Implementation:** merge from the run page, remove the worktree and branch, update the pull request text first.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestMerge_OnlyFromTheReviewer`; `TestMerge_CleansUp`
+  - [x] `TestMerge_OnlyWhenApprovedThenCleansUp`, `TestMerge_KeepsAWorktreeWithOtherFiles`
   - [ ] One real run from an issue to a merge, on a repository other than this one
 - **Learn:**
+  - Merge is a review stop, not a button: a button needs a write path on the run page and something to drive the run.
+  - The worktree is kept when it holds any file in no commit, ignored files too. A project with installed dependencies will keep its worktree.
+
 
 ## Constraints
 

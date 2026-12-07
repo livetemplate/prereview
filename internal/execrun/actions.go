@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/livetemplate/prereview/internal/library"
 	"github.com/livetemplate/prereview/internal/review"
@@ -32,6 +33,11 @@ type Deps struct {
 	// Browser opens a link in the browser of the machine exec runs on. It is
 	// called for a review whose address is this machine. Nil opens nothing.
 	Browser func(link string) error
+	// Poll is how often the pull request is read, Quiet how long nothing may
+	// happen before the reviewer is asked, and MaxRounds how many fix rounds
+	// run before they are. Zero means the default.
+	Poll, Quiet time.Duration
+	MaxRounds   int
 	// Page is the run's one address, when it has a run page: reviews then bind
 	// to this machine only and are reached through it. Nil prints each
 	// review's own address.
@@ -93,6 +99,9 @@ func Actions(d Deps) map[Stage]Action {
 		StageCodeReview: d.codeReview,
 		StageCommit:     d.openPR,
 		StagePushReview: d.pushReview,
+		StageWatch:      d.watch,
+		StageFix:        d.fix,
+		StageMerge:      d.merge,
 		StagePaused:     d.paused,
 	}
 	return acts
@@ -533,6 +542,7 @@ var reviewSummary = map[Stage]string{
 	StagePlanReview: "The plan is ready for your review.",
 	StageGoalChange: "A change to the goal needs your approval.",
 	StageCodeReview: "The code is ready for your review.",
+	StageMerge:      "The pull request is ready to merge.",
 	StagePushReview: "The commits and the pull request text are ready for your last review. Nothing is pushed yet.",
 	StagePaused:     "The run is paused and needs you.",
 }

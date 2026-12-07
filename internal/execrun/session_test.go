@@ -6,8 +6,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/livetemplate/prereview/internal/execrun/execruntest"
 	"github.com/livetemplate/prereview/internal/review"
@@ -69,7 +71,33 @@ func (f *fakeReviews) Outcome(string) (ReviewOutcome, error) {
 }
 
 // fakeForge records the pull requests it is asked to open.
-type fakeForge struct{ prs []string }
+type fakeForge struct {
+	prs []string
+	// The pull request after it opens.
+	info            PRInfo
+	comments, edits []string
+	merged          []string
+}
+
+func (f *fakeForge) PR(context.Context, string, string) (PRInfo, error) { return f.info, nil }
+
+func (f *fakeForge) Comment(_ context.Context, _, _, body string) (string, error) {
+	f.comments = append(f.comments, body)
+	key := "cown" + strconv.Itoa(len(f.comments))
+	f.info.Items = append(f.info.Items, PRItem{Key: key, Author: "me", Body: body})
+	return key, nil
+}
+
+func (f *fakeForge) EditPR(_ context.Context, _, _, title, body string) error {
+	f.edits = append(f.edits, title+"\x00"+body)
+	return nil
+}
+
+func (f *fakeForge) Merge(_ context.Context, _, _, head, subject string) error {
+	f.merged = append(f.merged, head+" "+subject)
+	f.info.State = "MERGED"
+	return nil
+}
 
 func (*fakeForge) Issue(context.Context, string) (string, string, error) {
 	return "Login fails after refresh", "Steps: sign in, wait an hour.", nil
@@ -111,6 +139,8 @@ func newSession(t *testing.T, input string, o Options) *session {
 	// These tests drive the goal-first order, which a run started before the
 	// plan came first still follows. planfirst_test.go drives the new one.
 	r.PlanFirst = false
+	// And they end at the open pull request; watch_test.go drives what follows.
+	r.NoWatch = true
 	if err := s.store.Save(r); err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +152,7 @@ func newSession(t *testing.T, input string, o Options) *session {
 func (s *session) call(next bool) (string, *Run, error) {
 	s.t.Helper()
 	s.out.Reset()
-	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next,
+	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next, Poll: time.Millisecond,
 		StopReview: func(store string) { s.stopped = append(s.stopped, store) }}
 	_, err := Machine{Store: s.store, Actions: Actions(d), Resume: d.ResumeCommand}.Drive(context.Background(), s.id)
 	saved, lerr := s.store.Load(s.id)

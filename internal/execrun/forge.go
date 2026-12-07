@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -20,6 +21,39 @@ type Forge interface {
 	// checkout in dir, and returns its address. Called again for a branch that
 	// already has one, it returns that one.
 	OpenPR(ctx context.Context, dir, branch, title, body string) (url string, err error)
+	// PR reads how the pull request at url stands: its state, the commit it
+	// holds, every comment and review on it, and its check runs.
+	PR(ctx context.Context, dir, url string) (PRInfo, error)
+	// Comment posts body on the pull request and returns the new comment's key,
+	// as PR reports it.
+	Comment(ctx context.Context, dir, url, body string) (key string, err error)
+	// EditPR replaces the pull request's title and description.
+	EditPR(ctx context.Context, dir, url, title, body string) error
+	// Merge squashes the pull request into its base, only if it still holds
+	// head. It overrides no protection of the repository.
+	Merge(ctx context.Context, dir, url, head, subject string) error
+}
+
+// PRInfo is a pull request as it stands.
+type PRInfo struct {
+	State   string // OPEN, MERGED or CLOSED
+	Head    string // the commit it holds
+	Items   []PRItem
+	Failing []string // check runs that failed on Head
+	Pending bool     // a check run has not finished
+}
+
+// PRItem is one thing said on a pull request. Key names this version of it: a
+// comment edited in place gets a new one.
+type PRItem struct {
+	Key    string
+	Author string
+	// Bot is the host's own mark on the account. A login says nothing: a
+	// person can be called anything.
+	Bot  bool
+	Body string
+	Path string // set for a comment on a line
+	Line int
 }
 
 // IsURL reports whether a run's input is a link, not a prompt.
@@ -80,4 +114,129 @@ func (GH) OpenPR(ctx context.Context, dir, branch, title, body string) (string, 
 		return "", fmt.Errorf("gh pr create: %s", strings.TrimSpace(string(ee.Stderr)))
 	}
 	return "", fmt.Errorf("gh pr create: %w", err)
+}
+
+var ghPRRE = regexp.MustCompile(`^https://github\.com/([^/]+/[^/]+)/pull/(\d+)`)
+
+func ghRun(ctx context.Context, dir string, stdin string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "gh", args...)
+	cmd.Dir = dir
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	out, err := cmd.Output()
+	if err != nil {
+		if ee, ok := err.(*exec.ExitError); ok && len(ee.Stderr) > 0 {
+			return nil, fmt.Errorf("gh %s: %s", args[0], strings.TrimSpace(string(ee.Stderr)))
+		}
+		return nil, fmt.Errorf("gh %s: %w", args[0], err)
+	}
+	return out, nil
+}
+
+func (GH) PR(ctx context.Context, dir, url string) (PRInfo, error) {
+	m := ghPRRE.FindStringSubmatch(url)
+	if m == nil {
+		return PRInfo{}, fmt.Errorf("%s is not a GitHub pull request link", url)
+	}
+	out, err := ghRun(ctx, dir, "", "pr", "view", url, "--json", "state,headRefOid,statusCheckRollup")
+	if err != nil {
+		return PRInfo{}, err
+	}
+	var view struct {
+		State             string
+		HeadRefOid        string
+		StatusCheckRollup []struct{ Name, Context, Status, Conclusion, State string }
+	}
+	if err := json.Unmarshal(out, &view); err != nil {
+		return PRInfo{}, fmt.Errorf("gh pr view: %w", err)
+	}
+	info := PRInfo{State: view.State, Head: view.HeadRefOid}
+	for _, c := range view.StatusCheckRollup {
+		name := c.Name + c.Context
+		switch {
+		case c.Status != "" && c.Status != "COMPLETED", c.State == "PENDING", c.State == "EXPECTED":
+			info.Pending = true
+		case c.Conclusion == "FAILURE", c.Conclusion == "TIMED_OUT", c.State == "FAILURE", c.State == "ERROR":
+			info.Failing = append(info.Failing, name)
+		}
+	}
+	// The REST answers, which carry the account's type.
+	repo, n := m[1], m[2]
+	for _, src := range []struct{ prefix, path string }{
+		{"c", "repos/" + repo + "/issues/" + n + "/comments"},
+		{"v", "repos/" + repo + "/pulls/" + n + "/reviews"},
+		{"l", "repos/" + repo + "/pulls/" + n + "/comments"},
+	} {
+		out, err := ghRun(ctx, dir, "", "api", "--paginate", "--slurp", src.path)
+		if err != nil {
+			return PRInfo{}, err
+		}
+		items, err := parseItems(src.prefix, out)
+		if err != nil {
+			return PRInfo{}, fmt.Errorf("gh api %s: %w", src.path, err)
+		}
+		info.Items = append(info.Items, items...)
+	}
+	return info, nil
+}
+
+// parseItems reads the pages of one of GitHub's comment lists.
+func parseItems(prefix string, data []byte) ([]PRItem, error) {
+	var pages [][]struct {
+		ID        int64
+		Body      string
+		Path      string
+		Line      int
+		UpdatedAt string `json:"updated_at"`
+		Submitted string `json:"submitted_at"`
+		User      struct{ Login, Type string }
+	}
+	if err := json.Unmarshal(data, &pages); err != nil {
+		return nil, err
+	}
+	var out []PRItem
+	for _, page := range pages {
+		for _, c := range page {
+			if strings.TrimSpace(c.Body) == "" {
+				continue // a review with no text says nothing to act on
+			}
+			out = append(out, PRItem{Key: prefix + strconv.FormatInt(c.ID, 10) + "@" + c.UpdatedAt + c.Submitted,
+				Author: c.User.Login, Bot: c.User.Type == "Bot", Body: c.Body, Path: c.Path, Line: c.Line})
+		}
+	}
+	return out, nil
+}
+
+func (GH) Comment(ctx context.Context, dir, url, body string) (string, error) {
+	m := ghPRRE.FindStringSubmatch(url)
+	if m == nil {
+		return "", fmt.Errorf("%s is not a GitHub pull request link", url)
+	}
+	in, err := json.Marshal(map[string]string{"body": body})
+	if err != nil {
+		return "", err
+	}
+	out, err := ghRun(ctx, dir, string(in), "api", "--method", "POST", "repos/"+m[1]+"/issues/"+m[2]+"/comments", "--input", "-")
+	if err != nil {
+		return "", err
+	}
+	var c struct {
+		ID        int64
+		UpdatedAt string `json:"updated_at"`
+	}
+	if err := json.Unmarshal(out, &c); err != nil {
+		return "", err
+	}
+	return "c" + strconv.FormatInt(c.ID, 10) + "@" + c.UpdatedAt, nil
+}
+
+func (GH) EditPR(ctx context.Context, dir, url, title, body string) error {
+	_, err := ghRun(ctx, dir, body, "pr", "edit", url, "--title", title, "--body-file", "-")
+	return err
+}
+
+func (GH) Merge(ctx context.Context, dir, url, head, subject string) error {
+	_, err := ghRun(ctx, dir, "", "pr", "merge", url, "--squash", "--match-head-commit", head, "--subject", subject)
+	return err
 }

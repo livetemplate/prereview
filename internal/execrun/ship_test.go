@@ -907,11 +907,15 @@ func TestBanner_SaysWhatIsReviewed(t *testing.T) {
 	}
 	commit(t, r, "Retry the login once")
 	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
-	if _, _, err := s.ship(); err != nil {
-		t.Fatal(err)
+	if _, r, _ := s.call(true); r.Stage != StagePushReview {
+		t.Fatalf("stage %q", r.Stage)
 	}
 	if doc := s.read(pushFile); !strings.HasPrefix(doc, "# Last review:") || !strings.Contains(doc, "pushes the commits") {
 		t.Errorf("last review:\n%s", doc)
+	}
+	s.approve()
+	if _, _, err := s.call(true); err != nil {
+		t.Fatal(err)
 	}
 	if len(s.forge.prs) != 1 || s.forge.prs[0] != r.Branch+"\x00Retry the login once\x00A failed refresh now retries." {
 		t.Errorf("the banner reached the pull request: %q", s.forge.prs)

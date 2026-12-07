@@ -63,7 +63,8 @@ var Steps = []struct {
 	{"Code review", []Stage{StageCodeReview}},
 	{"Commit", []Stage{StageCommit}},
 	{"Last review", []Stage{StagePushReview}},
-	{"Pull request", []Stage{StageDone}},
+	{"Pull request", []Stage{StageWatch, StageFix}},
+	{"Merge", []Stage{StageMerge, StageDone}},
 }
 
 // StepOf is the index in Steps of the step run r is at. A pause and a goal
@@ -115,6 +116,8 @@ func HeaderFor(r *Run) RunHeader {
 		h.Title, h.Note = "Last review", "Approve and end pushes the commits and opens the pull request."
 	case StageGoalChange:
 		h.Title, h.Note = "A change to the goal", "Approve and end accepts the new goal. End session keeps the old one."
+	case StageMerge:
+		h.Title, h.Note = "Merge", "Approve and end merges the pull request and removes the run's branch. End session leaves it open."
 	case StagePaused:
 		h.Title, h.Note = "The run is paused", "Answer the question. Your answer moves the run on."
 	}

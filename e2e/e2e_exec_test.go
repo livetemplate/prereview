@@ -358,7 +358,7 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	// Goal approved; the agent builds, and the checks pass.
-	out := e.start("--no-plan", "--repo", e.repo, "retry the login once")
+	out := e.start("--no-watch", "--no-plan", "--repo", e.repo, "retry the login once")
 	p, diag := e.review(out, "goal-review.log")
 	e.open(p, checksCard, diag)
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
@@ -558,7 +558,7 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(e.binary, "exec", "--host", "127.0.0.1", "--no-plan", "--repo", e.repo, "retry the login once")
+	cmd := exec.Command(e.binary, "exec", "--host", "127.0.0.1", "--no-watch", "--no-plan", "--repo", e.repo, "retry the login once")
 	cmd.Env, cmd.Stdout, cmd.Stderr = e.env, logFile, logFile
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

@@ -19,7 +19,7 @@ import (
 )
 
 const execUsage = `Usage:
-  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--check-timeout <d>] <prompt or issue URL>
+  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <d>] <prompt or issue URL>
   prereview exec next <run-id>            (an agent: the task it was given is done)
   prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
   prereview exec goal <run-id> --file <f> --reason "…"   (an agent: propose a new goal)
@@ -113,6 +113,7 @@ func runExec(args []string, stdout io.Writer) error {
 	notify := fs.String("notify", "", "webhook to POST to at each stop")
 	noPlan := fs.Bool("no-plan", false, "skip the plan review")
 	checkLimit := fs.String("check-timeout", "", "how long one of the goal's check commands may run, e.g. 90m or 3h; 0 for no limit (default 1h)")
+	noWatch := fs.Bool("no-watch", false, "end the run at the open pull request")
 	noOpen := fs.Bool("no-open", false, "do not open a review in this machine's browser")
 	host := fs.String("host", "", "address the run's reviews bind on, as for `prereview --host` (default: prereview chooses)")
 	if err := parseInterspersedText(fs, args); err != nil {
@@ -145,7 +146,7 @@ func runExec(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, CheckLimit: *checkLimit})
+	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, NoWatch: *noWatch, CheckLimit: *checkLimit})
 	if err != nil {
 		return err
 	}
@@ -260,6 +261,9 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	}
 	deps := execrun.Deps{Store: store, Out: stdout, Forge: execrun.GH{}, Reviews: execrun.BinReviews{Bin: bin}, Next: mode.next}
 	deps.StopReview = stopReviewServer
+	if d, err := time.ParseDuration(os.Getenv("PREREVIEW_EXEC_POLL")); err == nil && d > 0 {
+		deps.Poll = d
+	}
 	if os.Getenv("PREREVIEW_EXEC_NO_PAGE") == "" {
 		deps.Page = func(r *execrun.Run) (execrun.Review, error) { return ensureRunPage(store, bin, r) }
 	}
@@ -343,6 +347,14 @@ func execAbandon(store execrun.Store, args []string, stdout io.Writer) error {
 	}
 	r, err := store.Abandon(args[0])
 	if errors.Is(err, execrun.ErrActive) {
+		// A run watching its pull request holds the lock for hours: ask it.
+		if saved, lerr := store.Load(args[0]); lerr == nil && saved.Stage == execrun.StageWatch {
+			if werr := os.WriteFile(filepath.Join(store.Dir(saved.ID), execrun.AbandonFile), nil, 0o600); werr != nil {
+				return werr
+			}
+			fmt.Fprintf(stdout, "RUN    %s   it is watching its pull request, and stops at its next read\n", saved.ID)
+			return nil
+		}
 		return fmt.Errorf("%w; stop it there first (Ctrl-C), then abandon", err)
 	}
 	if err != nil {

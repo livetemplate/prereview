@@ -1,0 +1,146 @@
+//go:build browser
+
+// End-to-end for the pull request loop of `prereview exec` (#310, milestone
+// 2): after the push, a bot's comment is fixed and pushed with no review and
+// the run page says so; then the reviewer approves the merge in the browser,
+// and the run's branch and worktree are removed. A fake gh plays GitHub.
+// Run with: go test -tags=browser -run TestE2E_ExecWatch ./e2e/...
+
+package e2e
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chromedp/chromedp"
+
+	"github.com/livetemplate/prereview/internal/execrun"
+)
+
+func TestE2E_ExecWatch(t *testing.T) {
+	e := newExecRun(t)
+	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- The login works.\n"
+	tools := t.TempDir()
+	bare := filepath.Join(tools, "origin.git")
+	runCmd(t, tools, "git", "init", "-q", "--bare", bare)
+	runCmd(t, e.repo, "git", "remote", "add", "origin", bare)
+	runCmd(t, e.repo, "git", "config", "user.name", "t")
+	runCmd(t, e.repo, "git", "config", "user.email", "t@example.com")
+	calls := filepath.Join(tools, "gh-calls")
+	gh := `#!/bin/sh
+d='` + tools + `'
+echo "$*" >> "$d/gh-calls"
+case "$1 $2" in
+"pr create") cat >/dev/null; echo https://github.com/acme/app/pull/431 ;;
+"pr view")
+	state=OPEN; [ -f "$d/merged" ] && state=MERGED
+	head=$(git -C "$d/origin.git" for-each-ref --format='%(objectname)' refs/heads/exec | head -1)
+	printf '{"state":"%s","headRefOid":"%s","statusCheckRollup":[]}\n' "$state" "$head" ;;
+"api --paginate")
+	case "$4" in
+	*issues*) if [ -f "$d/comments.json" ]; then cat "$d/comments.json"; else echo '[[]]'; fi ;;
+	*) echo '[[]]' ;;
+	esac ;;
+"pr edit") cat >/dev/null ;;
+"pr merge") touch "$d/merged" ;;
+*) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(tools, "gh"), []byte(gh), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"), "PREREVIEW_EXEC_POLL=200ms")
+
+	out := e.start("--no-plan", "--repo", e.repo, "retry the login once")
+	p, diag := e.review(out, "goal-review.log")
+	e.open(p, checksCard, diag)
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	e.exec("next", e.id)
+	r := e.listed()
+	mustWrite(t, r.Worktree, "done.txt", "ok\n")
+	mustWrite(t, r.Worktree, "login.go", "package login\n")
+	out = e.exec("next", e.id)
+
+	p, diag = e.review(out, "code-review.log")
+	e.open(p, `#files-drawer button.file-btn`, diag)
+	p.clickFile("done.txt")
+	const shipCard = `[id^="qs-exec-ship-"]`
+	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(shipCard, chromedp.ByQuery)); err != nil {
+		t.Fatalf("no commit question: %v%s", err, diag())
+	}
+	tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit", diag)
+	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("answer not sent: %v%s", err, diag())
+	}
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	e.exec("next", e.id)
+	runCmd(t, r.Worktree, "git", "add", "-A")
+	runCmd(t, r.Worktree, "git", "commit", "-q", "-m", "Retry the login once")
+	mustWrite(t, filepath.Join(e.runs, e.id), "pr.md", "Retry the login once\n\nA failed login now retries.\n")
+	out = e.exec("next", e.id)
+	p, diag = e.review(out, "push-review.log")
+	e.open(p, `.md-view`, diag)
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "DO     watch") || !strings.Contains(out, "https://github.com/acme/app/pull/431") {
+		t.Fatalf("not watching:\n%s", out)
+	}
+
+	// A bot speaks. Its fix is committed by the agent and pushed with no review.
+	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "DO     fix") || !strings.Contains(out, "1 from bots and checks, 0 from people") {
+		t.Fatalf("no fix task:\n%s", out)
+	}
+	mustWrite(t, r.Worktree, "login.go", "package login\n\nfunc Close() {}\n")
+	runCmd(t, r.Worktree, "git", "commit", "-qam", "Close the login")
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "without a review") || !strings.Contains(out, "DO     watch") {
+		t.Fatalf("not pushed by itself:\n%s", out)
+	}
+	if pushed, _ := exec.Command("git", "-C", bare, "show", "exec/"+e.id+":login.go").Output(); !strings.Contains(string(pushed), "func Close") {
+		t.Fatalf("the fix is not on the remote: %q", pushed)
+	}
+	address := p.url
+	if err := chromedp.Run(p.ctx, chromedp.Navigate(address), chromedp.WaitVisible(`main.rp ol`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("timeline: %v%s", err, diag())
+	}
+	var body string
+	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery)); err != nil || !strings.Contains(body, "Pushed a fix for a bot without a review") {
+		t.Errorf("the run page does not tell of the unreviewed push: %v\n%s", err, body)
+	}
+
+	// Quiet: the merge is put to the reviewer, at the same address.
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "DO     merge") {
+		t.Fatalf("no merge review:\n%s", out)
+	}
+	p, diag = e.review(out, "merge.log")
+	e.open(p, `.run-header`, diag)
+	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery)); err != nil || !strings.Contains(body, "Approve and end merges the pull request") {
+		t.Errorf("the merge page does not say what approving does: %v%s", err, diag())
+	}
+	if c, _ := os.ReadFile(calls); strings.Contains(string(c), "pr merge") {
+		t.Fatal("merged before the approval")
+	}
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "MERGE  ") || !strings.Contains(out, "removed the worktree and the branch") {
+		t.Fatalf("after the merge approval:\n%s%s", out, diag())
+	}
+	c, _ := os.ReadFile(calls)
+	if !strings.Contains(string(c), "pr merge https://github.com/acme/app/pull/431 --squash --match-head-commit") || strings.Contains(string(c), "--admin") || strings.Contains(string(c), "--method POST") {
+		t.Errorf("gh calls:\n%s", c)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if _, err := os.Stat(r.Worktree); !os.IsNotExist(err) {
+		t.Errorf("the worktree stays: %v", err)
+	}
+	if got := e.listed(); got.Stage != execrun.StageDone {
+		t.Errorf("run = %+v", got)
+	}
+}

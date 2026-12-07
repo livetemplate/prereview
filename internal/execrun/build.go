@@ -351,6 +351,10 @@ func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
 		ack("You get the link to the goal: comment on what to change. This page closes when it opens.")
 		// No passed stage is repeated: only the goal is put to the reviewer.
 		return d.changeGoalFrom(r, StagePaused), nil
+	case r.PausedAt == StageWatch && (slices.Contains(picked, giveInstructions) || typed != ""):
+		ack("The run goes on watching the pull request.")
+		r.Rounds = 0
+		return StageWatch, nil
 	case slices.Contains(picked, giveInstructions), typed != "":
 		ack("The agent is carrying on from where it stopped. You get a new link when the work is ready for review.")
 		r.SendBacks = 0

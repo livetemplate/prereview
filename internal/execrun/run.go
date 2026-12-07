@@ -40,6 +40,9 @@ const (
 	StageCodeReview Stage = "code-review"
 	StageCommit     Stage = "commit"
 	StagePushReview Stage = "push-review"
+	StageWatch      Stage = "watch"
+	StageFix        Stage = "fix"
+	StageMerge      Stage = "merge"
 	StageDone       Stage = "done"
 	StageGoalChange Stage = "goal-change"
 	StagePaused     Stage = "paused"
@@ -50,12 +53,12 @@ const (
 // the order: a run enters them from any stage.
 var Stages = []Stage{
 	StageInput, StageGoalDraft, StageGoalReview, StagePlanDraft, StagePlanReview,
-	StageBuild, StageCheck, StageCodeReview, StageCommit, StagePushReview, StageDone,
+	StageBuild, StageCheck, StageCodeReview, StageCommit, StagePushReview, StageWatch, StageFix, StageMerge, StageDone,
 }
 
 // Review reports whether a run at this stage waits at a review.
 func (s Stage) Review() bool {
-	return s == StageGoalReview || s == StagePlanReview || s == StageCodeReview || s == StagePushReview || s == StageGoalChange || s == StagePaused
+	return s == StageGoalReview || s == StagePlanReview || s == StageCodeReview || s == StagePushReview || s == StageMerge || s == StageGoalChange || s == StagePaused
 }
 
 // Closed reports whether nothing more will run: the run finished or was abandoned.
@@ -141,6 +144,25 @@ type Run struct {
 	Redos int `json:"redos,omitempty"`
 	// resume is the command that continues the run the way this call runs it.
 	resume string
+	// NoWatch ends the run at the open pull request.
+	NoWatch bool `json:"no_watch,omitempty"`
+	// Pushed is the last commit the run pushed, and PushURL where, as the
+	// reviewer approved it. Later pushes go only there, and never by force.
+	Pushed  string `json:"pushed,omitempty"`
+	PushURL string `json:"push_url,omitempty"`
+	// Seen is what was said on the pull request that has been dealt with, and
+	// Batch what the fix stage is working on now.
+	Seen  []string `json:"seen,omitempty"`
+	Batch []string `json:"batch,omitempty"`
+	// BotRound: everything in Batch is from a bot or a check, so a fix that
+	// passes the rule is pushed without a review.
+	BotRound bool `json:"bot_round,omitempty"`
+	// Decisions is the size of the decisions file when the fix began.
+	Decisions int64 `json:"decisions_size,omitempty"`
+	// Rounds counts fixes on the pull request that pushed or asked.
+	Rounds int `json:"rounds,omitempty"`
+	// MergeDeclined is the commit the reviewer chose not to merge yet.
+	MergeDeclined string `json:"merge_declined,omitempty"`
 	// PR is the pull request the run opened.
 	PR string `json:"pr,omitempty"`
 	// SendBacks counts the times in a row the checks failed and the work went
@@ -167,10 +189,11 @@ var ErrNoRun = errors.New("no such run")
 
 // Options are what the reviewer chose when starting a run.
 type Options struct {
-	NoPlan bool   // skip the plan stages
-	Notify string // webhook to tell at each stop
-	Host   string // address the run's reviews bind on; empty lets prereview choose
-	NoOpen bool   // do not open a review in this machine's browser
+	NoPlan  bool   // skip the plan stages
+	Notify  string // webhook to tell at each stop
+	Host    string // address the run's reviews bind on; empty lets prereview choose
+	NoOpen  bool   // do not open a review in this machine's browser
+	NoWatch bool   // end at the open pull request
 	// CheckLimit is how long one check command may run; see Run.CheckLimit.
 	CheckLimit string
 }
@@ -196,7 +219,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")

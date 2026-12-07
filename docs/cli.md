@@ -398,7 +398,7 @@ left alone: no branch switch and no file write. The run stops where your
 judgment is needed, starting with the goal.
 
 ```
-prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--check-timeout <duration>] <prompt or issue URL>
+prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <duration>] <prompt or issue URL>
 prereview exec next <run-id>
 prereview exec pause <run-id> --reason "<why>"
 prereview exec goal <run-id> --file <new goal> --reason "<why>"
@@ -406,6 +406,34 @@ prereview exec resume [--agent] <run-id>
 prereview exec list [--json]
 prereview exec abandon <run-id>
 ```
+
+### After the pull request
+
+The run stays on the pull request until it is merged or closed. `--no-watch`
+ends it at the open pull request instead.
+
+- **A bot or a failed check.** The agent fixes it and commits, and `exec`
+  pushes with no review. This happens only when the goal's commands pass and no
+  protected file changed. It also needs every change committed, and no decision
+  or reply from the agent. A change to a CI or hook file always comes to you.
+  Every such push is on the run page and in a `--notify` message.
+- **A person.** The agent fixes and drafts a reply. You see the change, then the
+  last review with the reply on it. Nothing is pushed or posted before you
+  approve.
+- **Nothing left to answer.** `exec` opens a merge review with the pull
+  request's text. **Approve and end** updates the text, squash-merges that
+  commit, and removes the run's branch and worktree. A worktree that holds a
+  file in no commit is kept. **End session** leaves the pull request open.
+
+A bot is an account GitHub marks as one. `exec` reads the pull request every two
+minutes. It asks you after five rounds of fixes, or after three days with
+nothing new. In a session the agent runs the waiting command in the background.
+`exec abandon` stops a watching run and leaves the pull request open.
+
+The CI and hook files that are always reviewed: anything under `.github/`,
+`.husky/`, `.githooks/`, `.circleci/` or `.buildkite/`, and `.gitlab-ci.yml`,
+`.pre-commit-config.yaml`, `lefthook.yml`, `.goreleaser.yml`, `.travis.yml`,
+`azure-pipelines.yml` and `Jenkinsfile`.
 
 ### The run page
 
@@ -737,6 +765,7 @@ second, random port. prereview refuses `--external` with `--public-url`.
 | `PREREVIEW_CHECKS_DIR` | Override the checks rule folder (default `~/.config/prereview/checks`). |
 | `PREREVIEW_LIBRARY_DIR` | Override the per-user library folder: learnings, sessions, the first-launch answer, and the default `checks`, `prompts`, `quizzes` and `explain` folders inside it (default `~/.config/prereview`). |
 | `PREREVIEW_EXEC_CLAUDE` | The Claude Code binary a headless `prereview exec` starts (default `claude` on your `PATH`). |
+| `PREREVIEW_EXEC_POLL` | How often `prereview exec` reads an open pull request (default `2m`). |
 | `PREREVIEW_EXEC_NO_PAGE` | Set to any value to give each review of a run its own address, with no run page. |
 | `PREREVIEW_EXEC_NO_OPEN` | Set to any value to keep `prereview exec` from opening a review in this machine's browser, as `--no-open` does for one run. |
 | `PREREVIEW_SCAN_HOME` | Where the first-launch scan looks for past reviews (default your home folder). |

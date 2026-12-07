@@ -141,11 +141,21 @@ func unaskedCommit(ctx context.Context, r *Run) (string, error) {
 	return fmt.Sprintf("You committed in %s without the reviewer's approval. Undo it and keep the files as they are: `git reset --soft %s`. Commit only when a task tells you to.", r.Worktree, keep), nil
 }
 
+// from is the commit the work now under review starts at: the last one pushed,
+// or the one the run was cut from. A round on the pull request shows only what
+// is new.
+func (r *Run) from() string {
+	if r.Pushed != "" {
+		return r.Pushed
+	}
+	return r.Base
+}
+
 // workReview is a review of the run's work: its worktree against the commit it
 // started from. The review's store is kept with the run, not in the worktree,
 // where it would be part of the work.
 func (d Deps) workReview(r *Run) OpenRequest {
-	return OpenRequest{Target: r.Worktree, Base: r.Base, Out: d.path(r, "work")}
+	return OpenRequest{Target: r.Worktree, Base: r.from(), Out: d.path(r, "work")}
 }
 
 // isStore reports whether rel is inside a review store. A store is never the
@@ -161,7 +171,7 @@ func changedFiles(ctx context.Context, r *Run) ([]string, error) {
 	for _, args := range [][]string{
 		// quotepath off: a name with non-ASCII characters comes back as it is,
 		// not quoted and escaped, so it can be opened.
-		{"-c", "core.quotepath=off", "diff", "--name-only", r.Base},
+		{"-c", "core.quotepath=off", "diff", "--name-only", r.from()},
 		{"-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard"},
 	} {
 		out, err := git(ctx, r.Worktree, args...)
@@ -195,7 +205,7 @@ func workTree(ctx context.Context, index string, r *Run) (string, error) {
 // from and tree.
 func treeChanges(ctx context.Context, r *Run, tree string) ([]string, error) {
 	// -z: names come back as they are, separated by NUL, whatever they contain.
-	out, err := gitRaw(ctx, r.Worktree, nil, "diff-tree", "-r", "--no-renames", "--name-only", "-z", r.Base, tree)
+	out, err := gitRaw(ctx, r.Worktree, nil, "diff-tree", "-r", "--no-renames", "--name-only", "-z", r.from(), tree)
 	if err != nil {
 		return nil, err
 	}
@@ -356,12 +366,14 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 		return next, err
 	}
 	r.Committed = commit
-	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.Base+".."+commit)
+	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.from()+".."+commit)
 	if err != nil {
 		return "", err
 	}
 	for _, line := range strings.Split(commits, "\n") {
-		fmt.Fprintf(d.Out, "COMMIT %s\n", line)
+		if line != "" {
+			fmt.Fprintf(d.Out, "COMMIT %s\n", line)
+		}
 	}
 	return StagePushReview, nil
 }
@@ -401,7 +413,7 @@ func (d Deps) approvedCommit(ctx context.Context, r *Run) (string, Stage, error)
 	} else if tree != r.CodeApproved {
 		return toAgent(fmt.Sprintf("The approved work is not all committed on %s. Commit it in %s, every changed file as it is now, and no %s folder: that is a review's store, not the work.", r.Branch, r.Worktree, library.StoreDir))
 	}
-	if _, err := git(ctx, r.Worktree, "merge-base", "--is-ancestor", r.Base, commit); err != nil {
+	if _, err := git(ctx, r.Worktree, "merge-base", "--is-ancestor", r.from(), commit); err != nil {
 		return "", "", &StopError{Reason: fmt.Sprintf("The branch %s no longer starts from the commit the run started from (%s), so its commits cannot be taken as this run's work. Put it back on that commit, then run `%s`.", r.Branch, r.Base, r.resume)}
 	}
 	if problem, err := strayCommits(ctx, r, commit); err != nil {
@@ -420,6 +432,11 @@ const pushMarker = "<!-- prereview: everything below this line is written by pre
 // pushDoc is the file the last review shows: the pull request text, then the
 // commits to be pushed and the change they make.
 func (d Deps) pushDoc(ctx context.Context, r *Run, text string) (string, error) {
+	// A round on the pull request may answer what was said there. The reply is
+	// public text, so it is on the page that is approved.
+	if reply, err := os.ReadFile(d.path(r, repliesFile)); err == nil && strings.TrimSpace(string(reply)) != "" && !strings.Contains(text, replyHeading) {
+		text = strings.TrimSpace(text) + "\n\n" + replyHeading + "\n\n" + strings.TrimSpace(string(reply))
+	}
 	generated, err := pushSummary(ctx, r)
 	if err != nil {
 		return "", err
@@ -454,7 +471,7 @@ func pushSummary(ctx context.Context, r *Run) (string, error) {
 	// A commit's message is the agent's text. It is shown as it is, in a
 	// fenced block, so nothing in it is read as Markdown or HTML: it cannot
 	// hide a line, draw a heading, or pass for prereview's own words.
-	hashes, err := git(ctx, r.Worktree, "rev-list", "--reverse", r.Base+".."+r.Committed)
+	hashes, err := git(ctx, r.Worktree, "rev-list", "--reverse", r.from()+".."+r.Committed)
 	if err != nil {
 		return "", err
 	}
@@ -466,11 +483,11 @@ func pushSummary(ctx context.Context, r *Run) (string, error) {
 		b.WriteString("### Commit `" + hash[:min(len(hash), 10)] + "`\n\n" + fenced("", msg) + "\n")
 	}
 	b.WriteString("## The change\n\n")
-	stat, err := git(ctx, r.Worktree, "diff", "--stat", r.Base, r.Committed)
+	stat, err := git(ctx, r.Worktree, "diff", "--stat", r.from(), r.Committed)
 	if err != nil {
 		return "", err
 	}
-	diff, err := git(ctx, r.Worktree, "diff", r.Base, r.Committed)
+	diff, err := git(ctx, r.Worktree, "diff", r.from(), r.Committed)
 	if err != nil {
 		return "", err
 	}
@@ -595,12 +612,13 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		r.PushApproved = ""
 		return "", &StopError{Reason: problem + " `" + r.resume + "` opens the review again."}
 	}
+	top, reply, _ := strings.Cut(top, replyHeading)
 	title, body, _ := strings.Cut(strings.TrimSpace(top), "\n")
 	title, body = strings.TrimSpace(strings.TrimLeft(title, "# ")), strings.TrimSpace(body)
 	if title == "" {
 		return "", &StopError{Reason: "The approved pull request text has no title: its first line is the title. `" + r.resume + "` opens the review again."}
 	}
-	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.Base+".."+commit)
+	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.from()+".."+commit)
 	if err != nil {
 		return "", err
 	}
@@ -609,23 +627,66 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// Sent to the address the review showed, not to the remote's name: the
 	// name's other settings are configuration the agent can write.
-	_, target, err := pushTarget(ctx, r)
-	if err == nil {
-		// Forced, to this run's own branch: after a failed attempt the agent may
-		// have amended a commit that an earlier push left there.
-		_, err = git(ctx, r.Worktree, "-c", "protocol.ext.allow=never", "-c", "protocol.fd.allow=never", "push", "--force", "--end-of-options", target, commit+":refs/heads/"+r.Branch)
-	}
-	if err != nil {
+	if err := d.push(ctx, r, commit); err != nil {
 		return "", &StopError{Reason: fmt.Sprintf("The work could not be pushed: %v. It is committed on %s in %s. Once pushing works, run `%s`.", err, r.Branch, r.Worktree, r.resume)}
 	}
-	url, err := d.Forge.OpenPR(ctx, r.Worktree, r.Branch, title, body)
-	if err != nil {
-		return "", &StopError{Reason: fmt.Sprintf("The branch is pushed, but the pull request could not be opened: %v. Once that works, run `%s`.", err, r.resume)}
+	url := r.PR
+	if url == "" {
+		var err error
+		if url, err = d.Forge.OpenPR(ctx, r.Worktree, r.Branch, title, body); err != nil {
+			return "", &StopError{Reason: fmt.Sprintf("The branch is pushed, but the pull request could not be opened: %v. Once that works, run `%s`.", err, r.resume)}
+		}
+		r.PR = url
+		d.notify(ctx, r, "The pull request is open.", url, "")
+	} else if err := d.Forge.EditPR(ctx, r.Worktree, url, title, body); err != nil {
+		fmt.Fprintf(d.Out, "NOTE   the pull request's text was not updated: %v\n", err)
 	}
-	r.PR = url
-	fmt.Fprintf(d.Out, "DONE   %s\n", url)
-	d.notify(ctx, r, "The pull request is open.", url, "")
-	return StageDone, nil
+	// What the merge page shows and the merge uses.
+	if err := library.WriteFileAtomic(d.path(r, prFile), []byte(title+"\n\n"+body+"\n"), 0o600); err != nil {
+		return "", err
+	}
+	if reply = strings.TrimSpace(reply); reply != "" {
+		key, err := d.Forge.Comment(ctx, r.Worktree, url, reply)
+		if err != nil {
+			return "", &StopError{Reason: fmt.Sprintf("The reply could not be posted: %v. Once that works, run `%s`.", err, r.resume)}
+		}
+		r.Seen = append(r.Seen, key)
+		fmt.Fprintln(d.Out, "REPLY  posted on the pull request")
+	}
+	_ = os.Remove(d.path(r, repliesFile))
+	_ = os.Remove(d.path(r, pushFile))
+	r.PushApproved, r.CodeApproved, r.Ship = "", "", ""
+	if r.NoWatch {
+		fmt.Fprintf(d.Out, "DONE   %s\n", url)
+		return StageDone, nil
+	}
+	fmt.Fprintf(d.Out, "PR     %s\n", url)
+	return StageWatch, nil
+}
+
+// push sends commit to the run's branch. The first push creates it, forced,
+// since the branch is the run's own and an earlier attempt may have left a
+// commit there. After that the address is the one the reviewer approved, and
+// the push is never forced: if someone else pushed, it is refused.
+func (d Deps) push(ctx context.Context, r *Run, commit string) error {
+	_, target, err := pushTarget(ctx, r)
+	if err != nil {
+		return err
+	}
+	args := []string{"-c", "protocol.ext.allow=never", "-c", "protocol.fd.allow=never", "push"}
+	switch {
+	case r.Pushed == "":
+		args = append(args, "--force")
+	case target != r.PushURL:
+		return fmt.Errorf("the push address is now %s, not %s as you approved it", target, r.PushURL)
+	case commit == r.Pushed:
+		return nil
+	}
+	if _, err := git(ctx, r.Worktree, append(args, "--end-of-options", target, commit+":refs/heads/"+r.Branch)...); err != nil {
+		return err
+	}
+	r.Pushed, r.PushURL = commit, target
+	return nil
 }
 
 // strayCommits is what to tell the agent when a commit on the branch cannot be
@@ -635,13 +696,13 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 // work deletes it. So each commit is a part of what the reviewer saw, and the
 // history holds nothing else, not even something a later commit removes.
 func strayCommits(ctx context.Context, r *Run, commit string) (string, error) {
-	span := r.Base + ".." + commit
+	span := r.from() + ".." + commit
 	if merges, err := git(ctx, r.Worktree, "rev-list", "--merges", span); err != nil {
 		return "", err
 	} else if merges != "" {
 		return fmt.Sprintf("The branch %s holds a merge commit, which cannot be pushed as this run's work. Commit the approved work without one.", r.Branch), nil
 	}
-	approved, err := rawChanges(ctx, r, r.Base, r.CodeApproved)
+	approved, err := rawChanges(ctx, r, r.from(), r.CodeApproved)
 	if err != nil {
 		return "", err
 	}
