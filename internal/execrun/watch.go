@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -55,12 +56,15 @@ func guarded(file string) bool {
 func newItems(r *Run, info PRInfo) []PRItem {
 	var out []PRItem
 	for _, it := range info.Items {
+		if r.Name != "" {
+			it.Key = r.Name + ":" + it.Key
+		}
 		if !slices.Contains(r.Seen, it.Key) {
 			out = append(out, it)
 		}
 	}
 	for _, name := range info.Failing {
-		it := PRItem{Key: "check:" + name + "@" + info.Head, Author: name, Bot: true, Body: "The check " + name + " failed on this commit. Read its log with gh and fix the cause. Do not weaken the check."}
+		it := PRItem{Key: r.Name + "check:" + name + "@" + info.Head, Author: name, Bot: true, Body: "The check " + name + " failed on this commit. Read its log with gh and fix the cause. Do not weaken the check."}
 		if !slices.Contains(r.Seen, it.Key) {
 			out = append(out, it)
 		}
@@ -90,37 +94,92 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 			fmt.Fprintf(d.Out, "RUN    %s   abandoned by the reviewer. The pull request stays open: %s\n", r.ID, r.PR)
 			return StageAbandoned, nil
 		}
-		info, err := d.Forge.PR(ctx, r.Worktree, r.PR)
-		switch {
-		case err != nil:
-			if ctx.Err() != nil {
-				return "", ctx.Err()
+		// Each open pull request in merge order. The first with something to do
+		// is dealt with before the rest are looked at.
+		open, ready, merged := 0, true, 0
+		var next Stage
+		var done bool
+		for i, st := range r.Repos() {
+			if st.PR == "" {
+				continue
 			}
-			if failures++; failures >= 5 {
-				return "", &StopError{Reason: fmt.Sprintf("The pull request could not be read: %v. Run `%s` once it can.", err, r.resume)}
+			if st.Merged {
+				merged++
+				continue
 			}
-		case info.State == "MERGED":
-			fmt.Fprintln(d.Out, "WATCH  the pull request was merged elsewhere")
-			d.cleanUp(ctx, r)
-			return StageDone, nil
-		case info.State == "CLOSED":
-			fmt.Fprintf(d.Out, "WATCH  the pull request was closed. The branch and worktree are kept: %s\n", r.Worktree)
-			return StageDone, nil
-		case info.Head != r.Pushed && ancestor(ctx, r, info.Head, r.Pushed):
-			// The host has not caught up with the last push.
-		case info.Head != r.Pushed:
-			return "", &StopError{Reason: fmt.Sprintf("The pull request holds %.10s, which this run did not push (it pushed %.10s). Someone else is working on the branch, so the run will not push over them.", info.Head, r.Pushed)}
-		default:
-			failures = 0
-			if items := newItems(r, info); len(items) > 0 {
-				if r.Rounds >= maxRounds {
-					return r.Pause(fmt.Sprintf("The pull request has had %d rounds of fixes, the limit, and there is more to answer.", r.Rounds)), nil
+			open++
+			first := open == 1
+			err := r.on(i, func() error {
+				info, err := d.Forge.PR(ctx, r.Worktree, r.PR)
+				switch {
+				case err != nil:
+					if ctx.Err() != nil {
+						return ctx.Err()
+					}
+					ready = false
+					if failures++; failures >= 5 {
+						return &StopError{Reason: fmt.Sprintf("The pull request could not be read: %v. Run `%s` once it can.", err, r.resume)}
+					}
+				case info.State == "MERGED":
+					fmt.Fprintf(d.Out, "WATCH  %s was merged elsewhere\n", r.PR)
+					r.Merged = true
+				case info.State == "CLOSED":
+					fmt.Fprintf(d.Out, "WATCH  %s was closed. Branches and worktrees are kept: %s\n", r.PR, r.Dir())
+					next, done = StageDone, true
+				case info.Head != r.Pushed && ancestor(ctx, r, info.Head, r.Pushed):
+					ready = false // the host has not caught up with the last push
+				case info.Head != r.Pushed:
+					return &StopError{Reason: fmt.Sprintf("%s holds %.10s, which this run did not push (it pushed %.10s). Someone else is working on the branch, so the run will not push over them.", r.PR, info.Head, r.Pushed)}
+				default:
+					failures = 0
+					// A later repository's checks often fail until an earlier one is
+					// released and its version raised, which the run does not do.
+					if len(info.Failing) > 0 && !first {
+						ready, info.Failing = false, nil
+					}
+					items := newItems(r, info)
+					if len(items) > 0 && merged > 0 && first && items[0].Bot && strings.Contains(items[0].Key, "check:") {
+						for _, it := range items {
+							r.Seen = append(r.Seen, it.Key)
+						}
+						next, done = r.Pause(fmt.Sprintf("A check on %s fails after an earlier pull request was merged. It may need that one released and its version raised, which the run does not do.", r.PR)), true
+						return nil
+					}
+					if len(items) > 0 {
+						if r.Rounds >= maxRounds {
+							next, done = r.Pause(fmt.Sprintf("The pull requests have had %d rounds of fixes, the limit, and there is more to answer.", r.Rounds)), true
+							return nil
+						}
+						r.Commented = i
+						var serr error
+						next, serr = d.startFix(r, items)
+						done = true
+						return serr
+					}
+					if info.Pending || len(info.Failing) > 0 {
+						ready = false
+					}
+					if first && r.MergeDeclined == r.Pushed {
+						ready = false
+					}
 				}
-				return d.startFix(r, items)
+				return nil
+			})
+			if err != nil {
+				return "", err
 			}
-			if settled++; settled >= settleReads && !info.Pending && len(info.Failing) == 0 && r.MergeDeclined != r.Pushed {
-				return StageMerge, nil
+			if done {
+				return next, nil
 			}
+		}
+		if open == 0 || allMerged(r) {
+			d.cleanUpAll(ctx, r)
+			return StageDone, nil
+		}
+		if !ready {
+			settled = 0
+		} else if settled++; settled >= settleReads {
+			return StageMerge, nil
 		}
 		if time.Since(since) > quiet {
 			return r.Pause(fmt.Sprintf("Nothing has happened on the pull request for %s.", quiet)), nil
@@ -178,7 +237,16 @@ func (d Deps) startFix(r *Run, items []PRItem) (Stage, error) {
 // fix has the agent work the batch. A batch from bots alone is committed by
 // the agent and pushed with no review, when it passes the rule; anything else
 // goes through the code review and the last review as the first work did.
-func (d Deps) fix(ctx context.Context, r *Run) (Stage, error) {
+func (d Deps) fix(ctx context.Context, r *Run) (next Stage, err error) {
+	err = r.on(r.Commented, func() (err error) {
+		next, err = d.fixOne(ctx, r)
+		return err
+	})
+	return next, err
+}
+
+// fixOne works the batch in the embedded repository.
+func (d Deps) fixOne(ctx context.Context, r *Run) (Stage, error) {
 	name := "fix"
 	if r.BotRound {
 		name = "fix-bot"
@@ -283,6 +351,23 @@ func (d Deps) botRule(ctx context.Context, r *Run, head, tree string, hasReply b
 	case headTree != tree:
 		return "not all of the fix is committed.", nil
 	}
+	// A bot is answered in its own repository: a change in another would go
+	// unpushed and unseen.
+	for i := range r.Repos() {
+		if i == 0 {
+			continue // the one being fixed is here while the others are swapped
+		}
+		other := false
+		if err := r.on(i, func() (err error) {
+			other, err = d.changed(ctx, r)
+			return err
+		}); err != nil {
+			return "", err
+		}
+		if other {
+			return "another repository changed too.", nil
+		}
+	}
 	if ref, err := git(ctx, r.Worktree, "symbolic-ref", "--quiet", "HEAD"); err != nil || ref != "refs/heads/"+r.Branch {
 		return "the worktree is not on the run's branch.", nil
 	}
@@ -352,9 +437,69 @@ func unreviewed(ctx context.Context, r *Run) (string, error) {
 
 // merge is the reviewer's approval of the merge itself.
 func (d Deps) merge(ctx context.Context, r *Run) (Stage, error) {
+	// The first still open, in the plan's order: a later one waits for it.
+	at := 0
+	for i, st := range r.Repos() {
+		if st.PR != "" && !st.Merged {
+			at = i
+			break
+		}
+	}
+	var next Stage
+	err := r.on(at, func() (err error) {
+		next, err = d.mergeOne(ctx, r)
+		return err
+	})
+	if err != nil || next != StageDone {
+		return next, err
+	}
+	if !allMerged(r) {
+		return StageWatch, nil
+	}
+	d.cleanUpAll(ctx, r)
+	d.notify(ctx, r, "Everything is merged.", r.PR, "")
+	return StageDone, nil
+}
+
+func allMerged(r *Run) bool {
+	for _, st := range r.Repos() {
+		if st.PR != "" && !st.Merged {
+			return false
+		}
+	}
+	return true
+}
+
+// cleanUpAll cleans up each repository, then the run's folder if nothing but
+// what exec wrote is left in it.
+func (d Deps) cleanUpAll(ctx context.Context, r *Run) {
+	for i := range r.Repos() {
+		_ = r.on(i, func() error { d.cleanUp(ctx, r); return nil })
+	}
+	if r.Root == "" {
+		return
+	}
+	left, err := os.ReadDir(r.Root)
+	if err != nil {
+		return
+	}
+	for _, e := range left {
+		if e.Name() != "go.work" && e.Name() != "go.work.sum" {
+			fmt.Fprintf(d.Out, "KEPT   %s: it still holds %s\n", r.Root, e.Name())
+			return
+		}
+	}
+	for _, e := range left {
+		_ = os.Remove(filepath.Join(r.Root, e.Name()))
+	}
+	_ = os.Remove(r.Root)
+}
+
+// mergeOne is the merge of the embedded repository's pull request.
+func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 	file := d.path(r, mergeFile)
 	if !(r.Handed && d.Next) {
-		text, err := os.ReadFile(d.path(r, prFile))
+		text, err := os.ReadFile(d.path(r, d.prName(r)))
 		if err != nil {
 			return "", err
 		}
@@ -408,20 +553,23 @@ func (d Deps) merge(ctx context.Context, r *Run) (Stage, error) {
 		}
 		fmt.Fprintf(d.Out, "MERGE  %s\n", r.PR)
 	}
-	d.cleanUp(ctx, r)
-	d.notify(ctx, r, "The pull request is merged.", r.PR, "")
+	r.Merged = true
 	return StageDone, nil
 }
 
 // cleanUp removes what a merged run no longer needs. It deletes nothing that
 // is not in a commit: a worktree holding any other file is kept, and said.
 func (d Deps) cleanUp(ctx context.Context, r *Run) {
-	info, err := d.Forge.PR(ctx, r.Worktree, r.PR)
-	if err != nil || info.State != "MERGED" {
+	// A repository the run only tested against has no pull request, and its
+	// branch still ends where it was cut.
+	end := r.Pushed
+	if r.PR == "" {
+		end = r.Base
+	} else if info, err := d.Forge.PR(ctx, r.Worktree, r.PR); err != nil || info.State != "MERGED" {
 		fmt.Fprintln(d.Out, "KEPT   the merge could not be confirmed, so the branch and worktree stay")
 		return
 	}
-	if _, target, err := pushTarget(ctx, r); err == nil && target == r.PushURL {
+	if _, target, err := pushTarget(ctx, r); r.PR != "" && err == nil && target == r.PushURL {
 		// Only if it still holds what the run pushed.
 		if _, err := git(ctx, r.Worktree, "push", "--force-with-lease="+r.Branch+":"+r.Pushed, "--end-of-options", target, ":refs/heads/"+r.Branch); err != nil {
 			fmt.Fprintln(d.Out, "KEPT   the branch on the remote (it may be deleted already)")
@@ -440,7 +588,7 @@ func (d Deps) cleanUp(ctx context.Context, r *Run) {
 	}
 	// Deleted only if it still ends at what was pushed: git refuses otherwise,
 	// so a commit made since is not dropped.
-	if _, err := git(ctx, r.Repo, "update-ref", "-d", "refs/heads/"+r.Branch, r.Pushed); err != nil {
+	if _, err := git(ctx, r.Repo, "update-ref", "-d", "refs/heads/"+r.Branch, end); err != nil {
 		fmt.Fprintf(d.Out, "KEPT   the branch %s: it holds more than was pushed\n", r.Branch)
 		return
 	}

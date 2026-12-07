@@ -310,3 +310,137 @@ func TestMultiRepo_LinksAreNotWrittenThrough(t *testing.T) {
 		t.Errorf("written through the link: %q", got)
 	}
 }
+
+// What is saved keeps the repositories in their order, even from inside a call
+// working on another one.
+func TestMultiRepo_SaveKeepsTheOrder(t *testing.T) {
+	s, r, _ := toTwoCodeReviews(t)
+	if err := r.on(1, func() error {
+		if r.Name != "app" {
+			t.Fatalf("on(1) = %s", r.Name)
+		}
+		return r.on(1, func() error { return s.store.Save(r) })
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r.on(1, func() error { return s.store.Save(r) }) != nil {
+		t.Fatal("save")
+	}
+	saved, err := s.store.Load(s.id)
+	if err != nil || saved.Name != "client" || saved.More[0].Name != "app" || r.Name != "client" {
+		t.Fatalf("saved %s, %s; in memory %s", saved.Name, saved.More[0].Name, r.Name)
+	}
+}
+
+// Both pull requests open and quiet: the merges come one at a time, in order,
+// and everything is cleaned up after the last. A bot's comment is answered in
+// its own repository.
+func TestMultiRepo_MergeOrderAndBotFix(t *testing.T) {
+	s, r, remotes := toTwoCodeReviews(t)
+	r.NoWatch = false
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	s.approve()
+	s.call(true)
+	s.approve()
+	_, r, _ = s.call(true)
+	for _, st := range r.Repos() {
+		commit(t, &Run{RepoState: *st}, "x")
+		s.write("pr-"+st.Name+".md", "T "+st.Name+"\n")
+	}
+	s.call(true)
+	s.approve()
+	_, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageWatch {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+	heads := map[string]string{r.Repos()[0].Worktree: r.Repos()[0].Pushed, r.Repos()[1].Worktree: r.Repos()[1].Pushed}
+	infos := map[string]PRInfo{}
+	for dir, head := range heads {
+		infos[dir] = PRInfo{State: "OPEN", Head: head}
+	}
+	app := r.Repos()[1].Worktree
+	in := infos[app]
+	in.Items = []PRItem{{Key: "c1", Author: "b[bot]", Bot: true, Body: "x"}}
+	infos[app] = in
+	s.forge.byDir = infos
+	_, r, _ = s.call(true)
+	if r.Stage != StageFix || r.Commented != 1 || !r.BotRound {
+		t.Fatalf("stage %q commented %d", r.Stage, r.Commented)
+	}
+	work(t, &Run{RepoState: *r.Repos()[1]}, "done.txt", "ok again\n")
+	commit(t, &Run{RepoState: *r.Repos()[1]}, "fix")
+	out, r, _ := s.call(true)
+	if r.Stage != StageWatch || execruntest.Git(t, remotes[1], "rev-parse", r.Branch) != r.Repos()[1].Pushed || r.Name != "client" {
+		t.Fatalf("bot fix: stage %q\n%s", r.Stage, out)
+	}
+	in = infos[app]
+	in.Head = r.Repos()[1].Pushed
+	infos[app] = in
+	for n, name := range []string{"client", "app"} {
+		_, r, _ = s.call(true)
+		if r.Stage != StageMerge {
+			t.Fatalf("merge %d: stage %q", n, r.Stage)
+		}
+		if page := s.read(mergeFile); !strings.Contains(page, "T "+name) {
+			t.Fatalf("merge %d is not %s:\n%s", n, name, page)
+		}
+		s.approvePage(mergeFile)
+		_, r, _ = s.call(true)
+		if n == 0 && (r.Stage != StageWatch || !r.Repos()[0].Merged || r.Repos()[1].Merged) {
+			t.Fatalf("after the first merge: stage %q", r.Stage)
+		}
+	}
+	if r.Stage != StageDone || len(s.forge.merged) != 2 {
+		t.Fatalf("stage %q merged %v", r.Stage, s.forge.merged)
+	}
+	if _, err := os.Stat(r.Root); !os.IsNotExist(err) {
+		t.Errorf("the run folder stays: %v\n%s", err, s.out.String())
+	}
+}
+
+// A reply drafted for one repository's pull request is posted only after it
+// was on the approved page, and as the page had it.
+func TestMultiRepo_ReplyIsOnThePage(t *testing.T) {
+	s, r, _ := toTwoCodeReviews(t)
+	r.NoWatch = false
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	s.approve()
+	s.call(true)
+	s.approve()
+	_, r, _ = s.call(true)
+	for _, st := range r.Repos() {
+		commit(t, &Run{RepoState: *st}, "x")
+		s.write("pr-"+st.Name+".md", "T "+st.Name+"\n")
+	}
+	s.call(true)
+	s.approve()
+	_, r, _ = s.call(true)
+	infos := map[string]PRInfo{}
+	for _, st := range r.Repos() {
+		infos[st.Worktree] = PRInfo{State: "OPEN", Head: st.Pushed}
+	}
+	app := r.Repos()[1].Worktree
+	in := infos[app]
+	in.Items = []PRItem{{Key: "c1", Author: "sam", Body: "Why?"}}
+	infos[app] = in
+	s.forge.byDir = infos
+	_, r, _ = s.call(true)
+	s.write(repliesFile, "Because.\n")
+	_, r, _ = s.call(true)
+	if r.Stage != StagePushReview {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	page := s.read(pushFile)
+	if !strings.Contains(page, replyHeading) || !strings.Contains(page, "Because.") || len(s.forge.comments) != 0 {
+		t.Fatalf("the reply is not on the page:\n%s", page)
+	}
+	s.approve()
+	s.write(repliesFile, "Something else entirely.\n")
+	if _, r, _ = s.call(true); r.Stage != StageWatch || len(s.forge.comments) != 1 || s.forge.comments[0] != "Because." {
+		t.Fatalf("stage %q posted %q", r.Stage, s.forge.comments)
+	}
+}

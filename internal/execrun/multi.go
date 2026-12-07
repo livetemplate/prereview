@@ -13,16 +13,44 @@ import (
 // each. The code that does so works on the embedded RepoState, so it is run
 // for another repository by putting that one there for the length of a call.
 
-// on runs f with repository i as the run's embedded one. The run must not be
-// saved while f runs.
+// on runs f with repository i as the run's embedded one.
 func (r *Run) on(i int, f func() error) error {
 	if i <= 0 || i > len(r.More) {
 		return f()
 	}
+	r.exchange(i)
+	r.swapped = append(r.swapped, i)
+	defer func() {
+		r.swapped = r.swapped[:len(r.swapped)-1]
+		r.exchange(i)
+	}()
+	return f()
+}
+
+// exchange swaps repository i with the embedded one.
+func (r *Run) exchange(i int) {
 	other := r.More[i-1]
 	r.RepoState, *other = *other, r.RepoState
-	defer func() { r.RepoState, *other = *other, r.RepoState }()
-	return f()
+}
+
+// inOrder is r with its repositories where they belong, whatever on has
+// swapped: what is written to disk must never depend on where in the code the
+// write happens.
+func (r *Run) inOrder() *Run {
+	if len(r.swapped) == 0 {
+		return r
+	}
+	c := *r
+	c.More = make([]*RepoState, len(r.More))
+	for i, st := range r.More {
+		one := *st
+		c.More[i] = &one
+	}
+	for i := len(r.swapped) - 1; i >= 0; i-- {
+		c.exchange(r.swapped[i])
+	}
+	c.swapped = nil
+	return &c
 }
 
 func (r *Run) multi() bool { return len(r.More) > 0 }
@@ -219,7 +247,13 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 					if err != nil {
 						return err
 					}
-					page.WriteString(repoHeading(r.Name) + "\n\n" + strings.TrimSpace(string(text)) + "\n\n" + pushMarker + "\n\n" + strings.TrimSpace(summary) + "\n\n")
+					body := strings.TrimSpace(string(text))
+					// A reply is public text, so it is on the page that is approved,
+					// with the repository whose pull request it goes on.
+					if reply, err := os.ReadFile(d.path(r, repliesFile)); err == nil && strings.TrimSpace(string(reply)) != "" && i == r.Commented {
+						body += "\n\n" + replyHeading + "\n\n" + strings.TrimSpace(string(reply))
+					}
+					page.WriteString(repoHeading(r.Name) + "\n\n" + body + "\n\n" + pushMarker + "\n\n" + strings.TrimSpace(summary) + "\n\n")
 					return nil
 				}); err != nil {
 					return "", err
@@ -245,7 +279,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 		return altered()
 	}
 	rest := withoutBanner(approvedText)
-	type pr struct{ title, body string }
+	type pr struct{ title, body, reply string }
 	texts := map[int]pr{}
 	for n, i := range at {
 		name := r.Repos()[i].Name
@@ -272,8 +306,9 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			r.PushApproved = ""
 			return "", &StopError{Reason: name + ": " + hidden + " `" + r.resume + "` opens the review again."}
 		}
+		top, reply, _ := strings.Cut(top, replyHeading)
 		title, body, _ := strings.Cut(strings.TrimSpace(top), "\n")
-		texts[i] = pr{strings.TrimSpace(strings.TrimLeft(title, "# ")), strings.TrimSpace(body)}
+		texts[i] = pr{strings.TrimSpace(strings.TrimLeft(title, "# ")), strings.TrimSpace(body), strings.TrimSpace(reply)}
 		if texts[i].title == "" {
 			return altered()
 		}
@@ -350,16 +385,20 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			return "", err
 		}
 	}
-	// A reply a round drafted goes on the pull request that was commented on.
-	if reply, err := os.ReadFile(d.path(r, repliesFile)); err == nil && strings.TrimSpace(string(reply)) != "" {
-		st := r.Repos()[r.Commented]
-		key, err := d.Forge.Comment(ctx, st.Worktree, st.PR, strings.TrimSpace(string(reply)))
+	// Only what the approved page held is posted, never the file again.
+	for _, i := range at {
+		if texts[i].reply == "" {
+			continue
+		}
+		st := r.Repos()[i]
+		key, err := d.Forge.Comment(ctx, st.Worktree, st.PR, texts[i].reply)
 		if err != nil {
 			return "", &StopError{Reason: fmt.Sprintf("The reply could not be posted: %v. Run `%s` once it can.", err, r.resume)}
 		}
 		r.Seen = append(r.Seen, st.Name+":"+key)
-		_ = os.Remove(d.path(r, repliesFile))
+		fmt.Fprintln(d.Out, "REPLY  posted on "+st.PR)
 	}
+	_ = os.Remove(d.path(r, repliesFile))
 	_ = os.Remove(file)
 	r.PushApproved = ""
 	d.notify(ctx, r, "The pull requests are open.", links[0], "")

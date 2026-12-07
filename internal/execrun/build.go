@@ -320,7 +320,27 @@ func fileHash(path string) (string, bool) {
 // paused is the stop where the reviewer rules on a run that could not go on.
 // It opens a review of the work so far with one question, and the answer names
 // the stage that follows: back to the work, back to the goal, or the end.
-func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
+func (d Deps) paused(ctx context.Context, r *Run) (next Stage, err error) {
+	// The page shows one repository: the first with work in it.
+	at := 0
+	for i := range r.Repos() {
+		changed := false
+		if r.multi() {
+			_ = r.on(i, func() (err error) { changed, err = d.changed(ctx, r); return err })
+		}
+		if changed {
+			at = i
+			break
+		}
+	}
+	err = r.on(at, func() (err error) {
+		next, err = d.pausedOn(ctx, r)
+		return err
+	})
+	return next, err
+}
+
+func (d Deps) pausedOn(ctx context.Context, r *Run) (Stage, error) {
 	var ask *review.QuestionSet
 	if !(r.Handed && d.Next) {
 		anchor, err := anchorFile(ctx, r)

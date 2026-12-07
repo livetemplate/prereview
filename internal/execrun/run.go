@@ -186,6 +186,8 @@ type Run struct {
 	PushApproved string `json:"push_approved,omitempty"`
 	// Redos counts how many times in a row the current stage was asked for again.
 	Redos int `json:"redos,omitempty"`
+	// swapped is the repositories exchanged into the embedded one just now.
+	swapped []int
 	// resume is the command that continues the run the way this call runs it.
 	resume string
 	// NoWatch ends the run at the open pull request.
@@ -286,7 +288,7 @@ func (s Store) SetCheckLimit(id, limit string) error {
 // Save writes r atomically, so a crash leaves either the old state or the new.
 func (s Store) Save(r *Run) error {
 	r.UpdatedAt = time.Now().UTC()
-	data, err := json.MarshalIndent(r, "", "  ")
+	data, err := json.MarshalIndent(r.inOrder(), "", "  ")
 	if err != nil {
 		return err
 	}

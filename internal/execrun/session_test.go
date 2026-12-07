@@ -75,11 +75,17 @@ type fakeForge struct {
 	prs []string
 	// The pull request after it opens.
 	info            PRInfo
+	byDir           map[string]PRInfo // per worktree, for a run of several
 	comments, edits []string
 	merged          []string
 }
 
-func (f *fakeForge) PR(context.Context, string, string) (PRInfo, error) { return f.info, nil }
+func (f *fakeForge) PR(_ context.Context, dir, _ string) (PRInfo, error) {
+	if info, ok := f.byDir[dir]; ok {
+		return info, nil
+	}
+	return f.info, nil
+}
 
 func (f *fakeForge) Comment(_ context.Context, _, _, body string) (string, error) {
 	f.comments = append(f.comments, body)
@@ -93,9 +99,13 @@ func (f *fakeForge) EditPR(_ context.Context, _, _, title, body string) error {
 	return nil
 }
 
-func (f *fakeForge) Merge(_ context.Context, _, _, head, subject string) error {
+func (f *fakeForge) Merge(_ context.Context, dir, _, head, subject string) error {
 	f.merged = append(f.merged, head+" "+subject)
 	f.info.State = "MERGED"
+	if info, ok := f.byDir[dir]; ok {
+		info.State = "MERGED"
+		f.byDir[dir] = info
+	}
 	return nil
 }
 
