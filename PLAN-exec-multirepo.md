@@ -5,14 +5,32 @@ State: `Done: nothing. Next: the reviewer rules on this plan.` Tracked in [#310]
 One run changes several repositories at once, tests them against each other on your machine, and opens a pull request in each. It goes into the same release as [milestone 2](PLAN-exec-m2.md).
 
 ```bash
-cd ~/code/livetemplate
-prereview exec --agent --repo client --repo prereview \
-  "keep the submit lock on during a morph, and vendor the fixed client"
+cd ~/code/livetemplate/prereview     # or ~/code/livetemplate itself
+prereview exec --agent "keep the submit lock on during a morph, and use the fixed client"
 ```
 
-The order of `--repo` is the order the pull requests are merged in. With no `--repo`, a run works on the current repository, as today.
+You name no repository. The agent finds which ones the work needs and lists them in the plan, in merge order, and you approve that list with the plan:
+
+```markdown
+## Repositories
+1. client
+2. prereview
+```
 
 ## Decisions
+
+- Every run is a multi-repository run. The repositories it can use are the ones in the **workspace**: the folder you run from when it holds repositories, and otherwise the folder that holds the repository you are in.  
+  alternative: a `--repo` flag for each.  
+  because: decided by the user. The agent learns which repositories matter by reading the code.
+- The agent reads your checkouts while it plans and changes nothing. Worktrees are made after you approve, only for the repositories the plan lists.  
+  alternative: a worktree of every repository in the workspace at the start.  
+  because: a workspace can hold dozens, and most are not part of the task.
+- A repository the work needs for testing is listed too. It gets a worktree and no pull request when nothing in it changes.  
+  alternative: link the run folder to your checkout of it.  
+  because: a test run could then write into your checkout.
+- A repository the build finds it needs, which the plan does not list, stops the run and asks you to add it.  
+  alternative: the agent adds it and tells you.  
+  because: which code a run may change is yours to approve.
 
 - Each run gets one folder with a worktree per repository, each named after its repository.  
   alternative: a worktree beside each repository, as today.  
@@ -28,8 +46,9 @@ The order of `--repo` is the order the pull requests are merged in. With no `--r
     └── go.work                 written by the agent if needed; in no repository
 ```
 
-- A run with one repository keeps today's layout.  
-  alternative: none considered.
+- A run whose plan lists one repository looks as it does today, with its worktree beside the repository.  
+  alternative: the run folder for every run.  
+  because: one repository needs no sibling, and its relative paths already work there.
 - There is one goal and one plan for the run. A check is a plain command run from the run's folder, such as `cd client && npm test`.  
   alternative: a goal per repository, or a prefix like `client: npm test`.  
   because: the point of the run is that they work together, and a plain command needs no new syntax.
@@ -47,7 +66,7 @@ The order of `--repo` is the order the pull requests are merged in. With no `--r
 - The pull request loop watches all of them. A bot fix is pushed by the same rule, with every check of the run passing.  
   alternative: only the checks of the repository the bot commented on.  
   because: a fix in one repository can break another, and only the run's checks see it.
-- Merges happen in the `--repo` order, one approval each. A later pull request is offered only after the earlier one is merged.  
+- Merges happen in the plan's order, one approval each. A later pull request is offered only after the earlier one is merged.  
   alternative: one approval merges all.  
   because: between two merges something usually has to happen that the run does not do, such as a release.
 
@@ -77,7 +96,8 @@ flowchart TD
 | `internal/execrun/ship.go` | Code review, commit and push, per repository; one last review |
 | `internal/execrun/watch.go` | Watch every pull request; merge in order |
 | `internal/runpage/` | The timeline shows which repository each step is on |
-| `exec_cmd.go`, `docs/cli.md`, `skill/` | `--repo` may be repeated |
+| `exec_cmd.go`, `docs/cli.md`, `skill/` | Find the workspace; `--repo` is removed, and `--workspace` names another folder |
+| `internal/execrun/prompts/plan-draft.md` | Ask for the `Repositories` list |
 
 ## Assumptions to verify
 
@@ -89,9 +109,11 @@ flowchart TD
 ### Phase 1 — a list of repositories
 
 - **Audit:** B1.
-- **Implementation:** the per-repository record, the run folder, checks and locks from it. A saved run from before is read as a run of one.
+- **Implementation:** the workspace, the plan's repository list, the per-repository record, the run folder, checks and locks from it. A saved run from before is read as a run of one.
 - **Acceptance:**
   - [ ] `/simplify`
+  - [ ] `TestWorkspace_Found`: from a repository and from the folder holding it
+  - [ ] `TestMultiRepo_OnlyListedReposGetWorktrees`; a name outside the workspace is refused
   - [ ] `TestMultiRepo_WorktreesFindEachOther`; `TestMultiRepo_ChecksRunFromTheRunFolder`
   - [ ] Every existing `internal/execrun` test passes unchanged for a run of one
 - **Learn:**
@@ -118,7 +140,8 @@ flowchart TD
 
 ## Constraints
 
-- A run of one repository behaves as it does today.
+- A task in one repository behaves as it does today.
+- A saved run, and `--no-plan`, work on the current repository alone.
 - Your checkouts are never touched.
 - No commit or push without approval, except the bot rule.
 
@@ -129,4 +152,5 @@ flowchart TD
 
 ## Risks
 
+- **A workspace that is too wide.** Run from `~/code`, the agent can read every repository there. It changes none without being listed and approved.
 - **A half-merged run.** The first pull request merges and a later one cannot. The run stays open, says which are in, and keeps their worktrees.
