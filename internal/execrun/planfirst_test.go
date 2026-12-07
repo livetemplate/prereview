@@ -114,6 +114,9 @@ func TestGoalProposal_NeedsApproval(t *testing.T) {
 		t.Fatalf("proposed: stage %q err %v\n%s", r.Stage, err, out)
 	}
 	page := s.read(changeFile)
+	if got := wrap("one two three\nfour", 7); got != "one two\nthree\nfour" {
+		t.Errorf("wrap = %q", got)
+	}
 	for _, want := range []string{"the file has to change", "+ Done when: `test -f other.txt` exits 0.", "- Done when: `test -f done.txt` exits 0.", "a.txt (already changed)"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("no %q on the page:\n%s", want, page)

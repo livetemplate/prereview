@@ -121,7 +121,9 @@ func goalLines(text string) []string {
 func changeSummary(r *Run, now, proposed, reason string) string {
 	var b strings.Builder
 	if reason != "" {
-		b.WriteString("## Why\n\n" + fenced("", reason) + "\n")
+		// In a block, so the agent's words are text and nothing else; wrapped,
+		// because a block does not wrap them on a phone.
+		b.WriteString("## Why\n\n" + fenced("", wrap(reason, 48)) + "\n")
 	}
 	was, is := goalLines(now), goalLines(proposed)
 	b.WriteString("## What changes\n\n")
@@ -269,4 +271,23 @@ func (d Deps) goalChange(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// The work may not be finished: the agent carries on, then the checks run.
 	return StageBuild, nil
+}
+
+// wrap breaks text into lines of at most width characters where it has spaces.
+func wrap(text string, width int) string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		cur := ""
+		for _, word := range strings.Fields(line) {
+			if cur != "" && len([]rune(cur))+1+len([]rune(word)) > width {
+				out, cur = append(out, cur), ""
+			}
+			if cur != "" {
+				cur += " "
+			}
+			cur += word
+		}
+		out = append(out, cur)
+	}
+	return strings.Join(out, "\n")
 }
