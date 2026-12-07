@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 2
 
-State: `Done: nothing. The plan was approved on 2026-12-06. Next: Phase 1's audit, a second real run on main.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: the plan was approved on 2026-12-06, and Phase 1's audit passed on 2026-12-07. Next: Phase 1's implementation.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 Milestone 1 takes an issue to a pull request ([PLAN-exec.md](PLAN-exec.md)). Its first real run cost nine stops, two dead ends and three unguarded steps after the pull request ([PLAN-exec-learnings.md](PLAN-exec-learnings.md)). This milestone fixes those:
 
@@ -154,6 +154,10 @@ flowchart TD
   - [ ] `TestGoalProposal_NeedsApproval`: a proposal changes nothing until approved
   - [ ] `TestE2E_ExecPlanGoalReview`
 - **Learn:**
+  - The audit run (client issue 70, 2026-12-07, v0.40.0) went from issue to pull request 184 in 29 minutes. It had four stops, no pause, and the reviewer typed nothing but the command.
+  - A4 holds in that run. The goal was 12 lines (the first run's was 23) and named no file. The plan was 54 lines. All 13 watches ran in the background. The agent noted three decisions and asked each on the code review.
+  - One goal line was made up: "All tests that exist today pass without edits." The task did not ask for it. The rule "a constraint comes from the task or the reviewer" is not yet in the draft task.
+  - Not exercised: a pause, a goal in the agent's way, a headless run.
 
 ### Phase 2 — the run page
 
