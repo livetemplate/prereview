@@ -75,7 +75,7 @@ func newItems(r *Run, info PRInfo) []PRItem {
 // watch reads the pull request until there is something to do.
 func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 	if d.session() && !(r.Handed && d.Next) {
-		return "", d.do(ctx, r, Task{Kind: TaskWait, Text: "The pull request is open: " + r.PR + "\nTell the user. Then run the command below as a background command and wait for\nit: it returns when something on the pull request needs work, which can take\nhours."})
+		return "", d.do(ctx, r, Task{Kind: TaskWait, Text: "The pull requests are open: " + strings.Join(r.prs(), " ") + "\nTell the user. Then run the command below as a background command and wait for\nit: it returns when something on the pull request needs work, which can take\nhours."})
 	}
 	poll, quiet, maxRounds := d.Poll, d.Quiet, d.MaxRounds
 	if poll == 0 {
@@ -134,8 +134,8 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 					failures = 0
 					// A later repository's checks often fail until an earlier one is
 					// released and its version raised, which the run does not do.
-					if len(info.Failing) > 0 && !first {
-						ready, info.Failing = false, nil
+					if !first {
+						info.Failing = nil
 					}
 					items := newItems(r, info)
 					if len(items) > 0 && merged > 0 && first && items[0].Bot && strings.Contains(items[0].Key, "check:") {
@@ -156,7 +156,8 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 						done = true
 						return serr
 					}
-					if info.Pending || len(info.Failing) > 0 {
+					// Only the next one to merge holds the merge up.
+					if first && (info.Pending || len(info.Failing) > 0) {
 						ready = false
 					}
 					if first && r.MergeDeclined == r.Pushed {
@@ -280,6 +281,17 @@ func (d Deps) fixOne(ctx context.Context, r *Run) (Stage, error) {
 	}
 	reply, _ := os.ReadFile(d.path(r, repliesFile))
 	hasReply := strings.TrimSpace(string(reply)) != ""
+	if r.multi() {
+		others, err := d.changedRepos(ctx, r, r.Name)
+		if err != nil {
+			return "", err
+		}
+		if others != nil {
+			// A change elsewhere is part of the answer: all of it is reviewed.
+			r.BotRound = false
+			return StageCheck, nil
+		}
+	}
 	if tree == pushedTree && head == r.Pushed {
 		st, serr := os.Stat(d.path(r, decisionsFile))
 		switch {
@@ -351,22 +363,10 @@ func (d Deps) botRule(ctx context.Context, r *Run, head, tree string, hasReply b
 	case headTree != tree:
 		return "not all of the fix is committed.", nil
 	}
-	// A bot is answered in its own repository: a change in another would go
-	// unpushed and unseen.
-	for i := range r.Repos() {
-		if i == 0 {
-			continue // the one being fixed is here while the others are swapped
-		}
-		other := false
-		if err := r.on(i, func() (err error) {
-			other, err = d.changed(ctx, r)
-			return err
-		}); err != nil {
-			return "", err
-		}
-		if other {
-			return "another repository changed too.", nil
-		}
+	if links, err := d.localLinks(ctx, r); err != nil {
+		return "", err
+	} else if links != nil {
+		return "it links to a folder on this machine: " + links[0] + ".", nil
 	}
 	if ref, err := git(ctx, r.Worktree, "symbolic-ref", "--quiet", "HEAD"); err != nil || ref != "refs/heads/"+r.Branch {
 		return "the worktree is not on the run's branch.", nil

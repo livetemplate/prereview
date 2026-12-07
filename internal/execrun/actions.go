@@ -350,6 +350,11 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 		return StageGoalDraft, nil
 	}
 	if r.Workspace != "" && r.Dir() == "" {
+		// The repositories are taken once: not while the approval can still be
+		// sent back for its commands.
+		if q := checksQuestionFor(g); q != nil && q.ID != r.AskedQuestion {
+			return "", &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `" + r.resume + "` opens the review again with the new list."}
+		}
 		if err := takeRepositories(ctx, r, plan); err != nil {
 			return "", &StopError{Reason: err.Error() + " Fix the list and run `" + r.resume + "`."}
 		}

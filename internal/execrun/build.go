@@ -131,6 +131,21 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 			failures = append(failures, fmt.Sprintf("`%s` failed (%v). The end of its output:\n%s", cmd, err, out))
 		}
 	}
+	if r.multi() {
+		changed, err := d.changedRepos(ctx, r, "")
+		if err != nil {
+			return "", err
+		}
+		if changed == nil {
+			return r.Pause("The agent said the work was done, and no repository has changed."), nil
+		}
+		for _, st := range r.Repos() {
+			if st.Merged && slices.Contains(changed, st.Name) {
+				// Pushed to a merged branch, the commits would be lost at cleanup.
+				return r.Pause("The work now changes " + st.Name + ", whose pull request is already merged. This run cannot send that: undo it, or take it as a new task."), nil
+			}
+		}
+	}
 	links, err := d.localLinks(ctx, r)
 	if err != nil {
 		return "", err
@@ -334,9 +349,18 @@ func fileHash(path string) (string, bool) {
 // It opens a review of the work so far with one question, and the answer names
 // the stage that follows: back to the work, back to the goal, or the end.
 func (d Deps) paused(ctx context.Context, r *Run) (next Stage, err error) {
-	// The page shows one repository: the first with work in it.
+	// The page shows one repository: the one whose protected file changed, else
+	// the first with work in it.
 	at := 0
-	for i := range r.Repos() {
+	locked := changedLocked(r)
+	for i, st := range r.Repos() {
+		if r.multi() && len(locked) > 0 {
+			if strings.HasPrefix(locked[0], st.Name+"/") {
+				at = i
+				break
+			}
+			continue
+		}
 		changed := false
 		if r.multi() {
 			_ = r.on(i, func() (err error) { changed, err = d.changed(ctx, r); return err })
@@ -368,6 +392,10 @@ func (d Deps) pausedOn(ctx context.Context, r *Run) (Stage, error) {
 		// Whatever paused the run, protected files that changed stand in its
 		// way: the agent may have stopped to say so itself. Offer to allow them.
 		r.PausedFiles = changedLocked(r)
+		if r.multi() {
+			// Only what this page shows can be allowed from it.
+			r.PausedFiles = slices.DeleteFunc(r.PausedFiles, func(f string) bool { return !strings.HasPrefix(f, r.Name+"/") })
+		}
 		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles)
 		ask = &q
 	}

@@ -256,7 +256,11 @@ func (d Deps) goalChange(ctx context.Context, r *Run) (Stage, error) {
 		return "", err
 	}
 	finish()
-	r.CodeApproved, r.Ship, r.PushApproved, r.SendBacks = "", "", "", 0
+	// No approval given under the old goal counts, in any repository.
+	for _, st := range r.Repos() {
+		st.CodeApproved, st.Ship = "", ""
+	}
+	r.PushApproved, r.SendBacks, r.At = "", 0, 0
 	r.Notes = []string{"The goal changed, with the reviewer's approval. Read " + d.path(r, goalFile) + " again."}
 	if back == StageCodeReview {
 		return StageCheck, nil

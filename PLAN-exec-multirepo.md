@@ -111,7 +111,7 @@ flowchart TD
 - **Audit:** B1.
 - **Implementation:** the workspace, the plan's repository list, the per-repository record, the run folder, checks and locks from it. A saved run from before is read as a run of one.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify` (one review across the three phases; see Learn)
   - [x] `TestWorkspace_Found`, from a repository, a worktree of one and the folder holding it
   - [x] `TestMultiRepo_WorktreesAndChecksFromTheRunFolder`, `TestMultiRepo_UnknownNameIsRefused`
   - [x] `TestGoWork_RunCopiesAreWhatGoBuilds`
@@ -126,7 +126,7 @@ flowchart TD
 - **Audit:** how the run page and the header name the repository.
 - **Implementation:** a code review per changed repository, one last review, one push step.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify` (one review across the three phases; see Learn)
   - [x] `TestMultiRepo_NothingPushedUntilAllApproved`, `TestMultiRepo_PartialPushResumes`, `TestMultiRepo_LeftoverLinkStops`
   - [x] `TestE2E_ExecTwoRepos`
 - **Learn:**
@@ -138,12 +138,13 @@ flowchart TD
 - **Audit:** B2.
 - **Implementation:** watch all, merge in order, clean up the run folder.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify` (one review across the three phases; see Learn)
   - [x] `TestMultiRepo_MergeOrderAndBotFix`, `TestMultiRepo_ReplyIsOnThePage`, `TestMultiRepo_SaveKeepsTheOrder`
   - [ ] One real run across `client` and `prereview`, from goal to both merged
 - **Learn:**
   - B2 is not checked against GitHub; the links are plain addresses in the body.
   - The security reviews found a link followed at the run folder, and a reply that could be posted without being on the page. Both fixed.
+  - A review of all three phases found twelve bugs, all fixed. The worst two: a change to an already merged repository would have been pushed and then deleted at cleanup, and a run with no change at all looped between the checks and the code review.
 
 
 ## Constraints

@@ -64,6 +64,17 @@ func (s Stage) Review() bool {
 // Repos is every repository of the run, in merge order.
 func (r *Run) Repos() []*RepoState { return append([]*RepoState{&r.RepoState}, r.More...) }
 
+// prs is the run's pull requests.
+func (r *Run) prs() []string {
+	var out []string
+	for _, st := range r.Repos() {
+		if st.PR != "" {
+			out = append(out, st.PR)
+		}
+	}
+	return out
+}
+
 // Dir is where the run's work is, and where its checks run: the worktree, or
 // the folder that holds the worktrees.
 func (r *Run) Dir() string {

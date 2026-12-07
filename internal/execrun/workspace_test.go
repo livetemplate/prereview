@@ -468,3 +468,52 @@ func TestMultiRepo_LeftoverLinkStops(t *testing.T) {
 		}
 	}
 }
+
+// A run whose work changed nothing stops for the reviewer rather than going
+// round between the checks and the code review.
+func TestMultiRepo_NothingChangedPauses(t *testing.T) {
+	goal := "## Done when\n- `true` exits 0.\n\n## Must stay true\n- It works.\n"
+	s, _ := toMultiApproval(t, twoRepoPlan, goal)
+	s.approvePage(approvalFile)
+	s.call(true)
+	if _, r, _ := s.call(true); r.Stage != StagePaused || !strings.Contains(r.PausedReason, "no repository has changed") {
+		t.Fatalf("stage %q %s", r.Stage, r.PausedReason)
+	}
+}
+
+// A change to a repository whose pull request is merged is not sent: cleanup
+// would delete the commits.
+func TestMultiRepo_ChangeToAMergedRepoPauses(t *testing.T) {
+	s, r, _ := toTwoCodeReviews(t)
+	r.Stage, r.Merged, r.Handed = StageCheck, true, false
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, r, _ := s.call(false); r.Stage != StagePaused || !strings.Contains(r.PausedReason, "already merged") {
+		t.Fatalf("stage %q %s", r.Stage, r.PausedReason)
+	}
+}
+
+// A later repository's failing checks do not hold up the merge of the first,
+// which is what they are waiting for.
+func TestMultiRepo_LaterChecksDoNotBlockTheFirstMerge(t *testing.T) {
+	s, r, _ := toTwoCodeReviews(t)
+	r.Stage, r.Handed = StageWatch, false
+	for i, st := range r.Repos() {
+		st.PR = "https://github.com/a/b/pull/" + st.Name
+		st.Pushed = execruntest.Git(t, st.Worktree, "rev-parse", "HEAD")
+		_ = i
+	}
+	s.forge.byDir = map[string]PRInfo{
+		r.Repos()[0].Worktree: {State: "OPEN", Head: r.Repos()[0].Pushed},
+		r.Repos()[1].Worktree: {State: "OPEN", Head: r.Repos()[1].Pushed, Failing: []string{"build"}, Pending: true},
+	}
+	s.write("pr-client.md", "T\n")
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	s.call(false)
+	if _, r, _ := s.call(true); r.Stage != StageMerge {
+		t.Fatalf("stage %q", r.Stage)
+	}
+}

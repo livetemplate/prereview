@@ -83,6 +83,7 @@ func (d Deps) codeReviews(ctx context.Context, r *Run) (Stage, error) {
 		return d.codeReview(ctx, r)
 	}
 	if d.pendingChange(r) {
+		r.At = 0
 		return d.changeGoalFrom(r, StageCodeReview), nil
 	}
 	for ; r.At <= len(r.More); r.At++ {
@@ -107,6 +108,7 @@ func (d Deps) codeReviews(ctx context.Context, r *Run) (Stage, error) {
 			return "", err
 		}
 		if skip {
+			r.Handed = false // what was handed out was not for the next one
 			continue
 		}
 		if next != StageCheck {
@@ -126,10 +128,13 @@ func (d Deps) approvedAll(ctx context.Context, r *Run) (bool, error) {
 		ok := true
 		err := r.on(i, func() error {
 			changed, err := d.changed(ctx, r)
-			if changed {
-				any = true
-				ok = r.CodeApproved != ""
+			if err != nil || !changed {
+				return err
 			}
+			any = true
+			// Approved as it is now: an edit since needs its review again.
+			tree, err := workTree(ctx, d.path(r, "approval.index"), r)
+			ok = r.CodeApproved != "" && tree == r.CodeApproved
 			return err
 		})
 		if err != nil || !ok {
@@ -205,12 +210,15 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 	return StagePushReview, nil
 }
 
+// together opens the list of the run's other pull requests in each one's text.
+const together = "These go together, merged in this order:"
+
 // repoHeading opens a repository's part of the last review.
 func repoHeading(name string) string { return "# Repository: " + name + " (heading by prereview)" }
 
 func multiBanner(r *Run, text string) string {
 	return withBanner("Last review: before anything is pushed",
-		"You are reviewing what run "+r.ID+" will push, repository by repository. **Approve and end** pushes all of it and opens a pull request in each. Nothing is pushed any other way.", text)
+		"You are reviewing what run "+r.ID+" will push, repository by repository. **Approve and end** pushes all of it and opens a pull request in each, with the others' links added to its text. Nothing is pushed any other way.", text)
 }
 
 // shipping is the repositories with a commit waiting to be pushed.
@@ -231,9 +239,17 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 		return d.pushReview(ctx, r)
 	}
 	file := d.path(r, pushFile)
+	data, _ := os.ReadFile(file)
 	at := shipping(r)
+	if len(at) == 0 {
+		// Nothing is waiting: an earlier call finished.
+		if r.NoWatch {
+			return StageDone, nil
+		}
+		return StageWatch, nil
+	}
 	var approvedText string
-	if data, err := os.ReadFile(file); err == nil && r.PushApproved != "" && hashBytes(data) == r.PushApproved {
+	if r.PushApproved != "" && hashBytes(data) == r.PushApproved {
 		approvedText = string(data) // approved; a push then failed
 	} else {
 		r.PushApproved = ""
@@ -250,6 +266,13 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 						return err
 					}
 					body := strings.TrimSpace(string(text))
+					// What an earlier round of this review left stands.
+					if _, section, found := strings.Cut(string(data), repoHeading(r.Name)); found {
+						if top, _, found := strings.Cut(section, pushMarker); found && strings.TrimSpace(top) != "" {
+							body, _, _ = strings.Cut(strings.TrimSpace(top), replyHeading)
+							body = strings.TrimSpace(body)
+						}
+					}
 					// A reply is public text, so it is on the page that is approved,
 					// with the repository whose pull request it goes on.
 					if reply, err := os.ReadFile(d.path(r, repliesFile)); err == nil && strings.TrimSpace(string(reply)) != "" && i == r.Commented {
@@ -368,25 +391,6 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			return "", err
 		}
 	}
-	// Each says what it goes with.
-	for _, i := range at {
-		if err := r.on(i, func() error {
-			body := texts[i].body
-			if len(links) > 1 {
-				body += "\n\nThese go together, merged in this order:\n- " + strings.Join(links, "\n- ")
-			}
-			if err := library.WriteFileAtomic(d.path(r, d.prName(r)), []byte(texts[i].title+"\n\n"+body+"\n"), 0o600); err != nil {
-				return err
-			}
-			if err := d.Forge.EditPR(ctx, r.Worktree, r.PR, texts[i].title, body); err != nil {
-				fmt.Fprintf(d.Out, "NOTE   %s: the pull request's text was not updated: %v\n", r.Name, err)
-			}
-			r.CodeApproved, r.Ship = "", ""
-			return nil
-		}); err != nil {
-			return "", err
-		}
-	}
 	// Only what the approved page held is posted, never the file again.
 	for _, i := range at {
 		if texts[i].reply == "" {
@@ -401,6 +405,26 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 		fmt.Fprintln(d.Out, "REPLY  posted on "+st.PR)
 	}
 	_ = os.Remove(d.path(r, repliesFile))
+	// Each says what it goes with.
+	for _, i := range at {
+		if err := r.on(i, func() error {
+			body, _, _ := strings.Cut(texts[i].body, together)
+			body = strings.TrimSpace(body)
+			if len(links) > 1 {
+				body += "\n\n" + together + "\n- " + strings.Join(links, "\n- ")
+			}
+			if err := library.WriteFileAtomic(d.path(r, d.prName(r)), []byte(texts[i].title+"\n\n"+body+"\n"), 0o600); err != nil {
+				return err
+			}
+			if err := d.Forge.EditPR(ctx, r.Worktree, r.PR, texts[i].title, body); err != nil {
+				fmt.Fprintf(d.Out, "NOTE   %s: the pull request's text was not updated: %v\n", r.Name, err)
+			}
+			r.CodeApproved, r.Ship = "", ""
+			return nil
+		}); err != nil {
+			return "", err
+		}
+	}
 	_ = os.Remove(file)
 	r.PushApproved = ""
 	d.notify(ctx, r, "The pull requests are open.", links[0], "")
@@ -469,4 +493,25 @@ func isLocalLink(file, line, workspace string) bool {
 		return true
 	}
 	return false
+}
+
+// changedRepos is the names of the repositories whose work differs from where
+// it stands, the embedded one's excepted when skip is its name.
+func (d Deps) changedRepos(ctx context.Context, r *Run, skip string) ([]string, error) {
+	var names []string
+	for i := range r.Repos() {
+		if err := r.on(i, func() error {
+			if skip != "" && r.Name == skip {
+				return nil
+			}
+			changed, err := d.changed(ctx, r)
+			if changed {
+				names = append(names, r.Name)
+			}
+			return err
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return names, nil
 }
