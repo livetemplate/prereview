@@ -53,17 +53,34 @@ func TestE2E_RunPage(t *testing.T) {
 	}
 	see("the first stop", `.run-header`, "step 1 of 8", "Review the goal and plan", "Approve and end accepts them")
 	waitUpgraded(t, statuses, "the run page's socket", full)
-	// On a phone the approve button is on the page, with whether anything is
-	// still waiting, and it opens the same dialog as the Queue's.
-	see("what is still waiting", `.run-header-approve`, "question", "still to answer", "Approve or end")
-	if err := chromedp.Run(p.ctx, chromedp.Click(`.run-header-approve`, chromedp.ByQuery),
+	// On a phone, the Queue button says it is the reviewer's turn; its menu says
+	// what is waiting and holds the approval. The header stays short.
+	var height int
+	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(`.queue-trigger .queue-attention`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector('.run-header').offsetHeight`, &height),
+		chromedp.Click(`.queue-trigger`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.queue-run-ready`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("no sign on the Queue button, or nothing in its menu: %v%s", err, full())
+	}
+	if height > 110 {
+		t.Errorf("the run header takes %dpx of a phone screen", height)
+	}
+	see("the queue menu", `.queue-run-ready`, "still to answer", "Approve or end session")
+	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-end-btn`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#confirm-end-session button[name='approveAndEnd']`, chromedp.ByQuery),
 		chromedp.Click(`#confirm-end-session button[command='close']`, chromedp.ByQuery),
 		chromedp.WaitNotVisible(`#confirm-end-session button[name='approveAndEnd']`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the header's button does not open the approve dialog: %v%s", err, full())
+		t.Fatalf("the menu does not open the approve dialog: %v%s", err, full())
 	}
 	tapIn(t, p, checksCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "answer the checks question", full)
-	see("the answered question", `.question-noted`, "used when you approve", "Nothing is waiting: approve when it reads right.")
+	see("the answered question", `.question-noted`, "used when you approve")
+	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-trigger`, chromedp.ByQuery)); err != nil {
+		t.Fatal(err)
+	}
+	see("nothing waiting", `.queue-run-ready`, "Nothing is waiting: approve when it reads right.")
+	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-trigger`, chromedp.ByQuery)); err != nil {
+		t.Fatal(err)
+	}
 	var wide bool
 	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`document.documentElement.scrollWidth > 390`, &wide)); err != nil || wide {
 		t.Errorf("the page is wider than the phone (%v)", err)
