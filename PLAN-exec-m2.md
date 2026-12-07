@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 2
 
-State: `Done: Phase 1, committed locally and not pushed. Next: Phase 2's audit (A1), the run page.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phase 1, committed locally and not pushed. Phase 2's audit (A1) passed. Next: Phase 2's implementation, the run page.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 Milestone 1 takes an issue to a pull request ([PLAN-exec.md](PLAN-exec.md)). Its first real run cost nine stops, two dead ends and three unguarded steps after the pull request ([PLAN-exec-learnings.md](PLAN-exec-learnings.md)). This milestone fixes those:
 
@@ -128,7 +128,6 @@ flowchart TD
 | `exec_cmd.go` | `exec goal`, `exec watch`, `exec serve` |
 | `internal/execrun/runpage.go` (new?) | The run server: timeline, address, passing through to a review |
 | `templates/runpage.tmpl` (new?) | The page. livetemplate only, no custom JavaScript |
-| `server.go`, `token.go` | A review that takes the run's token from a file and sits behind the run server |
 | `internal/execrun/forge.go` | Read comments, reviews and checks; reply; merge |
 | `internal/execrun/watch.go` (new?) | The loop, the bot rule, the round limit |
 | `docs/cli.md`, `docs/security.md`, `skill/` | The new verbs, the push exception, what a run page exposes |
@@ -175,6 +174,8 @@ flowchart TD
   - [ ] `TestRunPage_NeedsTheToken`: no token, no page; the review's origin check holds
   - [ ] `TestE2E_RunPage` at 390 px: refresh at each stop, with console, server log, WebSocket frames and HTML captured
 - **Learn:**
+  - A1 holds (probed 2026-12-07, probe deleted). One address served two reviews in turn, and a refresh after the switch opened a new socket that worked.
+  - No review server needs changing. The run server checks its own token, then adds the current review's cookie to what it forwards, and the review is started with `--public-url` set to the run's address, as `TestE2E_PublicURLBehindProxy` already covers.
 
 ### Phase 3 — the pull request loop
 
