@@ -1,6 +1,6 @@
 # Plan: `prereview exec` across several repositories
 
-State: `Done: nothing. Next: the reviewer rules on this plan.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: the plan was approved on 2026-12-07. Next: Phase 1.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 One run changes several repositories at once, tests them against each other on your machine, and opens a pull request in each. It goes into the same release as [milestone 2](PLAN-exec-m2.md).
 
