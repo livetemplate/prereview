@@ -27,7 +27,7 @@ func toApproval(t *testing.T) *session {
 	}
 	s.write(planFile, samplePlan)
 	out, r, err = s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalDraft || !strings.Contains(out, "do not summarise the plan") || !strings.Contains(out, "Invent none") {
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalDraft || !strings.Contains(out, "do not summarise the plan") || !strings.Contains(out, "Invent none") || !strings.Contains(out, "cd client && npm test") {
 		t.Fatalf("goal task: stage %q err %v\n%s", r.Stage, err, out)
 	}
 	s.write(goalFile, buildGoal)
