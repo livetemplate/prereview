@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/livetemplate/prereview/internal/library"
 )
 
 // A run's workspace is the folder it may take repositories from. The agent
@@ -109,7 +111,7 @@ func takeRepositories(ctx context.Context, r *Run, plan string) error {
 		return EnsureWorktree(ctx, r)
 	}
 	root := filepath.Join(r.Workspace, "exec-"+r.ID)
-	if err := os.MkdirAll(root, 0o755); err != nil {
+	if err := ownFolder(root); err != nil {
 		return err
 	}
 	states := make([]*RepoState, len(names))
@@ -122,6 +124,20 @@ func takeRepositories(ctx context.Context, r *Run, plan string) error {
 	}
 	r.Root, r.RepoState, r.More = root, *states[0], states[1:]
 	return writeGoWork(root, names)
+}
+
+// ownFolder makes the run's folder, or takes the one an earlier attempt made.
+// Anything else at that path, a link above all, is refused: exec would write
+// through it.
+func ownFolder(root string) error {
+	err := os.Mkdir(root, 0o755)
+	if err == nil || !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	if st, err := os.Lstat(root); err != nil || !st.IsDir() {
+		return fmt.Errorf("%s exists and is not a folder this run can use; move it", root)
+	}
+	return nil
 }
 
 // writeGoWork gives a run folder with Go modules its own go.work. Without it,
@@ -146,7 +162,9 @@ func writeGoWork(root string, names []string) error {
 	if version == "" {
 		version = "1.22"
 	}
-	return os.WriteFile(filepath.Join(root, "go.work"), []byte("go "+version+"\n\nuse (\n"+strings.Join(use, "\n")+"\n)\n"), 0o644)
+	// Written to a new file and renamed into place, so a link left at the name
+	// is replaced and not written through.
+	return library.WriteFileAtomic(filepath.Join(root, "go.work"), []byte("go "+version+"\n\nuse (\n"+strings.Join(use, "\n")+"\n)\n"), 0o644)
 }
 
 var goVersionRE = regexp.MustCompile(`(?m)^go (\S+)`)

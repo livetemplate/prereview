@@ -173,7 +173,11 @@ func (s *session) approve() {
 		s.t.Fatal(err)
 	}
 	if r.Stage == StageCodeReview {
-		work, err := workState(context.Background(), r)
+		var work map[string]string
+		err := r.on(r.At, func() (werr error) {
+			work, werr = workState(context.Background(), r)
+			return werr
+		})
 		if err != nil {
 			s.t.Fatal(err)
 		}

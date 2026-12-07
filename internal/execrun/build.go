@@ -63,7 +63,9 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 		d.Store.takePauseRequest(r.ID)
 		_ = os.Remove(d.path(r, proposalFile))
 		// The agent is about to change the work: what was approved no longer stands.
-		r.CodeApproved, r.Ship = "", ""
+		for _, st := range r.Repos() {
+			st.CodeApproved, st.Ship = "", ""
+		}
 	}
 	err = d.do(ctx, r, Task{Kind: TaskGoal, Goal: withoutBanner(g.Text), Text: prompt("build", data)}) // the banner is for the reviewer
 	var failed *AgentError
@@ -126,9 +128,19 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 	switch {
 	case len(failures) == 0:
 		r.SendBacks = 0
-		if unasked, err := unaskedCommit(ctx, r); err != nil {
-			return "", err
-		} else if unasked != "" {
+		unasked := ""
+		for i := range r.Repos() {
+			if err := r.on(i, func() error {
+				u, err := unaskedCommit(ctx, r)
+				if u != "" {
+					unasked = u
+				}
+				return err
+			}); err != nil {
+				return "", err
+			}
+		}
+		if unasked != "" {
 			if r.Unasked >= maxSendBacks {
 				return r.Pause("The agent committed without your approval, and did so again after it was told to undo it."), nil
 			}
@@ -137,7 +149,14 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 			return StageBuild, nil
 		}
 		r.Unasked = 0
-		if r.CodeApproved != "" {
+		approved := r.CodeApproved != ""
+		if r.multi() {
+			var err error
+			if approved, err = d.approvedAll(ctx, r); err != nil {
+				return "", err
+			}
+		}
+		if approved {
 			// The reviewer approved this code and it still passes: on to the pull request.
 			return StageCommit, nil
 		}

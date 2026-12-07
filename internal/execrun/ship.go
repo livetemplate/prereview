@@ -155,7 +155,7 @@ func (r *Run) from() string {
 // started from. The review's store is kept with the run, not in the worktree,
 // where it would be part of the work.
 func (d Deps) workReview(r *Run) OpenRequest {
-	return OpenRequest{Target: r.Worktree, Base: r.from(), Out: d.path(r, "work")}
+	return OpenRequest{Target: r.Worktree, Base: r.from(), Out: d.path(r, "work"+r.suffix("-"))}
 }
 
 // isStore reports whether rel is inside a review store. A store is never the

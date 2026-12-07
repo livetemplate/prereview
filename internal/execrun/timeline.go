@@ -121,5 +121,8 @@ func HeaderFor(r *Run) RunHeader {
 	case StagePaused:
 		h.Title, h.Note = "The run is paused", "Answer the question. Your answer moves the run on."
 	}
+	if r.Name != "" && (r.Stage == StageCodeReview || r.Stage == StageMerge) {
+		h.Title += " · " + r.Name
+	}
 	return h
 }

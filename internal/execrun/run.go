@@ -113,6 +113,8 @@ type RepoState struct {
 	PushURL  string `json:"push_url,omitempty"`
 	// MergeDeclined is the commit the reviewer chose not to merge yet.
 	MergeDeclined string `json:"merge_declined,omitempty"`
+	// Merged: this repository's pull request is in.
+	Merged bool `json:"merged,omitempty"`
 	// PR is the pull request the run opened.
 	PR string `json:"pr,omitempty"`
 }
@@ -128,11 +130,13 @@ type Run struct {
 	Workspace string `json:"workspace,omitempty"`
 	Root      string `json:"root,omitempty"`
 	// At is the repository the code review is on, counted from 0.
-	At     int    `json:"at,omitempty"`
-	ID     string `json:"id"`
-	Stage  Stage  `json:"stage"`
-	Input  string `json:"input"`
-	NoPlan bool   `json:"no_plan,omitempty"`
+	At int `json:"at,omitempty"`
+	// Commented is the repository whose pull request a round answers.
+	Commented int    `json:"commented,omitempty"`
+	ID        string `json:"id"`
+	Stage     Stage  `json:"stage"`
+	Input     string `json:"input"`
+	NoPlan    bool   `json:"no_plan,omitempty"`
 	// PlanFirst runs draft the plan, then the goal, and approve both on one
 	// page. A run started before that order existed keeps the old one.
 	PlanFirst bool `json:"plan_first,omitempty"`

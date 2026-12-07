@@ -159,3 +159,154 @@ func TestGoWork_RunCopiesAreWhatGoBuilds(t *testing.T) {
 		t.Errorf("go.work = %q", data)
 	}
 }
+
+// toTwoCodeReviews takes a two-repository run to its first code review, each
+// repository with a change and a remote of its own.
+func toTwoCodeReviews(t *testing.T) (*session, *Run, []string) {
+	t.Helper()
+	goal := "## Done when\n- `test -f client/done.txt && test -f app/done.txt` exits 0.\n\n## Must stay true\n- The login works.\n"
+	s, _ := toMultiApproval(t, twoRepoPlan, goal)
+	s.approvePage(approvalFile)
+	_, r, _ := s.call(true)
+	var remotes []string
+	for _, st := range r.Repos() {
+		bare := filepath.Join(t.TempDir(), "origin.git")
+		execruntest.Git(t, t.TempDir(), "init", "-q", "--bare", bare)
+		execruntest.Git(t, st.Repo, "remote", "add", "origin", bare)
+		execruntest.Git(t, st.Repo, "config", "user.name", "t")
+		execruntest.Git(t, st.Repo, "config", "user.email", "t@example.com")
+		work(t, &Run{RepoState: *st}, "done.txt", "ok\n")
+		remotes = append(remotes, bare)
+	}
+	_, r, _ = s.call(true)
+	if r.Stage != StageCodeReview {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	return s, r, remotes
+}
+
+func (s *session) nothingPushed(r *Run, remotes []string, when string) {
+	s.t.Helper()
+	for _, bare := range remotes {
+		if out := execruntest.Git(s.t, bare, "branch", "--list", r.Branch); out != "" {
+			s.t.Fatalf("%s: pushed to %s", when, bare)
+		}
+	}
+	if len(s.forge.prs) != 0 {
+		s.t.Fatalf("%s: a pull request was opened", when)
+	}
+}
+
+// Each repository has its own code review and commit answer; nothing is pushed
+// until the one last review is approved, which then pushes both, opens both
+// pull requests and links them.
+func TestMultiRepo_NothingPushedUntilAllApproved(t *testing.T) {
+	s, r, remotes := toTwoCodeReviews(t)
+	if got := s.reviews.outs[len(s.reviews.outs)-1]; !strings.HasSuffix(got, "work-client") {
+		t.Fatalf("first review: %s", got)
+	}
+	s.approve()
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || r.At != 1 || !strings.HasSuffix(s.reviews.outs[len(s.reviews.outs)-1], "work-app") {
+		t.Fatalf("second review: stage %q at %d err %v\n%s", r.Stage, r.At, err, out)
+	}
+	s.nothingPushed(r, remotes, "after one approval")
+	s.approve()
+	out, r, _ = s.call(true)
+	if r.Stage != StageCommit || !strings.Contains(out, "client") || !strings.Contains(out, "pr-app.md") {
+		t.Fatalf("commit: stage %q\n%s", r.Stage, out)
+	}
+	for _, st := range r.Repos() {
+		commit(t, &Run{RepoState: *st}, "Add done to "+st.Name)
+		s.write("pr-"+st.Name+".md", "Change "+st.Name+"\n\nWhy.\n")
+	}
+	_, r, _ = s.call(true)
+	if r.Stage != StagePushReview {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	page := s.read(pushFile)
+	for _, want := range []string{repoHeading("client"), repoHeading("app"), "Change client", "Change app", "+ok"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %q on the last review:\n%s", want, page)
+		}
+	}
+	s.nothingPushed(r, remotes, "while the last review is open")
+	s.approve()
+	out, r, err = s.call(true)
+	if err != nil || r.Stage != StageDone || len(s.forge.prs) != 2 || len(s.forge.edits) != 2 {
+		t.Fatalf("stage %q err %v prs %d\n%s", r.Stage, err, len(s.forge.prs), out)
+	}
+	for i, bare := range remotes {
+		if execruntest.Git(t, bare, "rev-parse", r.Branch) != r.Repos()[i].Pushed || r.Repos()[i].Pushed == "" {
+			t.Errorf("repository %d is not pushed", i)
+		}
+	}
+	if !strings.Contains(s.forge.edits[0], "merged in this order") {
+		t.Errorf("not linked: %q", s.forge.edits[0])
+	}
+}
+
+// The second push fails after the first succeeded: a resume pushes only what
+// is missing and does not ask again.
+func TestMultiRepo_PartialPushResumes(t *testing.T) {
+	s, r, remotes := toTwoCodeReviews(t)
+	s.approve()
+	s.call(true)
+	s.approve()
+	_, r, _ = s.call(true)
+	for _, st := range r.Repos() {
+		commit(t, &Run{RepoState: *st}, "x")
+		s.write("pr-"+st.Name+".md", "T\n")
+	}
+	_, r, _ = s.call(true)
+	if err := os.Rename(remotes[1], remotes[1]+".away"); err != nil {
+		t.Fatal(err)
+	}
+	s.approve()
+	var stop *StopError
+	_, r, err := s.call(true)
+	if !errors.As(err, &stop) || r.Stage != StagePushReview || r.Repos()[0].Pushed == "" || r.Repos()[1].Pushed != "" || r.Name != "client" {
+		t.Fatalf("partial: stage %q err %v repos %+v", r.Stage, err, r.Repos())
+	}
+	if err := os.Rename(remotes[1]+".away", remotes[1]); err != nil {
+		t.Fatal(err)
+	}
+	opens := s.reviews.opens
+	if _, r, err = s.call(false); err != nil || r.Stage != StageDone || s.reviews.opens != opens || len(s.forge.prs) != 2 {
+		t.Fatalf("resume: stage %q err %v prs %d", r.Stage, err, len(s.forge.prs))
+	}
+}
+
+// A link where the run's folder or its go.work goes is not written through.
+func TestMultiRepo_LinksAreNotWrittenThrough(t *testing.T) {
+	ws, away := t.TempDir(), t.TempDir()
+	if err := os.Symlink(away, filepath.Join(ws, "exec-r-1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ownFolder(filepath.Join(ws, "exec-r-1")); err == nil {
+		t.Error("a link was taken as the run's folder")
+	}
+	root := filepath.Join(ws, "run")
+	if err := ownFolder(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "app", "go.mod"), []byte("module a\n\ngo 1.26\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(away, "mine")
+	if err := os.WriteFile(target, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(root, "go.work")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeGoWork(root, []string{"app"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(target); string(got) != "keep" {
+		t.Errorf("written through the link: %q", got)
+	}
+}
