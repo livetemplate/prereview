@@ -178,7 +178,7 @@ flowchart TD
 - **Implementation:** the run server, the stable address, the timeline, the run header on every stop.
 - **Acceptance:**
   - [x] `/simplify` (see Learn)
-  - [x] `TestE2E_RunPage` at 390 px: the header on a file review and on a code review, the timeline between them, one address throughout, and a tab from the first stop that cannot end the second; console, server and page logs, sockets and HTML captured on failure
+  - [x] `TestE2E_RunPage` at 390 px. It checks the header on two kinds of review and the timeline between them. The address stays the same, and a tab from the first stop cannot end the second. Logs, sockets and HTML are captured on failure
   - [x] `TestRunPage_AddressSurvivesStops`: one URL serves two stops, and the earlier page's posts are refused
   - [x] `TestRunPage_NeedsTheToken`: no token, no page; a foreign origin is refused
 - **Learn:**
