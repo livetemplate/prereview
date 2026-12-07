@@ -70,6 +70,11 @@ flowchart TD
 - A small run server holds that address. It shows the timeline and passes you to the current stop's review, which it runs behind itself.  
   alternative: one review server that switches between stores.  
   because: a review server binds one store for its life. If Phase 2's audit shows this cannot work, it stops and comes back to the reviewer.
+- A link opens what is waiting for you, with a run header above it: the step, what you are looking at, and what **Approve and end** will do. The header opens the timeline, which is what the address shows when nothing waits.  
+  alternative: always land on the timeline.  
+  because: decided by the user. Landing on the timeline adds a tap at every stop, and in the second real run the goal review did not say it was a goal.
+
+![A review with the run header above it](mockups/run-page/run-header.png)
 - The page is a timeline: what happened, what is waiting for you, what comes next, and what your last answer did.
 
 The run page at phone width, drawn with prereview's own styles ([HTML mockup](mockups/run-page/run-page.html)):
@@ -153,9 +158,10 @@ flowchart TD
 ### Phase 2 — the run page
 
 - **Audit:** A1, with a throwaway probe. If it fails, stop and bring the other shape to the reviewer.
-- **Implementation:** the run server, the stable address, the timeline.
+- **Implementation:** the run server, the stable address, the timeline, the run header on every stop.
 - **Acceptance:**
   - [ ] `/simplify`
+  - [ ] `TestE2E_RunHeader`: every stop shows its step and what approving does, on a file review and on a code review
   - [ ] `TestRunPage_AddressSurvivesStops`: one URL serves two different stops
   - [ ] `TestRunPage_NeedsTheToken`: no token, no page; the review's origin check holds
   - [ ] `TestE2E_RunPage` at 390 px: refresh at each stop, with console, server log, WebSocket frames and HTML captured

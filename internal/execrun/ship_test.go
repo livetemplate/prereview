@@ -895,3 +895,28 @@ func TestPlainTransport(t *testing.T) {
 		}
 	}
 }
+
+// Each file the reviewer is asked to approve says what it is and what
+// approving it does, and none of that reaches the goal's parts or the pull
+// request.
+func TestBanner_SaysWhatIsReviewed(t *testing.T) {
+	s, r, _ := toPR(t)
+	goal := s.read(goalFile)
+	if !strings.HasPrefix(goal, "# Goal:") || !strings.Contains(goal, "**Approve and end** accepts it") || len(ParseGoal(goal).Done) == 0 || ParseGoal(goal).Validate() != nil {
+		t.Errorf("goal:\n%s", goal)
+	}
+	commit(t, r, "Retry the login once")
+	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
+	if _, _, err := s.ship(); err != nil {
+		t.Fatal(err)
+	}
+	if doc := s.read(pushFile); !strings.HasPrefix(doc, "# Last review:") || !strings.Contains(doc, "pushes the commits") {
+		t.Errorf("last review:\n%s", doc)
+	}
+	if len(s.forge.prs) != 1 || s.forge.prs[0] != r.Branch+"\x00Retry the login once\x00A failed refresh now retries." {
+		t.Errorf("the banner reached the pull request: %q", s.forge.prs)
+	}
+	if again := withBanner("T", "w", withBanner("T", "w", "body")); strings.Count(again, bannerEnd) != 1 {
+		t.Errorf("a second banner was added:\n%s", again)
+	}
+}

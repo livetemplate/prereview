@@ -175,6 +175,12 @@ func (d Deps) goalDraft(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// Every goal has a way out, even when its draft named none.
 	g := ParseGoal(text + "\n").WithStop(DefaultTurns)
+	next := "plan the work"
+	if r.NoPlan {
+		next = "build"
+	}
+	g = ParseGoal(withBanner("Goal: what must be true when the work is done",
+		"You are reviewing the goal of run "+r.ID+". **Approve and end** accepts it, and the agent goes on to "+next+". Comment on a line to change it.", g.Text))
 	if err := library.WriteFileAtomic(d.path(r, goalFile), []byte(g.Text), 0o600); err != nil {
 		return "", err
 	}
@@ -267,6 +273,11 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 	}
 	if text == "" {
 		return again(r, "There is no plan at "+d.path(r, planFile)+".")
+	}
+	text = withBanner("Plan: how the agent will do the work",
+		"You are reviewing the plan of run "+r.ID+". **Approve and end** accepts it, and the agent starts building. Comment on a line to change it.", text)
+	if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text), 0o600); err != nil {
+		return "", err
 	}
 	return StagePlanReview, nil
 }

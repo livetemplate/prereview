@@ -212,7 +212,7 @@ func TestSession_HandOffAndNext(t *testing.T) {
 		}
 	}
 	// The reviewer is shown the commands that will run, on the "Done when" line.
-	if len(s.reviews.asked) != 1 || s.reviews.asked[0].FromLine != 5 || !strings.Contains(s.reviews.asked[0].Steps[0].Prompt, "`go test ./auth/...`, `make lint`") {
+	if len(s.reviews.asked) != 1 || s.reviews.asked[0].FromLine != ParseGoal(s.read(goalFile)).DoneLine || s.reviews.asked[0].FromLine <= 5 || !strings.Contains(s.reviews.asked[0].Steps[0].Prompt, "`go test ./auth/...`, `make lint`") {
 		t.Errorf("checks question = %+v", s.reviews.asked)
 	}
 }

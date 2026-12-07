@@ -420,7 +420,9 @@ func (d Deps) pushDoc(ctx context.Context, r *Run, text string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(text) + "\n\n" + pushMarker + "\n\n" + generated, nil
+	doc := withBanner("Last review: before anything is pushed",
+		"You are reviewing what run "+r.ID+" will push. **Approve and end** pushes the commits and opens the pull request with the text below. Nothing is pushed any other way.", text)
+	return doc + "\n" + pushMarker + "\n\n" + generated, nil
 }
 
 // maxPushDiffLines is how much of the change the last review shows. The
@@ -540,7 +542,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 				return "", err
 			}
 			if top, _, found := strings.Cut(string(data), pushMarker); found && strings.TrimSpace(top) != "" {
-				text = []byte(top)
+				text = []byte(withoutBanner(top))
 			}
 			doc, err := d.pushDoc(ctx, r, string(text))
 			if err != nil {
@@ -552,7 +554,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		}
 		var err error
 		approvedText, err = d.reviewStage(ctx, r, file, "the pull request text and the commits to be pushed", nil,
-			"Their comments can change the pull request text: the part of the file above the line that starts `<!-- prereview:`. Edit only that part. Change no file in "+r.Worktree+" and make no commit: the commits are the work they approved.")
+			"Their comments can change the pull request text: the part of the file between the line `"+bannerEnd+"` and the line that starts `<!-- prereview: everything below`. Edit only that part, and keep both lines. Change no file in "+r.Worktree+" and make no commit: the commits are the work they approved.")
 		if err != nil {
 			return "", err
 		}
@@ -564,6 +566,13 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		return next, err
 	}
 	top, shown, _ := strings.Cut(approvedText, pushMarker)
+	// The banner is for the reviewer. Without its end line there is no telling
+	// where the pull request text starts.
+	if !strings.Contains(top, bannerEnd) {
+		r.PushApproved = ""
+		return "", &StopError{Reason: "The last review's file lost the line that ends its banner, so the pull request text cannot be told from it. `" + r.resume + "` opens the review again."}
+	}
+	top = withoutBanner(top)
 	if now, err := pushSummary(ctx, r); err != nil {
 		return "", err
 	} else if commit != r.Committed || strings.TrimSpace(shown) != strings.TrimSpace(now) {

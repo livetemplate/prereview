@@ -63,7 +63,7 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 		// The agent is about to change the work: what was approved no longer stands.
 		r.CodeApproved, r.Ship = "", ""
 	}
-	err = d.do(ctx, r, Task{Kind: TaskGoal, Goal: g.Text, Text: prompt("build", data)})
+	err = d.do(ctx, r, Task{Kind: TaskGoal, Goal: withoutBanner(g.Text), Text: prompt("build", data)}) // the banner is for the reviewer
 	var failed *AgentError
 	if err != nil && !errors.As(err, &failed) {
 		return "", err
