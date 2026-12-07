@@ -303,7 +303,7 @@ func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal) error {
 // approvalBanner opens the page a plan and its goal are approved on.
 func approvalBanner(r *Run, text string) string {
 	return withBanner("Goal and plan",
-		"You are reviewing run "+r.ID+". **Approve and end** accepts both, and the agent starts building. The goal is locked; the plan may change as the work teaches the agent, and each change comes to you. Comment on a line to change it.", text)
+		"Run "+r.ID+". Two parts: the **goal** is what must be true at the end, and is locked. The **plan** below it is how the agent means to get there, and may change. Comment on a line to change either.", text)
 }
 
 // approvePlanAndGoal is the one review of a plan-first run: the goal, then the
@@ -320,7 +320,7 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 		if perr != nil {
 			return "", perr
 		}
-		data = []byte(approvalBanner(r, strings.TrimSpace(withoutBanner(string(goal)))+"\n\n"+planMarker+"\n\n"+strings.TrimSpace(string(plan))))
+		data = []byte(approvalBanner(r, goalTitle+"\n\n"+strings.TrimSpace(withoutBanner(string(goal)))+"\n\n---\n\n"+planMarker+"\n\n"+strings.TrimSpace(string(plan))))
 		err = library.WriteFileAtomic(path, data, 0o600)
 	}
 	if err != nil {
@@ -343,7 +343,12 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	if hidden := hiddenText(plan); hidden != "" {
 		return "", &StopError{Reason: "The plan on the page holds something it does not show. " + hidden + " Delete " + path + " and run `" + r.resume + "`."}
 	}
-	goal := strings.TrimSpace(withoutBanner(top)) + "\n"
+	// The page's own heading and rule are not part of the goal.
+	body, titled := strings.CutPrefix(withoutBanner(top), goalTitle)
+	if !titled {
+		return "", &StopError{Reason: "The page lost the goal's heading. Delete " + path + " and run `" + r.resume + "`."}
+	}
+	goal := strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(body), "---")) + "\n"
 	g := ParseGoal(goal)
 	if problems := goalProblems(goal); len(problems) > 0 {
 		r.Notes = append([]string{"The goal the reviewer approved cannot be used:"}, problems...)

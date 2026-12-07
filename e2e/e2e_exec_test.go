@@ -200,7 +200,7 @@ func TestE2E_ExecPlanGoalReview(t *testing.T) {
 	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery), chromedp.Text(checksCard, &question, chromedp.ByQuery)); err != nil {
 		t.Fatalf("read the page: %v%s", err, diag())
 	}
-	if goal, plan := strings.Index(body, "Must stay true"), strings.Index(body, "Retry inside the refresh call."); goal < 0 || plan < goal || !strings.Contains(body, "Approve and end accepts both") {
+	if goal, plan := strings.Index(body, "Must stay true"), strings.Index(body, "Retry inside the refresh call."); goal < 0 || plan < goal || !strings.Contains(body, "Approve and end accepts them") || !strings.Contains(body, "The goal (locked when you approve") {
 		t.Errorf("the page does not show the goal above the plan, saying what approving does%s", diag())
 	}
 	if !strings.Contains(body, "Must stay true") || !strings.Contains(body, "Stop and ask when") {

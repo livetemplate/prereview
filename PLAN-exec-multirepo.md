@@ -146,6 +146,7 @@ flowchart TD
   - The security reviews found a link followed at the run folder, and a reply that could be posted without being on the page. Both fixed.
   - A review of all three phases found twelve bugs, all fixed. The worst two: a change to an already merged repository would have been pushed and then deleted at cleanup, and a run that changed nothing looped between the checks and the code review.
   - The first real run (client issue 177) found that the goal task never said where commands run, so the goal gave `npm test` with no `cd`. The task now says it.
+  - The same run: on a phone nothing said when to approve, an answered question looked ignored, and goal and plan read as one. The run header now has the approve button and says what is still waiting, the card says when the answer is used, and each part has a heading.
 
 
 ## Constraints

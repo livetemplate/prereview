@@ -29,6 +29,8 @@ const (
 	// planMarker divides the goal from the plan on the approval page. It is a
 	// heading, so the reviewer sees where the locked goal ends.
 	planMarker = "# The plan (not locked: it can change while the agent builds)"
+	// goalTitle opens the goal's part of the page, so the two read as two.
+	goalTitle = "# The goal (locked when you approve: what must be true at the end)"
 	// goalMarker divides what prereview says about a change from the goal
 	// that approving it accepts.
 	goalMarker = "<!-- prereview: the new goal starts below this line -->"

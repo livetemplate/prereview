@@ -61,8 +61,14 @@ func TestPlanThenGoal_OneReview(t *testing.T) {
 	if !strings.HasPrefix(page, "# Goal and plan") || strings.Index(page, "## Done when") > strings.Index(page, planMarker) || !strings.Contains(page, "Retry in the refresh call.") {
 		t.Fatalf("page:\n%s", page)
 	}
+	if !strings.Contains(page, goalTitle) || !strings.Contains(page, planMarker) {
+		t.Errorf("the two parts are not headed:\n%s", page)
+	}
 	r := s.toBuildFromApproval()
 	goal := s.read(goalFile)
+	if !strings.HasPrefix(goal, "## Done when") || strings.Contains(goal, "---") {
+		t.Errorf("the page's heading or rule is in the goal:\n%s", goal)
+	}
 	if strings.Contains(goal, "Retry in the refresh call") || strings.Contains(goal, "# Goal and plan") || r.GoalHash != ParseGoal(goal).Hash() {
 		t.Errorf("goal.md:\n%s", goal)
 	}

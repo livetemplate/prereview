@@ -1,8 +1,12 @@
 {{/* The header of a review that `prereview exec` opened: where the run is, what
      this page is, and what approving it does. Its words come from exec at
-     launch (--run-header), never from a file in the review. */}}
+     launch (--run-header), never from a file in the review. It also carries
+     the approve button, which on a phone is otherwise inside the Queue menu,
+     and says whether anything is still waiting. */}}
 {{define "runHeader"}}{{if .RunStep}}<div class="run-header" role="note">
   <a class="run-header-step" href="/_run/">{{.RunStep}} · timeline</a>
   <strong class="run-header-title">{{.RunTitle}}</strong>
   <span class="run-header-note">{{.RunNote}}</span>
+  <span class="run-header-ready">{{if .AwaitingAnswerCount}}{{.AwaitingAnswerCount}} question{{if ne .AwaitingAnswerCount 1}}s{{end}} still to answer.{{else if .QueuedCount}}The agent is working on your {{.QueuedCount}} comment{{if ne .QueuedCount 1}}s{{end}}. Wait, then refresh.{{else}}Nothing is waiting: approve when it reads right.{{end}}</span>
+  {{if .AgentMode}}<button type="button" class="run-header-approve" command="show-modal" commandfor="confirm-end-session">Approve or end…</button>{{end}}
 </div>{{end}}{{end}}

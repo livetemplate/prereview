@@ -742,7 +742,7 @@
          set in the thread took its place */ -}}
   {{- if or .Sent .Resolved .Replaced}}
   {{- if .Sent}}
-  <div class="question-answer">You picked <b>{{.Answer}}</b>{{if and (not .Done) (not .Resolved)}}<form method="POST" class="question-inline"><input type="hidden" name="set" value="{{.ID}}"><button type="submit" name="changeQuestionAnswers" class="ck-link question-link">Change</button></form>{{end}}</div>
+  <div class="question-answer">You picked <b>{{.Answer}}</b>{{if and (not .Done) (not .Resolved)}}<form method="POST" class="question-inline"><input type="hidden" name="set" value="{{.ID}}"><button type="submit" name="changeQuestionAnswers" class="ck-link question-link">Change</button></form>{{end}}{{if and .NoWork (not .Done)}}<small class="question-noted">Noted. It is used when you approve; nothing more happens before that.</small>{{end}}</div>
   {{- else}}
   <p class="question-prompt">{{.FirstPrompt}}</p>
   {{- if .Replaced}}
