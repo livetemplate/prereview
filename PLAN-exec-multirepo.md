@@ -144,7 +144,7 @@ flowchart TD
 - **Learn:**
   - B2 is not checked against GitHub; the links are plain addresses in the body.
   - The security reviews found a link followed at the run folder, and a reply that could be posted without being on the page. Both fixed.
-  - A review of all three phases found twelve bugs, all fixed. The worst two: a change to an already merged repository would have been pushed and then deleted at cleanup, and a run with no change at all looped between the checks and the code review.
+  - A review of all three phases found twelve bugs, all fixed. The worst two: a change to an already merged repository would have been pushed and then deleted at cleanup, and a run that changed nothing looped between the checks and the code review.
 
 
 ## Constraints
