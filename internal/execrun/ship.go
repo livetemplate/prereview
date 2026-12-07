@@ -420,9 +420,14 @@ func (d Deps) pushDoc(ctx context.Context, r *Run, text string) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	doc := withBanner("Last review: before anything is pushed",
-		"You are reviewing what run "+r.ID+" will push. **Approve and end** pushes the commits and opens the pull request with the text below. Nothing is pushed any other way.", text)
+	doc := lastBanner(r, text)
 	return doc + "\n" + pushMarker + "\n\n" + generated, nil
+}
+
+// lastBanner puts the last review's banner above the pull request text.
+func lastBanner(r *Run, text string) string {
+	return withBanner("Last review: before anything is pushed",
+		"You are reviewing what run "+r.ID+" will push. **Approve and end** pushes the commits and opens the pull request with the text below. Nothing is pushed any other way.", text)
 }
 
 // maxPushDiffLines is how much of the change the last review shows. The
@@ -566,11 +571,12 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		return next, err
 	}
 	top, shown, _ := strings.Cut(approvedText, pushMarker)
-	// The banner is for the reviewer. Without its end line there is no telling
-	// where the pull request text starts.
-	if !strings.Contains(top, bannerEnd) {
+	// The banner is for the reviewer and is not sent, so it must be exactly
+	// what exec wrote: anything added to it could hide the text below from the
+	// page, or draw it as something else.
+	if banner, _, _ := strings.Cut(lastBanner(r, ""), bannerEnd); !strings.HasPrefix(top, banner+bannerEnd) {
 		r.PushApproved = ""
-		return "", &StopError{Reason: "The last review's file lost the line that ends its banner, so the pull request text cannot be told from it. `" + r.resume + "` opens the review again."}
+		return "", &StopError{Reason: "The banner at the top of the last review's file was changed, so what the page showed cannot be trusted. Put it back, or delete the file, then run `" + r.resume + "`."}
 	}
 	top = withoutBanner(top)
 	if now, err := pushSummary(ctx, r); err != nil {

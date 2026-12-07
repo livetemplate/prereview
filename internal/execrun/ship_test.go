@@ -920,3 +920,23 @@ func TestBanner_SaysWhatIsReviewed(t *testing.T) {
 		t.Errorf("a second banner was added:\n%s", again)
 	}
 }
+
+// The banner is cut off before the pull request is sent. Text added to it,
+// which could hide what follows from the page, stops the push.
+func TestBanner_ChangedBannerStopsThePush(t *testing.T) {
+	s, r, bare := toPR(t)
+	commit(t, r, "Retry the login once")
+	s.write(prFile, "Retry the login once\n\nA failed refresh now retries.\n")
+	if _, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StagePushReview {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+	s.write(pushFile, strings.Replace(s.read(pushFile), bannerEnd, "<!--\n"+bannerEnd, 1))
+	s.approve()
+	var stop *StopError
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StagePushReview || !strings.Contains(stop.Reason, "banner") || len(s.forge.prs) != 0 {
+		t.Fatalf("stage %q err %v prs %d", r.Stage, err, len(s.forge.prs))
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("the branch was pushed: %q", pushed)
+	}
+}
