@@ -916,10 +916,11 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
   If you reach one of the goal's "Stop and ask when" conditions, stop and run
   `prereview exec pause <run-id> --reason "<which condition, and what you
   tried>"`. Do not work around it.
-- **A wrong goal is changed, not worked around.** During the build or the
-  code review, propose a new one with `prereview exec goal <run-id> --file
-  <whole new goal> --reason "<why>"`, also when the reviewer asks for a
-  different goal. It takes effect only when they approve it.
+- **A wrong goal is changed, not worked around.** Propose a new one during the
+  build or the code review. Do it when the goal is wrong, and when the reviewer
+  asks for a different one:
+  `prereview exec goal <run-id> --file <whole new goal> --reason "<why>"`.
+  It takes effect only when they approve it.
 - **Your decisions belong to the reviewer.** While you build, note each
   decision you make that they have not made, in the file the build task
   names. When the goal or the plan is in your way, stop and say so; do not

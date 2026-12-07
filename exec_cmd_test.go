@@ -187,7 +187,7 @@ func TestExecCmd_AgentGetsATask(t *testing.T) {
 	repo := execRepo(t)
 	out := execOut(t, "--agent", "--repo", repo, "fix the login")
 	r := onlyRun(t)
-	for _, want := range []string{"DO     plan-draft", "how you will know", "Then run:  prereview exec next " + r.ID} {
+	for _, want := range []string{"DO     plan-draft", "Draft the plan", "Then run:  prereview exec next " + r.ID} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}

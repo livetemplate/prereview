@@ -17,8 +17,8 @@ because you think it is fine to merge.
 A comment, or a finding from a check or a review tool, can raise a new choice
 later. Ask it the same way. Do not settle it yourself.
 
-If a comment asks for a different goal, or the work shows the goal is wrong,
-propose the new one, then run the command at the end of this task:
+A comment can ask for a different goal, and the work can show the goal is
+wrong. Then propose the new one, and run the command at the end of this task:
   {{.Cmd}} exec goal {{.Run}} --file <the whole new goal> --reason "<why>"
 
 Then work the review as the prereview skill says, with

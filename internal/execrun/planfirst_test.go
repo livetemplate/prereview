@@ -22,7 +22,7 @@ func toApproval(t *testing.T) *session {
 		t.Fatal(err)
 	}
 	out, r, err := s.call(false)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePlanDraft || !strings.Contains(out, "how you will know") {
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePlanDraft || !strings.Contains(strings.Join(strings.Fields(out), " "), "how you will know") {
 		t.Fatalf("first task: stage %q err %v\n%s", r.Stage, err, out)
 	}
 	s.write(planFile, samplePlan)

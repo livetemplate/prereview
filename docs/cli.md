@@ -428,11 +428,14 @@ with what to fix. The stages so far:
 
 1. **Plan draft.** The agent writes `plan.md`: the steps, the files, what it
    decided and how it will know the work is right.
-2. **Goal draft.** The agent writes `goal.md`, one level above the plan: what
-   must be true when the work is finished ("Done when"), the behaviour to keep
-   ("Must stay true"), any limit you or the task set ("Constraints", usually
-   absent), and when to stop and ask. It states outcomes, not the design. A
-   goal with numbered steps, without a required part, or with HTML in it is
+2. **Goal draft.** The agent writes `goal.md`, one level above the plan. It
+   states outcomes, not the design:
+   - "Done when": what must be true when the work is finished.
+   - "Must stay true": the behaviour to keep.
+   - "Constraints": limits you or the task set. It is usually absent.
+   - "Stop and ask when": when to stop and ask you.
+
+   A goal with numbered steps, without a required part, or with HTML in it is
    sent back. `exec` adds the stop conditions if the draft has none.
 3. **Goal and plan review.** One page, the goal above the plan. `exec` prints
    its link and, when the address is this machine, opens it in your browser
