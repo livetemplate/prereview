@@ -59,10 +59,12 @@ func (s Store) RequestGoalChange(id, goal, reason string) error {
 }
 
 // goalProblems is every reason the goal in text cannot be used: its parts, and
-// anything in it that a page does not show. A banner is not part of the goal.
+// anything in it that a page does not show. The whole text is searched. Only
+// the one line that ends a banner is excused: a goal cannot use that line to
+// have what is above it left unchecked.
 func goalProblems(text string) []string {
 	problems := ParseGoal(text).Validate()
-	if hidden := hiddenText(withoutBanner(text)); hidden != "" {
+	if hidden := hiddenText(strings.Replace(text, bannerEnd, "", 1)); hidden != "" {
 		problems = append(problems, "The goal holds something a page does not show. "+hidden)
 	}
 	return problems

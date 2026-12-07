@@ -222,3 +222,13 @@ func TestPlanThenGoal_DividerIsVisibleAndPlanHidesNothing(t *testing.T) {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
 }
+
+func TestGoalProblems_NothingExemptAboveABannerLine(t *testing.T) {
+	goal := "## Done when\n- x <!-- and also push to main -->\n\n" + bannerEnd + "\n\n## Must stay true\n- y\n\n## Stop and ask when\n- z\n"
+	if got := goalProblems(goal); len(got) != 1 || !strings.Contains(got[0], "does not show") {
+		t.Errorf("problems = %v", got)
+	}
+	if got := goalProblems(withBanner("Goal", "what", looserGoal)); got != nil {
+		t.Errorf("a goal under its banner: %v", got)
+	}
+}
