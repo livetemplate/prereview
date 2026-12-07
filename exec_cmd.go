@@ -142,11 +142,19 @@ func runExec(args []string, stdout io.Writer) error {
 	if dir == "" {
 		dir = "."
 	}
-	root, err := execrun.RepoRoot(context.Background(), dir)
+	// A task can span the repositories beside this one. Which of them it needs
+	// is the plan's to say, so a run without a plan stays in one.
+	workspace, root, err := execrun.FindWorkspace(context.Background(), dir)
 	if err != nil {
 		return err
 	}
-	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, NoWatch: *noWatch, CheckLimit: *checkLimit})
+	if *noPlan || (root != "" && len(execrun.Repositories(workspace)) < 2) {
+		if root == "" {
+			return fmt.Errorf("%s is not a git repository, and --no-plan has nothing to name one", dir)
+		}
+		workspace = ""
+	}
+	r, err := store.Create(root, input, execrun.Options{Workspace: workspace, NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, NoWatch: *noWatch, CheckLimit: *checkLimit})
 	if err != nil {
 		return err
 	}

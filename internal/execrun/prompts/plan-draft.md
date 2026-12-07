@@ -14,4 +14,9 @@ pauses and its reviews: the reviewer knows how those go. If the approved goal
 is in the way of the work, say which line of the goal and why, in one
 sentence at the top.
 
-{{template "writing.md" .}}
+{{if .Repos}}{{.Dir}} holds several repositories: {{.Repos}}. Read the ones the
+task touches. Add a part to the plan headed "## Repositories": a numbered list
+of every repository the work changes or tests against, by its folder name, in
+the order their pull requests are to be merged. Only these get a worktree.
+
+{{end}}{{template "writing.md" .}}

@@ -488,7 +488,7 @@ func TestBinReviews_StateAndAsk(t *testing.T) {
 // Every prompt renders: they are parsed on first use, so a bad one would
 // otherwise surface only when its stage runs.
 func TestPromptsRender(t *testing.T) {
-	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s", "Extra": "", "PlanPath": ""}
+	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s", "Extra": "", "PlanPath": "", "Repos": ""}
 	for _, name := range []string{"goal-draft", "plan-draft", "review"} {
 		if prompt(name, data) == "" {
 			t.Errorf("%s rendered empty", name)

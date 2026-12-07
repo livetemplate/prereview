@@ -106,7 +106,7 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 	if !r.SkipChecks {
 		for _, cmd := range g.Checks() {
 			limit := r.checkLimit()
-			out, err := runCheck(ctx, r.Worktree, cmd, limit)
+			out, err := runCheck(ctx, r.Dir(), cmd, limit)
 			if ctx.Err() != nil {
 				return "", ctx.Err()
 			}
@@ -179,6 +179,9 @@ func runCheck(ctx context.Context, dir, command string, limit time.Duration) (st
 	}
 	cmd := exec.CommandContext(ctx, shell, flag, command)
 	cmd.Dir = dir
+	if env := goEnv(dir); env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	killsTree(cmd)
 	// A child that outlives the shell must not hold the wait open.
 	cmd.WaitDelay = 10 * time.Second
@@ -275,7 +278,7 @@ func lockedFiles(g Goal, worktree string) map[string]string {
 func changedLocked(r *Run) []string {
 	var changed []string
 	for rel, want := range r.Locked {
-		if got, _ := fileHash(filepath.Join(r.Worktree, filepath.FromSlash(rel))); got != want {
+		if got, _ := fileHash(filepath.Join(r.Dir(), filepath.FromSlash(rel))); got != want {
 			changed = append(changed, rel)
 		}
 	}

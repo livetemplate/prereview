@@ -112,8 +112,12 @@ func (d Deps) path(r *Run, name string) string { return filepath.Join(d.Store.Di
 // input gives the run its worktree and writes the task to a file the agent
 // reads: the prompt as given, or the issue a link points at.
 func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
-	if err := EnsureWorktree(ctx, r); err != nil {
-		return "", err
+	// With a workspace the repositories are not known until the plan names
+	// them, so no worktree yet.
+	if r.Workspace == "" {
+		if err := EnsureWorktree(ctx, r); err != nil {
+			return "", err
+		}
 	}
 	text := r.Input + "\n"
 	if IsURL(r.Input) {
@@ -126,7 +130,11 @@ func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
 	if err := library.WriteFileAtomic(d.path(r, inputFile), []byte(text), 0o600); err != nil {
 		return "", err
 	}
-	fmt.Fprintf(d.Out, "RUN    %s   worktree %s   branch %s\n", r.ID, r.Worktree, r.Branch)
+	if r.Workspace == "" {
+		fmt.Fprintf(d.Out, "RUN    %s   worktree %s   branch %s\n", r.ID, r.Worktree, r.Branch)
+	} else {
+		fmt.Fprintf(d.Out, "RUN    %s   workspace %s: %s\n", r.ID, r.Workspace, strings.Join(Repositories(r.Workspace), ", "))
+	}
 	if r.PlanFirst {
 		return StagePlanDraft, nil
 	}
@@ -146,7 +154,7 @@ func (d Deps) do(ctx context.Context, r *Run, t Task) error {
 		return &StopError{Err: ErrNoAgent, Reason: fmt.Sprintf(
 			"%s needs an agent. Without --agent prereview starts Claude Code itself, and `claude` was not found. The run is saved. Install Claude Code, or from an agent session:  %s exec resume --agent %s", r.Stage, Command, r.ID)}
 	}
-	t.Run, t.Stage, t.Notes, t.Dir, t.RunDir = r.ID, r.Stage, r.Notes, r.Worktree, d.Store.Dir(r.ID)
+	t.Run, t.Stage, t.Notes, t.Dir, t.RunDir = r.ID, r.Stage, r.Notes, r.readDir(), d.Store.Dir(r.ID)
 	r.Notes = nil
 	err := d.Agent.Do(ctx, t)
 	var failed *AgentError
@@ -156,6 +164,15 @@ func (d Deps) do(ctx context.Context, r *Run, t Task) error {
 		return &StopError{Err: failed, Reason: fmt.Sprintf("The agent did not finish %s: %s Continue with `%s`.", r.Stage, failed.Reason, r.resume)}
 	}
 	return err
+}
+
+// readDir is where an agent reads the code: the run's own folder, or before it
+// has one, the workspace.
+func (r *Run) readDir() string {
+	if dir := r.Dir(); dir != "" {
+		return dir
+	}
+	return r.Workspace
 }
 
 // again repeats the stage with what was wrong, for the agent to fix.
@@ -170,12 +187,17 @@ func again(r *Run, problems ...string) (Stage, error) {
 func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind TaskKind) (string, error) {
 	out := d.path(r, name)
 	fill := map[string]string{
-		"InputPath": d.path(r, inputFile), "GoalPath": d.path(r, goalFile), "Dir": r.Worktree, "Output": out,
+		"InputPath": d.path(r, inputFile), "GoalPath": d.path(r, goalFile), "Dir": r.readDir(), "Output": out,
+		// Set while the plan has still to say which repositories it needs.
+		"Repos": "",
 		// PlanPath is set once there is a plan written ahead of the goal.
 		"PlanPath": "",
 	}
 	if r.PlanFirst {
 		fill["PlanPath"] = d.path(r, planFile)
+	}
+	if r.Workspace != "" && r.Dir() == "" {
+		fill["Repos"] = strings.Join(Repositories(r.Workspace), ", ")
 	}
 	t := Task{Kind: kind, Output: out, Text: prompt(promptName, fill)}
 	if err := d.do(ctx, r, t); err != nil {
@@ -264,7 +286,7 @@ func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal) error {
 		}
 		r.SkipChecks = slices.Contains(picked, runNothing)
 	}
-	r.GoalHash, r.Locked = g.Hash(), lockedFiles(g, r.Worktree)
+	r.GoalHash, r.Locked = g.Hash(), lockedFiles(g, r.Dir())
 	if len(r.Locked) > 0 {
 		// Said out loud: the lock is read from the goal's wording, and the
 		// reviewer should see what it caught.
@@ -327,6 +349,14 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 		r.Notes = append([]string{"The goal the reviewer approved cannot be used:"}, problems...)
 		return StageGoalDraft, nil
 	}
+	if r.Workspace != "" && r.Dir() == "" {
+		if err := takeRepositories(ctx, r, plan); err != nil {
+			return "", &StopError{Reason: err.Error() + " Fix the list and run `" + r.resume + "`."}
+		}
+		for _, st := range r.Repos() {
+			fmt.Fprintf(d.Out, "REPO   %s   worktree %s\n", filepath.Base(st.Repo), st.Worktree)
+		}
+	}
 	if err := d.acceptGoal(ctx, r, g); err != nil {
 		return "", err
 	}
@@ -375,6 +405,11 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 	if r.PlanFirst {
 		if hidden := hiddenText(text); hidden != "" {
 			return again(r, "The plan holds something a page does not show. "+hidden)
+		}
+		if r.Workspace != "" && r.Dir() == "" {
+			if problem := listProblem(r.Workspace, text); problem != "" {
+				return again(r, problem)
+			}
 		}
 		if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text+"\n"), 0o600); err != nil {
 			return "", err

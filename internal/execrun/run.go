@@ -61,6 +61,18 @@ func (s Stage) Review() bool {
 	return s == StageGoalReview || s == StagePlanReview || s == StageCodeReview || s == StagePushReview || s == StageMerge || s == StageGoalChange || s == StagePaused
 }
 
+// Repos is every repository of the run, in merge order.
+func (r *Run) Repos() []*RepoState { return append([]*RepoState{&r.RepoState}, r.More...) }
+
+// Dir is where the run's work is, and where its checks run: the worktree, or
+// the folder that holds the worktrees.
+func (r *Run) Dir() string {
+	if r.Root != "" {
+		return r.Root
+	}
+	return r.Worktree
+}
+
 // Closed reports whether nothing more will run: the run finished or was abandoned.
 func (s Stage) Closed() bool { return s == StageDone || s == StageAbandoned }
 
@@ -69,15 +81,56 @@ func (s Stage) known() bool {
 }
 
 // Run is the content of exec.json.
-type Run struct {
-	ID       string `json:"id"`
-	Stage    Stage  `json:"stage"`
+// RepoState is what a run knows of one of its repositories.
+type RepoState struct {
+	// Name is the repository's folder name; empty for a run of one.
+	Name     string `json:"name,omitempty"`
 	Repo     string `json:"repo"`
 	Worktree string `json:"worktree,omitempty"`
 	Branch   string `json:"branch,omitempty"`
 	// Base is the commit the worktree was cut from. The code review diffs
 	// against it, so a commit by the agent cannot empty the diff.
-	Base   string `json:"base,omitempty"`
+	Base string `json:"base,omitempty"`
+	// CodeApproved is what the reviewer approved at the code review: the git
+	// tree of the work, which holds every file's content and mode and every
+	// deletion. It is cleared when the agent works again.
+	CodeApproved string `json:"code_approved,omitempty"`
+	// Ship is what the reviewer allowed for the approved work at the code
+	// review: ShipCommit, or empty for nothing. Nothing is committed without
+	// it, and the push is decided later, at the last review.
+	Ship string `json:"ship,omitempty"`
+	// Committed is the branch's last commit as it stood when the reviewer had
+	// allowed a commit. Any other commit on the branch was made unasked.
+	Committed string `json:"committed,omitempty"`
+	// Unasked counts the times in a row the agent committed unasked.
+	Unasked int `json:"unasked,omitempty"`
+	// Pushed is the last commit the run pushed, and PushURL where, as the
+	// reviewer approved it. Later pushes go only there, and never by force.
+	Pushed string `json:"pushed,omitempty"`
+	// Reviewed is the last commit the reviewer approved; any after it were
+	// pushed for a bot, and the merge page shows them.
+	Reviewed string `json:"reviewed,omitempty"`
+	PushURL  string `json:"push_url,omitempty"`
+	// MergeDeclined is the commit the reviewer chose not to merge yet.
+	MergeDeclined string `json:"merge_declined,omitempty"`
+	// PR is the pull request the run opened.
+	PR string `json:"pr,omitempty"`
+}
+
+type Run struct {
+	// RepoState is the first repository of the run, or its only one. It is
+	// embedded, so a saved run of one repository reads as it always has.
+	RepoState
+	// More is the run's other repositories, in merge order after the first.
+	More []*RepoState `json:"more,omitempty"`
+	// Workspace is the folder the run may take repositories from, and Root the
+	// run's own folder holding their worktrees; both empty for one repository.
+	Workspace string `json:"workspace,omitempty"`
+	Root      string `json:"root,omitempty"`
+	// At is the repository the code review is on, counted from 0.
+	At     int    `json:"at,omitempty"`
+	ID     string `json:"id"`
+	Stage  Stage  `json:"stage"`
 	Input  string `json:"input"`
 	NoPlan bool   `json:"no_plan,omitempty"`
 	// PlanFirst runs draft the plan, then the goal, and approve both on one
@@ -124,35 +177,15 @@ type Run struct {
 	// Locked is the files the approved goal's "Must stay true" part names, with
 	// the hash each had at approval. A change to one pauses the run.
 	Locked map[string]string `json:"locked_files,omitempty"`
-	// CodeApproved is what the reviewer approved at the code review: the git
-	// tree of the work, which holds every file's content and mode and every
-	// deletion. It is cleared when the agent works again.
-	CodeApproved string `json:"code_approved,omitempty"`
-	// Ship is what the reviewer allowed for the approved work at the code
-	// review: ShipCommit, or empty for nothing. Nothing is committed without
-	// it, and the push is decided later, at the last review.
-	Ship string `json:"ship,omitempty"`
-	// Committed is the branch's last commit as it stood when the reviewer had
-	// allowed a commit. Any other commit on the branch was made unasked.
-	Committed string `json:"committed,omitempty"`
 	// PushApproved is the hash of the last review's file as the reviewer
 	// approved it: the pull request text and the commits it showed.
 	PushApproved string `json:"push_approved,omitempty"`
-	// Unasked counts the times in a row the agent committed unasked.
-	Unasked int `json:"unasked,omitempty"`
 	// Redos counts how many times in a row the current stage was asked for again.
 	Redos int `json:"redos,omitempty"`
 	// resume is the command that continues the run the way this call runs it.
 	resume string
 	// NoWatch ends the run at the open pull request.
 	NoWatch bool `json:"no_watch,omitempty"`
-	// Pushed is the last commit the run pushed, and PushURL where, as the
-	// reviewer approved it. Later pushes go only there, and never by force.
-	Pushed string `json:"pushed,omitempty"`
-	// Reviewed is the last commit the reviewer approved; any after it were
-	// pushed for a bot, and the merge page shows them.
-	Reviewed string `json:"reviewed,omitempty"`
-	PushURL  string `json:"push_url,omitempty"`
 	// Seen is what was said on the pull request that has been dealt with, and
 	// Batch what the fix stage is working on now.
 	Seen  []string `json:"seen,omitempty"`
@@ -164,10 +197,6 @@ type Run struct {
 	Decisions int64 `json:"decisions_size,omitempty"`
 	// Rounds counts fixes on the pull request that pushed or asked.
 	Rounds int `json:"rounds,omitempty"`
-	// MergeDeclined is the commit the reviewer chose not to merge yet.
-	MergeDeclined string `json:"merge_declined,omitempty"`
-	// PR is the pull request the run opened.
-	PR string `json:"pr,omitempty"`
 	// SendBacks counts the times in a row the checks failed and the work went
 	// back to the agent without the reviewer.
 	SendBacks int       `json:"send_backs,omitempty"`
@@ -197,6 +226,9 @@ type Options struct {
 	Host    string // address the run's reviews bind on; empty lets prereview choose
 	NoOpen  bool   // do not open a review in this machine's browser
 	NoWatch bool   // end at the open pull request
+	// Workspace is the folder to take repositories from, when it holds more than
+	// one; empty works on the one repository.
+	Workspace string
 	// CheckLimit is how long one check command may run; see Run.CheckLimit.
 	CheckLimit string
 }
@@ -222,7 +254,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")

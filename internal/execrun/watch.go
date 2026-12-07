@@ -307,7 +307,7 @@ func (d Deps) botRule(ctx context.Context, r *Run, head, tree string, hasReply b
 	}
 	if !r.SkipChecks {
 		for _, cmd := range g.Checks() {
-			if out, err := runCheck(ctx, r.Worktree, cmd, r.checkLimit()); err != nil {
+			if out, err := runCheck(ctx, r.Dir(), cmd, r.checkLimit()); err != nil {
 				if ctx.Err() != nil {
 					return "", ctx.Err()
 				}

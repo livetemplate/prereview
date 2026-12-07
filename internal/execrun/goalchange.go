@@ -140,11 +140,11 @@ func changeSummary(r *Run, now, proposed, reason string) string {
 		b.WriteString(fenced("diff", strings.Join(diff, "\n")) + "\n")
 	}
 	// A lock the new goal drops accepts what has already changed under it.
-	next := lockedFiles(ParseGoal(proposed), r.Worktree)
+	next := lockedFiles(ParseGoal(proposed), r.Dir())
 	var dropped []string
 	for _, f := range slices.Sorted(maps.Keys(r.Locked)) {
 		if _, ok := next[f]; !ok {
-			if sum, _ := fileHash(filepath.Join(r.Worktree, filepath.FromSlash(f))); sum != r.Locked[f] {
+			if sum, _ := fileHash(filepath.Join(r.Dir(), filepath.FromSlash(f))); sum != r.Locked[f] {
 				f += " (already changed)"
 			}
 			dropped = append(dropped, f)

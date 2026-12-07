@@ -260,7 +260,7 @@ func TestWorktree_LeavesCheckoutUntouched(t *testing.T) {
 	repo := gitRepo(t)
 	head, branch, status := execruntest.Git(t, repo, "rev-parse", "HEAD"), execruntest.Git(t, repo, "rev-parse", "--abbrev-ref", "HEAD"), execruntest.Git(t, repo, "status", "--porcelain")
 
-	r := &Run{ID: "r-0001", Repo: repo}
+	r := &Run{ID: "r-0001", RepoState: RepoState{Repo: repo}}
 	if err := EnsureWorktree(context.Background(), r); err != nil {
 		t.Fatal(err)
 	}
@@ -289,11 +289,11 @@ func TestWorktree_LeavesCheckoutUntouched(t *testing.T) {
 // finds the worktree and records it, without failing or making a second one.
 func TestWorktree_SafeToRepeat(t *testing.T) {
 	repo := gitRepo(t)
-	first := &Run{ID: "r-0002", Repo: repo}
+	first := &Run{ID: "r-0002", RepoState: RepoState{Repo: repo}}
 	if err := EnsureWorktree(context.Background(), first); err != nil {
 		t.Fatal(err)
 	}
-	again := &Run{ID: "r-0002", Repo: repo} // the unsaved fields are gone
+	again := &Run{ID: "r-0002", RepoState: RepoState{Repo: repo}} // the unsaved fields are gone
 	if err := EnsureWorktree(context.Background(), again); err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestWorktree_RefusesAForeignFolder(t *testing.T) {
 	if err := os.MkdirAll(repo+"-r-0003", 0o755); err != nil {
 		t.Fatal(err)
 	}
-	err := EnsureWorktree(context.Background(), &Run{ID: "r-0003", Repo: repo})
+	err := EnsureWorktree(context.Background(), &Run{ID: "r-0003", RepoState: RepoState{Repo: repo}})
 	if err == nil || !strings.Contains(err.Error(), "not this run's worktree") {
 		t.Errorf("got %v", err)
 	}
