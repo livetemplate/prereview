@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -46,6 +47,10 @@ func (s Store) RequestGoalChange(id, goal, reason string) error {
 	if r.GoalHash == "" {
 		return fmt.Errorf("run %s has no approved goal to change", id)
 	}
+	// A proposal is the goal alone: it has no banner to excuse.
+	if strings.Contains(goal, bannerEnd) {
+		return errors.New("the proposed goal holds the line that ends a banner; send the goal alone")
+	}
 	if problems := goalProblems(goal); len(problems) > 0 {
 		return fmt.Errorf("the proposed goal cannot be used: %s", strings.Join(problems, " "))
 	}
@@ -58,14 +63,24 @@ func (s Store) RequestGoalChange(id, goal, reason string) error {
 	return library.WriteFileAtomic(filepath.Join(s.Dir(id), proposalFile), []byte(strings.TrimSpace(goal)+"\n"), 0o600)
 }
 
+// bannerShape is a banner exactly as withBanner writes one, at the very top:
+// the title line, the quoted line, and the line that ends it.
+var bannerShape = regexp.MustCompile(`^(# [^\n]*\n\n> [^\n]*\n\n)` + regexp.QuoteMeta(bannerEnd) + `\n`)
+
 // goalProblems is every reason the goal in text cannot be used: its parts, and
-// anything in it that a page does not show. The whole text is searched. Only
-// the one line that ends a banner is excused: a goal cannot use that line to
-// have what is above it left unchecked.
+// anything in it that a page does not show. A banner is excused only in its
+// own shape at the top, and its words are searched too. Anywhere else the line
+// that ends one is refused, like any other hidden text.
 func goalProblems(text string) []string {
 	problems := ParseGoal(text).Validate()
-	if hidden := hiddenText(strings.Replace(text, bannerEnd, "", 1)); hidden != "" {
-		problems = append(problems, "The goal holds something a page does not show. "+hidden)
+	head, body := "", text
+	if m := bannerShape.FindStringSubmatch(text); m != nil {
+		head, body = m[1], text[len(m[0]):]
+	}
+	for _, part := range []string{head, body} {
+		if hidden := hiddenText(part); hidden != "" {
+			return append(problems, "The goal holds something a page does not show. "+hidden)
+		}
 	}
 	return problems
 }

@@ -231,4 +231,13 @@ func TestGoalProblems_NothingExemptAboveABannerLine(t *testing.T) {
 	if got := goalProblems(withBanner("Goal", "what", looserGoal)); got != nil {
 		t.Errorf("a goal under its banner: %v", got)
 	}
+	for name, bad := range map[string]string{
+		"the banner line lower down": looserGoal + "\n" + bannerEnd + "\n",
+		"HTML in the banner's words": withBanner("Goal", "what <!-- more -->", looserGoal),
+		"a second banner line":       withBanner("Goal", "what", looserGoal) + bannerEnd + "\n",
+	} {
+		if len(goalProblems(bad)) == 0 {
+			t.Errorf("%s was accepted", name)
+		}
+	}
 }
