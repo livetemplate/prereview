@@ -194,7 +194,7 @@ flowchart TD
 - **Audit:** A2 and A3 against a real pull request.
 - **Implementation:** `Forge` reads and replies, `exec watch`, the bot rule, the round limit.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify` (one review across both phases; see Learn)
   - [x] `TestWatch_BotFixPushesWithoutReview` and `TestWatch_BotRule`: one case per reason a bot fix goes to the reviewer
   - [x] `TestWatch_ReplyNeedsApproval`: a person called `claude` gets no unreviewed push, and nothing is posted before the approval
   - [x] `TestWatch_RoundLimitAndOthersCommits`: nothing handled twice, and no push over another's commit
@@ -202,6 +202,8 @@ flowchart TD
 - **Learn:**
   - A2 and A3 hold, checked on client pull requests 182 and 184. A bot posts one prose comment with no line numbers, and no review decision exists. The CLI shows the bot's login without `[bot]`, so a bot is told by the account's type alone.
   - Chosen during the build, for the audit. A reply to a bot is reviewed like a reply to a person. A comment edited in place counts as new. Only a round that pushes or asks counts to the limit. A goal with no command to run never pushes by itself. A failed check follows the bot rule.
+  - A review of the commit found twelve faults, all fixed. The two worst lost things silently: untracked files at cleanup, where git was set to hide them, and a person's comment the agent did nothing about (`TestWatch_NothingIsDroppedSilently`, `TestMerge_HiddenUntrackedAndNewCommitsAreKept`).
+  - The security review asked for a list of trusted bots. Not done: the reviewer decided any bot counts. Its other point is done, so the merge page shows what was pushed unreviewed.
 
 
 ### Phase 4 — merge and cleanup
@@ -209,7 +211,7 @@ flowchart TD
 - **Audit:** what `gh pr merge` needs when checks are running or the branch is behind.
 - **Implementation:** merge from the run page, remove the worktree and branch, update the pull request text first.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify` (one review across both phases; see Learn)
   - [x] `TestMerge_OnlyWhenApprovedThenCleansUp`, `TestMerge_KeepsAWorktreeWithOtherFiles`
   - [ ] One real run from an issue to a merge, on a repository other than this one
 - **Learn:**

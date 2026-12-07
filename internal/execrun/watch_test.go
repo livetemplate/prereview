@@ -58,6 +58,14 @@ func TestWatch_BotFixPushesWithoutReview(t *testing.T) {
 	if last := s.notes.notices[len(s.notes.notices)-1]; !strings.Contains(last.Summary, "without a review") {
 		t.Errorf("not told: %+v", last)
 	}
+	// The merge page shows what was pushed unseen.
+	s.forge.info.Head = fixed
+	if _, r, _ = s.call(true); r.Stage != StageMerge {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	if page := s.read(mergeFile); !strings.Contains(page, "Pushed without your review") || !strings.Contains(page, "+func Close() {}") {
+		t.Errorf("the merge page hides the unreviewed push:\n%s", page)
+	}
 }
 
 // Each reason a bot fix goes to the reviewer: nothing is pushed.
@@ -201,5 +209,54 @@ func TestMerge_KeepsAWorktreeWithOtherFiles(t *testing.T) {
 	}
 	if _, err := os.Stat(r.Worktree + "/notes.txt"); err != nil {
 		t.Errorf("the file is gone: %v", err)
+	}
+}
+
+// A point the agent leaves, and a person it answers with nothing, both reach
+// the reviewer instead of being dropped.
+func TestWatch_NothingIsDroppedSilently(t *testing.T) {
+	s, r, _ := toWatch(t)
+	s.forge.info.Items = []PRItem{{Key: "c9", Author: "sam", Body: "Why?"}}
+	s.call(true)
+	if _, r, _ = s.call(true); r.Stage != StagePaused || !strings.Contains(r.PausedReason, "A person wrote") {
+		t.Fatalf("a person, nothing done: stage %q", r.Stage)
+	}
+	s, r, _ = toWatch(t)
+	s.forge.info.Items = []PRItem{bot("c1")}
+	s.call(true)
+	s.write(decisionsFile, "- two designs; not chosen\n")
+	if _, r, _ = s.call(true); r.Stage != StagePaused || !strings.Contains(r.PausedReason, "left a point") {
+		t.Fatalf("a bot point left open: stage %q", r.Stage)
+	}
+}
+
+// Untracked files are seen even where git is set to hide them, and a branch
+// with more than was pushed is not deleted.
+func TestMerge_HiddenUntrackedAndNewCommitsAreKept(t *testing.T) {
+	s, r, _ := toWatch(t)
+	execruntest.Git(t, r.Repo, "config", "status.showUntrackedFiles", "no")
+	work(t, r, "notes.txt", "mine\n")
+	s.forge.info.State = "MERGED"
+	if out, _, _ := s.call(true); !strings.Contains(out, "KEPT   the worktree") {
+		t.Fatalf("removed with an untracked file:\n%s", out)
+	}
+	s, r, _ = toWatch(t)
+	work(t, r, "later.txt", "x\n")
+	commit(t, r, "after the push")
+	s.forge.info.State = "MERGED"
+	out, r, _ := s.call(true)
+	if !strings.Contains(out, "holds more than was pushed") || execruntest.Git(t, r.Repo, "branch", "--list", r.Branch) == "" {
+		t.Fatalf("the branch was deleted:\n%s", out)
+	}
+}
+
+func TestForgeItems_ChecksAndEditedReviews(t *testing.T) {
+	one, err := parseItems("v", []byte(`[[{"id":3,"body":"a","submitted_at":"t","user":{"login":"claude","type":"User"}}]]`))
+	if err != nil || len(one) != 1 || one[0].Bot {
+		t.Fatalf("%v %+v", err, one)
+	}
+	two, _ := parseItems("v", []byte(`[[{"id":3,"body":"b","submitted_at":"t","user":{"login":"x","type":"Bot"}}]]`))
+	if two[0].Key == one[0].Key || !two[0].Bot {
+		t.Errorf("an edited review keeps its key: %q", two[0].Key)
 	}
 }

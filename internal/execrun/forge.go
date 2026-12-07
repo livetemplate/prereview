@@ -157,7 +157,10 @@ func (GH) PR(ctx context.Context, dir, url string) (PRInfo, error) {
 		switch {
 		case c.Status != "" && c.Status != "COMPLETED", c.State == "PENDING", c.State == "EXPECTED":
 			info.Pending = true
-		case c.Conclusion == "FAILURE", c.Conclusion == "TIMED_OUT", c.State == "FAILURE", c.State == "ERROR":
+		case c.Conclusion == "SUCCESS", c.Conclusion == "NEUTRAL", c.Conclusion == "SKIPPED", c.State == "SUCCESS":
+		default:
+			// Anything else that finished did not pass: cancelled, timed out,
+			// waiting for an action, or failed to start.
 			info.Failing = append(info.Failing, name)
 		}
 	}
@@ -201,7 +204,12 @@ func parseItems(prefix string, data []byte) ([]PRItem, error) {
 			if strings.TrimSpace(c.Body) == "" {
 				continue // a review with no text says nothing to act on
 			}
-			out = append(out, PRItem{Key: prefix + strconv.FormatInt(c.ID, 10) + "@" + c.UpdatedAt + c.Submitted,
+			stamp := c.UpdatedAt
+			if stamp == "" {
+				// A review carries no edit time, so its words name its version.
+				stamp = c.Submitted + "#" + hashBytes([]byte(c.Body))[:12]
+			}
+			out = append(out, PRItem{Key: prefix + strconv.FormatInt(c.ID, 10) + "@" + stamp,
 				Author: c.User.Login, Bot: c.User.Type == "Bot", Body: c.Body, Path: c.Path, Line: c.Line})
 		}
 	}

@@ -148,8 +148,11 @@ type Run struct {
 	NoWatch bool `json:"no_watch,omitempty"`
 	// Pushed is the last commit the run pushed, and PushURL where, as the
 	// reviewer approved it. Later pushes go only there, and never by force.
-	Pushed  string `json:"pushed,omitempty"`
-	PushURL string `json:"push_url,omitempty"`
+	Pushed string `json:"pushed,omitempty"`
+	// Reviewed is the last commit the reviewer approved; any after it were
+	// pushed for a bot, and the merge page shows them.
+	Reviewed string `json:"reviewed,omitempty"`
+	PushURL  string `json:"push_url,omitempty"`
 	// Seen is what was said on the pull request that has been dealt with, and
 	// Batch what the fix stage is working on now.
 	Seen  []string `json:"seen,omitempty"`
@@ -326,8 +329,8 @@ func (s Store) RequestPause(id, reason string) error {
 	if err != nil {
 		return err
 	}
-	if r.Stage != StageBuild {
-		return fmt.Errorf("run %s is at %s; only the build can be paused this way", id, r.Stage)
+	if r.Stage != StageBuild && r.Stage != StageFix {
+		return fmt.Errorf("run %s is at %s; only the build can be paused this way, or a fix on its pull request", id, r.Stage)
 	}
 	return library.WriteFileAtomic(filepath.Join(s.Dir(id), pauseRequestFile), []byte(reason), 0o600)
 }

@@ -41,7 +41,7 @@ func (s Store) RequestGoalChange(id, goal, reason string) error {
 	if err != nil {
 		return err
 	}
-	if r.Stage != StageBuild && r.Stage != StageCodeReview {
+	if r.Stage != StageBuild && r.Stage != StageCodeReview && r.Stage != StageFix {
 		return fmt.Errorf("run %s is at %s; a goal change can be proposed during the build or the code review", id, r.Stage)
 	}
 	if r.GoalHash == "" {

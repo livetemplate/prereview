@@ -627,7 +627,8 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// Sent to the address the review showed, not to the remote's name: the
 	// name's other settings are configuration the agent can write.
-	if err := d.push(ctx, r, commit); err != nil {
+	target, err := d.push(ctx, r, commit)
+	if err != nil {
 		return "", &StopError{Reason: fmt.Sprintf("The work could not be pushed: %v. It is committed on %s in %s. Once pushing works, run `%s`.", err, r.Branch, r.Worktree, r.resume)}
 	}
 	url := r.PR
@@ -653,6 +654,9 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		r.Seen = append(r.Seen, key)
 		fmt.Fprintln(d.Out, "REPLY  posted on the pull request")
 	}
+	// Recorded only now that the round is complete: until then a resume shows
+	// and sends the same change.
+	r.Pushed, r.PushURL, r.Reviewed = commit, target, commit
 	_ = os.Remove(d.path(r, repliesFile))
 	_ = os.Remove(d.path(r, pushFile))
 	r.PushApproved, r.CodeApproved, r.Ship = "", "", ""
@@ -664,29 +668,27 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	return StageWatch, nil
 }
 
-// push sends commit to the run's branch. The first push creates it, forced,
-// since the branch is the run's own and an earlier attempt may have left a
-// commit there. After that the address is the one the reviewer approved, and
-// the push is never forced: if someone else pushed, it is refused.
-func (d Deps) push(ctx context.Context, r *Run, commit string) error {
+// push sends commit to the run's branch and returns the address it went to.
+// The first push creates the branch, forced, since it is the run's own and an
+// earlier attempt may have left a commit there. After that the address is the
+// one the reviewer approved, and the push is never forced: if someone else
+// pushed, it is refused.
+func (d Deps) push(ctx context.Context, r *Run, commit string) (string, error) {
 	_, target, err := pushTarget(ctx, r)
 	if err != nil {
-		return err
+		return "", err
 	}
 	args := []string{"-c", "protocol.ext.allow=never", "-c", "protocol.fd.allow=never", "push"}
 	switch {
 	case r.Pushed == "":
 		args = append(args, "--force")
 	case target != r.PushURL:
-		return fmt.Errorf("the push address is now %s, not %s as you approved it", target, r.PushURL)
+		return "", fmt.Errorf("the push address is now %s, not %s as you approved it", target, r.PushURL)
 	case commit == r.Pushed:
-		return nil
+		return target, nil
 	}
-	if _, err := git(ctx, r.Worktree, append(args, "--end-of-options", target, commit+":refs/heads/"+r.Branch)...); err != nil {
-		return err
-	}
-	r.Pushed, r.PushURL = commit, target
-	return nil
+	_, err = git(ctx, r.Worktree, append(args, "--end-of-options", target, commit+":refs/heads/"+r.Branch)...)
+	return target, err
 }
 
 // strayCommits is what to tell the agent when a commit on the branch cannot be

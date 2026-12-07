@@ -2,7 +2,6 @@ package execrun
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path"
@@ -107,6 +106,8 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 		case info.State == "CLOSED":
 			fmt.Fprintf(d.Out, "WATCH  the pull request was closed. The branch and worktree are kept: %s\n", r.Worktree)
 			return StageDone, nil
+		case info.Head != r.Pushed && ancestor(ctx, r, info.Head, r.Pushed):
+			// The host has not caught up with the last push.
 		case info.Head != r.Pushed:
 			return "", &StopError{Reason: fmt.Sprintf("The pull request holds %.10s, which this run did not push (it pushed %.10s). Someone else is working on the branch, so the run will not push over them.", info.Head, r.Pushed)}
 		default:
@@ -130,6 +131,12 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 		case <-time.After(poll):
 		}
 	}
+}
+
+// ancestor reports whether commit a comes before commit b.
+func ancestor(ctx context.Context, r *Run, a, b string) bool {
+	_, err := git(ctx, r.Worktree, "merge-base", "--is-ancestor", a, b)
+	return a != "" && err == nil
 }
 
 // startFix writes down what was said, for the fix stage to work.
@@ -161,6 +168,9 @@ func (d Deps) startFix(r *Run, items []PRItem) (Stage, error) {
 	if st, err := os.Stat(d.path(r, decisionsFile)); err == nil {
 		r.Decisions = st.Size()
 	}
+	// Every round counts, whatever it ends in: a bot that keeps rewording its
+	// comment must still reach the limit.
+	r.Rounds++
 	fmt.Fprintf(d.Out, "WATCH  %d from bots and checks, %d from people\n", bots, people)
 	return StageFix, nil
 }
@@ -203,16 +213,20 @@ func (d Deps) fix(ctx context.Context, r *Run) (Stage, error) {
 	reply, _ := os.ReadFile(d.path(r, repliesFile))
 	hasReply := strings.TrimSpace(string(reply)) != ""
 	if tree == pushedTree && head == r.Pushed {
-		if !hasReply {
+		st, serr := os.Stat(d.path(r, decisionsFile))
+		switch {
+		case serr == nil && st.Size() > r.Decisions:
+			return r.Pause("The agent left a point on the pull request to you. Its note is in " + d.path(r, decisionsFile) + "."), nil
+		case !hasReply && !r.BotRound:
+			return r.Pause("A person wrote on the pull request, and the agent changed nothing and drafted no reply. Their words are in " + d.path(r, commentsFile) + "."), nil
+		case !hasReply:
 			fmt.Fprintln(d.Out, "WATCH  nothing to change")
 			return StageWatch, nil
 		}
 		// A reply and no change: only the last review is needed.
-		r.Rounds++
 		r.CodeApproved, r.Committed, r.Ship = tree, head, ShipCommit
 		return StagePushReview, nil
 	}
-	r.Rounds++
 	if !r.BotRound {
 		return StageCheck, nil
 	}
@@ -223,14 +237,21 @@ func (d Deps) fix(ctx context.Context, r *Run) (Stage, error) {
 	if why != "" {
 		r.BotRound = false
 		r.Committed = r.Pushed
-		r.Notes = []string{"The fix cannot be pushed without the reviewer: " + why + " It goes to their review. If you committed, undo it with `git reset --soft " + r.Pushed + "` and keep the files."}
+		// The commit was for a push with no review, which is not happening. The
+		// files stay as they are; the commit comes after the reviewer allows it.
+		if head != r.Pushed {
+			if _, err := git(ctx, r.Worktree, "reset", "--soft", r.Pushed); err != nil {
+				return "", err
+			}
+		}
 		fmt.Fprintf(d.Out, "WATCH  the fix needs your review: %s\n", why)
 		return StageCheck, nil
 	}
-	if err := d.push(ctx, r, head); err != nil {
+	target, err := d.push(ctx, r, head)
+	if err != nil {
 		return "", &StopError{Reason: fmt.Sprintf("The bot fix could not be pushed: %v. Run `%s` once it can.", err, r.resume)}
 	}
-	r.Committed = head
+	r.Pushed, r.PushURL, r.Committed = head, target, head
 	// A push nobody reviewed is never silent.
 	note := fmt.Sprintf("Pushed a fix for a bot without a review: %.10s.", head)
 	fmt.Fprintln(d.Out, "PUSH   "+note)
@@ -262,7 +283,10 @@ func (d Deps) botRule(ctx context.Context, r *Run, head, tree string, hasReply b
 	case headTree != tree:
 		return "not all of the fix is committed.", nil
 	}
-	if _, err := git(ctx, r.Worktree, "merge-base", "--is-ancestor", r.Pushed, head); err != nil {
+	if ref, err := git(ctx, r.Worktree, "symbolic-ref", "--quiet", "HEAD"); err != nil || ref != "refs/heads/"+r.Branch {
+		return "the worktree is not on the run's branch.", nil
+	}
+	if !ancestor(ctx, r, r.Pushed, head) {
 		return "the commits do not follow the last one pushed.", nil
 	}
 	// Every commit must be a part of the final change, as at the last review.
@@ -306,6 +330,26 @@ func mergeBanner(r *Run, text string) string {
 		"Run "+r.ID+" has nothing more to answer. **Approve and end** updates the pull request with the text below, merges it, and removes the run's branch. **End session** leaves it open.", text)
 }
 
+// unreviewed is what was pushed for a bot since the reviewer last approved,
+// for the merge page; empty when there is nothing.
+func unreviewed(ctx context.Context, r *Run) (string, error) {
+	if r.Reviewed == "" || r.Reviewed == r.Pushed {
+		return "", nil
+	}
+	log, err := git(ctx, r.Worktree, "log", "--reverse", "--format=%h %s", r.Reviewed+".."+r.Pushed)
+	if err != nil {
+		return "", err
+	}
+	diff, err := git(ctx, r.Worktree, "diff", r.Reviewed, r.Pushed)
+	if err != nil {
+		return "", err
+	}
+	if lines := strings.Split(diff, "\n"); len(lines) > maxPushDiffLines {
+		diff = strings.Join(lines[:maxPushDiffLines], "\n") + "\n… the rest is on the pull request"
+	}
+	return "## Pushed without your review\n\nThese answered a bot. You have not seen them until now.\n\n" + fenced("", log) + "\n" + fenced("diff", diff) + "\n", nil
+}
+
 // merge is the reviewer's approval of the merge itself.
 func (d Deps) merge(ctx context.Context, r *Run) (Stage, error) {
 	file := d.path(r, mergeFile)
@@ -314,7 +358,11 @@ func (d Deps) merge(ctx context.Context, r *Run) (Stage, error) {
 		if err != nil {
 			return "", err
 		}
-		page := mergeBanner(r, string(text)+"\n"+pushMarker+"\n\nThe pull request: "+r.PR+"\n\nIt holds the commit `"+r.Pushed+"`.\n")
+		unseen, err := unreviewed(ctx, r)
+		if err != nil {
+			return "", err
+		}
+		page := mergeBanner(r, string(text)+"\n"+pushMarker+"\n\n"+unseen+"The pull request: "+r.PR+"\n\nIt holds the commit `"+r.Pushed+"`.\n")
 		if err := library.WriteFileAtomic(file, []byte(page), 0o600); err != nil {
 			return "", err
 		}
@@ -344,7 +392,7 @@ func (d Deps) merge(ctx context.Context, r *Run) (Stage, error) {
 		return "", err
 	}
 	// Something may have been said, or pushed, while they were reading.
-	if info.State == "OPEN" && (info.Head != r.Pushed || len(newItems(r, info)) > 0 || len(info.Failing) > 0) {
+	if info.State == "CLOSED" || (info.State == "OPEN" && (info.Head != r.Pushed || info.Pending || len(newItems(r, info)) > 0 || len(info.Failing) > 0)) {
 		fmt.Fprintln(d.Out, "MERGE  something new on the pull request; it is dealt with first")
 		return StageWatch, nil
 	}
@@ -379,7 +427,9 @@ func (d Deps) cleanUp(ctx context.Context, r *Run) {
 			fmt.Fprintln(d.Out, "KEPT   the branch on the remote (it may be deleted already)")
 		}
 	}
-	left, err := git(ctx, r.Worktree, "status", "--porcelain", "--ignored")
+	// Said outright: a repository set to hide untracked files must not make
+	// them look absent.
+	left, err := git(ctx, r.Worktree, "status", "--porcelain", "--ignored", "--untracked-files=all")
 	if err != nil || left != "" {
 		fmt.Fprintf(d.Out, "KEPT   the worktree %s: it holds files that are in no commit\n", r.Worktree)
 		return
@@ -388,8 +438,10 @@ func (d Deps) cleanUp(ctx context.Context, r *Run) {
 		fmt.Fprintf(d.Out, "KEPT   the worktree %s: %v\n", r.Worktree, err)
 		return
 	}
-	if _, err := git(ctx, r.Repo, "branch", "-D", r.Branch); err != nil && !errors.Is(err, context.Canceled) {
-		fmt.Fprintf(d.Out, "KEPT   the branch %s: %v\n", r.Branch, err)
+	// Deleted only if it still ends at what was pushed: git refuses otherwise,
+	// so a commit made since is not dropped.
+	if _, err := git(ctx, r.Repo, "update-ref", "-d", "refs/heads/"+r.Branch, r.Pushed); err != nil {
+		fmt.Fprintf(d.Out, "KEPT   the branch %s: it holds more than was pushed\n", r.Branch)
 		return
 	}
 	fmt.Fprintln(d.Out, "CLEAN  removed the worktree and the branch")
