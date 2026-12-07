@@ -147,7 +147,7 @@ flowchart TD
 - **Audit:** a second real run on today's `main`. Record whether A4 holds.
 - **Implementation:** stage order, one review, the Constraints part, `exec goal` for proposals and changes.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify` (four angles; see Learn)
   - [x] `TestGoal_ParsesConstraints`; locks come from both parts
   - [x] `TestPlanThenGoal_OneReview`: one approval covers the goal; a later plan edit does not stop the run
   - [x] `TestGoalChange_RepeatsNoStage`: checks rerun, an old code approval no longer counts
@@ -161,6 +161,8 @@ flowchart TD
   - The plan and the goal are two draft tasks and two files, shown on one page (`plan-and-goal.md`) and split again on approval. One file would not do: a plan's own "Constraints" section would be read as the goal's, and every plan edit would change the goal's hash.
   - A run started on the old order keeps it (`Run.PlanFirst`); the milestone 1 tests are now its tests.
   - Until the run page, the reviewer changes a goal by asking the agent in a review, which proposes it, or by **Change the goal** at a pause.
+  - The security review found three faults, all fixed. Approving a goal change accepted a change already made to a protected file (`TestGoalChange_KeptLockIsNotRebaselined`). The change page's summary could differ from the goal it accepted (`TestGoalChange_StaleSummaryIsShownAgain`). The line between goal and plan was invisible (`TestPlanThenGoal_DividerIsVisibleAndPlanHidesNothing`).
+  - `/simplify` left three larger reshapes for later. One is a shared type for the pages `exec` writes; the run header in Phase 2 may remove the banners. The others are a stage of its own for the combined approval, and one record for what an agent asks of a run.
 
 ### Phase 2 — the run page
 

@@ -185,9 +185,6 @@ func (d Deps) goalDraft(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// Every goal has a way out, even when its draft named none.
 	g := ParseGoal(text + "\n").WithStop(DefaultTurns)
-	if problem := hiddenText(g.Text); problem != "" {
-		return again(r, "The goal holds something a page does not show. "+problem)
-	}
 	if !r.PlanFirst {
 		next := "plan the work"
 		if r.NoPlan {
@@ -199,7 +196,7 @@ func (d Deps) goalDraft(ctx context.Context, r *Run) (Stage, error) {
 	if err := library.WriteFileAtomic(d.path(r, goalFile), []byte(g.Text), 0o600); err != nil {
 		return "", err
 	}
-	if problems := g.Validate(); problems != nil {
+	if problems := goalProblems(g.Text); problems != nil {
 		return again(r, problems...)
 	}
 	_ = os.Remove(d.path(r, approvalFile)) // built again from this draft
@@ -222,7 +219,7 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 		return "", err
 	}
 	g := ParseGoal(approved)
-	if problems := g.Validate(); problems != nil {
+	if problems := goalProblems(approved); problems != nil {
 		r.Notes = append([]string{"The goal the reviewer approved cannot be used:"}, problems...)
 		return StageGoalDraft, nil
 	}
@@ -300,18 +297,20 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 		ask.File = approvalFile
 	}
 	approved, err := d.reviewStage(ctx, r, path, "the goal and the plan", ask,
-		"The goal is above the line `"+planMarker+"` and the plan below it. Keep that line, and the banner at the top.")
+		"The goal is above the heading `"+planMarker+"` and the plan below it. Keep that heading, and the banner at the top.")
 	if err != nil {
 		return "", err
 	}
 	top, plan, found := strings.Cut(approved, planMarker)
-	banner, _, _ := strings.Cut(approvalBanner(r, ""), bannerEnd)
-	if !found || strings.Contains(plan, planMarker) || !strings.HasPrefix(top, banner+bannerEnd) {
-		return "", &StopError{Reason: "The page lost its banner or the line between the goal and the plan, so what was approved cannot be told apart. Delete " + path + " and run `" + r.resume + "`."}
+	if !found || strings.Contains(plan, planMarker) || !keptBanner(top, approvalBanner(r, "")) {
+		return "", &StopError{Reason: "The page lost its banner or the heading between the goal and the plan, so what was approved cannot be told apart. Delete " + path + " and run `" + r.resume + "`."}
+	}
+	if hidden := hiddenText(plan); hidden != "" {
+		return "", &StopError{Reason: "The plan on the page holds something it does not show. " + hidden + " Delete " + path + " and run `" + r.resume + "`."}
 	}
 	goal := strings.TrimSpace(withoutBanner(top)) + "\n"
 	g := ParseGoal(goal)
-	if problems := append(g.Validate(), nonEmpty(hiddenText(goal))...); len(problems) > 0 {
+	if problems := goalProblems(goal); len(problems) > 0 {
 		r.Notes = append([]string{"The goal the reviewer approved cannot be used:"}, problems...)
 		return StageGoalDraft, nil
 	}
@@ -361,6 +360,9 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 		return again(r, "There is no plan at "+d.path(r, planFile)+".")
 	}
 	if r.PlanFirst {
+		if hidden := hiddenText(text); hidden != "" {
+			return again(r, "The plan holds something a page does not show. "+hidden)
+		}
 		if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text+"\n"), 0o600); err != nil {
 			return "", err
 		}

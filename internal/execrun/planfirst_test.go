@@ -167,3 +167,58 @@ func TestPlanThenGoal_AlteredPageStops(t *testing.T) {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
 }
+
+// Approving a new goal does not accept a change already made to a file the old
+// goal protected and the new one still names: the run pauses on it.
+func TestGoalChange_KeptLockIsNotRebaselined(t *testing.T) {
+	s := toApproval(t)
+	r := s.toBuildFromApproval()
+	locked := r.Locked["a.txt"]
+	work(t, r, "a.txt", "changed\n")
+	keeps := strings.Replace(looserGoal, "- Nothing else breaks.", "- `a.txt` stays as it is.", 1)
+	if err := s.store.RequestGoalChange(s.id, keeps, "another check"); err != nil {
+		t.Fatal(err)
+	}
+	s.call(true)
+	s.approvePage(changeFile)
+	if _, r, _ = s.call(true); r.Stage != StageBuild || r.Locked["a.txt"] != locked {
+		t.Fatalf("stage %q locks %v, want the first approval's", r.Stage, r.Locked)
+	}
+	work(t, r, "other.txt", "ok\n")
+	if _, r, _ = s.call(true); r.Stage != StagePaused || len(r.PausedFiles) != 1 {
+		t.Fatalf("stage %q: the changed file was accepted unseen", r.Stage)
+	}
+}
+
+// A change page whose summary no longer matches its new goal is not taken: it
+// is written again, true, and shown again.
+func TestGoalChange_StaleSummaryIsShownAgain(t *testing.T) {
+	s := toApproval(t)
+	r := s.toBuildFromApproval()
+	hash := r.GoalHash
+	if err := s.store.RequestGoalChange(s.id, looserGoal, "another check"); err != nil {
+		t.Fatal(err)
+	}
+	s.call(true)
+	s.write(changeFile, strings.Replace(s.read(changeFile), "- Nothing else breaks.", "- Nothing at all is kept.", 1))
+	s.approvePage(changeFile)
+	_, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalChange || r.GoalHash != hash || !strings.Contains(s.read(changeFile), "+ Must stay true: Nothing at all is kept.") {
+		t.Fatalf("stage %q err %v\n%s", r.Stage, err, s.read(changeFile))
+	}
+}
+
+// Where the locked goal ends is something the reviewer sees, and the plan
+// below it may hide nothing.
+func TestPlanThenGoal_DividerIsVisibleAndPlanHidesNothing(t *testing.T) {
+	if strings.Contains(planMarker, "<!--") {
+		t.Fatal("the divider is not shown on the page")
+	}
+	s := toApproval(t)
+	s.write(approvalFile, s.read(approvalFile)+"\n<!-- also do this -->\n")
+	s.approvePage(approvalFile)
+	var stop *StopError
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.GoalHash != "" || !strings.Contains(stop.Reason, "does not show") {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+}

@@ -200,6 +200,19 @@ func (w *tailWriter) String() string {
 	return s
 }
 
+// namesFile reports whether a goal's protecting parts name rel in backticks,
+// whether or not it is a file now.
+func namesFile(g Goal, rel string) bool {
+	for _, line := range slices.Concat(g.Must, g.Constraints) {
+		for _, m := range backtickRE.FindAllStringSubmatch(line, -1) {
+			if filepath.ToSlash(filepath.Clean(m[1])) == filepath.ToSlash(rel) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 var backtickRE = regexp.MustCompile("`([^`]+)`")
 
 // lockedFiles is the files the goal's "Must stay true" part names in
@@ -211,7 +224,7 @@ var backtickRE = regexp.MustCompile("`([^`]+)`")
 // printed when the goal is approved.
 func lockedFiles(g Goal, worktree string) map[string]string {
 	locked := map[string]string{}
-	for _, line := range append(append([]string(nil), g.Must...), g.Constraints...) {
+	for _, line := range slices.Concat(g.Must, g.Constraints) {
 		for _, m := range backtickRE.FindAllStringSubmatch(line, -1) {
 			rel := filepath.Clean(m[1])
 			if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {

@@ -563,7 +563,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		}
 		var err error
 		approvedText, err = d.reviewStage(ctx, r, file, "the pull request text and the commits to be pushed", nil,
-			"Their comments can change the pull request text: the part of the file between the line `"+bannerEnd+"` and the line that starts `<!-- prereview: everything below`. Edit only that part, and keep both lines. Change no file in "+r.Worktree+" and make no commit: the commits are the work they approved.")
+			"Their comments can change the pull request text: the part of the file between the line `"+bannerEnd+"` and the line `"+pushMarker+"`. Edit only that part, and keep both lines. Change no file in "+r.Worktree+" and make no commit: the commits are the work they approved.")
 		if err != nil {
 			return "", err
 		}
@@ -578,7 +578,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	// The banner is for the reviewer and is not sent, so it must be exactly
 	// what exec wrote: anything added to it could hide the text below from the
 	// page, or draw it as something else.
-	if banner, _, _ := strings.Cut(lastBanner(r, ""), bannerEnd); !strings.HasPrefix(top, banner+bannerEnd) {
+	if !keptBanner(top, lastBanner(r, "")) {
 		r.PushApproved = ""
 		return "", &StopError{Reason: "The banner at the top of the last review's file was changed, so what the page showed cannot be trusted. Put it back, or delete the file, then run `" + r.resume + "`."}
 	}

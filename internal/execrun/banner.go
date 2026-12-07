@@ -21,3 +21,10 @@ func withoutBanner(text string) string {
 	}
 	return text
 }
+
+// keptBanner reports whether page still opens with the banner fresh has: a
+// change to it could hide what follows, or draw it as something else.
+func keptBanner(page, fresh string) bool {
+	banner, _, _ := strings.Cut(fresh, bannerEnd)
+	return strings.HasPrefix(page, banner+bannerEnd)
+}
