@@ -407,6 +407,37 @@ prereview exec list [--json]
 prereview exec abandon <run-id>
 ```
 
+### Several repositories
+
+A task can span repositories that sit side by side. You name none of them. The
+agent lists the ones the work needs in the plan, in merge order, and you approve
+the list with the plan:
+
+```markdown
+## Repositories
+1. client
+2. app
+```
+
+The agent picks from the **workspace**: the folder you run in when it holds
+repositories, and otherwise the folder that holds your repository. It reads your
+checkouts while planning and changes nothing in them.
+
+- After the approval, each listed repository gets a worktree in one folder,
+  `<workspace>/exec-<run-id>/`, under its own name. A relative path such as
+  `../client` then reaches the run's copy. Go modules there get a `go.work`.
+- The goal's commands run from that folder: `cd client && npm test`.
+- Each changed repository has its own code review. One last review shows all
+  the commits and texts, and its approval pushes them and opens the pull
+  requests, which link to each other.
+- Merges come one at a time, in the plan's order.
+- A line that links one repository to another by a folder on your machine, such
+  as a `replace ../client` in `go.mod`, goes back to the agent before review.
+
+`exec` releases nothing and raises no version. So a later repository's checks
+can fail until the earlier one is released; the run waits, then asks you.
+`--no-plan` works on the current repository alone.
+
 ### After the pull request
 
 The run stays on the pull request until it is merged or closed. `--no-watch`

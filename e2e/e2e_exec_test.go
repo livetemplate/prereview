@@ -39,6 +39,7 @@ type execRun struct {
 	t      *testing.T
 	binary string
 	env    []string
+	plan   string // the plan the agent writes; empty for the default
 	repo   string
 	runs   string // the folder the runs are kept in
 	goal   string // what the "agent" writes when asked for the goal
@@ -154,7 +155,11 @@ func (e *execRun) start(args ...string) string {
 	out := e.exec(append([]string{"--agent", "--host", "127.0.0.1"}, args...)...)
 	e.id = e.field(out, "RUN")
 	if strings.Contains(out, "DO     plan-draft") {
-		if err := os.WriteFile(filepath.Join(e.runs, e.id, "plan.md"), []byte("# Plan\n\nRetry inside the refresh call.\n"), 0o600); err != nil {
+		plan := e.plan
+		if plan == "" {
+			plan = "# Plan\n\nRetry inside the refresh call.\n"
+		}
+		if err := os.WriteFile(filepath.Join(e.runs, e.id, "plan.md"), []byte(plan), 0o600); err != nil {
 			e.t.Fatal(err)
 		}
 		out = e.exec("next", e.id)

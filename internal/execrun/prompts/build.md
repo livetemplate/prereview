@@ -1,5 +1,10 @@
 Do the work, in the run's worktree: {{.Dir}}
-Change nothing in the repository's main checkout. Do not commit or push: both
+{{if .Repos}}That folder holds a worktree of each repository the plan lists, side by side:
+{{.Repos}}. To test one against another, link them with files outside every
+repository, or undo the link before you finish: a path to this machine left in
+a committed file stops the run. If the work needs a repository the plan does
+not list, stop with exec pause and name it.
+{{end}}Change nothing in the repository's main checkout. Do not commit or push: both
 need the reviewer's approval, and a later task asks for the commit.
 
 The goal the reviewer approved is in {{.GoalPath}}. Work until every "Done when"

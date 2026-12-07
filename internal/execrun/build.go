@@ -51,7 +51,13 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 	if err != nil {
 		return "", err
 	}
-	data := map[string]any{"Run": r.ID, "Cmd": Command, "Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil), "DecisionsPath": d.path(r, decisionsFile), "PlanFirst": r.PlanFirst}
+	var repos []string
+	if r.multi() {
+		for _, st := range r.Repos() {
+			repos = append(repos, st.Name)
+		}
+	}
+	data := map[string]any{"Run": r.ID, "Cmd": Command, "Repos": strings.Join(repos, ", "), "Dir": r.Dir(), "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil), "DecisionsPath": d.path(r, decisionsFile), "PlanFirst": r.PlanFirst}
 	if !r.NoPlan {
 		data["PlanPath"] = d.path(r, planFile)
 	}
@@ -124,6 +130,13 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 			fmt.Fprintf(d.Out, "CHECK  %s   FAILED\n", cmd)
 			failures = append(failures, fmt.Sprintf("`%s` failed (%v). The end of its output:\n%s", cmd, err, out))
 		}
+	}
+	links, err := d.localLinks(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	if links != nil {
+		failures = append(failures, "These lines link the repositories by a folder on this machine, and must be undone before the review:\n"+strings.Join(links, "\n"))
 	}
 	switch {
 	case len(failures) == 0:

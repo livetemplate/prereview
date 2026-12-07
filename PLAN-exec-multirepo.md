@@ -1,6 +1,6 @@
 # Plan: `prereview exec` across several repositories
 
-State: `Done: the plan was approved on 2026-12-07. Next: Phase 1.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 to 3, committed locally and not pushed. Next: a real run across client and prereview, which the reviewer does as the audit.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 One run changes several repositories at once, tests them against each other on your machine, and opens a pull request in each. It goes into the same release as [milestone 2](PLAN-exec-m2.md).
 
@@ -112,11 +112,14 @@ flowchart TD
 - **Implementation:** the workspace, the plan's repository list, the per-repository record, the run folder, checks and locks from it. A saved run from before is read as a run of one.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestWorkspace_Found`: from a repository and from the folder holding it
-  - [ ] `TestMultiRepo_OnlyListedReposGetWorktrees`; a name outside the workspace is refused
-  - [ ] `TestMultiRepo_WorktreesFindEachOther`; `TestMultiRepo_ChecksRunFromTheRunFolder`
-  - [ ] Every existing `internal/execrun` test passes unchanged for a run of one
+  - [x] `TestWorkspace_Found`, from a repository, a worktree of one and the folder holding it
+  - [x] `TestMultiRepo_WorktreesAndChecksFromTheRunFolder`, `TestMultiRepo_UnknownNameIsRefused`
+  - [x] `TestGoWork_RunCopiesAreWhatGoBuilds`
+  - [x] Every existing `internal/execrun` test passes; four lines that built a `Run` by hand changed with the struct
 - **Learn:**
+  - B1 holds: under a parent `go.work`, Go refuses to build in a run folder until it has its own. The same was true of a single run's worktree, so checks there now get `GOWORK=off`.
+  - The per-repository fields are one struct embedded in the run, so a saved run reads unchanged and the code for one repository runs for another by swapping it in.
+
 
 ### Phase 2 — reviews, commit and push
 
@@ -124,9 +127,11 @@ flowchart TD
 - **Implementation:** a code review per changed repository, one last review, one push step.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestMultiRepo_NothingPushedUntilAllApproved`; `TestMultiRepo_LeftoverLinkStops`
-  - [ ] `TestE2E_ExecTwoRepos` from goal to two pull requests against a fake `gh`
+  - [x] `TestMultiRepo_NothingPushedUntilAllApproved`, `TestMultiRepo_PartialPushResumes`, `TestMultiRepo_LeftoverLinkStops`
+  - [x] `TestE2E_ExecTwoRepos`
 - **Learn:**
+  - `--repo` stays, as the folder to look from. No `--workspace` flag was needed.
+
 
 ### Phase 3 — the pull requests
 
@@ -134,9 +139,12 @@ flowchart TD
 - **Implementation:** watch all, merge in order, clean up the run folder.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestMultiRepo_BotFixRunsEveryCheck`; `TestMultiRepo_MergeOrder`
+  - [x] `TestMultiRepo_MergeOrderAndBotFix`, `TestMultiRepo_ReplyIsOnThePage`, `TestMultiRepo_SaveKeepsTheOrder`
   - [ ] One real run across `client` and `prereview`, from goal to both merged
 - **Learn:**
+  - B2 is not checked against GitHub; the links are plain addresses in the body.
+  - The security reviews found a link followed at the run folder, and a reply that could be posted without being on the page. Both fixed.
+
 
 ## Constraints
 

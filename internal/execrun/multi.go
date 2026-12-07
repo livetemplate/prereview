@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path"
+	"regexp"
 	"strings"
 
 	"github.com/livetemplate/prereview/internal/library"
@@ -407,4 +409,64 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 		return StageDone, nil
 	}
 	return StageWatch, nil
+}
+
+// localLinks is the lines a run of several repositories added that point at a
+// folder on this machine: how they were linked for testing, which must not be
+// committed.
+func (d Deps) localLinks(ctx context.Context, r *Run) ([]string, error) {
+	if r.Root == "" {
+		return nil, nil
+	}
+	var found []string
+	for i := range r.Repos() {
+		if err := r.on(i, func() error {
+			tree, err := workTree(ctx, d.path(r, "approval.index"), r)
+			if err != nil {
+				return err
+			}
+			diff, err := git(ctx, r.Worktree, "diff", "--no-color", "--unified=0", r.from(), tree)
+			if err != nil {
+				return err
+			}
+			file := ""
+			for _, line := range strings.Split(diff, "\n") {
+				if f, ok := strings.CutPrefix(line, "+++ b/"); ok {
+					file = f
+					continue
+				}
+				added, ok := strings.CutPrefix(line, "+")
+				if !ok || strings.HasPrefix(line, "+++") {
+					continue
+				}
+				if isLocalLink(file, added, r.Workspace) {
+					found = append(found, r.Name+"/"+file+": "+strings.TrimSpace(added))
+				}
+			}
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return found, nil
+}
+
+var (
+	goReplaceLocalRE = regexp.MustCompile(`=>\s*(\.{1,2}/|/)`)
+	npmLocalRE       = regexp.MustCompile(`"\s*:\s*"(file|link|portal|workspace):(\.{1,2}/|/)`)
+)
+
+// isLocalLink reports whether a line added to file points at this machine.
+func isLocalLink(file, line, workspace string) bool {
+	switch base := path.Base(file); {
+	case workspace != "" && strings.Contains(line, workspace+"/"):
+		return true
+	case base == "go.mod" && goReplaceLocalRE.MatchString(line):
+		return true
+	case base == "package.json" && npmLocalRE.MatchString(line):
+		return true
+	case base == "go.work":
+		return true
+	}
+	return false
 }

@@ -444,3 +444,27 @@ func TestMultiRepo_ReplyIsOnThePage(t *testing.T) {
 		t.Fatalf("stage %q posted %q", r.Stage, s.forge.comments)
 	}
 }
+
+// A line that links one repository to another by a folder here is not let
+// through to the review.
+func TestMultiRepo_LeftoverLinkStops(t *testing.T) {
+	goal := "## Done when\n- `true` exits 0.\n\n## Must stay true\n- It works.\n"
+	s, ws := toMultiApproval(t, twoRepoPlan, goal)
+	s.approvePage(approvalFile)
+	_, r, _ := s.call(true)
+	work(t, &Run{RepoState: *r.Repos()[1]}, "go.mod", "module app\n\nreplace lib => ../client\n")
+	out, r, _ := s.call(true)
+	if r.Stage != StageBuild || !strings.Contains(out, "app/go.mod: replace lib => ../client") {
+		t.Fatalf("stage %q\n%s", r.Stage, out)
+	}
+	for line, want := range map[string]bool{
+		`"x": "file:../client"`:        true,
+		`"x": "^1.2.0"`:                false,
+		"const dir = \"" + ws + "/x\"": true,
+		"see ../client for details":    false,
+	} {
+		if got := isLocalLink("package.json", line, ws); got != want {
+			t.Errorf("%s = %v", line, got)
+		}
+	}
+}
