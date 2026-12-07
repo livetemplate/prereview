@@ -138,12 +138,19 @@ func (e *execRun) end(p *runningPrereview, name string, want execrun.ReviewState
 	}
 }
 
-// start begins a run and writes the goal it is asked for; it returns what the
-// call that opens the goal review printed.
+// start begins a run and writes the files it is asked for (a plan first unless
+// --no-plan, then the goal); it returns what the call that opens the approval
+// review printed.
 func (e *execRun) start(args ...string) string {
 	e.t.Helper()
 	out := e.exec(append([]string{"--agent", "--host", "127.0.0.1"}, args...)...)
 	e.id = e.field(out, "RUN")
+	if strings.Contains(out, "DO     plan-draft") {
+		if err := os.WriteFile(filepath.Join(e.runs, e.id, "plan.md"), []byte("# Plan\n\nRetry inside the refresh call.\n"), 0o600); err != nil {
+			e.t.Fatal(err)
+		}
+		out = e.exec("next", e.id)
+	}
 	if !strings.Contains(out, "DO     goal-draft") {
 		e.t.Fatalf("no goal-draft task:\n%s", out)
 	}
@@ -168,16 +175,20 @@ func (e *execRun) listed() execrun.Run {
 
 const checksCard = `[id^="qs-exec-checks-"]`
 
-func TestE2E_ExecGoalReview(t *testing.T) {
+func TestE2E_ExecPlanGoalReview(t *testing.T) {
 	e := newExecRun(t)
 	out := e.start("--repo", e.repo, "sign the user out when a refresh fails")
 	p, diag := e.review(out, "goal-review.log")
 
-	// The link opens the goal, with the commands exec would run shown on it.
+	// The link opens one page, the goal above the plan, with the commands exec
+	// would run shown on it.
 	e.open(p, checksCard, diag)
 	var body, question string
 	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery), chromedp.Text(checksCard, &question, chromedp.ByQuery)); err != nil {
 		t.Fatalf("read the page: %v%s", err, diag())
+	}
+	if goal, plan := strings.Index(body, "Must stay true"), strings.Index(body, "Retry inside the refresh call."); goal < 0 || plan < goal || !strings.Contains(body, "Approve and end accepts both") {
+		t.Errorf("the page does not show the goal above the plan, saying what approving does%s", diag())
 	}
 	if !strings.Contains(body, "Must stay true") || !strings.Contains(body, "Stop and ask when") {
 		t.Errorf("the page does not show the goal with its added exit conditions%s", diag())
@@ -192,18 +203,43 @@ func TestE2E_ExecGoalReview(t *testing.T) {
 	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(checksCard+`.is-sent`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("the answer was not sent: %v%s", err, diag())
 	}
-	if ended := e.end(p, "approveAndEnd", execrun.ReviewApproved, diag); ended.Files["goal.md"] == "" {
-		t.Fatalf("the end event names no approved goal: %v%s", ended.Files, diag())
+	if ended := e.end(p, "approveAndEnd", execrun.ReviewApproved, diag); ended.Files["plan-and-goal.md"] == "" {
+		t.Fatalf("the end event names no approved page: %v%s", ended.Files, diag())
 	}
 
-	// The agent says the review is over: the run moves on to the plan draft,
-	// with the goal locked and the reviewer's answer kept.
+	// The agent says the review is over: the run builds, with the goal locked
+	// and the reviewer's answer kept. There is no second review.
 	out = e.exec("next", e.id)
-	if !strings.Contains(out, "GOAL   approved; no command will be run") || !strings.Contains(out, "DO     plan-draft") {
+	if !strings.Contains(out, "GOAL   approved; no command will be run") || !strings.Contains(out, "DO     build") {
 		t.Fatalf("after approval:\n%s%s", out, diag())
 	}
-	if r := e.listed(); r.Stage != execrun.StagePlanDraft || !r.SkipChecks || r.GoalHash == "" {
+	if r := e.listed(); r.Stage != execrun.StageBuild || !r.SkipChecks || r.GoalHash == "" {
 		t.Errorf("run = %+v", r)
+	}
+
+	// The agent proposes a new goal. The reviewer sees what differs and
+	// approves; the run builds on against it.
+	newGoal := filepath.Join(e.runs, e.id, "new-goal.md")
+	mustWrite(t, filepath.Join(e.runs, e.id), "new-goal.md", "## Done when\n- The user is signed out after one retry.\n\n## Must stay true\n- A valid session stays.\n\n## Stop and ask when\n- Stuck.\n")
+	e.exec("goal", e.id, "--file", newGoal, "--reason", "the retry count was wrong")
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "DO     goal-change") {
+		t.Fatalf("no goal change review:\n%s", out)
+	}
+	p, diag = e.review(out, "goal-change.log")
+	e.open(p, `.md-view`, diag)
+	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery)); err != nil {
+		t.Fatalf("read the change: %v%s", err, diag())
+	}
+	for _, want := range []string{"do you accept the new goal", "the retry count was wrong", "What changes", "The user is signed out after one retry."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the change page does not show %q%s", want, diag())
+		}
+	}
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "DO     build") || !strings.Contains(out, "The goal changed") {
+		t.Fatalf("after the change:\n%s%s", out, diag())
 	}
 }
 

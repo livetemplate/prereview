@@ -41,6 +41,7 @@ const (
 	StageCommit     Stage = "commit"
 	StagePushReview Stage = "push-review"
 	StageDone       Stage = "done"
+	StageGoalChange Stage = "goal-change"
 	StagePaused     Stage = "paused"
 	StageAbandoned  Stage = "abandoned"
 )
@@ -56,7 +57,7 @@ var Stages = []Stage{
 func (s Stage) Closed() bool { return s == StageDone || s == StageAbandoned }
 
 func (s Stage) known() bool {
-	return s == StagePaused || s == StageAbandoned || slices.Contains(Stages, s)
+	return s == StagePaused || s == StageAbandoned || s == StageGoalChange || slices.Contains(Stages, s)
 }
 
 // Run is the content of exec.json.
@@ -71,8 +72,13 @@ type Run struct {
 	Base   string `json:"base,omitempty"`
 	Input  string `json:"input"`
 	NoPlan bool   `json:"no_plan,omitempty"`
-	Notify string `json:"notify,omitempty"`
-	Host   string `json:"host,omitempty"`
+	// PlanFirst runs draft the plan, then the goal, and approve both on one
+	// page. A run started before that order existed keeps the old one.
+	PlanFirst bool `json:"plan_first,omitempty"`
+	// ChangeFrom is the stage a goal change was asked for at.
+	ChangeFrom Stage  `json:"change_from,omitempty"`
+	Notify     string `json:"notify,omitempty"`
+	Host       string `json:"host,omitempty"`
 	// NoOpen keeps the run from opening a review in this machine's browser.
 	NoOpen bool `json:"no_open,omitempty"`
 	// PausedAt is the stage that paused the run; PausedReason says why. Both
@@ -177,7 +183,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")

@@ -50,7 +50,7 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 	if err != nil {
 		return "", err
 	}
-	data := map[string]any{"Run": r.ID, "Cmd": Command, "Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil), "DecisionsPath": d.path(r, decisionsFile)}
+	data := map[string]any{"Run": r.ID, "Cmd": Command, "Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil), "DecisionsPath": d.path(r, decisionsFile), "PlanFirst": r.PlanFirst}
 	if !r.NoPlan {
 		data["PlanPath"] = d.path(r, planFile)
 	}
@@ -60,6 +60,7 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 	if !(r.Handed && d.Next) {
 		// A request left over from an earlier round does not pause this one.
 		d.Store.takePauseRequest(r.ID)
+		_ = os.Remove(d.path(r, proposalFile))
 		// The agent is about to change the work: what was approved no longer stands.
 		r.CodeApproved, r.Ship = "", ""
 	}
@@ -69,6 +70,10 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 		return "", err
 	}
 	r.GoalRuns++
+	if d.pendingChange(r) {
+		d.Store.takePauseRequest(r.ID)
+		return d.changeGoalFrom(r, StageBuild), nil
+	}
 	if reason := d.Store.takePauseRequest(r.ID); reason != "" {
 		return r.Pause("The agent stopped: " + reason), nil
 	}
@@ -206,7 +211,7 @@ var backtickRE = regexp.MustCompile("`([^`]+)`")
 // printed when the goal is approved.
 func lockedFiles(g Goal, worktree string) map[string]string {
 	locked := map[string]string{}
-	for _, line := range g.Must {
+	for _, line := range append(append([]string(nil), g.Must...), g.Constraints...) {
 		for _, m := range backtickRE.FindAllStringSubmatch(line, -1) {
 			rel := filepath.Clean(m[1])
 			if filepath.IsAbs(rel) || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
@@ -300,10 +305,9 @@ func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
 		fmt.Fprintf(d.Out, "RUN    %s   abandoned by the reviewer. Kept: worktree %s, branch %s\n", r.ID, r.Worktree, r.Branch)
 		return StageAbandoned, nil
 	case slices.Contains(picked, changeGoal):
-		ack("The goal goes back to its review, and the agent gives you the link. This page closes when that review opens.")
-		// The goal is no longer approved: it goes through its review again.
-		r.GoalHash, r.Locked, r.SendBacks = "", nil, 0
-		return StageGoalReview, nil
+		ack("You get the link to the goal: comment on what to change. This page closes when it opens.")
+		// No passed stage is repeated: only the goal is put to the reviewer.
+		return d.changeGoalFrom(r, StagePaused), nil
 	case slices.Contains(picked, giveInstructions), typed != "":
 		ack("The agent is carrying on from where it stopped. You get a new link when the work is ready for review.")
 		r.SendBacks = 0
@@ -345,7 +349,7 @@ func pausedQuestionFor(id, file, reason string, protected []string) review.Quest
 	}
 	options = append(options,
 		review.QuestionOption{Label: giveInstructions, Detail: carryOn},
-		review.QuestionOption{Label: changeGoal, Detail: "The goal goes back to its review, with its current text."},
+		review.QuestionOption{Label: changeGoal, Detail: "The goal opens for your comments. Nothing you have approved is repeated."},
 		review.QuestionOption{Label: abandonRun, Detail: "Nothing is merged. The branch and the worktree are kept."})
 	return review.QuestionSet{
 		ID: id, File: file, Kind: review.QuestionKindFile, Side: "new", NoWork: true,

@@ -83,6 +83,7 @@ func Actions(d Deps) map[Stage]Action {
 		StageGoalReview: d.goalReview,
 		StagePlanDraft:  d.planDraft,
 		StagePlanReview: d.planReview,
+		StageGoalChange: d.goalChange,
 		StageBuild:      d.build,
 		StageCheck:      d.check,
 		StageCodeReview: d.codeReview,
@@ -113,6 +114,9 @@ func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
 		return "", err
 	}
 	fmt.Fprintf(d.Out, "RUN    %s   worktree %s   branch %s\n", r.ID, r.Worktree, r.Branch)
+	if r.PlanFirst {
+		return StagePlanDraft, nil
+	}
 	return StageGoalDraft, nil
 }
 
@@ -152,9 +156,15 @@ func again(r *Run, problems ...string) (Stage, error) {
 // only reads, and TaskWork when it also changes the worktree.
 func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind TaskKind) (string, error) {
 	out := d.path(r, name)
-	t := Task{Kind: kind, Output: out, Text: prompt(promptName, map[string]string{
+	fill := map[string]string{
 		"InputPath": d.path(r, inputFile), "GoalPath": d.path(r, goalFile), "Dir": r.Worktree, "Output": out,
-	})}
+		// PlanPath is set once there is a plan written ahead of the goal.
+		"PlanPath": "",
+	}
+	if r.PlanFirst {
+		fill["PlanPath"] = d.path(r, planFile)
+	}
+	t := Task{Kind: kind, Output: out, Text: prompt(promptName, fill)}
 	if err := d.do(ctx, r, t); err != nil {
 		return "", err
 	}
@@ -175,22 +185,31 @@ func (d Deps) goalDraft(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// Every goal has a way out, even when its draft named none.
 	g := ParseGoal(text + "\n").WithStop(DefaultTurns)
-	next := "plan the work"
-	if r.NoPlan {
-		next = "build"
+	if problem := hiddenText(g.Text); problem != "" {
+		return again(r, "The goal holds something a page does not show. "+problem)
 	}
-	g = ParseGoal(withBanner("Goal: what must be true when the work is done",
-		"You are reviewing the goal of run "+r.ID+". **Approve and end** accepts it, and the agent goes on to "+next+". Comment on a line to change it.", g.Text))
+	if !r.PlanFirst {
+		next := "plan the work"
+		if r.NoPlan {
+			next = "build"
+		}
+		g = ParseGoal(withBanner("Goal: what must be true when the work is done",
+			"You are reviewing the goal of run "+r.ID+". **Approve and end** accepts it, and the agent goes on to "+next+". Comment on a line to change it.", g.Text))
+	}
 	if err := library.WriteFileAtomic(d.path(r, goalFile), []byte(g.Text), 0o600); err != nil {
 		return "", err
 	}
 	if problems := g.Validate(); problems != nil {
 		return again(r, problems...)
 	}
+	_ = os.Remove(d.path(r, approvalFile)) // built again from this draft
 	return StageGoalReview, nil
 }
 
 func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
+	if r.PlanFirst {
+		return d.approvePlanAndGoal(ctx, r)
+	}
 	path := d.path(r, goalFile)
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -207,6 +226,18 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 		r.Notes = append([]string{"The goal the reviewer approved cannot be used:"}, problems...)
 		return StageGoalDraft, nil
 	}
+	if err := d.acceptGoal(ctx, r, g); err != nil {
+		return "", err
+	}
+	if r.NoPlan {
+		return StageBuild, nil
+	}
+	return StagePlanDraft, nil
+}
+
+// acceptGoal takes g as the run's goal, as the reviewer just approved it: its
+// hash, its locked files, and whether its commands are run.
+func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal) error {
 	// The question the reviewer saw listed the draft's commands. If the goal
 	// they approved names different ones (it was edited during the review),
 	// they have not been shown that list: open the review again, which asks
@@ -214,12 +245,12 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 	r.SkipChecks = false
 	if q := checksQuestionFor(g); q != nil {
 		if q.ID != r.AskedQuestion {
-			return "", &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `" + r.resume + "` opens the review again with the new list."}
+			return &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `" + r.resume + "` opens the review again with the new list."}
 		}
 		picked, _, err := d.Reviews.Answer(r.ReviewStore, q.ID)
 		if err != nil {
 			// Not knowing the answer must not turn into running the commands.
-			return "", err
+			return err
 		}
 		r.SkipChecks = slices.Contains(picked, runNothing)
 	}
@@ -234,10 +265,65 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 	} else {
 		fmt.Fprintln(d.Out, "GOAL   approved; no command will be run to check it")
 	}
-	if r.NoPlan {
-		return StageBuild, nil
+	return nil
+}
+
+// approvalBanner opens the page a plan and its goal are approved on.
+func approvalBanner(r *Run, text string) string {
+	return withBanner("Goal and plan",
+		"You are reviewing run "+r.ID+". **Approve and end** accepts both, and the agent starts building. The goal is locked; the plan may change as the work teaches the agent, and each change comes to you. Comment on a line to change it.", text)
+}
+
+// approvePlanAndGoal is the one review of a plan-first run: the goal, then the
+// plan. Only the goal is held to its approved text.
+func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
+	path := d.path(r, approvalFile)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		goal, gerr := os.ReadFile(d.path(r, goalFile))
+		if gerr != nil {
+			return "", gerr
+		}
+		plan, perr := os.ReadFile(d.path(r, planFile))
+		if perr != nil {
+			return "", perr
+		}
+		data = []byte(approvalBanner(r, strings.TrimSpace(withoutBanner(string(goal)))+"\n\n"+planMarker+"\n\n"+strings.TrimSpace(string(plan))))
+		err = library.WriteFileAtomic(path, data, 0o600)
 	}
-	return StagePlanDraft, nil
+	if err != nil {
+		return "", err
+	}
+	top, _, _ := strings.Cut(string(data), planMarker)
+	ask := checksQuestionFor(ParseGoal(top))
+	if ask != nil {
+		ask.File = approvalFile
+	}
+	approved, err := d.reviewStage(ctx, r, path, "the goal and the plan", ask,
+		"The goal is above the line `"+planMarker+"` and the plan below it. Keep that line, and the banner at the top.")
+	if err != nil {
+		return "", err
+	}
+	top, plan, found := strings.Cut(approved, planMarker)
+	banner, _, _ := strings.Cut(approvalBanner(r, ""), bannerEnd)
+	if !found || strings.Contains(plan, planMarker) || !strings.HasPrefix(top, banner+bannerEnd) {
+		return "", &StopError{Reason: "The page lost its banner or the line between the goal and the plan, so what was approved cannot be told apart. Delete " + path + " and run `" + r.resume + "`."}
+	}
+	goal := strings.TrimSpace(withoutBanner(top)) + "\n"
+	g := ParseGoal(goal)
+	if problems := append(g.Validate(), nonEmpty(hiddenText(goal))...); len(problems) > 0 {
+		r.Notes = append([]string{"The goal the reviewer approved cannot be used:"}, problems...)
+		return StageGoalDraft, nil
+	}
+	if err := d.acceptGoal(ctx, r, g); err != nil {
+		return "", err
+	}
+	for name, text := range map[string]string{goalFile: goal, planFile: strings.TrimSpace(plan) + "\n"} {
+		if err := library.WriteFileAtomic(d.path(r, name), []byte(text), 0o600); err != nil {
+			return "", err
+		}
+	}
+	return StageBuild, nil
 }
 
 // checksQuestionFor is the question that shows the reviewer, on the goal
@@ -274,6 +360,12 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 	if text == "" {
 		return again(r, "There is no plan at "+d.path(r, planFile)+".")
 	}
+	if r.PlanFirst {
+		if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text+"\n"), 0o600); err != nil {
+			return "", err
+		}
+		return StageGoalDraft, nil
+	}
 	text = withBanner("Plan: how the agent will do the work",
 		"You are reviewing the plan of run "+r.ID+". **Approve and end** accepts it, and the agent starts building. Comment on a line to change it.", text)
 	if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text), 0o600); err != nil {
@@ -300,19 +392,29 @@ func (d Deps) planReview(ctx context.Context, r *Run) (Stage, error) {
 //
 // extra is added to what the agent is told about working the review.
 func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet, extra string) (string, error) {
+	text, _, err := d.reviewOutcome(ctx, r, file, what, ask, extra)
+	return text, err
+}
+
+// reviewOutcome is reviewStage that also says how the review ended. A review
+// ended without approval returns the stop error and that state.
+func (d Deps) reviewOutcome(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet, extra string) (string, ReviewState, error) {
 	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", map[string]string{"What": what, "Output": file, "Extra": extra},
 		map[string]string{"Where": file, "Code": ""}, false)
 	if err != nil {
-		return "", err
+		return "", ReviewOpen, err
+	}
+	if out.State == ReviewEndedUnapproved {
+		return "", out.State, approved(r, out, what, nil)
 	}
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return "", err
+		return "", out.State, err
 	}
 	if err := approved(r, out, what, map[string]string{filepath.Base(file): hashBytes(data)}); err != nil {
-		return "", err
+		return "", out.State, err
 	}
-	return string(data), nil
+	return string(data), out.State, nil
 }
 
 // approved returns nil when the reviewer approved, and the review vouches for
@@ -400,6 +502,7 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 var reviewSummary = map[Stage]string{
 	StageGoalReview: "The goal is ready for your review.",
 	StagePlanReview: "The plan is ready for your review.",
+	StageGoalChange: "A change to the goal needs your approval.",
 	StageCodeReview: "The code is ready for your review.",
 	StagePushReview: "The commits and the pull request text are ready for your last review. Nothing is pushed yet.",
 	StagePaused:     "The run is paused and needs you.",

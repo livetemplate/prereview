@@ -104,10 +104,10 @@ func TestExecCmd_ResumeContinuesTheSameRun(t *testing.T) {
 	execOut(t, "--repo", repo, "fix it")
 	r := onlyRun(t)
 	out := execOut(t, "resume", r.ID)
-	if !strings.Contains(out, "STOP   goal-draft needs an agent") {
+	if !strings.Contains(out, "STOP   plan-draft needs an agent") {
 		t.Errorf("resume said:\n%s", out)
 	}
-	if got := onlyRun(t); got.Worktree != r.Worktree || got.Stage != execrun.StageGoalDraft {
+	if got := onlyRun(t); got.Worktree != r.Worktree || got.Stage != execrun.StagePlanDraft {
 		t.Errorf("after resume: %+v", got)
 	}
 }
@@ -181,23 +181,23 @@ func TestExecCmd_HelpStartsNoRun(t *testing.T) {
 	}
 }
 
-// In a session the first call hands the calling agent the goal draft: a DO
+// In a session the first call hands the calling agent the plan draft: a DO
 // line, the task, and the command to run when it is done.
 func TestExecCmd_AgentGetsATask(t *testing.T) {
 	repo := execRepo(t)
 	out := execOut(t, "--agent", "--repo", repo, "fix the login")
 	r := onlyRun(t)
-	for _, want := range []string{"DO     goal-draft", "## Done when", "Then run:  prereview exec next " + r.ID} {
+	for _, want := range []string{"DO     plan-draft", "how you will know", "Then run:  prereview exec next " + r.ID} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
 	}
-	if !r.Handed || r.Stage != execrun.StageGoalDraft {
+	if !r.Handed || r.Stage != execrun.StagePlanDraft {
 		t.Errorf("run = %+v", r)
 	}
-	// `next` with no goal written says so and hands the task out again.
+	// `next` with no plan written says so and hands the task out again.
 	out = execOut(t, "next", r.ID)
-	if !strings.Contains(out, "There is no goal at") || !strings.Contains(out, "DO     goal-draft") {
+	if !strings.Contains(out, "There is no plan at") || !strings.Contains(out, "DO     plan-draft") {
 		t.Errorf("next without a goal said:\n%s", out)
 	}
 }

@@ -401,6 +401,7 @@ judgment is needed, starting with the goal.
 prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] <prompt or issue URL>
 prereview exec next <run-id>
 prereview exec pause <run-id> --reason "<why>"
+prereview exec goal <run-id> --file <new goal> --reason "<why>"
 prereview exec resume [--agent] <run-id>
 prereview exec list [--json]
 prereview exec abandon <run-id>
@@ -415,8 +416,8 @@ call prints one task and returns:
 ```console
 $ prereview exec --agent "sign the user out when a token refresh fails"
 RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a
-DO     goal-draft
-       Draft the goal for this task. Change no file in the repository.
+DO     plan-draft
+       Draft the plan for this task. Change no file in the repository.
        …
        Then run:  prereview exec next r-7f3a
 ```
@@ -425,23 +426,29 @@ The agent does the task and runs `prereview exec next <run-id>`. `exec` checks
 the result and prints the next task. A task that was not done well comes back
 with what to fix. The stages so far:
 
-1. **Goal draft.** The agent writes `goal.md`: what must be true when the work
-   is finished ("Done when"), what must not be done to get there ("Must stay
-   true"), and when to stop and ask. A goal with numbered steps, or without one
-   of the parts, is sent back. `exec` adds the stop conditions if the draft has
-   none.
-2. **Goal review.** `exec` opens a review of the goal and prints its link. When
-   the review's address is this machine, `exec` also opens it in your browser;
-   `--no-open` turns that off. A review you reach from another device is not
-   opened: use the printed link, or `--notify` to have it sent to you. On
-   the goal you see the commands `exec` will run to check the work (each "Done
-   when" line that opens with a command in backticks) and can answer **Run
-   nothing**. Only **Approve and end** moves the run on; a plain **End
-   session** leaves it at the review.
-3. **Plan draft and plan review**, the same way. `--no-plan` skips both.
+1. **Plan draft.** The agent writes `plan.md`: the steps, the files, what it
+   decided and how it will know the work is right.
+2. **Goal draft.** The agent writes `goal.md`, one level above the plan: what
+   must be true when the work is finished ("Done when"), the behaviour to keep
+   ("Must stay true"), any limit you or the task set ("Constraints", usually
+   absent), and when to stop and ask. It states outcomes, not the design. A
+   goal with numbered steps, without a required part, or with HTML in it is
+   sent back. `exec` adds the stop conditions if the draft has none.
+3. **Goal and plan review.** One page, the goal above the plan. `exec` prints
+   its link and, when the address is this machine, opens it in your browser
+   (`--no-open` turns that off). From another device, use the printed link or
+   `--notify`. On the page you see the commands `exec` will run to check the
+   work (each "Done when" line that opens with a command in backticks) and can
+   answer **Run nothing**. Only **Approve and end** moves the run on. Your
+   approval locks the goal. The agent may change the plan while it builds, and
+   it notes each change as a decision for you.
+
+   `--no-plan` skips the plan: the goal is reviewed alone.
+
 4. **Build.** The agent does the work in the run's worktree. When it says it is
    done, `exec` checks three things itself. The goal is still the text you
-   approved. No file the goal's "Must stay true" part names has changed. The
+   approved. No file that its "Must stay true" or "Constraints" part names has
+   changed. The
    goal's commands pass, unless you answered **Run nothing**. A failing command
    goes back to the agent once, with its output. A second failure in a row
    pauses the run.
@@ -455,13 +462,22 @@ with what to fix. The stages so far:
    - **Carry on**: the agent carries on from where it stopped. To tell it what
      to do, comment on the work before you answer, or type it in place of
      picking.
-   - **Change the goal**: the goal goes back to its review.
+   - **Change the goal**: the goal opens for your comments (see *Changing the
+     goal*). Nothing you approved is repeated.
    - **Abandon the run**: nothing is merged; the branch and the worktree stay.
 
    Your answer moves the run on: you do not have to end the review as well.
    `exec` then says on the question what your answer did, and the page stays
    open until the run's next review opens. A paused run never restarts by
    itself.
+
+**Changing the goal.** An approved goal can be changed, only by your approval.
+The agent proposes with `prereview exec goal`, during the build or the code
+review, when the goal is wrong or you ask for a different one. `exec` shows one
+page: why, the lines that differ, files that stop being protected, and the new
+goal. **Approve and end** accepts it; **End session** keeps the old one. The
+run then goes on from where it was: the checks run again, and an approval of
+the code under the old goal no longer counts.
 
 6. **Code review.** When the checks pass, `exec` opens a review of the work:
    the worktree against the commit the run started from. The agent answers

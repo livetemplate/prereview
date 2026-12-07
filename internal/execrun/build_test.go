@@ -188,7 +188,9 @@ func TestBuild_PauseCarriesTheReason(t *testing.T) {
 	// Change the goal: the goal is no longer approved and goes back to review.
 	s, _ = pause(t)
 	s.reviews.state, s.reviews.picked = ReviewEndedUnapproved, []string{changeGoal}
-	if _, r, _ := s.call(true); r.Stage != StageGoalReview || r.GoalHash != "" || r.Locked != nil {
+	// The goal alone is put to them; what they approved stands until they
+	// approve another.
+	if _, r, _ := s.call(true); r.Stage != StageGoalChange || r.GoalHash == "" || r.ChangeFrom != StagePaused {
 		t.Fatalf("change the goal: %+v", r)
 	}
 

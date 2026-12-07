@@ -21,6 +21,7 @@ const execUsage = `Usage:
   prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] <prompt or issue URL>
   prereview exec next <run-id>            (an agent: the task it was given is done)
   prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
+  prereview exec goal <run-id> --file <f> --reason "…"   (an agent: propose a new goal)
   prereview exec resume [--agent] <run-id>   (also: --resume <run-id>)
   prereview exec list [--json]
   prereview exec abandon <run-id>
@@ -92,6 +93,9 @@ func runExec(args []string, stdout io.Writer) error {
 	// pause carries free text (its reason), so it is matched on the word alone.
 	if len(args) > 1 && args[0] == "pause" && execrun.IsRunID(args[1]) {
 		return execPause(store, args[1:], stdout)
+	}
+	if len(args) > 1 && args[0] == "goal" && execrun.IsRunID(args[1]) {
+		return execGoal(store, args[1:], stdout)
 	}
 
 	fs := flag.NewFlagSet("exec", flag.ContinueOnError)
@@ -331,4 +335,27 @@ func stopReviewServer(store string) {
 			fmt.Fprintln(os.Stderr, "prereview exec: the run's review is still running:", err)
 		}
 	}
+}
+
+// execGoal is `exec goal <id> --file <f> --reason "…"`: the agent proposes a
+// new goal. Nothing changes until the reviewer approves it.
+func execGoal(store execrun.Store, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec goal", flag.ContinueOnError)
+	file := fs.String("file", "", "the whole new goal, as a Markdown file")
+	reason := fs.String("reason", "", "why the goal must change")
+	if err := parseInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 || *file == "" {
+		return errors.New("usage: prereview exec goal <run-id> --file <new goal> --reason \"why\"")
+	}
+	text, err := os.ReadFile(*file)
+	if err != nil {
+		return err
+	}
+	if err := store.RequestGoalChange(fs.Arg(0), string(text), *reason); err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, "GOAL   change proposed; the reviewer rules on it. The goal stands until they approve.")
+	return nil
 }

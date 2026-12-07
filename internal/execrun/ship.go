@@ -29,6 +29,10 @@ import (
 // tree, and the same tree is what the pushed commit must hold. There is no second
 // look at the working files in between for a change to slip through.
 func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
+	// A goal the agent proposed during the review is ruled on first.
+	if d.pendingChange(r) {
+		return d.changeGoalFrom(r, StageCodeReview), nil
+	}
 	var ask *review.QuestionSet
 	if !(r.Handed && d.Next) {
 		anchor, err := anchorFile(ctx, r)
@@ -45,7 +49,7 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 		ask = &q
 	}
 	out, err := d.review(ctx, r, d.workReview(r), ask, "code-review",
-		map[string]string{"Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile)},
+		map[string]string{"Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID},
 		map[string]string{"Where": r.Worktree, "Code": d.path(r, goalFile)}, false)
 	if err != nil {
 		return "", err

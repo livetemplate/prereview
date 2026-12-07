@@ -148,16 +148,19 @@ flowchart TD
 - **Implementation:** stage order, one review, the Constraints part, `exec goal` for proposals and changes.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestGoal_ParsesConstraints`; locks come from both parts
-  - [ ] `TestPlanThenGoal_OneReview`: one approval covers the goal; a later plan edit does not stop the run
-  - [ ] `TestGoalChange_RepeatsNoStage`: checks rerun, an old code approval no longer counts
-  - [ ] `TestGoalProposal_NeedsApproval`: a proposal changes nothing until approved
-  - [ ] `TestE2E_ExecPlanGoalReview`
+  - [x] `TestGoal_ParsesConstraints`; locks come from both parts
+  - [x] `TestPlanThenGoal_OneReview`: one approval covers the goal; a later plan edit does not stop the run
+  - [x] `TestGoalChange_RepeatsNoStage`: checks rerun, an old code approval no longer counts
+  - [x] `TestGoalProposal_NeedsApproval`: a proposal changes nothing until approved
+  - [x] `TestE2E_ExecPlanGoalReview`
 - **Learn:**
   - The audit run (client issue 70, 2026-12-07, v0.40.0) went from issue to pull request 184 in 29 minutes. It had four stops, no pause, and the reviewer typed nothing but the command.
   - A4 holds in that run. The goal was 12 lines (the first run's was 23) and named no file. The plan was 54 lines. All 13 watches ran in the background. The agent noted three decisions and asked each on the code review.
   - One goal line was made up: "All tests that exist today pass without edits." The task did not ask for it. The rule "a constraint comes from the task or the reviewer" is not yet in the draft task.
   - Not exercised: a pause, a goal in the agent's way, a headless run.
+  - The plan and the goal are two draft tasks and two files, shown on one page (`plan-and-goal.md`) and split again on approval. One file would not do: a plan's own "Constraints" section would be read as the goal's, and every plan edit would change the goal's hash.
+  - A run started on the old order keeps it (`Run.PlanFirst`); the milestone 1 tests are now its tests.
+  - Until the run page, the reviewer changes a goal by asking the agent in a review, which proposes it, or by **Change the goal** at a pause.
 
 ### Phase 2 — the run page
 

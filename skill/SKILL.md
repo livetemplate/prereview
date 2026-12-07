@@ -904,7 +904,7 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
 `DONE`.
 
 - **Work in the worktree** the `RUN` line names, never in the user's checkout.
-- **A draft task** (the goal, the plan) changes no file in the repository. Write
+- **A draft task** (the plan, then the goal) changes no file in the repository. Write
   only the file the task names.
 - **A review task** prints `READY`, `ALT` and `STORE`. Give the user the link as a
   Markdown link and work that review as this skill says (`watch`, `done`,
@@ -916,6 +916,10 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
   If you reach one of the goal's "Stop and ask when" conditions, stop and run
   `prereview exec pause <run-id> --reason "<which condition, and what you
   tried>"`. Do not work around it.
+- **A wrong goal is changed, not worked around.** During the build or the
+  code review, propose a new one with `prereview exec goal <run-id> --file
+  <whole new goal> --reason "<why>"`, also when the reviewer asks for a
+  different goal. It takes effect only when they approve it.
 - **Your decisions belong to the reviewer.** While you build, note each
   decision you make that they have not made, in the file the build task
   names. When the goal or the plan is in your way, stop and say so; do not
