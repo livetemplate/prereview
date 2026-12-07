@@ -39,7 +39,7 @@ DONE   merged; worktree and branch removed
   - A constraint comes from the task or the reviewer. The agent invents none.
   - A behaviour is kept by naming its test. A file is named only when it must not change.
   - At most 15 lines of its own.
-- The goal can be changed at any stop, from the run page. A change repeats no passed stage. The checks run again, and an earlier code approval no longer counts.  
+- The goal can be changed at any stop. The reviewer asks the agent in a review, or picks it at a pause; a button on the run page is not built. A change repeats no passed stage. The checks run again, and an earlier code approval no longer counts.  
   alternative: **Change the goal** only at a pause, which sends the run back through the plan (milestone 1).  
   because: decided by the user. The pause loop cost 45 minutes.
 - The agent may propose a goal change and never make one. A proposal shows the old and new lines, and applies only when the reviewer approves it.  
