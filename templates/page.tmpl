@@ -94,7 +94,7 @@
      banner, .layout into the backdrop) and rebuild .layout, which detached the
      view under the pointer and lost the click on it. display:contents keeps the
      banners flex children of <body>. */}}
-<div class="banner-slot" data-key="banners">{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
+<div class="banner-slot" data-key="banners">{{template "runHeader" $}}{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
 
 {{/* Backdrop is rendered when the drawer is open on mobile. Any tap submits
      CloseFiles via lvt-on:click — simpler and more reliable than a form-wrapped

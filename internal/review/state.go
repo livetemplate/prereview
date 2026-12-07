@@ -424,6 +424,11 @@ type PrereviewState struct {
 	// session emits the terminating end event. Not persisted — the
 	// controller is the source of truth; Mount refreshes it every connect.
 	AgentMode bool `json:"agent_mode"`
+	// RunStep, RunTitle and RunNote head a review `prereview exec` opened; all
+	// empty otherwise. Set once at launch.
+	RunStep  string `json:"run_step,omitempty" lvt:"persist"`
+	RunTitle string `json:"run_title,omitempty" lvt:"persist"`
+	RunNote  string `json:"run_note,omitempty" lvt:"persist"`
 
 	// SkillNotice is the launch's skill sync results (#208), mirrored from the
 	// controller at Mount: the banner that says which agents' prereview skill was

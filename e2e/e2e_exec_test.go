@@ -98,6 +98,14 @@ func (e *execRun) review(out, logName string) (*runningPrereview, func() string)
 			_ = syscall.Kill(rec.PID, syscall.SIGKILL)
 		}
 	})
+	e.t.Cleanup(func() { // so does the run's page
+		var page struct {
+			PID int `json:"pid"`
+		}
+		if b, err := os.ReadFile(filepath.Join(e.runs, e.id, "page.json")); err == nil && json.Unmarshal(b, &page) == nil && page.PID > 0 {
+			_ = syscall.Kill(page.PID, syscall.SIGKILL)
+		}
+	})
 	p := &runningPrereview{t: e.t, url: url, repo: filepath.Join(e.runs, e.id), store: store, binary: e.binary, stderr: newBytesBuf(), ctx: e.ctx}
 	page := captureDiag(e.t, p)
 	return p, func() string {

@@ -68,6 +68,8 @@ const (
 
 // OpenRequest says what to review and how.
 type OpenRequest struct {
+	// Header is shown above the review; nil shows none.
+	Header *RunHeader
 	Target string // a file, or a folder
 	Base   string // the git base to diff a folder against; empty for the default
 	// Out is the folder the review's store goes under; empty puts it in the
@@ -112,6 +114,13 @@ func (b BinReviews) Open(ctx context.Context, o OpenRequest) (Review, error) {
 	if o.Host != "" {
 		args = append(args, "--host", o.Host)
 	}
+	if o.Header != nil {
+		h, err := json.Marshal(o.Header)
+		if err != nil {
+			return Review{}, err
+		}
+		args = append(args, "--run-header", string(h))
+	}
 	args = append(args, o.Target)
 	// Its output goes to a file: the links are in it, and a pipe nobody drains
 	// would stop the server. The links hold the access token, so it is private.
@@ -124,7 +133,7 @@ func (b BinReviews) Open(ctx context.Context, o OpenRequest) (Review, error) {
 	// soon as the links are printed.
 	cmd := exec.Command(b.Bin, args...)
 	cmd.Stdout, cmd.Stderr = log, log
-	detach(cmd)
+	Detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return Review{}, fmt.Errorf("start the review: %w", err)
 	}

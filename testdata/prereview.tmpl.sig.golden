@@ -1063,7 +1063,7 @@
 {{template "moreMenu" $}}
 
 
-<div class="banner-slot" data-key="banners">{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
+<div class="banner-slot" data-key="banners">{{template "runHeader" $}}{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
 
 
 <div class="drawer-backdrop{{if .FileDrawerOpen}} open{{end}}" data-key="drawer-backdrop" lvt-on:click="closeFiles" aria-label="Close file list"></div>
@@ -1210,6 +1210,8 @@
 <script defer src="/prereview-handlers.js"></script>
 </body>
 </html>
+
+
 
 
 
@@ -1515,6 +1517,12 @@
   </form>
 === rewriteDiff ===
 <div class="sg-diff rewrite-diff{{if not .After}} is-deletion{{end}}"><pre class="sg-old">{{.Before}}</pre>{{if .After}}<pre class="sg-new">{{.After}}</pre>{{else}}<p class="sg-del-note">you deleted this</p>{{end}}</div>
+=== runHeader ===
+{{if .RunStep}}<div class="run-header" role="note">
+  <a class="run-header-step" href="/_run/">{{.RunStep}} · timeline</a>
+  <strong class="run-header-title">{{.RunTitle}}</strong>
+  <span class="run-header-note">{{.RunNote}}</span>
+</div>{{end}}
 === searchPalette ===
 <div class="search-backdrop{{if .SearchOpen}} is-open{{end}}" lvt-on:click="closeSearch" aria-hidden="true"></div>
 <div class="search-modal{{if .SearchOpen}} is-open{{end}}" role="dialog" aria-label="Search files" aria-modal="true">

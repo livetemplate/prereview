@@ -1,0 +1,299 @@
+// Package runpage serves a run's one address. It shows the run's timeline, and
+// forwards to the review that is waiting for the reviewer.
+//
+// A page a browser loaded for one review must never act on the next one: a tap
+// on "Approve and end" would approve something the reviewer has not seen. So a
+// review is reached under /s/<its id>/, which the page's socket and form posts
+// go to as well, and a request for any id but the current one is refused.
+package runpage
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	_ "embed"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"html/template"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/livetemplate/prereview/internal/execrun"
+	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/prereview/internal/proxy"
+)
+
+// StateFile holds a run page's address, in the run's folder. It carries the
+// page's access token, so it is private.
+const StateFile = "page.json"
+
+// State is a run page's address, kept for the run's life.
+type State struct {
+	Host  string `json:"host"`
+	Port  int    `json:"port"`
+	Token string `json:"token"`
+	PID   int    `json:"pid"`
+}
+
+// Load reads the run folder dir's page state.
+func Load(dir string) (State, error) {
+	var s State
+	data, err := os.ReadFile(filepath.Join(dir, StateFile))
+	if err != nil {
+		return s, err
+	}
+	return s, json.Unmarshal(data, &s)
+}
+
+// Save writes the page state.
+func Save(dir string, s State) error {
+	data, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	return library.WriteFileAtomic(filepath.Join(dir, StateFile), data, 0o600)
+}
+
+// NewToken is a fresh access token.
+func NewToken() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// Server is one run's page.
+type Server struct {
+	Store execrun.Store
+	ID    string
+	Token string
+	Files http.Handler // the stylesheets: /pico.min.css and /prereview.css
+}
+
+// review is the review that is waiting, if one is.
+type review struct {
+	id    string // names it in the page's path
+	host  string
+	token string
+}
+
+var reviewStages = map[execrun.Stage]bool{
+	execrun.StageGoalReview: true, execrun.StagePlanReview: true, execrun.StageCodeReview: true,
+	execrun.StagePushReview: true, execrun.StageGoalChange: true, execrun.StagePaused: true,
+}
+
+func digest(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:6])
+}
+
+func (s Server) current(r *execrun.Run) (review, bool) {
+	if !reviewStages[r.Stage] || r.ReviewLink == "" {
+		return review{}, false
+	}
+	u, err := url.Parse(r.ReviewLink)
+	if err != nil {
+		return review{}, false
+	}
+	token := u.Query().Get("token")
+	out, err := (execrun.BinReviews{}).Outcome(r.ReviewStore)
+	if err != nil || out.State != execrun.ReviewOpen || token == "" {
+		return review{}, false
+	}
+	conn, err := net.Dial("tcp", u.Host)
+	if err != nil {
+		return review{}, false
+	}
+	conn.Close()
+	return review{id: digest(token), host: u.Host, token: token}, true
+}
+
+func (s Server) cookie() string { return "prereview-run-" + digest(s.Token) }
+
+func equal(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
+
+// sameOrigin reports whether a request that changes something, or opens a
+// socket, comes from a page of this server.
+func sameOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return false
+	}
+	u, err := url.Parse(origin)
+	return err == nil && strings.EqualFold(u.Host, r.Host)
+}
+
+func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	reading := r.Method == http.MethodGet || r.Method == http.MethodHead
+	upgrade := r.Header.Get("Upgrade") != ""
+	if c, err := r.Cookie(s.cookie()); err != nil || !equal(c.Value, s.Token) {
+		q := r.URL.Query()
+		if !reading || !equal(q.Get("token"), s.Token) {
+			http.Error(w, "Forbidden: open the run's address as prereview printed it.", http.StatusForbidden)
+			return
+		}
+		http.SetCookie(w, &http.Cookie{Name: s.cookie(), Value: s.Token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		q.Del("token")
+		dest := "/" + strings.TrimLeft(r.URL.EscapedPath(), "/")
+		if rest := q.Encode(); rest != "" {
+			dest += "?" + rest
+		}
+		http.Redirect(w, r, dest, http.StatusSeeOther)
+		return
+	}
+	if (!reading || upgrade) && !sameOrigin(r) {
+		http.Error(w, "Forbidden: not this page's own origin.", http.StatusForbidden)
+		return
+	}
+	run, err := s.Store.Load(s.ID)
+	if err != nil {
+		http.Error(w, "This run is gone.", http.StatusNotFound)
+		return
+	}
+	now, live := s.current(run)
+	path := r.URL.Path
+	switch {
+	case path == "/pico.min.css" || path == "/prereview.css":
+		s.Files.ServeHTTP(w, r)
+	case strings.HasPrefix(path, "/_run/"):
+		if !reading {
+			http.Error(w, "Not allowed.", http.StatusMethodNotAllowed)
+			return
+		}
+		s.page(w, run, strings.TrimPrefix(path, "/_run/"), now, live)
+	case path == "/":
+		if !reading {
+			http.Error(w, "This page is from an earlier step. Reload it.", http.StatusConflict)
+			return
+		}
+		if live {
+			http.Redirect(w, r, "/s/"+now.id+"/", http.StatusSeeOther)
+			return
+		}
+		s.page(w, run, "", now, false)
+	case strings.HasPrefix(path, "/s/"):
+		id, rest, _ := strings.Cut(strings.TrimPrefix(path, "/s/"), "/")
+		if !live || id != now.id {
+			if reading && !upgrade {
+				http.Redirect(w, r, "/", http.StatusSeeOther)
+				return
+			}
+			http.Error(w, "This page is from an earlier step. Reload it.", http.StatusConflict)
+			return
+		}
+		s.forward(w, r, now, "/"+rest)
+	default:
+		// The review page's own files and routes. Nothing here rules on the
+		// work except the library's pages, which keep their own key.
+		if !live || (!reading && !strings.HasPrefix(path, "/_library-")) {
+			http.Error(w, "This page is from an earlier step. Reload it.", http.StatusConflict)
+			return
+		}
+		s.forward(w, r, now, path)
+	}
+}
+
+// forward passes the request to the review, which knows it by its own token
+// and its own origin: this server has checked both.
+func (s Server) forward(w http.ResponseWriter, r *http.Request, to review, path string) {
+	target := &url.URL{Scheme: "http", Host: to.host}
+	rp := &httputil.ReverseProxy{Rewrite: func(p *httputil.ProxyRequest) {
+		p.SetURL(target)
+		p.Out.URL.Path, p.Out.URL.RawPath = path, ""
+		p.Out.Host = target.Host
+		if p.Out.Header.Get("Origin") != "" {
+			p.Out.Header.Set("Origin", "http://"+target.Host)
+		}
+		p.Out.AddCookie(&http.Cookie{Name: proxy.ServerCookiePrefix + digest(to.token), Value: to.token})
+	}}
+	rp.ServeHTTP(w, r)
+}
+
+//go:embed page.html
+var pageHTML string
+
+var pageTemplate = template.Must(template.New("run").Parse(pageHTML))
+
+type stepView struct {
+	Name, Class, Mark, Note string
+}
+
+type view struct {
+	Run      *execrun.Run
+	Title    string
+	Steps    []stepView
+	Last     string
+	Waiting  bool
+	Open     string
+	FileName string
+	FileText string
+}
+
+var runFiles = map[string]string{"goal": "goal.md", "plan": "plan.md", "decisions": "decisions.md"}
+
+func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now review, live bool) {
+	v := view{Run: run, Title: s.title(run), Waiting: live}
+	if live {
+		v.Open = "/s/" + now.id + "/"
+	}
+	if file, ok := runFiles[name]; ok {
+		data, err := os.ReadFile(filepath.Join(s.Store.Dir(run.ID), file))
+		if errors.Is(err, os.ErrNotExist) {
+			data = []byte("Not written yet.")
+		}
+		v.FileName, v.FileText = file, string(data)
+	}
+	reached := map[execrun.Stage]string{}
+	for _, e := range s.Store.Timeline(run.ID) {
+		if e.Stage != "" {
+			reached[e.Stage] = e.At.Local().Format("15:04")
+		}
+		if e.Note != "" {
+			v.Last = e.Note
+		}
+	}
+	at := execrun.StepOf(run)
+	for i, step := range execrun.Steps {
+		sv := stepView{Name: step.Name, Class: "todo", Mark: "○"}
+		switch {
+		case i < at || run.Stage == execrun.StageDone:
+			sv.Class, sv.Mark = "ok", "✓"
+		case i == at:
+			sv.Class, sv.Mark, sv.Note = "now", "●", "working"
+			switch {
+			case run.Stage == execrun.StageAbandoned:
+				sv.Note = "abandoned"
+			case run.Stage == execrun.StagePaused:
+				sv.Note = "paused"
+			case live:
+				sv.Note = "waiting for you"
+			}
+		}
+		for _, st := range step.Stages {
+			if t := reached[st]; t != "" && sv.Note == "" && sv.Class == "ok" {
+				sv.Note = t
+			}
+		}
+		v.Steps = append(v.Steps, sv)
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = pageTemplate.Execute(w, v)
+}
+
+// title is the task in a line: the issue's heading, else the prompt.
+func (s Server) title(run *execrun.Run) string {
+	data, err := os.ReadFile(filepath.Join(s.Store.Dir(run.ID), "input.md"))
+	if err != nil {
+		return run.Input
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(string(data)), "\n")
+	return strings.TrimPrefix(line, "# ")
+}

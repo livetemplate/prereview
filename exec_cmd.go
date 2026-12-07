@@ -94,6 +94,9 @@ func runExec(args []string, stdout io.Writer) error {
 	if len(args) > 1 && args[0] == "pause" && execrun.IsRunID(args[1]) {
 		return execPause(store, args[1:], stdout)
 	}
+	if len(args) == 2 && args[0] == "serve" && execrun.IsRunID(args[1]) {
+		return execServe(store, args[1:])
+	}
 	if len(args) > 1 && args[0] == "goal" && execrun.IsRunID(args[1]) {
 		return execGoal(store, args[1:], stdout)
 	}
@@ -225,6 +228,9 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	}
 	deps := execrun.Deps{Store: store, Out: stdout, Forge: execrun.GH{}, Reviews: execrun.BinReviews{Bin: bin}, Next: mode.next}
 	deps.StopReview = stopReviewServer
+	if os.Getenv("PREREVIEW_EXEC_NO_PAGE") == "" {
+		deps.Page = func(r *execrun.Run) (execrun.Review, error) { return ensureRunPage(store, bin, r) }
+	}
 	if os.Getenv("PREREVIEW_EXEC_NO_OPEN") == "" {
 		deps.Browser = openBrowser
 	}
@@ -316,6 +322,7 @@ func execAbandon(store execrun.Store, args []string, stdout io.Writer) error {
 	}
 	// A run abandoned at a review leaves that review's server behind; stop it.
 	stopReviewServer(r.ReviewStore)
+	stopRunPage(store, r.ID, os.Stderr)
 	fmt.Fprintf(stdout, "RUN    %s   abandoned\n", r.ID)
 	if r.Worktree != "" {
 		fmt.Fprintf(stdout, "       Kept for you to look at: worktree %s, branch %s\n", r.Worktree, r.Branch)

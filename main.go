@@ -68,11 +68,14 @@ var templatesFS embed.FS
 // partials and is parsed into the same set (order among them is irrelevant). Adding
 // a component = create the file + append it here. Single source of truth shared by
 // stageTemplates and the signature guard.
+// runHeaderJSON is --run-header, read when the review's first state is built.
+var runHeaderJSON string
+
 var templateOrder = []string{
 	"page.tmpl", // the shell / entry template — MUST be first
 	// one file per UI component (define-only; parse order among them is irrelevant)
 	"toolbar.tmpl", "toolbarbuttons.tmpl", "annfilter.tmpl", "workqueue.tmpl", "overlays.tmpl",
-	"toc.tmpl", "banners.tmpl", "external.tmpl", "livestage.tmpl", "moremenu.tmpl",
+	"toc.tmpl", "banners.tmpl", "runheader.tmpl", "external.tmpl", "livestage.tmpl", "moremenu.tmpl",
 	"filedrawer.tmpl", "filetree.tmpl", "allcomments.tmpl", "understand.tmpl", "checks.tmpl", "library.tmpl",
 	// the {{with .CurrentDiff}} file-view sub-views
 	"fileheader.tmpl", "binaryview.tmpl", "htmlview.tmpl", "markdownview.tmpl", "diffview.tmpl", "editview.tmpl",
@@ -339,6 +342,7 @@ func main() {
 	doUninstall := flag.Bool("uninstall", false, "remove the prereview binary from disk, then exit (your review comments in each repo's .prereview/ are left untouched)")
 	noUpdate := flag.Bool("no-update", false, "never run the on-launch update check, even with PREREVIEW_AUTO_UPDATE=1 (also PREREVIEW_NO_UPDATE=1). The check is off unless PREREVIEW_AUTO_UPDATE=1 is set")
 	replace := flag.Bool("replace", false, "if a prereview server is already running for THIS review's store, stop it and take over (otherwise launch errors). Reviews of different single files are different stores and never disturb each other.")
+	flag.StringVar(&runHeaderJSON, "run-header", "", "used by `prereview exec`: the header of a run's review, as JSON")
 	_ = parseInterspersed(flag.CommandLine, os.Args[1:]) // ExitOnError: a bad flag exits inside
 
 	// --agent is the single agent-mode flag. --skill/--stream are kept as

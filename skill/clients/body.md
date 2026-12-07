@@ -166,6 +166,8 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
   If you reach one of the goal's "Stop and ask when" conditions, stop and run
   `prereview exec pause <run-id> --reason "<which condition, and what you
   tried>"`. Do not work around it.
+- **The link is the run's page** and stays the same at every stop. Give it to
+  the user as each task says. Do not build a review's own address.
 - **A wrong goal is changed, not worked around.** Propose a new one during the
   build or the code review. Do it when the goal is wrong, and when the reviewer
   asks for a different one:

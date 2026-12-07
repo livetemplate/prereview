@@ -407,6 +407,23 @@ prereview exec list [--json]
 prereview exec abandon <run-id>
 ```
 
+### The run page
+
+Each run has one address, kept for its whole life. `exec` prints it at every
+stop, and it works the same from your phone.
+
+- When something waits for you, the address opens that review. A header above
+  it says which step it is and what **Approve and end** will do.
+- When nothing waits, it shows the run's timeline, with the goal, the plan and
+  the agent's decisions. The timeline reloads itself and moves to the next
+  review when there is one.
+- A tab left open on an earlier step can no longer act: reload it.
+
+`exec` starts the page by itself and it stays up until an hour after the run
+ends, or until `exec abandon`. The reviews behind it listen on this machine
+only. `PREREVIEW_EXEC_NO_PAGE` turns the page off: each review then has its own
+address, as before.
+
 ### In an agent session (`--agent`)
 
 With `--agent`, the agent that runs the command does the work. You ask your
@@ -713,6 +730,7 @@ second, random port. prereview refuses `--external` with `--public-url`.
 | `PREREVIEW_CHECKS_DIR` | Override the checks rule folder (default `~/.config/prereview/checks`). |
 | `PREREVIEW_LIBRARY_DIR` | Override the per-user library folder: learnings, sessions, the first-launch answer, and the default `checks`, `prompts`, `quizzes` and `explain` folders inside it (default `~/.config/prereview`). |
 | `PREREVIEW_EXEC_CLAUDE` | The Claude Code binary a headless `prereview exec` starts (default `claude` on your `PATH`). |
+| `PREREVIEW_EXEC_NO_PAGE` | Set to any value to give each review of a run its own address, with no run page. |
 | `PREREVIEW_EXEC_NO_OPEN` | Set to any value to keep `prereview exec` from opening a review in this machine's browser, as `--no-open` does for one run. |
 | `PREREVIEW_SCAN_HOME` | Where the first-launch scan looks for past reviews (default your home folder). |
 | `PREREVIEW_HOME` | The home folder prereview writes agent integrations under: its own skill (`--install-skill`, the startup sync) and generated skills (default your home folder). |

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -20,6 +21,7 @@ import (
 	"github.com/livetemplate/prereview/csv"
 	"github.com/livetemplate/prereview/gitdiff"
 	"github.com/livetemplate/prereview/internal/assets"
+	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/library"
 	"github.com/livetemplate/prereview/internal/netaddr"
 	"github.com/livetemplate/prereview/internal/proxy"
@@ -243,6 +245,13 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		CSVPath:   csvPath,
 		Comments:  initialComments,
 		AgentMode: agentMode,
+	}
+	if runHeaderJSON != "" {
+		var h execrun.RunHeader
+		if err := json.Unmarshal([]byte(runHeaderJSON), &h); err != nil {
+			return fmt.Errorf("--run-header: %w", err)
+		}
+		initial.RunStep, initial.RunTitle, initial.RunNote = h.Step, h.Title, h.Note
 	}
 
 	mux := http.NewServeMux()

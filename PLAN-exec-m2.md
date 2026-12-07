@@ -76,6 +76,15 @@ flowchart TD
 
 ![A review with the run header above it](mockups/run-page/run-header.png)
 - The page is a timeline: what happened, what is waiting for you, what comes next, and what your last answer did.
+- A page is pinned to its stop by its path (`/s/<id>/`), which its socket and posts use too. A request for any other id is refused.  
+  alternative: pin by cookie.  
+  because: a second tab would refresh the cookie, and an old tab could then approve a review its reader never saw.
+- The timeline reloads itself every five seconds with a meta tag.  
+  alternative: a livetemplate page with server updates.  
+  because: it needs no script and no state, and nothing on it is typed into.
+- The page keeps its port for the run, takes another if the port is gone, and stays up for an hour after the run closes.  
+  alternative: stop with the run.  
+  because: the last thing worth seeing is how it ended. *Chosen during the build; rule on it at the audit.*
 
 The run page at phone width, drawn with prereview's own styles ([HTML mockup](mockups/run-page/run-page.html)):
 
@@ -169,13 +178,15 @@ flowchart TD
 - **Implementation:** the run server, the stable address, the timeline, the run header on every stop.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestE2E_RunHeader`: every stop shows its step and what approving does, on a file review and on a code review
-  - [ ] `TestRunPage_AddressSurvivesStops`: one URL serves two different stops
-  - [ ] `TestRunPage_NeedsTheToken`: no token, no page; the review's origin check holds
-  - [ ] `TestE2E_RunPage` at 390 px: refresh at each stop, with console, server log, WebSocket frames and HTML captured
+  - [x] `TestE2E_RunPage` at 390 px: the header on a file review and on a code review, the timeline between them, one address throughout, and a tab from the first stop that cannot end the second; console, server and page logs, sockets and HTML captured on failure
+  - [x] `TestRunPage_AddressSurvivesStops`: one URL serves two stops, and the earlier page's posts are refused
+  - [x] `TestRunPage_NeedsTheToken`: no token, no page; a foreign origin is refused
 - **Learn:**
   - A1 holds (probed 2026-12-07, probe deleted). One address served two reviews in turn, and a refresh after the switch opened a new socket that worked.
   - No review server needs changing. The run server checks its own token, then adds the current review's cookie to what it forwards, and the review is started with `--public-url` set to the run's address, as `TestE2E_PublicURLBehindProxy` already covers.
+  - A review bound to loopback still prints tailnet addresses as alternates, which is meant for people behind their own proxy. The page reaches a review by the address it is bound to.
+  - Not built: **Change the goal** as a button on the run page. A change still comes from the agent's proposal or a pause, because something has to drive the run when the button is pressed.
+  - The banners on the goal, plan and last review pages stay. The run header now says the same above them; removing them reopens code the security reviews checked.
 
 ### Phase 3 — the pull request loop
 

@@ -298,6 +298,7 @@ func (d Deps) paused(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// The reviewer sees on the question's card what their answer did.
 	ack := func(what string) {
+		d.Store.record(r.ID, Entry{Note: what})
 		if err := d.Reviews.Acknowledge(ctx, r.ReviewStore, r.AskedQuestion, "Your answer is in. "+what); err != nil {
 			fmt.Fprintf(d.Out, "NOTE   the answer was not acknowledged on the review: %v\n", err)
 		}

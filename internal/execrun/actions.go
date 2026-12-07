@@ -32,6 +32,10 @@ type Deps struct {
 	// Browser opens a link in the browser of the machine exec runs on. It is
 	// called for a review whose address is this machine. Nil opens nothing.
 	Browser func(link string) error
+	// Page is the run's one address, when it has a run page: reviews then bind
+	// to this machine only and are reached through it. Nil prints each
+	// review's own address.
+	Page func(r *Run) (Review, error)
 	// StopReview stops the review server running for store, if one is. It is
 	// called for a review that a stop left open. Nil leaves the server running.
 	StopReview func(store string)
@@ -456,6 +460,11 @@ func approved(r *Run, out ReviewOutcome, what string, current map[string]string)
 func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.QuestionSet, promptName string, data, batch map[string]string, answerEnds bool) (ReviewOutcome, error) {
 	if !(r.Handed && d.Next) {
 		o.Host, o.Log = r.Host, d.path(r, string(r.Stage)+".log")
+		if d.Page != nil {
+			// The run page is the only way in, so the review stays on loopback.
+			h := HeaderFor(r)
+			o.Host, o.Header = "127.0.0.1", &h
+		}
 		rv, err := d.Reviews.Open(ctx, o)
 		if err != nil {
 			return ReviewOutcome{}, err
@@ -464,18 +473,37 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 		if r.ReviewStore != "" && r.ReviewStore != rv.Store {
 			d.stopReview(r.ReviewStore)
 		}
-		r.ReviewStore, r.ReviewLink, r.AskedQuestion = rv.Store, rv.Link(), ""
+		r.ReviewStore, r.ReviewLink, r.AskedQuestion, r.ShownLink = rv.Store, rv.Link(), "", ""
 		if ask != nil {
 			if err := d.Reviews.Ask(rv.Store, *ask); err != nil {
 				return ReviewOutcome{}, err
 			}
 			r.AskedQuestion = ask.ID
 		}
+		if d.Page != nil {
+			// The run page reads which review is current from the run's state.
+			r.ReviewLink = rv.Ready
+			if err := d.Store.Save(r); err != nil {
+				return ReviewOutcome{}, err
+			}
+			page, err := d.Page(r)
+			if err != nil {
+				return ReviewOutcome{}, err
+			}
+			page.Store = rv.Store
+			// The page reaches the review on loopback, by the address it is bound
+			// to, not by a friendlier name that leads elsewhere.
+			r.ReviewLink = rv.Ready
+			rv, r.ShownLink = page, page.Link()
+		}
 		d.printLinks(rv)
 		d.openReview(r, rv)
 		d.notifyReview(ctx, r, rv)
 	}
 	data["Link"], data["Store"] = r.ReviewLink, r.ReviewStore
+	if r.ShownLink != "" {
+		data["Link"] = r.ShownLink
+	}
 	t := Task{Kind: TaskReview, Store: r.ReviewStore, Text: prompt(promptName, data)}
 	if answerEnds {
 		t.Until = r.AskedQuestion

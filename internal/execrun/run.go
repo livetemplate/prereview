@@ -101,6 +101,9 @@ type Run struct {
 	// token, which is one reason exec.json is private.
 	ReviewStore string `json:"review_store,omitempty"`
 	ReviewLink  string `json:"review_link,omitempty"`
+	// ShownLink is the address the reviewer is given when it is not the
+	// review's own: the run page's.
+	ShownLink string `json:"shown_link,omitempty"`
 	// AskedQuestion is the id of the question that review was opened with.
 	AskedQuestion string `json:"asked_question,omitempty"`
 	// GoalHash is the approved goal's hash; a different one later means the goal
@@ -414,6 +417,9 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 			r.Redos++
 		} else {
 			r.Redos = 0
+		}
+		if next != r.Stage {
+			m.Store.record(r.ID, Entry{Stage: next})
 		}
 		// The task that was handed out is settled: accepted, or to be redone.
 		r.Stage, r.Handed = next, false
