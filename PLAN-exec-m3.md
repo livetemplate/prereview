@@ -9,7 +9,7 @@ What the reviewer learned auditing milestone 2 on a real run (client issue 177, 
 3. **Evidence before the push**: what was run, and what it showed.
 4. **A quiz before the push**, on the decisions in the change.
 5. **A pull request text that guides its reviewers**, with the organization's own tool when it has one.
-6. **Progress on the ticket the task came from**, on any tracker.
+6. **The ticket the task came from kept up to date**, its state and a note at each step, on any tracker.
 
 The last review after this milestone, at phone width ([HTML mockup](mockups/run-page/last-review.html)):
 
@@ -72,18 +72,28 @@ flowchart LR
 
 ### The ticket
 
-- A run posts progress to the ticket its task came from, through a **tracker adapter**. GitHub issues, through `gh`, is the first.
+- A run keeps the ticket its task came from up to date, through a **tracker adapter**: it moves the ticket's state and posts a short note at each step. GitHub issues, through `gh`, is the first.
+- The run moves a ticket through four states. Each tracker maps them to its own:
+
+| Run state | When | GitHub issues |
+|---|---|---|
+| `in progress` | the goal and plan are approved | assigned to you, label `in progress` |
+| `in review` | the pull requests are open | label `in review` |
+| `done` | the last pull request is merged | closed, as the pull request's `Fixes` line does |
+| `incoming` | the run is abandoned | labels removed; it goes back to how it was |
+
 - The contract, for a team to write another:
 
 | Call | Sends | Gets back |
 |---|---|---|
 | `Match(url)` | the task's link | whether this adapter owns it |
+| `State(url, state)` | one of the four run states | an error, or nothing |
 | `Note(url, text)` | one comment, plain Markdown | an error, or nothing |
 
-- An adapter for any other tracker is a command, set in the user's library per tracker host: `note: "mytracker comment {url} --body-file -"`. `exec` runs it with the text on standard input.
-- The notes are fixed sentences `exec` writes, with links, and no agent text: **plan approved**, **pull requests open**, **merged**. Each one is approved before it posts: it comes as a question with the note's exact text, **Post it** or **Skip**, on the review that is open at that point, or on the run page when none is.  
-  alternative: one yes per run, then the notes post on their own.  
-  because: decided by the reviewer. A note is public text.
+- An adapter for any other tracker is two commands, set in the user's library per tracker host, for example `note: "mytracker comment {url} --body-file -"` and `state: "mytracker move {url} {state}"`. `exec` runs the note command with the text on standard input. A state the tracker has no match for is left out.
+- The notes are fixed sentences `exec` writes, with links, and no agent text: **plan approved**, **pull requests open**, **merged**. Each step's state change and note are approved together before either is sent. They come as one question, showing the new state and the note's exact text, with **Send** or **Skip**. The question is on the review open at that point, or on the run page when none is.  
+  alternative: one yes per run, then they are sent on their own.  
+  because: decided by the reviewer. A note is public text, and a state change is seen by the team.
 
 ## Files
 
@@ -95,7 +105,7 @@ flowchart LR
 | `internal/execrun/stack.go` (new?) | Find a dev or test stack; the question; hold to the answer |
 | `internal/execrun/evidence.go` (new?) | Keep check output; list the `evidence/` folder for the last review |
 | `internal/execrun/ship.go`, `multi.go` | Evidence and quiz on the last review; reopen it when the quiz is unanswered |
-| `internal/execrun/tracker.go` (new?) | The adapter, GitHub issues, and the command adapter |
+| `internal/execrun/tracker.go` (new?) | The adapter, its states, GitHub issues, and the command adapter |
 | `internal/execrun/actions.go` | The new questions on the goal and plan page |
 | `docs/cli.md`, `docs/security.md`, `skill/` | What a run asks, keeps and posts |
 
@@ -155,8 +165,9 @@ flowchart LR
 - **Acceptance:**
   - [ ] `/simplify`
   - [ ] `TestGuide_AskedOncePerRepository`
-  - [ ] `TestTracker_GitHubAndCommand`: one note per event, each only after its own approval; a skipped note is not posted
-  - [ ] One real run from an issue to a merge that posts three notes on the issue
+  - [ ] `TestTracker_GitHubAndCommand`: each step moves the state and posts one note, only after its approval; a skipped step sends neither
+  - [ ] `TestTracker_AbandonRestores`: an abandoned run puts the ticket back as it was
+  - [ ] One real run from an issue to a merge that moves the issue through its states and posts three notes on it
 - **Learn:**
 
 ## Constraints
