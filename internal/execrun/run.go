@@ -155,6 +155,11 @@ type Run struct {
 	// Learns is set when a run is created on a version that learns at each
 	// approval. A run saved before has none, and is asked nothing new.
 	Learns bool `json:"learns,omitempty"`
+	// SentBack names each draft (goal.md, plan.md, pr.md) already sent back
+	// once for what the reviewer's checks found. Findings holds what they
+	// still find in each, shown on the review.
+	SentBack []string            `json:"sent_back,omitempty"`
+	Findings map[string][]string `json:"findings,omitempty"`
 	// ToLearn is each approved review still to be learned from, oldest first.
 	ToLearn []ToLearn `json:"to_learn,omitempty"`
 	// ChangeFrom is the stage a goal change was asked for at.

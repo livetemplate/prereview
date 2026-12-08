@@ -137,6 +137,7 @@ type session struct {
 	out     bytes.Buffer
 	stopped []string // the review stores exec stopped the server of
 	lib     string   // the library learnings go to; empty learns nothing
+	check   func(name, text string) []string
 }
 
 func newSession(t *testing.T, input string, o Options) *session {
@@ -163,7 +164,7 @@ func newSession(t *testing.T, input string, o Options) *session {
 func (s *session) call(next bool) (string, *Run, error) {
 	s.t.Helper()
 	s.out.Reset()
-	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next, Poll: time.Millisecond, Library: s.lib,
+	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next, Poll: time.Millisecond, Library: s.lib, Check: s.check,
 		StopReview: func(store string) { s.stopped = append(s.stopped, store) }}
 	_, err := Machine{Store: s.store, Out: &s.out, Actions: Actions(d), Resume: d.ResumeCommand}.Drive(context.Background(), s.id)
 	saved, lerr := s.store.Load(s.id)

@@ -271,6 +271,7 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	deps := execrun.Deps{Store: store, Out: stdout, Forge: execrun.GH{}, Reviews: execrun.BinReviews{Bin: bin}, Next: mode.next}
 	deps.StopReview = stopReviewServer
 	deps.Library, deps.AutoAccept = library.Dir(), review.AutoAccept(uiPrefsPath())
+	deps.Check = draftFindings
 	if d, err := time.ParseDuration(os.Getenv("PREREVIEW_EXEC_POLL")); err == nil && d > 0 {
 		deps.Poll = d
 	}

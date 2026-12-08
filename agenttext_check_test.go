@@ -116,3 +116,23 @@ func TestSuggestionPieces(t *testing.T) {
 		t.Fatalf("pieces = %+v", ps)
 	}
 }
+
+// The checks exec runs on a draft are the reviewer's own, picked by the kind of
+// text: a check scoped to goal.md finds in a goal and not in a plan, and the
+// built-ins stay out.
+func TestDraftFindings(t *testing.T) {
+	user, lib := t.TempDir(), t.TempDir()
+	t.Setenv("PREREVIEW_CHECKS_DIR", user)
+	t.Setenv("PREREVIEW_LIBRARY_DIR", lib)
+	rule := "extends: existence\nname: Goal filler\nmessage: Cut 'simply'.\nfiles: [goal.md]\ntokens: [simply]\n"
+	if err := os.WriteFile(filepath.Join(user, "goal-filler.yml"), []byte(rule), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	long := "This sentence simply keeps going on and on with words that add nothing at all, only to pass forty words and so trip the built-in sentence length check, which wants a long one, so here are more words still."
+	if got := draftFindings("goal.md", long); len(got) != 1 || !strings.Contains(got[0], "goal.md:1:15: warning: Cut 'simply'. (Goal filler)") {
+		t.Errorf("goal findings = %q", got)
+	}
+	if got := draftFindings("plan.md", long); len(got) != 0 {
+		t.Errorf("plan findings = %q", got)
+	}
+}

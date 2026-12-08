@@ -154,3 +154,41 @@ func TestLearn_DraftsLoadTheirKind(t *testing.T) {
 		t.Error("no library still names skills")
 	}
 }
+
+// A draft the reviewer's checks find something in goes back once with the
+// findings; the second time, it goes on and the review's banner shows them.
+func TestDraft_ChecksSendBack(t *testing.T) {
+	s := newSession(t, "retry the login once", Options{})
+	var checked []string
+	s.check = func(name, text string) []string {
+		checked = append(checked, name)
+		if strings.Contains(text, "simply") {
+			return []string{name + ":3:1: warning: Cut 'simply'. (No filler)"}
+		}
+		return nil
+	}
+	s.call(false)
+	s.write(goalFile, strings.Replace(sampleGoal, "## Done when\n", "## Done when\n\n- It simply works.\n", 1))
+	out, r, _ := s.call(true)
+	if r.Stage != StageGoalDraft || !strings.Contains(out, "The reviewer's checks found this in goal.md") || !strings.Contains(out, "Cut 'simply'.") {
+		t.Fatalf("first draft: stage %q\n%s", r.Stage, out)
+	}
+	out, r, err := s.call(true) // the same draft again
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalReview {
+		t.Fatalf("second draft: stage %q err %v\n%s", r.Stage, err, out)
+	}
+	if goal := s.read(goalFile); !strings.Contains(goal, "Your checks still find: goal.md: goal.md:3:1: warning: Cut 'simply'.") {
+		t.Errorf("the banner does not show what is left:\n%s", goal)
+	}
+	if !slices.Contains(checked, goalFile) {
+		t.Errorf("checked %v", checked)
+	}
+	// A clean draft carries nothing.
+	clean := newSession(t, "retry the login once", Options{})
+	clean.check = s.check
+	clean.call(false)
+	clean.write(goalFile, sampleGoal)
+	if _, r, _ := clean.call(true); r.Stage != StageGoalReview || strings.Contains(clean.read(goalFile), "still find") || len(r.SentBack) != 0 {
+		t.Fatalf("clean: stage %q sent back %v", r.Stage, r.SentBack)
+	}
+}

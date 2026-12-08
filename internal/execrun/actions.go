@@ -48,6 +48,10 @@ type Deps struct {
 	// Next is true for `prereview exec next`: the calling agent says it has
 	// finished the task it was handed.
 	Next bool
+	// Check runs the reviewer's checks on a draft's text, as the kind of text
+	// name is (goal.md, plan.md, pr.md), and returns what they find. Nil checks
+	// nothing.
+	Check func(name, text string) []string
 	// Library is the folder learnings go to, and AutoAccept the reviewer's
 	// "Accept automatically" setting. An empty Library learns nothing.
 	Library    string
@@ -229,13 +233,17 @@ func (d Deps) goalDraft(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// Every goal has a way out, even when its draft named none.
 	g := ParseGoal(text + "\n").WithStop(DefaultTurns)
+	// Before the banner, which shows what the checks still find.
+	if found := d.checkDraft(r, goalFile, g.Text); found != nil {
+		return again(r, found...)
+	}
 	if !r.PlanFirst {
 		next := "plan the work"
 		if r.NoPlan {
 			next = "build"
 		}
 		g = ParseGoal(withBanner("Goal: what must be true when the work is done",
-			"You are reviewing the goal of run "+r.ID+". **Approve and end** accepts it, and the agent goes on to "+next+". Comment on a line to change it.", g.Text))
+			"You are reviewing the goal of run "+r.ID+". **Approve and end** accepts it, and the agent goes on to "+next+". Comment on a line to change it."+r.stillFound(), g.Text))
 	}
 	if err := library.WriteFileAtomic(d.path(r, goalFile), []byte(g.Text), 0o600); err != nil {
 		return "", err
@@ -312,7 +320,7 @@ func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal) error {
 // approvalBanner opens the page a plan and its goal are approved on.
 func approvalBanner(r *Run, text string) string {
 	return withBanner("Goal and plan",
-		"Run "+r.ID+". Two parts: the **goal** is what must be true at the end, and is locked. The **plan** below it is how the agent means to get there, and may change. Comment on a line to change either.", text)
+		"Run "+r.ID+". Two parts: the **goal** is what must be true at the end, and is locked. The **plan** below it is how the agent means to get there, and may change. Comment on a line to change either."+r.stillFound(), text)
 }
 
 // approvePlanAndGoal is the one review of a plan-first run: the goal, then the
@@ -430,13 +438,19 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 				return again(r, problem)
 			}
 		}
+		if found := d.checkDraft(r, planFile, text); found != nil {
+			return again(r, found...)
+		}
 		if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text+"\n"), 0o600); err != nil {
 			return "", err
 		}
 		return StageGoalDraft, nil
 	}
+	if found := d.checkDraft(r, planFile, text); found != nil {
+		return again(r, found...)
+	}
 	text = withBanner("Plan: how the agent will do the work",
-		"You are reviewing the plan of run "+r.ID+". **Approve and end** accepts it, and the agent starts building. Comment on a line to change it.", text)
+		"You are reviewing the plan of run "+r.ID+". **Approve and end** accepts it, and the agent starts building. Comment on a line to change it."+r.stillFound(), text)
 	if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text), 0o600); err != nil {
 		return "", err
 	}

@@ -191,6 +191,11 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 				next, err = again(r, r.Name+": "+problem)
 				return err
 			}
+			if found := d.checkDraft(r, d.prName(r), string(text)); found != nil {
+				stop = true
+				next, err = again(r, found...)
+				return err
+			}
 			commit, to, err := d.approvedCommit(ctx, r)
 			if commit == "" {
 				stop, next = true, to
@@ -218,7 +223,7 @@ func repoHeading(name string) string { return "# Repository: " + name + " (headi
 
 func multiBanner(r *Run, text string) string {
 	return withBanner("Last review: before anything is pushed",
-		"You are reviewing what run "+r.ID+" will push, repository by repository. **Approve and end** pushes all of it and opens a pull request in each, with the others' links added to its text. Nothing is pushed any other way.", text)
+		"You are reviewing what run "+r.ID+" will push, repository by repository. **Approve and end** pushes all of it and opens a pull request in each, with the others' links added to its text. Nothing is pushed any other way."+r.stillFound(), text)
 }
 
 // shipping is the repositories with a commit waiting to be pushed.

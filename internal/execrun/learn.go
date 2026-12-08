@@ -3,6 +3,7 @@ package execrun
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -133,4 +134,47 @@ func (d Deps) skillsFor(name string) string {
 		return ""
 	}
 	return strings.Join(skills.WriteWithFor(d.Library)[draftKinds[name]], ", ")
+}
+
+// checkDraft runs the reviewer's checks on a draft. The first time they find
+// something in it, it returns what they found, for the draft to go back with.
+// After that it returns nil and keeps the findings, which the review's banner
+// shows: a check must not hold the run in a loop.
+func (d Deps) checkDraft(r *Run, name, text string) []string {
+	if d.Check == nil {
+		return nil
+	}
+	kind := name
+	if strings.HasPrefix(name, "pr-") {
+		kind = prFile // one repository's pull request text
+	}
+	found := d.Check(kind, withoutBanner(text))
+	if len(found) == 0 {
+		delete(r.Findings, name)
+		return nil
+	}
+	if !slices.Contains(r.SentBack, name) {
+		r.SentBack = append(r.SentBack, name)
+		return append([]string{"The reviewer's checks found this in " + name + ". Fix it, then write the file again:"}, found...)
+	}
+	if r.Findings == nil {
+		r.Findings = map[string][]string{}
+	}
+	r.Findings[name] = found
+	return nil
+}
+
+// stillFound is what the reviewer's checks still find in the run's drafts, for
+// a review's banner: empty when they find nothing.
+func (r *Run) stillFound() string {
+	var lines []string
+	for _, name := range slices.Sorted(maps.Keys(r.Findings)) {
+		for _, f := range r.Findings[name] {
+			lines = append(lines, name+": "+strings.Join(strings.Fields(f), " "))
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return " Your checks still find: " + strings.Join(lines, "; ") + "."
 }
