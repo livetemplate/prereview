@@ -442,9 +442,14 @@ func goalQuestion(r *Run, g Goal) *review.QuestionSet {
 		return nil
 	}
 	// The id names this exact list and offer, so an answer belongs to what it
-	// was given for.
+	// was given for. With no stack offered it is the id it always was, so a
+	// saved run's open question keeps its answer.
+	key := strings.Join(checks, "\n")
+	if r.StackFound != "" {
+		key += "\n" + r.StackFound
+	}
 	return &review.QuestionSet{
-		ID: checksQuestion + hashBytes([]byte(strings.Join(checks, "\n")+"\n"+r.StackFound))[:8], File: goalFile, NoWork: true, Kind: review.QuestionKindLine, FromLine: g.DoneLine, ToLine: g.DoneLine, Side: "new",
+		ID: checksQuestion + hashBytes([]byte(key))[:8], File: goalFile, NoWork: true, Kind: review.QuestionKindLine, FromLine: g.DoneLine, ToLine: g.DoneLine, Side: "new",
 		Steps: steps,
 	}
 }

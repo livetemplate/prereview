@@ -7,9 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,12 +33,11 @@ const (
 	// output, and what the agent saves there.
 	evidenceDir  = "evidence"
 	stackRecords = "stack.jsonl"
-	// stackLimit is how long `exec stack` keeps a stack running by default.
-	stackLimit = 30 * time.Minute
 )
 
 // findStack is the command that starts a dev or test stack in the first of
-// dirs that has one: a `dev:` entry in .prereview.yml, a `dev` or
+// dirs that has one: the live site's one `external.run` command in
+// .prereview.yml, a `dev` or
 // `test-stack` make target, or a compose file. With several folders it starts
 // from the run's folder, as the goal's commands do.
 func findStack(dirs []string) string {
@@ -57,20 +55,23 @@ func findStack(dirs []string) string {
 }
 
 func stackIn(dir string) string {
+	// The live site a review attaches to (siteconfig.go) is the stack: one
+	// command that starts it. Several are left to the reviewer to combine.
 	if data, err := os.ReadFile(filepath.Join(dir, ".prereview.yml")); err == nil {
 		var cfg struct {
-			Dev string `yaml:"dev"`
+			External struct {
+				Run []string `yaml:"run"`
+			} `yaml:"external"`
 		}
-		if yaml.Unmarshal(data, &cfg) == nil && strings.TrimSpace(cfg.Dev) != "" {
-			return strings.TrimSpace(cfg.Dev)
+		if yaml.Unmarshal(data, &cfg) == nil && len(cfg.External.Run) == 1 && strings.TrimSpace(cfg.External.Run[0]) != "" {
+			return strings.TrimSpace(cfg.External.Run[0])
 		}
 	}
 	if data, err := os.ReadFile(filepath.Join(dir, "Makefile")); err == nil {
+		lines := strings.Split(string(data), "\n")
 		for _, target := range []string{"dev", "test-stack"} {
-			for _, line := range strings.Split(string(data), "\n") {
-				if strings.HasPrefix(line, target+":") {
-					return "make " + target
-				}
+			if slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, target+":") }) {
+				return "make " + target
 			}
 		}
 	}
@@ -152,17 +153,7 @@ func RunStack(ctx context.Context, s Store, id string, out io.Writer, limit time
 		ctx, cancel = context.WithTimeout(ctx, limit)
 		defer cancel()
 	}
-	shell, flag := "sh", "-c"
-	if runtime.GOOS == "windows" {
-		shell, flag = "cmd", "/C"
-	}
-	cmd := exec.CommandContext(ctx, shell, flag, r.Stack)
-	cmd.Dir = r.Dir()
-	if env := goEnv(cmd.Dir); env != nil {
-		cmd.Env = append(os.Environ(), env...)
-	}
-	killsTree(cmd)
-	cmd.WaitDelay = 10 * time.Second
+	cmd := shellCmd(ctx, r.Dir(), r.Stack)
 	w := io.MultiWriter(out, logFile)
 	cmd.Stdout, cmd.Stderr = w, w
 	fmt.Fprintf(out, "STACK  %s   log %s\n", r.Stack, logPath)
@@ -203,15 +194,20 @@ func stackRan(runDir string, t time.Time) bool {
 func lastChange(ctx context.Context, r *Run) time.Time {
 	var last time.Time
 	for _, dir := range worktrees(r) {
-		out, err := exec.CommandContext(ctx, "git", "-C", dir, "status", "--porcelain", "-z", "--untracked-files=all").Output()
+		out, err := gitRaw(ctx, dir, nil, "status", "--porcelain", "-z", "--untracked-files=all")
 		if err != nil {
 			continue
 		}
-		for _, entry := range strings.Split(string(out), "\x00") {
-			if len(entry) < 4 {
+		entries := strings.Split(string(out), "\x00")
+		for i := 0; i < len(entries); i++ {
+			e := entries[i]
+			if len(e) < 4 {
 				continue
 			}
-			if fi, err := os.Stat(filepath.Join(dir, entry[3:])); err == nil && fi.ModTime().After(last) {
+			if e[0] == 'R' || e[0] == 'C' {
+				i++ // a rename's next entry is the path it had
+			}
+			if fi, err := os.Stat(filepath.Join(dir, e[3:])); err == nil && fi.ModTime().After(last) {
 				last = fi.ModTime()
 			}
 		}
@@ -228,3 +224,6 @@ func (d Deps) stackProblem(ctx context.Context, r *Run) string {
 	return fmt.Sprintf("The reviewer chose to try the change in a dev or test stack, and it has not run since the last change to the code. Start it with `%s exec stack %s` as a background command, try the change in it, and save what you saw (screenshots, notes) to %s. Stop it when you are done.",
 		Command, r.ID, filepath.Join(d.Store.Dir(r.ID), evidenceDir))
 }
+
+// StackLimit is how long `exec stack` keeps a stack running by default.
+const StackLimit = 30 * time.Minute

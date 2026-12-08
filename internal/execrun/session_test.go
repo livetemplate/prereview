@@ -18,18 +18,18 @@ import (
 // fakeReviews stands in for the review server and its store. The test ends
 // the review, and answers its questions, by setting the fields.
 type fakeReviews struct {
-	opens    int
-	asked    []review.QuestionSet
-	state    ReviewState
-	approved map[string]string // what the review recorded at approval
-	picked   []string
-	typed    string
-	stackTyped string // a stack command the reviewer typed
-	bases    []string // the git base each review was opened with
-	outs     []string // where each review was told to keep its store
-	events   []ReviewEvents
-	watches  int
-	acks     []string // what exec told the reviewer on a question's card
+	opens      int
+	asked      []review.QuestionSet
+	state      ReviewState
+	approved   map[string]string // what the review recorded at approval
+	picked     []string
+	typed      string
+	stackTyped string   // a stack command the reviewer typed
+	bases      []string // the git base each review was opened with
+	outs       []string // where each review was told to keep its store
+	events     []ReviewEvents
+	watches    int
+	acks       []string // what exec told the reviewer on a question's card
 }
 
 func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {

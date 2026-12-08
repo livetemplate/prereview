@@ -31,7 +31,8 @@ func TestStack_Found(t *testing.T) {
 		{"make dev", map[string]string{"Makefile": "build:\n\tgo build\ndev:\n\tgo run .\n"}, "make dev"},
 		{"make test-stack", map[string]string{"Makefile": "test-stack:\n\tdocker compose up\n"}, "make test-stack"},
 		{"compose", map[string]string{"compose.yaml": "services: {}\n"}, "docker compose up"},
-		{".prereview.yml wins", map[string]string{".prereview.yml": "dev: ./run.sh --port 8080\n", "Makefile": "dev:\n"}, "./run.sh --port 8080"},
+		{"the live site wins", map[string]string{".prereview.yml": "external:\n  url: http://localhost:8080\n  run: [./run.sh --port 8080]\n", "Makefile": "dev:\n"}, "./run.sh --port 8080"},
+		{"several site commands are left to the reviewer", map[string]string{".prereview.yml": "external:\n  run: [a, b]\n"}, ""},
 		{"none", map[string]string{"Makefile": "test:\n\tgo test\n"}, ""},
 	} {
 		if got := findStack([]string{dir(c.files)}); got != c.want {

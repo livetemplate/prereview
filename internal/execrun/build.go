@@ -227,18 +227,7 @@ func runCheck(ctx context.Context, dir, command string, limit time.Duration) (st
 		ctx, cancel = context.WithTimeout(ctx, limit)
 	}
 	defer cancel()
-	shell, flag := "sh", "-c"
-	if runtime.GOOS == "windows" {
-		shell, flag = "cmd", "/C"
-	}
-	cmd := exec.CommandContext(ctx, shell, flag, command)
-	cmd.Dir = dir
-	if env := goEnv(dir); env != nil {
-		cmd.Env = append(os.Environ(), env...)
-	}
-	killsTree(cmd)
-	// A child that outlives the shell must not hold the wait open.
-	cmd.WaitDelay = 10 * time.Second
+	cmd := shellCmd(ctx, dir, command)
 	out := &tailWriter{max: checkOutputTail}
 	cmd.Stdout, cmd.Stderr = out, out
 	err := cmd.Run()
@@ -517,4 +506,22 @@ func anchorFile(ctx context.Context, r *Run) (string, error) {
 		return first, nil
 	}
 	return "", errors.New("the worktree has no file to review")
+}
+
+// shellCmd runs command in the platform's shell from dir, the way the goal's
+// checks and the stack run: with the run's Go setup, its whole process tree
+// stopped with it, and no wait held open by a child that outlives the shell.
+func shellCmd(ctx context.Context, dir, command string) *exec.Cmd {
+	shell, flag := "sh", "-c"
+	if runtime.GOOS == "windows" {
+		shell, flag = "cmd", "/C"
+	}
+	cmd := exec.CommandContext(ctx, shell, flag, command)
+	cmd.Dir = dir
+	if env := goEnv(dir); env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	killsTree(cmd)
+	cmd.WaitDelay = 10 * time.Second
+	return cmd
 }

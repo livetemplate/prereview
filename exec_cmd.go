@@ -431,7 +431,7 @@ func execGoal(store execrun.Store, args []string, stdout io.Writer) error {
 // passes, recording what it prints in the run's evidence folder.
 func execStack(store execrun.Store, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("exec stack", flag.ContinueOnError)
-	limit := fs.Duration("for", 30*time.Minute, "how long to keep the stack running")
+	limit := fs.Duration("for", execrun.StackLimit, "how long to keep the stack running")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), "Usage: prereview exec stack <run> [--for 30m]\n\n  Start the run's dev or test stack, the one the reviewer chose, and record\n  what it prints in the run's evidence folder. It runs until you stop it or\n  --for passes. Run it as a background command.\n\n")
 		fs.PrintDefaults()
