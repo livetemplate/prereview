@@ -233,3 +233,7 @@ func Theme(path string) (scheme, mode string) {
 	s := PrereviewState{SchemeName: p.SchemeName, ThemeMode: p.ThemeMode}
 	return s.DataScheme(), s.DataMode()
 }
+
+// AutoAccept reports whether learnings from a job are accepted without asking,
+// as the reviewer's "Accept automatically" setting at path says.
+func AutoAccept(path string) bool { return !loadUIPrefs(path).AutoAcceptOff }

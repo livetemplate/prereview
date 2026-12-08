@@ -152,6 +152,11 @@ type Run struct {
 	// PlanFirst runs draft the plan, then the goal, and approve both on one
 	// page. A run started before that order existed keeps the old one.
 	PlanFirst bool `json:"plan_first,omitempty"`
+	// Learns is set when a run is created on a version that learns at each
+	// approval. A run saved before has none, and is asked nothing new.
+	Learns bool `json:"learns,omitempty"`
+	// ToLearn is each approved review still to be learned from, oldest first.
+	ToLearn []ToLearn `json:"to_learn,omitempty"`
 	// ChangeFrom is the stage a goal change was asked for at.
 	ChangeFrom Stage  `json:"change_from,omitempty"`
 	Notify     string `json:"notify,omitempty"`
@@ -272,7 +277,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, Learns: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")
@@ -439,7 +444,7 @@ type Action func(ctx context.Context, r *Run) (Stage, error)
 // Machine drives a run through its stages.
 type Machine struct {
 	// Out receives what the machine itself says; nil says nothing.
-	Out io.Writer
+	Out     io.Writer
 	Store   Store
 	Actions map[Stage]Action
 	// OnStage is called once per stage, before its action. Optional.
@@ -549,4 +554,15 @@ func (m Machine) out() io.Writer {
 		return io.Discard
 	}
 	return m.Out
+}
+
+// ToLearn is an approved review whose comments are still to be learned from.
+type ToLearn struct {
+	Store string `json:"store"`
+	Stage Stage  `json:"stage"`         // the stage the review ended at
+	Job   string `json:"job,omitempty"` // the learning job, once claimed
+	Tries int    `json:"tries,omitempty"`
+	// Handed is set while its task is with a session agent, so the stage's
+	// own task is not taken as done when that agent runs `exec next`.
+	Handed bool `json:"handed,omitempty"`
 }

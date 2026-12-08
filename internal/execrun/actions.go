@@ -48,6 +48,10 @@ type Deps struct {
 	// Next is true for `prereview exec next`: the calling agent says it has
 	// finished the task it was handed.
 	Next bool
+	// Library is the folder learnings go to, and AutoAccept the reviewer's
+	// "Accept automatically" setting. An empty Library learns nothing.
+	Library    string
+	AutoAccept bool
 }
 
 // session reports whether the calling agent does the work.
@@ -103,6 +107,9 @@ func Actions(d Deps) map[Stage]Action {
 		StageFix:        d.fix,
 		StageMerge:      d.merge,
 		StagePaused:     d.paused,
+	}
+	for st, act := range acts {
+		acts[st] = d.learnFirst(act)
 	}
 	return acts
 }
@@ -586,6 +593,9 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 	}
 	if err == nil && out.State == ReviewOpen {
 		err = &StopError{Reason: "The review is still open. Keep working it until its end event, then run `" + Command + " exec next " + r.ID + "`."}
+	}
+	if err == nil && out.State == ReviewApproved {
+		r.learnFrom(r.ReviewStore)
 	}
 	return out, err
 }

@@ -1,0 +1,121 @@
+package execrun
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/livetemplate/prereview/internal/library"
+)
+
+// After each approval the next task is learning from that review, and once it
+// is done the run goes on with the stage's own task, not taking it as done.
+func TestLearn_EveryApprovalQueuesAndHandsOut(t *testing.T) {
+	s := toGoalReview(t, Options{})
+	s.lib = t.TempDir()
+	s.approve()
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePlanDraft || len(r.ToLearn) != 1 || r.ToLearn[0].Job == "" || !r.ToLearn[0].Handed {
+		t.Fatalf("after the approval: stage %q to-learn %+v err %v\n%s", r.Stage, r.ToLearn, err, out)
+	}
+	if !strings.Contains(out, "DO     learn from the review you approved") || !strings.Contains(out, "prereview learn propose --job "+r.ToLearn[0].Job) || strings.Contains(out, "DO     plan-draft") {
+		t.Errorf("the learning task is not what was handed out:\n%s", out)
+	}
+	if j, ok := library.JobByID(s.lib, r.ToLearn[0].Job); !ok || j.Op != library.JobClaimed || !slices.Contains(j.Stores, r.ToLearn[0].Store) {
+		t.Errorf("job = %+v %v", j, ok)
+	}
+
+	// The agent does the job and says so: the plan draft is handed out, as a
+	// task of its own.
+	if err := library.FinishJob(s.lib, r.ToLearn[0].Job); err != nil {
+		t.Fatal(err)
+	}
+	out, r, err = s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePlanDraft || len(r.ToLearn) != 0 || !strings.Contains(out, "DO     plan-draft") || strings.Contains(out, "There is no plan at") {
+		t.Fatalf("after learning: stage %q to-learn %+v err %v\n%s", r.Stage, r.ToLearn, err, out)
+	}
+	if !slices.ContainsFunc(s.store.Timeline(s.id), func(e Entry) bool { return e.Note == "Learned from your review at goal-review." }) {
+		t.Errorf("the timeline does not say it learned: %+v", s.store.Timeline(s.id))
+	}
+}
+
+// A learning task that does not finish is handed out once more, then noted,
+// and the run goes on: learning never stops a run.
+func TestLearn_UnfinishedGoesOn(t *testing.T) {
+	s := toGoalReview(t, Options{})
+	s.lib = t.TempDir()
+	s.approve()
+	s.call(true)
+	out, r, _ := s.call(true) // said done, but the job is not
+	if r.ToLearn[0].Tries != 2 || !strings.Contains(out, "DO     learn from the review you approved") {
+		t.Fatalf("second try: %+v\n%s", r.ToLearn, out)
+	}
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || len(r.ToLearn) != 0 || !strings.Contains(out, "DO     plan-draft") {
+		t.Fatalf("after two tries: to-learn %+v err %v\n%s", r.ToLearn, err, out)
+	}
+	if !slices.ContainsFunc(s.store.Timeline(s.id), func(e Entry) bool { return strings.Contains(e.Note, "did not finish; the run went on") }) {
+		t.Errorf("the timeline does not say: %+v", s.store.Timeline(s.id))
+	}
+}
+
+// A job the review server already queued is the one taken; a job another
+// learner holds is left to it.
+func TestLearn_TakesTheReviewsOwnJob(t *testing.T) {
+	s := toGoalReview(t, Options{})
+	s.lib = t.TempDir()
+	r, _ := s.store.Load(s.id)
+	queued, _, err := library.QueueJob(s.lib, library.Job{Stores: []string{r.ReviewStore}}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.approve()
+	if _, r, _ = s.call(true); len(r.ToLearn) != 1 || r.ToLearn[0].Job != queued.ID || len(library.OpenJobs(s.lib)) != 1 {
+		t.Fatalf("to-learn %+v, open jobs %d, want the queued %s", r.ToLearn, len(library.OpenJobs(s.lib)), queued.ID)
+	}
+
+	other := toGoalReview(t, Options{})
+	other.lib = t.TempDir()
+	r, _ = other.store.Load(other.id)
+	held, _, _ := library.QueueJob(other.lib, library.Job{Stores: []string{r.ReviewStore}}, false)
+	if _, ok, err := library.ClaimJobByID(other.lib, held.ID); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	other.approve()
+	if out, r, _ := other.call(true); len(r.ToLearn) != 0 || !strings.Contains(out, "DO     plan-draft") {
+		t.Fatalf("a held job: to-learn %+v\n%s", r.ToLearn, out)
+	}
+}
+
+// A run saved before this version learns nothing.
+func TestLearn_SavedRunIsAskedNothingNew(t *testing.T) {
+	s := toGoalReview(t, Options{})
+	s.lib = t.TempDir()
+	r, _ := s.store.Load(s.id)
+	r.Learns = false
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	s.approve()
+	if out, r, _ := s.call(true); len(r.ToLearn) != 0 || !strings.Contains(out, "DO     plan-draft") || len(library.OpenJobs(s.lib)) != 0 {
+		t.Fatalf("to-learn %+v\n%s", r.ToLearn, out)
+	}
+}
+
+// Headless, the learning task can read and run the learn commands, nothing
+// else; it never gets the work's permission mode.
+func TestLearn_HeadlessIsReadOnly(t *testing.T) {
+	args := strings.Join(Claude{}.Args(Task{Kind: TaskLearn, Library: "/lib", Store: "/store", Text: "x"}, "task.md"), " ")
+	for _, want := range []string{"--permission-mode dontAsk", "--tools Bash,Read,Grep,Glob", "--add-dir /lib", "--add-dir /store",
+		"Bash(prereview learn propose:*)", "Bash(prereview learn finish:*)"} {
+		if !strings.Contains(args, want) {
+			t.Errorf("no %q in %s", want, args)
+		}
+	}
+	for _, bad := range []string{"auto", "Edit", "Write", "bypassPermissions", "Bash(prereview:*)"} {
+		if strings.Contains(args, bad) {
+			t.Errorf("%q in %s", bad, args)
+		}
+	}
+}

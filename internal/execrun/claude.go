@@ -111,6 +111,12 @@ func (c Claude) Args(t Task, taskFile string) []string {
 	case TaskGoal:
 		// The approved goal is the condition; how to work is in the system prompt.
 		text = "/goal " + strings.TrimSpace(t.Goal)
+	case TaskLearn:
+		// Reading, and the learn commands: enforced here, not asked for.
+		args := []string{"-p", text, "--permission-mode", "dontAsk", "--output-format", "json",
+			"--max-budget-usd", strconv.FormatFloat(c.budget(), 'f', 2, 64),
+			"--tools", "Bash,Read,Grep,Glob", "--add-dir", t.Library, "--add-dir", t.Store, "--allowedTools"}
+		return append(args, learnTools...)
 	}
 	args := []string{"-p", text, "--permission-mode", mode, "--output-format", "json",
 		"--max-budget-usd", strconv.FormatFloat(c.budget(), 'f', 2, 64), "--add-dir", t.RunDir}
@@ -228,3 +234,10 @@ func OneLine(s string, max int) string {
 	}
 	return s
 }
+
+// learnTools are all a headless learning task may use: reading, and the
+// `prereview learn` commands its job text names. A chained command is denied
+// whole, so `learn finish x; rm y` runs nothing.
+var learnTools = []string{"Read", "Grep", "Glob",
+	"Bash(prereview learn propose:*)", "Bash(prereview learn ask:*)",
+	"Bash(prereview learn list:*)", "Bash(prereview learn finish:*)"}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/prereview/internal/review"
 )
 
 const execUsage = `Usage:
@@ -269,6 +270,7 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	}
 	deps := execrun.Deps{Store: store, Out: stdout, Forge: execrun.GH{}, Reviews: execrun.BinReviews{Bin: bin}, Next: mode.next}
 	deps.StopReview = stopReviewServer
+	deps.Library, deps.AutoAccept = library.Dir(), review.AutoAccept(uiPrefsPath())
 	if d, err := time.ParseDuration(os.Getenv("PREREVIEW_EXEC_POLL")); err == nil && d > 0 {
 		deps.Poll = d
 	}

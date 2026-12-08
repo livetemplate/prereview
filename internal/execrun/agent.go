@@ -45,6 +45,8 @@ type Task struct {
 	// Until names a question on the review whose answer ends the task, with
 	// the review still open. Empty waits for the review's end.
 	Until string
+	// TaskLearn: the library folder the learnings go to.
+	Library string
 }
 
 // TaskKind is what a task lets the agent do.
@@ -57,6 +59,9 @@ const (
 	TaskReview                 // wait for the review at Store to end, working its comments
 	// TaskWait is nothing to do but wait: only a session agent is given it.
 	TaskWait
+	// TaskLearn reads a review's store and proposes learnings. Headless, it can
+	// read and run the `prereview learn` commands, nothing else.
+	TaskLearn
 )
 
 // Command is how to call this prereview, in what an agent or the reviewer is
@@ -103,7 +108,11 @@ const outsideRun = "If that command, or any other exec command, fails or is not 
 	"prereview checks the work only when you call it."
 
 func (s Session) Do(_ context.Context, t Task) error {
-	fmt.Fprintf(s.Out, "DO     %s\n", t.Stage)
+	what := string(t.Stage)
+	if t.Kind == TaskLearn {
+		what = "learn from the review you approved"
+	}
+	fmt.Fprintf(s.Out, "DO     %s\n", what)
 	body := taskText(t) + "\n\nThen run:  " + Command + " exec next " + t.Run
 	if t.Stage == StageBuild || t.Stage == StageCodeReview || t.Stage == StageFix {
 		// That call runs the goal's checks, which can take longer than an

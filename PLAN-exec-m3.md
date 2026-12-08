@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 3
 
-State: `Done: nothing. Next: the reviewer rules on this plan and its questions.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: the plan, approved 2026-12-08. Next: Phase 1, building locally; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 What the reviewer learned auditing milestone 2 on a real run (client issue 177, 2026-12-07 and 08). Six changes, in the order they would be built:
 
@@ -25,6 +25,11 @@ The last review after this milestone, at phone width ([HTML mockup](mockups/run-
 - The job is worked as a task of its own, like every other agent step. In a session the agent gets it as the next `DO`; headless, `exec` starts `claude -p` for it. It reads, and its only output is `prereview learn propose` and `learn finish`. Headless, `exec` enforces that: `claude -p` gets only the reading tools and those two commands (`--allowedTools`). In a session it is an instruction, as every task is; the code review still shows any file it changed.  
   alternative: `exec` reads the comments and writes learnings itself.  
   because: prereview calls no model; turning comments into lessons needs one.
+- `exec` takes the job for that review only, by its id: the job the review server already queued if there is one, otherwise a new one. If another learner already holds it, that learner finishes it and the run goes on.
+- A learning task that does not finish is tried once more, then noted on the timeline, and the run goes on. Learning never pauses a run.  
+  alternative: pause the run until the job is done.  
+  because: decided by the reviewer. A fault in prereview must not stop the work.
+- Only a run started on this version learns at approvals. A saved run carries no flag, and gets nothing new.
 - Four new kinds of text get their own learned skill, beside replies, suggestions, quiz questions and walkthroughs (`library.AgentTexts`): **goals**, **plans**, **questions** the agent asks, and **pull request texts**. The draft tasks name the matching skill, as reviews already do with `write_with`.  
   alternative: one "exec" skill.  
   because: a lesson about plan shape should not reach a pull request text.
@@ -152,6 +157,8 @@ flowchart LR
 ### Phase 1 — learn at every approval
 
 - **Audit:** C3, C4.
+  - C3 holds: `exec` can claim a job and get its text with the library calls `learn wait` uses (`ClaimJob`, `ExtractionPrompt`). `ClaimJob` takes any job, so a claim by id is added.
+  - C4 holds, tried with `claude -p` on Haiku: `--tools "Bash,Read,Grep,Glob" --permission-mode dontAsk --allowedTools` with `Bash(prereview learn propose:*)` and the other `learn` commands. `touch` was denied, the Write tool was absent, `learn finish; touch made.txt` was denied whole and made no file, and a Read under the library folder worked with `--add-dir`.
 - **Implementation:** the learning task after each approval, headless and in a session; the four kinds; the drafts load them.
 - **Acceptance:**
   - [ ] `/simplify`

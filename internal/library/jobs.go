@@ -220,3 +220,32 @@ func LearnerAlive(dir string) bool {
 	fi, err := os.Stat(filepath.Join(dir, LearnerFile))
 	return err == nil && time.Since(fi.ModTime()) < LearnerStale
 }
+
+// OpenJobFor is the oldest open job that reads store, if there is one.
+func OpenJobFor(dir, store string) (Job, bool) {
+	for _, j := range OpenJobs(dir) {
+		if slices.Contains(j.Stores, store) {
+			return j, true
+		}
+	}
+	return Job{}, false
+}
+
+// ClaimJobByID claims the job id when a learner may take it now. ok is false
+// when it is done, or another learner holds a claim that has not run out.
+func ClaimJobByID(dir, id string) (Job, bool, error) {
+	unlock, err := lockLibrary(dir)
+	if err != nil {
+		return Job{}, false, err
+	}
+	defer unlock()
+	j, found := JobByID(dir, id)
+	if !found {
+		return Job{}, false, fmt.Errorf("learning job %s: not found", id)
+	}
+	if !j.claimable(time.Now()) {
+		return j, false, nil
+	}
+	j.Op, j.At, j.Machine = JobClaimed, Now(), Machine()
+	return j, true, Append(filepath.Join(dir, LearnJobsFile), j)
+}
