@@ -201,7 +201,7 @@ flowchart LR
   - C1 holds: a single-file review serves allow-listed files (images among them) from the folder it reviews, and the last review's page is in the run's folder, beside `evidence/`.
   - The evidence is below the pull request text, at the top of the part prereview writes, not above the text as the mockup shows. That part is compared with a fresh copy at approval, so evidence that changes during the review sends the page round again. Above the text it would sit in the banner, where a change stops the run.
   - Goldmark's safe mode drops `<details>`, so a log is not folded: the page shows its last 30 lines, and the whole log stays in the folder.
-  - The security review found that `exec`'s own records sat in the folder the agent is told to write to, so a "failed" could be rewritten as "passed", and a record's log name could point the page at any file. The check results are now in the run's state, the stack's runs and logs in a `records/` folder, log names are checked, and times are parsed (`TestEvidence_CannotBeForged`).
+  - The security review found that `exec`'s own records sat in the folder the agent is told to write to. A "failed" could be rewritten as "passed", and a record's log name could point the page at any file. The check results are now in the run's state, the stack's runs and logs in a `records/` folder, log names are checked, and times are parsed (`TestEvidence_CannotBeForged`).
 
 ### Phase 4 — the quiz
 
