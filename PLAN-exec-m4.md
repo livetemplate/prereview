@@ -6,7 +6,7 @@ What is left after milestone 3, from the plans' known gaps and the real run on c
 
 1. **A release step.** lvt#378 waited for a client release that had to be made by hand.
 2. **The decisions brief** (open since milestone 1, Q8). `exec` does not report what it can find by itself, such as a skipped test or a new lint suppression. Headless, nobody asks you about the agent's own decisions.
-3. **One review of several repositories.** A multi-repository run shows one code review per repository.
+3. **One review of several repositories.** A multi-repository run now shows one code review per repository.
 4. **Three small fixes:** the stack gate that can loop, the cleanup message, and Q5.
 
 Two gaps are decided against below: sealing `exec`'s records, and a check for promises outside a plan's Guards table.
@@ -87,9 +87,31 @@ flowchart LR
 
 ### One review of several repositories
 
-- The open question below picks between two ways. A prereview review knows one git repository today.
-  - **A review over the run folder**: prereview learns to show several repositories in one review, each file under its repository's name. This is a change to prereview's core.
-  - **A built review repository**: `exec` makes a scratch git repository that holds each repository's base and work, side by side. Comments map back to the real worktree by path, and the scratch copy is refreshed after each change.
+- A multi-repository run has one code review, of a **review repository** `exec` builds in the run folder: a scratch git repository holding each repository's base commit and its work, side by side under the repository's name (`client/`, `lvt/`). The review diffs it against that base.  
+  alternative: teach prereview several repositories in one review.  
+  because: decided by the reviewer. No change to prereview's core.
+- The copy is kept in step by the run page server, which runs for the whole run: it copies a changed file from a worktree into the review repository within a second. The agent edits the real worktrees, as now, and the comments' paths name them (`client/x.go` is `<run folder>/client/x.go`).  
+  alternative: the agent runs a sync command after each edit.  
+  because: that would rest on the agent remembering; the server does it.
+- What is copied is what git would commit: tracked and new files, nothing git ignores.
+- The approval is checked per repository: each worktree's tree must match its part of the review repository as approved. The commit question has one step per repository.
+
+```mermaid
+flowchart LR
+  W1[client worktree] --> S[Run page server copies changes]
+  W2[lvt worktree] --> S
+  S --> R[Review repository: client/ and lvt/]
+  R --> V{One code review}
+  V -->|comments name the real paths| A[Agent edits the worktrees]
+  A --> W1
+  A --> W2
+  classDef agent fill:#268bd2,stroke:#268bd2,color:#fff
+  classDef reviewer fill:#cb4b16,stroke:#cb4b16,color:#fff
+  classDef tool fill:#586e75,stroke:#586e75,color:#fff
+  class A agent
+  class V reviewer
+  class W1,W2,S,R tool
+```
 
 ### Decided against
 
@@ -106,6 +128,8 @@ flowchart LR
 | A release never runs in your checkout | `exec`: the release worktree is made from the merged commit |
 | The code review is not approved with a high card unanswered | new `TestBrief_UnansweredHoldsApproval` |
 | The stack gate does not loop on a rewritten file | new `TestStack_TreeNotTimes` |
+| The combined review shows the work as it is | the run page server's copy, new `TestReviewRepo_FollowsTheWorktrees` |
+| A combined approval covers each repository's work | `exec`: each worktree's tree against its approved part, new `TestReviewRepo_ApprovalPerRepository` |
 
 ## Files
 
@@ -118,6 +142,9 @@ flowchart LR
 | `internal/execrun/release.go` (new?) | The release question, its worktree, the published check, the reruns |
 | `internal/execrun/prstyle.go` | The release command kept beside the pull request style |
 | `internal/execrun/forge.go` | Rerun a pull request's failed checks |
+| `internal/execrun/reviewrepo.go` (new?) | Build the review repository; check an approval per repository |
+| `internal/runpage/runpage.go`, `exec_serve.go` | Keep the review repository in step with the worktrees |
+| `internal/execrun/multi.go` | One code review instead of one per repository |
 | `docs/cli.md` | Each of these |
 
 ## Contract: the brief's rules
@@ -139,6 +166,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - D1: a line-anchored question can sit on a diff line of a review of a git worktree, on either side (Phase 2).
 - D2: client's `release.sh` runs in a worktree that is not the main checkout (Phase 3).
 - D3: `gh run rerun --failed` reruns the checks of a pull request's latest run (Phase 3).
+- D4: a review's refresh notice fires when a file in its repository changes by copy, as when an agent edits it (Phase 4).
 
 ## Phases
 
@@ -177,11 +205,12 @@ Each rule finds lines in the diff. A rule names the files it reads.
 
 ### Phase 4 — one review of several repositories
 
-- **Audit:** the way the open question picks.
-- **Implementation:** that way, behind the multi-repository code review.
+- **Audit:** D4; how `workTree` and the approval check take a path prefix.
+- **Implementation:** the review repository, the copy in the run page server, one code review, the per-repository approval and commit question.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] A browser test: one review shows both repositories' changes, and a comment on each reaches the right worktree
+  - [ ] `TestReviewRepo_FollowsTheWorktrees`; `TestReviewRepo_ApprovalPerRepository`; `TestReviewRepo_IgnoredFilesLeftOut`
+  - [ ] A browser test: one review shows both repositories' changes, a comment on each reaches the right worktree, and an edit shows after a refresh
 - **Learn:**
 
 ## Constraints
@@ -194,11 +223,11 @@ Each rule finds lines in the diff. A rule names the files it reads.
 
 | # | Question | Severity |
 |---|---|---|
-| M4-1 | One review of several repositories: a change to prereview's core, or a built review repository | High |
+| M4-1 | One review of several repositories: a built review repository (decided) | High |
 | M4-2 | Does an unanswered card hold the code review's approval: high cards hold, low ones can be skipped (decided) | Medium |
 | M4-3 | Is 12 cards the right limit: 6 (decided) | Low |
 
 ## Risks
 
 - **A release cannot be undone.** It is asked on the merge review with the exact command, runs once, and a failure stops the run with its output.
-- **Phase 4 may be larger than one phase.** If the open question picks the core change, it becomes milestone 5, and this plan ends at Phase 3.
+- **Phase 4 is the largest.** If its audit finds the copy cannot keep up, or the refresh does not fire, it moves to a milestone of its own and this plan ends at Phase 3.
