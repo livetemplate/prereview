@@ -59,7 +59,7 @@ func TestGuide_AskedOncePerRepository(t *testing.T) {
 	if q == nil {
 		t.Fatalf("no pull request style question in %+v", s.reviews.asked)
 	}
-	s.reviews.steps = map[string][]string{"repo-0": {styleTemplate + ".github/pull_request_template.md"}}
+	s.reviews.steps = map[string][]string{styleStep(repoKey(context.Background(), r.Repo)): {styleTemplate + ".github/pull_request_template.md"}}
 	s.approvePage(approvalFile)
 	if _, r, _ = s.call(true); r.Stage != StageBuild {
 		t.Fatalf("stage %q", r.Stage)
@@ -77,7 +77,7 @@ func TestGuide_AskedOncePerRepository(t *testing.T) {
 // is read from the checkout, not the worktree the agent can change.
 func TestGuide_TemplateHeadingsKept(t *testing.T) {
 	s, r := toStyledApproval(t)
-	s.reviews.steps = map[string][]string{"repo-0": {styleTemplate + ".github/pull_request_template.md"}}
+	s.reviews.steps = map[string][]string{styleStep(repoKey(context.Background(), r.Repo)): {styleTemplate + ".github/pull_request_template.md"}}
 	s.approvePage(approvalFile)
 	_, r, _ = s.call(true)
 	d := Deps{Store: s.store, Library: s.lib}
@@ -103,7 +103,6 @@ func TestGuide_TemplateHeadingsKept(t *testing.T) {
 // A guide command's output is added below the agent's text, once.
 func TestGuide_Command(t *testing.T) {
 	s, r := toStyledApproval(t)
-	s.reviews.steps = map[string][]string{"repo-0": {}}
 	s.reviews.typed = ""
 	d := Deps{Store: s.store, Library: s.lib, Reviews: s.reviews}
 	ctx := context.Background()
@@ -126,7 +125,7 @@ func TestGuide_AskedBesideTheGoalQuestion(t *testing.T) {
 	b := BinReviews{}
 	checks := *goalQuestion(&Run{M3: true}, ParseGoal(sampleGoal))
 	style := review.QuestionSet{ID: prQuestion + "x", File: approvalFile, NoWork: true, Kind: review.QuestionKindFile,
-		Steps: []review.QuestionStep{{ID: "repo-0", Header: "app", Prompt: "How?", Options: []review.QuestionOption{{Label: styleGuide}, {Label: styleCommand}}}}}
+		Steps: []review.QuestionStep{{ID: styleStep("app"), Header: "app", Prompt: "How?", Options: []review.QuestionOption{{Label: styleGuide}, {Label: styleCommand}}}}}
 	for _, q := range []review.QuestionSet{checks, style} {
 		if err := b.Ask(store, q); err != nil {
 			t.Fatal(err)
@@ -144,5 +143,23 @@ func TestGuide_AskedBesideTheGoalQuestion(t *testing.T) {
 	status, _ := os.ReadFile(filepath.Join(store, review.QuestionStatusFileName))
 	if !strings.Contains(string(status), checks.ID) || strings.Contains(string(status), style.ID) {
 		t.Errorf("closed: %s", status)
+	}
+}
+
+// An answer belongs to the repository it was asked about: a repository added
+// to the list during the review is not given another's answer.
+func TestGuide_AnswerBoundToItsRepository(t *testing.T) {
+	s, r := toStyledApproval(t)
+	ctx := context.Background()
+	d := Deps{Library: s.lib, Reviews: s.reviews}
+	q := d.prStyleQuestion(ctx, r, samplePlan)
+	other := t.TempDir()
+	execruntest.Git(t, other, "init", "-q")
+	s.reviews.steps = map[string][]string{styleStep(repoKey(ctx, other)): {styleGuide}}
+	if err := d.keepPRStyles(ctx, r, samplePlan, "", q); err != nil {
+		t.Fatal(err)
+	}
+	if kept := loadRepoSettings(s.lib); len(kept) != 0 {
+		t.Errorf("an answer for a repository not asked about was kept: %v", kept)
 	}
 }

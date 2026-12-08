@@ -3,7 +3,6 @@ package execrun
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -97,6 +96,11 @@ func findTemplate(ctx context.Context, dir string) string {
 	return ""
 }
 
+// styleStep is the question step for the repository known by key: the
+// answer is bound to the repository, never to its place in a list that could
+// change between the question and the approval.
+func styleStep(key string) string { return "repo-" + hashBytes([]byte(key))[:12] }
+
 // prStyleQuestion asks, for each repository with no choice kept yet, how its
 // pull requests are written. Nil when every one has a choice.
 func (d Deps) prStyleQuestion(ctx context.Context, r *Run, plan string) *review.QuestionSet {
@@ -106,8 +110,9 @@ func (d Deps) prStyleQuestion(ctx context.Context, r *Run, plan string) *review.
 	kept := loadRepoSettings(d.Library)
 	var steps []review.QuestionStep
 	var ids []string
-	for i, ref := range planRepos(r, plan) {
-		if kept[repoKey(ctx, ref.Dir)].PR != "" {
+	for _, ref := range planRepos(r, plan) {
+		key := repoKey(ctx, ref.Dir)
+		if kept[key].PR != "" {
 			continue
 		}
 		opts := []review.QuestionOption{{Label: styleGuide, Detail: "For the people who review it: what changed and why, the order to read it in, what to check by hand."}}
@@ -116,7 +121,7 @@ func (d Deps) prStyleQuestion(ctx context.Context, r *Run, plan string) *review.
 		}
 		opts = append(opts, review.QuestionOption{Label: styleCommand, Detail: "Pick Something else below and type it. prereview runs it after the commit and adds what it prints."})
 		rec := 0
-		steps = append(steps, review.QuestionStep{ID: fmt.Sprintf("repo-%d", i), Header: ref.Name,
+		steps = append(steps, review.QuestionStep{ID: styleStep(key), Header: ref.Name,
 			Prompt: "How are pull requests written in " + ref.Name + "? Asked once; the answer is kept for later runs.", Options: opts, Recommended: &rec})
 		ids = append(ids, ref.Name)
 	}
@@ -134,10 +139,17 @@ func (d Deps) keepPRStyles(ctx context.Context, r *Run, plan, store string, q *r
 		return nil
 	}
 	kept := loadRepoSettings(d.Library)
-	refs := planRepos(r, plan)
+	asked := map[string]bool{}
+	for _, st := range q.Steps {
+		asked[st.ID] = true
+	}
 	changed := false
-	for i, ref := range refs {
-		picked, typed, err := d.Reviews.StepAnswer(store, q.ID, fmt.Sprintf("repo-%d", i))
+	for _, ref := range planRepos(r, plan) {
+		key := repoKey(ctx, ref.Dir)
+		if !asked[styleStep(key)] {
+			continue // not on the page the reviewer answered
+		}
+		picked, typed, err := d.Reviews.StepAnswer(store, q.ID, styleStep(key))
 		if err != nil {
 			return err
 		}
@@ -151,7 +163,7 @@ func (d Deps) keepPRStyles(ctx context.Context, r *Run, plan, store string, q *r
 			style = "template:" + strings.TrimPrefix(picked[0], styleTemplate)
 		}
 		if style != "" {
-			kept[repoKey(ctx, ref.Dir)] = RepoSettings{PR: style}
+			kept[key] = RepoSettings{PR: style}
 			changed = true
 		}
 	}
