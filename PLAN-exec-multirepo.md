@@ -148,7 +148,7 @@ flowchart TD
   - The first real run (client issue 177) found that the goal task never said where commands run, so the goal gave `npm test` with no `cd`. The task now says it.
   - The same run: on a phone nothing said when to approve, an answered question looked ignored, and goal and plan read as one. The run header now has the approve button and says what is still waiting, the card says when the answer is used, and each part has a heading.
   - The same run stopped on a prereview fault. `lvt` tracks `Dockerfile.test` while its `.gitignore` matches `*.test`, and the work's tree was built from an empty index, which `git add` leaves such files out of. It now starts from the commit (`TestWorkTree_TrackedIgnoredFileIsKept`). An approval that does not cover the work as it is now no longer stops the run: the review opens again (`TestReview_StaleApprovalOpensAgain`).
-  - The same run paused at lvt#378 as the known gap says: lvt's CI loads the published client, so its new test failed until the client was released (v0.30.0, by hand) and the check was rerun. A release step would remove that hand step; it needs a plan of its own.
+  - The same run paused at lvt#378, as the known gap says. lvt's CI loads the published client, so its new test failed until the client was released (v0.30.0, by hand) and the check was rerun. A release step would remove that hand step; it needs a plan of its own.
   - Cleanup kept the client worktree because it held `node_modules/` and `dist/`, which git ignores, from the agent's build. "Delete nothing that is not in a commit" counts ignored files too. That is safe, since ignored files can be a `.env`, but the message should say they are ignored build output, so the reviewer knows what to remove.
 
 
