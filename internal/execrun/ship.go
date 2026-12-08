@@ -371,7 +371,7 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 	if problem := hiddenText(text); problem != "" {
 		return again(r, problem)
 	}
-	if found := d.checkDraft(r, prFile, text); found != nil {
+	if found := d.checkDraft(r, prFile, prFile, text); found != nil {
 		return again(r, found...)
 	}
 	commit, next, err := d.approvedCommit(ctx, r)

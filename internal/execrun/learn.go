@@ -39,15 +39,15 @@ func (d Deps) learnFirst(act Action) Action {
 // else. Learning never stops the run: a task that does not finish is handed
 // out once more, then noted on the timeline and left.
 func (d Deps) learn(ctx context.Context, r *Run) error {
+	if d.Library == "" {
+		r.ToLearn = nil
+		return nil
+	}
 	for len(r.ToLearn) > 0 {
 		l := &r.ToLearn[0]
 		if l.Handed {
 			// `exec next` after the learning task: that hand-off is settled.
 			l.Handed, r.Handed = false, false
-		}
-		if d.Library == "" {
-			r.ToLearn = nil
-			return nil
 		}
 		if l.Job == "" {
 			id, ok, err := d.claimLearning(l.Store)
@@ -63,12 +63,12 @@ func (d Deps) learn(ctx context.Context, r *Run) error {
 			l.Job = id
 		}
 		if j, ok := library.JobByID(d.Library, l.Job); !ok || j.Op != library.JobDone {
-			if l.Tries >= learnTries {
+			if !ok || l.Tries >= learnTries {
 				d.learnSkipped(r, "Learning from the review at "+string(l.Stage)+" did not finish; the run went on.")
 				continue
 			}
 			l.Tries++
-			if err := d.learnTask(ctx, r, *l); err != nil {
+			if err := d.learnTask(ctx, r, *l, j); err != nil {
 				if errors.Is(err, ErrHandedOff) {
 					l.Handed = true
 				}
@@ -101,11 +101,7 @@ func (d Deps) claimLearning(store string) (string, bool, error) {
 
 // learnTask hands out or runs the task for l. A task the agent failed is not
 // an error: the job is looked at again, and tried once more.
-func (d Deps) learnTask(ctx context.Context, r *Run, l ToLearn) error {
-	j, ok := library.JobByID(d.Library, l.Job)
-	if !ok {
-		return nil
-	}
+func (d Deps) learnTask(ctx context.Context, r *Run, l ToLearn, j library.Job) error {
 	// The stage's own notes are for the stage's task, not this one.
 	notes := r.Notes
 	r.Notes = nil
@@ -136,31 +132,32 @@ func (d Deps) skillsFor(name string) string {
 	return strings.Join(skills.WriteWithFor(d.Library)[draftKinds[name]], ", ")
 }
 
-// checkDraft runs the reviewer's checks on a draft. The first time they find
-// something in it, it returns what they found, for the draft to go back with.
-// After that it returns nil and keeps the findings, which the review's banner
-// shows: a check must not hold the run in a loop.
-func (d Deps) checkDraft(r *Run, name, text string) []string {
+// checkDraft runs the reviewer's checks on a draft, as its kind of text
+// (goal.md, plan.md, pr.md); name is the draft's own file.
+func (d Deps) checkDraft(r *Run, name, kind, text string) []string {
 	if d.Check == nil {
 		return nil
 	}
-	kind := name
-	if strings.HasPrefix(name, "pr-") {
-		kind = prFile // one repository's pull request text
-	}
-	found := d.Check(kind, withoutBanner(text))
+	return r.sendBackOnce(name, d.Check(kind, withoutBanner(text)))
+}
+
+// sendBackOnce is the rule for what a check finds in a draft: the first time,
+// the draft goes back with it; after that the run goes on and the findings
+// are kept under key, for the review's banner to show. A check must not hold
+// a run in a loop.
+func (r *Run) sendBackOnce(key string, found []string) []string {
 	if len(found) == 0 {
-		delete(r.Findings, name)
+		delete(r.Findings, key)
 		return nil
 	}
-	if !slices.Contains(r.SentBack, name) {
-		r.SentBack = append(r.SentBack, name)
-		return append([]string{"The reviewer's checks found this in " + name + ". Fix it, then write the file again:"}, found...)
+	if !slices.Contains(r.SentBack, key) {
+		r.SentBack = append(r.SentBack, key)
+		return append([]string{"prereview found this in " + key + ". Fix it, then write the file again:"}, found...)
 	}
 	if r.Findings == nil {
 		r.Findings = map[string][]string{}
 	}
-	r.Findings[name] = found
+	r.Findings[key] = found
 	return nil
 }
 

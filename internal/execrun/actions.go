@@ -234,7 +234,7 @@ func (d Deps) goalDraft(ctx context.Context, r *Run) (Stage, error) {
 	// Every goal has a way out, even when its draft named none.
 	g := ParseGoal(text + "\n").WithStop(DefaultTurns)
 	// Before the banner, which shows what the checks still find.
-	if found := d.checkDraft(r, goalFile, g.Text); found != nil {
+	if found := d.checkDraft(r, goalFile, goalFile, g.Text); found != nil {
 		return again(r, found...)
 	}
 	if !r.PlanFirst {
@@ -438,10 +438,7 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 				return again(r, problem)
 			}
 		}
-		if found := d.checkDraft(r, planFile, text); found != nil {
-			return again(r, found...)
-		}
-		if found := d.checkGuards(ctx, r, text); found != nil {
+		if found := d.planProblems(ctx, r, text); found != nil {
 			return again(r, found...)
 		}
 		if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text+"\n"), 0o600); err != nil {
@@ -449,10 +446,7 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 		}
 		return StageGoalDraft, nil
 	}
-	if found := d.checkDraft(r, planFile, text); found != nil {
-		return again(r, found...)
-	}
-	if found := d.checkGuards(ctx, r, text); found != nil {
+	if found := d.planProblems(ctx, r, text); found != nil {
 		return again(r, found...)
 	}
 	text = withBanner("Plan: how the agent will do the work",

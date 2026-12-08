@@ -170,7 +170,7 @@ func TestDraft_ChecksSendBack(t *testing.T) {
 	s.call(false)
 	s.write(goalFile, strings.Replace(sampleGoal, "## Done when\n", "## Done when\n\n- It simply works.\n", 1))
 	out, r, _ := s.call(true)
-	if r.Stage != StageGoalDraft || !strings.Contains(out, "The reviewer's checks found this in goal.md") || !strings.Contains(out, "Cut 'simply'.") {
+	if r.Stage != StageGoalDraft || !strings.Contains(out, "prereview found this in goal.md") || !strings.Contains(out, "Cut 'simply'.") {
 		t.Fatalf("first draft: stage %q\n%s", r.Stage, out)
 	}
 	out, r, err := s.call(true) // the same draft again

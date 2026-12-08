@@ -191,7 +191,7 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 				next, err = again(r, r.Name+": "+problem)
 				return err
 			}
-			if found := d.checkDraft(r, d.prName(r), string(text)); found != nil {
+			if found := d.checkDraft(r, d.prName(r), prFile, string(text)); found != nil {
 				stop = true
 				next, err = again(r, found...)
 				return err

@@ -126,11 +126,9 @@ func ClaimJob(dir string) (Job, bool, error) {
 	defer unlock()
 	now := time.Now()
 	for _, j := range jobs(dir) {
-		if !j.claimable(now) {
-			continue
+		if j.claimable(now) {
+			return claim(dir, j)
 		}
-		j.Op, j.At, j.Machine = JobClaimed, Now(), Machine()
-		return j, true, Append(filepath.Join(dir, LearnJobsFile), j)
 	}
 	return Job{}, false, nil
 }
@@ -246,6 +244,11 @@ func ClaimJobByID(dir, id string) (Job, bool, error) {
 	if !j.claimable(time.Now()) {
 		return j, false, nil
 	}
+	return claim(dir, j)
+}
+
+// claim records j claimed by this machine. The caller holds the library lock.
+func claim(dir string, j Job) (Job, bool, error) {
 	j.Op, j.At, j.Machine = JobClaimed, Now(), Machine()
 	return j, true, Append(filepath.Join(dir, LearnJobsFile), j)
 }

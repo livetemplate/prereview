@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 3
 
-State: `Done: the plan, approved 2026-12-08. Next: Phase 1, building locally; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phase 1, committed locally (the real-run check is the reviewer's). Next: Phase 2; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 What the reviewer learned auditing milestone 2 on a real run (client issue 177, 2026-12-07 and 08). Six changes, in the order they would be built:
 
@@ -161,7 +161,7 @@ flowchart LR
   - C4 holds, tried with `claude -p` on Haiku: `--tools "Bash,Read,Grep,Glob" --permission-mode dontAsk --allowedTools` with `Bash(prereview learn propose:*)` and the other `learn` commands. `touch` was denied, the Write tool was absent, `learn finish; touch made.txt` was denied whole and made no file, and a Read under the library folder worked with `--add-dir`.
 - **Implementation:** the learning task after each approval, headless and in a session; the four kinds; the drafts load them.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`
   - [x] `TestLearn_EveryApprovalQueuesAndHandsOut`: after each approval the next task is the learning job, and the run goes on after it
   - [x] `TestLearn_UnfinishedGoesOn`, `TestLearn_TakesTheReviewsOwnJob`, `TestLearn_SavedRunIsAskedNothingNew`, `TestLearn_DraftsLoadTheirKind`
   - [x] `TestLearn_HeadlessIsReadOnly`: the learning task's `claude -p` gets only the reading tools and the two `learn` commands
@@ -169,13 +169,17 @@ flowchart LR
   - [x] `TestPlan_GuardsNameAMechanism`: a guard naming a test that does not exist sends the plan back; a guard left to the agent shows under **Up to the agent**; a new test is looked for after the build
   - [ ] A real run: after the goal review, a lesson about the goal lands in the goals skill
 - **Learn:**
+  - A session's "the task is done" (`exec next`) was one flag for the whole run, so learning's hand-off would have told the next stage its own task was done. Each learning item marks its own hand-off.
+  - Drafts are written before the build, so a Guards row cannot name a test that exists yet; "new" names are looked for after the build, as a failing check.
+  - The security reviews found two real problems. The headless learning task could read any file into a lesson; its reads are now limited to its store and the library. Check findings and Guards rows could put markup into a trusted banner; they are now inert code.
+  - `/simplify` (four reviews): one send-back-once rule for checks and Guards, one `git grep` per repository, the plan's heading parser reused. Left as they are: `Run.Handed` stays a bool with a learning flag beside it, since a task key would touch every stage; learning stays a wrapper on the actions, since every machine is built from them.
 
 ### Phase 2 — a dev or test stack
 
 - **Audit:** how the client and lvt repositories start a stack today.
 - **Implementation:** finding a stack, the question, holding to **Yes**.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`
   - [ ] `TestStack_Found`: make target, compose file, `.prereview.yml`, none
   - [ ] `TestStack_YesNeedsARecordedRun`: files alone do not pass; a stack run recorded before the last code change does not pass; sent back once, then a pause
 - **Learn:**
@@ -185,7 +189,7 @@ flowchart LR
 - **Audit:** C1.
 - **Implementation:** check output kept; the evidence part of the last review.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`
   - [ ] `TestEvidence_ChecksAndSavedFilesShown`
   - [ ] `TestE2E_LastReviewEvidence` at 390 px: a check's output and a saved screenshot on the page
 - **Learn:**
@@ -195,7 +199,7 @@ flowchart LR
 - **Audit:** C2.
 - **Implementation:** the quiz task, the answered-before-push rule, reopening.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`
   - [ ] `TestQuiz_UnansweredReopens`; `TestQuiz_Setting`: `show` lets a wrong answer through, `block` does not
   - [ ] `TestE2E_LastReviewQuiz`
 - **Learn:**
@@ -205,7 +209,7 @@ flowchart LR
 - **Audit:** what `gh issue comment` needs; a template file found in client and lvt.
 - **Implementation:** the guide question and the commit task; the tracker adapter, GitHub and command.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`
   - [ ] `TestGuide_AskedOncePerRepository`; `TestGuide_TemplateHeadingsKept`
   - [ ] `TestTracker_GitHubAndCommand`: each step moves the state and posts one note, only after its approval; a skipped step sends neither
   - [ ] `TestTracker_ChangesExecDidNotMakeAreShown`

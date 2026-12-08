@@ -15,24 +15,24 @@ import (
 // behaviour is shown as that, and a test the plan names is one that exists, or
 // one the work adds.
 
-// guardsHeading opens the section.
-const guardsHeading = "## Guards"
-
 // Guard is one row of the section.
 type Guard struct{ Promise, By string }
 
-var backticked = regexp.MustCompile("`([^`]+)`")
+var (
+	backticked = regexp.MustCompile("`([^`]+)`")
+	byExec     = regexp.MustCompile(`\b(exec|prereview)\b`)
+)
 
 // planGuards reads the section's table rows, under their header.
 func planGuards(plan string) []Guard {
 	var out []Guard
 	in, header := false, true
 	for _, line := range strings.Split(plan, "\n") {
-		t := strings.TrimSpace(line)
-		if strings.HasPrefix(t, "#") {
-			in, header = strings.EqualFold(t, guardsHeading), true
+		if m := headingRE.FindStringSubmatch(line); m != nil {
+			in, header = strings.EqualFold(strings.TrimSuffix(m[1], ":"), "Guards"), true
 			continue
 		}
+		t := strings.TrimSpace(line)
 		if !in || !strings.HasPrefix(t, "|") {
 			continue
 		}
@@ -59,7 +59,7 @@ func guardsCheck(rows []Guard, exists func(string) bool) (problems, agent, plann
 		case strings.Contains(by, "the agent"):
 			agent = append(agent, g.Promise)
 			continue
-		case regexp.MustCompile(`\b(exec|prereview)\b`).MatchString(by) && !strings.Contains(g.By, "`"):
+		case byExec.MatchString(by) && !strings.Contains(g.By, "`"):
 			continue
 		}
 		names := backticked.FindAllStringSubmatch(g.By, -1)
@@ -82,33 +82,49 @@ func guardsCheck(rows []Guard, exists func(string) bool) (problems, agent, plann
 	return problems, agent, planned
 }
 
-// inCode reports whether name is in the code in dirs: a path that exists, or
-// a word git finds in a file it does not ignore, committed or not: the work
-// is not committed until after the code review.
-func inCode(ctx context.Context, dirs []string, name string) bool {
+// inCode is which of names are in the code in dirs: a path that exists, or
+// a word git finds in a file it does not ignore, committed or not (the work is
+// not committed until after the code review). One git grep per folder.
+func inCode(ctx context.Context, dirs, names []string) map[string]bool {
+	found := map[string]bool{}
+	if len(names) == 0 {
+		return found
+	}
+	args := []string{"grep", "-o", "-h", "-I", "--untracked", "-w", "-F"}
+	for _, n := range names {
+		args = append(args, "-e", n)
+	}
 	for _, dir := range dirs {
-		if strings.ContainsAny(name, "/.") {
-			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(name))); err == nil {
-				return true
+		for _, n := range names {
+			if strings.ContainsAny(n, "/.") {
+				if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(n))); err == nil {
+					found[n] = true
+				}
 			}
 		}
-		if exec.CommandContext(ctx, "git", "-C", dir, "grep", "-q", "--untracked", "-w", "-F", "-e", name).Run() == nil {
-			return true
+		out, _ := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).Output()
+		for _, line := range strings.Split(string(out), "\n") {
+			found[line] = true
 		}
 	}
-	return false
+	return found
 }
 
 // guardDirs is where a plan's names are looked up: the run's worktrees, or
 // before it has them, the checkouts the plan lists.
 func guardDirs(r *Run, plan string) []string {
-	var dirs []string
 	if r.Workspace != "" && r.Dir() == "" {
+		var dirs []string
 		for _, n := range planRepositories(plan) {
 			dirs = append(dirs, filepath.Join(r.Workspace, n))
 		}
 		return dirs
 	}
+	return worktrees(r)
+}
+
+func worktrees(r *Run) []string {
+	var dirs []string
 	for _, st := range r.Repos() {
 		if st.Worktree != "" {
 			dirs = append(dirs, st.Worktree)
@@ -117,37 +133,32 @@ func guardDirs(r *Run, plan string) []string {
 	return dirs
 }
 
-// checkGuards checks a drafted plan's Guards section. Its problems send the
-// plan back once, as the reviewer's checks do; the promises left to the agent
-// and the names the work adds are kept for the review and the build.
-func (d Deps) checkGuards(ctx context.Context, r *Run, plan string) []string {
-	dirs := guardDirs(r, plan)
-	problems, agent, planned := guardsCheck(planGuards(plan), func(n string) bool { return inCode(ctx, dirs, n) })
+// planProblems is what sends a drafted plan back: what the reviewer's checks
+// find, then its Guards section. The promises left to the agent and the names
+// the work adds are kept for the review and the build.
+func (d Deps) planProblems(ctx context.Context, r *Run, plan string) []string {
+	if found := d.checkDraft(r, planFile, planFile, plan); found != nil {
+		return found
+	}
+	rows := planGuards(plan)
+	var names []string
+	for _, g := range rows {
+		for _, m := range backticked.FindAllStringSubmatch(g.By, -1) {
+			names = append(names, m[1])
+		}
+	}
+	have := inCode(ctx, guardDirs(r, plan), names)
+	problems, agent, planned := guardsCheck(rows, func(n string) bool { return have[n] })
 	r.AgentGuards, r.PlannedGuards = agent, planned
-	const key = "plan.md: Guards"
-	if len(problems) == 0 {
-		delete(r.Findings, key)
-		return nil
-	}
-	if !contains(r.SentBack, key) {
-		r.SentBack = append(r.SentBack, key)
-		return problems
-	}
-	if r.Findings == nil {
-		r.Findings = map[string][]string{}
-	}
-	r.Findings[key] = problems
-	return nil
+	return r.sendBackOnce("plan.md: Guards", problems)
 }
 
 // missingPlanned is each name the plan said the work adds, and it has not.
 func missingPlanned(ctx context.Context, r *Run) []string {
-	var dirs, out []string
-	for _, st := range r.Repos() {
-		dirs = append(dirs, st.Worktree)
-	}
+	have := inCode(ctx, worktrees(r), r.PlannedGuards)
+	var out []string
 	for _, n := range r.PlannedGuards {
-		if !inCode(ctx, dirs, n) {
+		if !have[n] {
 			out = append(out, n)
 		}
 	}
@@ -165,13 +176,4 @@ func (r *Run) upToAgent() string {
 		spans = append(spans, inertSpan(g)) // the agent wrote these
 	}
 	return " **Up to the agent**, with nothing to enforce it: " + strings.Join(spans, "; ") + "."
-}
-
-func contains(list []string, s string) bool {
-	for _, x := range list {
-		if x == s {
-			return true
-		}
-	}
-	return false
 }
