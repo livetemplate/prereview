@@ -573,7 +573,9 @@ is one command), a `make dev` or
 `make test-stack` target, or a compose file. You can type another command, or
 pick **No stack**. If you choose one, the agent starts it with
 `prereview exec stack <run-id>`, which runs the command and records what it
-prints in the run's `evidence/` folder, with when it ran. The work reaches the
+prints, with when it ran, in the run's `records/` folder. The agent saves what
+it saw (screenshots, notes) to the run's `evidence/` folder. The last review
+shows both, before anything is pushed. The work reaches the
 code review only after the stack has run on the last change to the code.
 
 6. **Code review.** When the checks pass, `exec` opens a review of the work:

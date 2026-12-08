@@ -160,6 +160,10 @@ type Run struct {
 	// the reviewer chose, "" for none.
 	StackFound string `json:"stack_found,omitempty"`
 	Stack      string `json:"stack,omitempty"`
+	// CheckRound is the last round of the goal's checks, as exec ran them:
+	// the evidence the last review shows. It is kept in the run's state, not
+	// in the evidence folder the agent writes to.
+	CheckRound []CheckRecord `json:"check_round,omitempty"`
 	// SentBack names each draft (goal.md, plan.md, pr.md) already sent back
 	// once for what the reviewer's checks found. Findings holds what they
 	// still find in each, shown on the review.

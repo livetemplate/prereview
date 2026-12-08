@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 3
 
-State: `Done: Phases 1 and 2, committed locally (the real-run checks are the reviewer's). Next: Phase 3; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 to 3, committed locally (the real-run checks are the reviewer's). Next: Phase 4; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 What the reviewer learned auditing milestone 2 on a real run (client issue 177, 2026-12-07 and 08). Six changes, in the order they would be built:
 
@@ -194,10 +194,14 @@ flowchart LR
 - **Audit:** C1.
 - **Implementation:** check output kept; the evidence part of the last review.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestEvidence_ChecksAndSavedFilesShown`
-  - [ ] `TestE2E_LastReviewEvidence` at 390 px: a check's output and a saved screenshot on the page
+  - [x] `/simplify`
+  - [x] `TestEvidence_ChecksAndSavedFilesShown`; `TestEvidence_NoChecks`; `TestEvidence_CannotBeForged`
+  - [x] At 390 px, in `TestE2E_ExecCodeReview`: the Evidence part and a saved screenshot, loaded through the run's one address
 - **Learn:**
+  - C1 holds: a single-file review serves allow-listed files (images among them) from the folder it reviews, and the last review's page is in the run's folder, beside `evidence/`.
+  - The evidence is below the pull request text, at the top of the part prereview writes, not above the text as the mockup shows. That part is compared with a fresh copy at approval, so evidence that changes during the review sends the page round again; above the text it would sit in the banner, where a change stops the run.
+  - Goldmark's safe mode drops `<details>`, so a log is not folded: the page shows its last 30 lines, and the whole log stays in the folder.
+  - The security review found that `exec`'s own records sat in the folder the agent is told to write to, so a "failed" could be rewritten as "passed", and a record's log name could point the page at any file. The check results are now in the run's state, the stack's runs and logs in a `records/` folder, log names are checked, and times are parsed (`TestEvidence_CannotBeForged`).
 
 ### Phase 4 — the quiz
 
@@ -233,6 +237,7 @@ flowchart LR
 
 - **The decisions brief** (what `exec` finds by itself: weakened tests, new suppressions) is still not here.
 - **A promise outside a plan's `## Guards` section** is found only by the judge, which is a model reading the plan.
+- **`exec`'s records are apart, not sealed.** The agent is pointed at `evidence/` only, and the check results are in the run's state. An agent that sets out to edit the run's folder can still change them; a signature would be its own step.
 - **Left to the agent, with you as the check:** whether its lessons are good, whether the quiz asks about what matters and marks the right answers, and what it does with a running stack. `exec` makes sure each happens and shows you the result; it cannot judge it.
 
 ## Risks

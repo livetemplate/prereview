@@ -115,19 +115,19 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 	var failures []string
 	if !r.SkipChecks {
 		var round []CheckRecord
-		defer func() {
-			if round != nil {
-				_ = saveCheckRound(d.Store.Dir(r.ID), round) // the evidence; a write that fails loses only that
-			}
-		}()
+		defer func() { r.CheckRound = round }()
+		_ = os.MkdirAll(filepath.Join(d.Store.Dir(r.ID), recordsDir), 0o700)
 		for i, cmd := range g.Checks() {
 			limit := r.checkLimit()
 			logPath := checkLog(d.Store.Dir(r.ID), i)
-			_ = os.MkdirAll(filepath.Dir(logPath), 0o700)
-			log, _ := os.Create(logPath)
+			var full io.Writer // the whole output, for the evidence; none if it cannot be written
+			log, lerr := os.Create(logPath)
+			if lerr == nil {
+				full = log
+			}
 			began := time.Now()
-			out, err := runCheck(ctx, r.Dir(), cmd, limit, fileOrNil(log))
-			if log != nil {
+			out, err := runCheck(ctx, r.Dir(), cmd, limit, full)
+			if lerr == nil {
 				_ = log.Close()
 			}
 			round = append(round, CheckRecord{Command: cmd, OK: err == nil, Seconds: time.Since(began).Seconds(), Log: filepath.Base(logPath)})
@@ -543,12 +543,4 @@ func shellCmd(ctx context.Context, dir, command string) *exec.Cmd {
 	killsTree(cmd)
 	cmd.WaitDelay = 10 * time.Second
 	return cmd
-}
-
-// fileOrNil is f as a writer, or nil when it could not be opened.
-func fileOrNil(f *os.File) io.Writer {
-	if f == nil {
-		return nil
-	}
-	return f
 }

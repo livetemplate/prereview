@@ -19,7 +19,8 @@ import (
 // A dev or test stack is a running copy of the app the change can be tried
 // in. The goal and plan page asks whether to try it in one. A yes is held to:
 // the agent starts the stack through `prereview exec stack`, which records
-// what it printed and when it ran, and the run does not reach the code review
+// what it printed and when it ran in the run's records (not the evidence
+// folder the agent writes to), and the run does not reach the code review
 // without a run of it after the last change to the code.
 
 const (
@@ -122,7 +123,7 @@ type StackRecord struct {
 
 // RunStack starts run id's stack, as `prereview exec stack` does, and keeps it
 // running until ctx ends or limit passes. What it prints goes to out and to a
-// log in the run's evidence folder, and its start and stop are recorded
+// log in the run's records folder, and its start and stop are recorded
 // there. It does not lock the run: the agent runs it while it works.
 func RunStack(ctx context.Context, s Store, id string, out io.Writer, limit time.Duration) error {
 	r, err := s.Load(id)
@@ -132,7 +133,7 @@ func RunStack(ctx context.Context, s Store, id string, out io.Writer, limit time
 	if r.Stack == "" {
 		return errors.New("run " + id + " has no dev or test stack: the reviewer chose none")
 	}
-	dir := filepath.Join(s.Dir(id), evidenceDir)
+	dir := filepath.Join(s.Dir(id), recordsDir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -172,7 +173,7 @@ func RunStack(ctx context.Context, s Store, id string, out io.Writer, limit time
 
 // stackRan reports whether the run's stack was started at or after t.
 func stackRan(runDir string, t time.Time) bool {
-	for _, rec := range readJSONLines[StackRecord](filepath.Join(runDir, evidenceDir, stackRecords)) {
+	for _, rec := range readJSONLines[StackRecord](filepath.Join(runDir, recordsDir, stackRecords)) {
 		if at, err := time.Parse(time.RFC3339Nano, rec.Started); err == nil && !at.Before(t) {
 			return true
 		}

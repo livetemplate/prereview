@@ -450,12 +450,12 @@ func (d Deps) pushDoc(ctx context.Context, r *Run, text string) (string, error) 
 	if reply, err := os.ReadFile(d.path(r, repliesFile)); err == nil && strings.TrimSpace(string(reply)) != "" && !strings.Contains(text, replyHeading) {
 		text = strings.TrimSpace(text) + "\n\n" + replyHeading + "\n\n" + strings.TrimSpace(string(reply))
 	}
-	generated, err := pushSummary(ctx, r)
+	generated, err := d.shownSummary(ctx, r, true)
 	if err != nil {
 		return "", err
 	}
 	doc := lastBanner(r, text)
-	return doc + "\n" + pushMarker + "\n\n" + d.withEvidence(r, generated, true), nil
+	return doc + "\n" + pushMarker + "\n\n" + generated, nil
 }
 
 // lastBanner puts the last review's banner above the pull request text.
@@ -613,9 +613,9 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		return "", &StopError{Reason: "The banner at the top of the last review's file was changed, so what the page showed cannot be trusted. Put it back, or delete the file, then run `" + r.resume + "`."}
 	}
 	top = withoutBanner(top)
-	if now, err := pushSummary(ctx, r); err != nil {
+	if now, err := d.shownSummary(ctx, r, true); err != nil {
 		return "", err
-	} else if commit != r.Committed || strings.TrimSpace(shown) != strings.TrimSpace(d.withEvidence(r, now, true)) {
+	} else if commit != r.Committed || strings.TrimSpace(shown) != strings.TrimSpace(now) {
 		r.Committed, r.PushApproved = commit, ""
 		r.Notes = []string{"The commits changed after the reviewer saw them."}
 		return StagePushReview, nil

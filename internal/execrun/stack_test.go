@@ -111,7 +111,7 @@ func TestStack_YesNeedsARecordedRun(t *testing.T) {
 	if p := d.stackProblem(ctx, r); p != "" {
 		t.Fatalf("after a run: %q", p)
 	}
-	logs, _ := filepath.Glob(filepath.Join(evidence, "stack-*.log"))
+	logs, _ := filepath.Glob(filepath.Join(s.store.Dir(r.ID), recordsDir, "stack-*.log"))
 	if data, _ := os.ReadFile(logs[0]); len(logs) != 1 || !strings.Contains(string(data), "the stack is up") {
 		t.Errorf("logs %v hold %q", logs, data)
 	}
