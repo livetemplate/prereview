@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 3
 
-State: `Done: Phase 1, committed locally (the real-run check is the reviewer's). Next: Phase 2; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 and 2, committed locally (the real-run checks are the reviewer's). Next: Phase 3; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 What the reviewer learned auditing milestone 2 on a real run (client issue 177, 2026-12-07 and 08). Six changes, in the order they would be built:
 
@@ -74,7 +74,7 @@ flowchart LR
 - The goal and plan page asks a second question, beside the commands question: **Try it in a dev or test stack?** with the stack `exec` found as the recommended option, **Another one** (typed), and **No**.  
   alternative: leave it to the plan, as today.  
   because: plans often left it out.
-- `exec` finds a stack from the repository: a `make dev` or `make test-stack` target, a `compose.yaml`, or a `dev:` entry in `.prereview.yml`. With none found, the question still comes, without a recommended option.
+- `exec` finds a stack from the repository: the live site's command in `.prereview.yml` (`external.run`), a `make dev` or `make test-stack` target, or a compose file. With none found, the question still comes, without a recommended option.
 - **Yes** is held to. The agent starts the stack through `prereview exec stack <run>`, which runs the stack's command and records its output in `evidence/`, with the times it started and stopped. A file the agent adds there, such as a screenshot, is shown as the agent's. The run does not reach the code review without a recorded start of the stack after the last change to the code: the agent is sent back once, then the run pauses.  
   alternative: the agent runs the stack itself and saves files to `evidence/`.  
   because: decided by the reviewer. A made-up log would pass a count of files.
@@ -180,16 +180,21 @@ flowchart LR
 - **Implementation:** finding a stack, the question, holding to **Yes**.
 - **Acceptance:**
   - [x] `/simplify`
-  - [ ] `TestStack_Found`: make target, compose file, `.prereview.yml`, none
-  - [ ] `TestStack_YesNeedsARecordedRun`: files alone do not pass; a stack run recorded before the last code change does not pass; sent back once, then a pause
+  - [x] `TestStack_Found`: make target, compose file, `.prereview.yml`, none; `TestStack_QuestionAndAnswer`, `TestStack_AnswerRecorded`
+  - [x] `TestStack_YesNeedsARecordedRun`: files alone do not pass; a stack run recorded before the last code change does not pass; sent back once, then a pause
 - **Learn:**
+  - Audit: none of client, lvt, livetemplate or prereview has a `make dev` target, a compose file or a stack in `.prereview.yml`. In this workspace the question usually comes with nothing found, and the reviewer types the command.
+  - `.prereview.yml` already names a stack: the live site's `external.run`. It is offered first when it is one command, instead of a new `dev:` key.
+  - The stack is a second step on the goal's question. A card with two steps needs **Submit**, one more tap than before.
+  - A goal change asks about its commands only. Accepting it compared the answer with the full question, stack step included, and stopped the run; `acceptGoal` now takes the question that was asked (`TestGoalChange_KeepsTheStack`).
+  - The question validator wants two options at least, so with nothing found the step offers "I'll type a command" beside **No stack**. The unit tests' fake did not validate; `TestStack_QuestionAndAnswer` now runs the real validator.
 
 ### Phase 3 — evidence
 
 - **Audit:** C1.
 - **Implementation:** check output kept; the evidence part of the last review.
 - **Acceptance:**
-  - [x] `/simplify`
+  - [ ] `/simplify`
   - [ ] `TestEvidence_ChecksAndSavedFilesShown`
   - [ ] `TestE2E_LastReviewEvidence` at 390 px: a check's output and a saved screenshot on the page
 - **Learn:**
@@ -199,7 +204,7 @@ flowchart LR
 - **Audit:** C2.
 - **Implementation:** the quiz task, the answered-before-push rule, reopening.
 - **Acceptance:**
-  - [x] `/simplify`
+  - [ ] `/simplify`
   - [ ] `TestQuiz_UnansweredReopens`; `TestQuiz_Setting`: `show` lets a wrong answer through, `block` does not
   - [ ] `TestE2E_LastReviewQuiz`
 - **Learn:**
@@ -209,7 +214,7 @@ flowchart LR
 - **Audit:** what `gh issue comment` needs; a template file found in client and lvt.
 - **Implementation:** the guide question and the commit task; the tracker adapter, GitHub and command.
 - **Acceptance:**
-  - [x] `/simplify`
+  - [ ] `/simplify`
   - [ ] `TestGuide_AskedOncePerRepository`; `TestGuide_TemplateHeadingsKept`
   - [ ] `TestTracker_GitHubAndCommand`: each step moves the state and posts one note, only after its approval; a skipped step sends neither
   - [ ] `TestTracker_ChangesExecDidNotMakeAreShown`
