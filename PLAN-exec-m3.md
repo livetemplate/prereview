@@ -22,12 +22,15 @@ The last review after this milestone, at phone width ([HTML mockup](mockups/run-
 - Every **Approve and end** in a run is a learning point. `exec` queues a learning job for that review's store (`library.QueueJob`) and has it worked before the run goes on.  
   alternative: the background learner the prereview skill asks the agent to start, as today.  
   because: in the audit run the agent did not always start it, so nothing was learned.
-- The job is worked as a task of its own, like every other agent step. In a session the agent gets it as the next `DO`; headless, `exec` starts `claude -p` for it. It is read-only, and its only output is `prereview learn propose` and `learn finish`.  
+- The job is worked as a task of its own, like every other agent step. In a session the agent gets it as the next `DO`; headless, `exec` starts `claude -p` for it. It reads, and its only output is `prereview learn propose` and `learn finish`. Headless, `exec` enforces that: `claude -p` gets only the reading tools and those two commands (`--allowedTools`). In a session it is an instruction, as every task is; the code review still shows any file it changed.  
   alternative: `exec` reads the comments and writes learnings itself.  
   because: prereview calls no model; turning comments into lessons needs one.
 - Four new kinds of text get their own learned skill, beside replies, suggestions, quiz questions and walkthroughs (`library.AgentTexts`): **goals**, **plans**, **questions** the agent asks, and **pull request texts**. The draft tasks name the matching skill, as reviews already do with `write_with`.  
   alternative: one "exec" skill.  
   because: a lesson about plan shape should not reach a pull request text.
+- Loading a skill cannot be checked, so `exec` checks the result: it runs `prereview check` on the goal, the plan and the pull request text, with that kind's checks, before the reviewer sees them. A failing check sends the draft back once with the findings; if it fails again, the findings show on the review.  
+  alternative: trust the draft task's instruction to load the skill.  
+  because: decided by the reviewer. An instruction is not a guardrail.
 
 ```mermaid
 flowchart LR
@@ -50,9 +53,10 @@ flowchart LR
   alternative: leave it to the plan, as today.  
   because: plans often left it out.
 - `exec` finds a stack from the repository: a `make dev` or `make test-stack` target, a `compose.yaml`, or a `dev:` entry in `.prereview.yml`. With none found, the question still comes, without a recommended option.
-- **Yes** is held to. The agent runs the stack and saves what it saw to the run's `evidence/` folder: console output, logs, screenshots. The run does not reach the code review without at least one file there from the stack: the agent is sent back once, then the run pauses.  
-  alternative: `exec` runs the stack itself.  
-  because: a stack is a long-running service, and trying the change in it is the agent's work.
+- **Yes** is held to. The agent starts the stack through `prereview exec stack <run>`, which runs the stack's command and records its output in `evidence/`, with the times it started and stopped. A file the agent adds there, such as a screenshot, is shown as the agent's. The run does not reach the code review without a recorded start of the stack after the last change to the code: the agent is sent back once, then the run pauses.  
+  alternative: the agent runs the stack itself and saves files to `evidence/`.  
+  because: decided by the reviewer. A made-up log would pass a count of files.
+- What the agent does with the running stack (which pages it opens, what it clicks) is still its own. The recorded output shows what the stack printed while it ran.
 
 ### Evidence and the quiz
 
@@ -69,6 +73,7 @@ flowchart LR
 - The first time a repository is used, the goal and plan page asks how its pull requests are written. The options are **prereview's guide**, **a template in the repository**, or **a command** that writes the guide. For a template, it names the one it found, such as `.github/pull_request_template.md`. The answer is kept in the user's library, per repository, and is not asked again.  
   alternative: keep it in the repository's `.prereview.yml`.  
   because: writing that file would put an unrelated change in the pull request.
+- With a template, `exec` checks that the text keeps each of the template's headings, and sends the text back once if one is missing. With a command, `exec` runs the command itself and uses what it prints.
 
 ### The ticket
 
@@ -93,8 +98,11 @@ flowchart LR
 | `States(url)` | the ticket's link | the states the ticket can take, or none when the tracker cannot list them |
 | `Move(url, state)` | one of those states, as you mapped it | an error, or nothing |
 | `Note(url, text)` | one comment, plain Markdown | an error, or nothing |
+| `Read(url)` | the ticket's link | its state, and its comments with their authors and times |
 
-- An adapter for any other tracker is commands, set in the user's library per tracker host: `note: "mytracker comment {url} --body-file -"`, `move: "mytracker move {url} {state}"`, and optionally `states: "mytracker states {url}"` (one per line). `exec` runs the note command with the text on standard input.
+- An adapter for any other tracker is commands, set in the user's library per tracker host: `note: "mytracker comment {url} --body-file -"`, `move: "mytracker move {url} {state}"`, and optionally `states: "mytracker states {url}"` (one per line) and `read: "mytracker show {url} --json"`. `exec` runs the note command with the text on standard input.
+- After each step, `exec` reads the ticket and compares it with what it last sent. A comment or state change made with your account during the run that `exec` did not make shows on the run page, and on the next review, for you to look at. In a session the agent has your credentials and could post on its own; this finds it after the fact, and it cannot stop it.  
+  alternative: none considered.
 - The notes are fixed sentences `exec` writes, with links, and no agent text: **plan approved**, **pull requests open**, **merged**. Each step's state change and note are approved together before either is sent. They come as one question, showing the new state and the note's exact text, with **Send** or **Skip**. The question is on the review open at that point, or on the run page when none is.  
   alternative: one yes per run, then they are sent on their own.  
   because: decided by the reviewer. A note is public text, and a state change is seen by the team.
@@ -106,7 +114,9 @@ flowchart LR
 | `internal/execrun/learn.go` (new?) | Queue and hand out a learning job after each approval |
 | `internal/library/agenttext.go` | The four new kinds |
 | `internal/execrun/prompts/` | `learn.md` (new?); the drafts name their kind's skill; the commit task writes a guide |
-| `internal/execrun/stack.go` (new?) | Find a dev or test stack; the question; hold to the answer |
+| `internal/execrun/stack.go` (new?), `exec_cmd.go` | Find a dev or test stack; the question; `exec stack`, which runs and records it; hold to the answer |
+| `internal/execrun/claude.go` | The learning task's allowed tools |
+| `internal/execrun/drafts.go` (new?) | `prereview check` on each draft, and the template headings check |
 | `internal/execrun/evidence.go` (new?) | Keep check output; list the `evidence/` folder for the last review |
 | `internal/execrun/ship.go`, `multi.go` | Evidence and quiz on the last review; reopen it when the quiz is unanswered |
 | `internal/execrun/tracker.go` (new?) | The adapter, the step-to-state mapping and its question, GitHub issues, and the command adapter |
@@ -118,17 +128,19 @@ flowchart LR
 - C1: a review can show images from a folder outside the repository it reviews (Phase 3).
 - C2: `prereview quiz` on the last review's store renders, and its answers can be read before the push (Phase 4).
 - C3: a learning job can be worked by a task that is not `prereview learn wait` (Phase 1).
+- C4: `claude -p --allowedTools` can allow `prereview learn propose` and `finish` and nothing else that runs or writes (Phase 1).
 
 ## Phases
 
 ### Phase 1 — learn at every approval
 
-- **Audit:** C3.
+- **Audit:** C3, C4.
 - **Implementation:** the learning task after each approval, headless and in a session; the four kinds; the drafts load them.
 - **Acceptance:**
   - [ ] `/simplify`
   - [ ] `TestLearn_EveryApprovalQueuesAndHandsOut`: after each approval the next task is the learning job, and the run goes on after it
-  - [ ] `TestLearn_DraftsLoadTheirKind`
+  - [ ] `TestLearn_HeadlessIsReadOnly`: the learning task's `claude -p` gets only the reading tools and the two `learn` commands
+  - [ ] `TestDraft_ChecksSendBack`: a goal that fails its kind's check goes back once, then shows the findings
   - [ ] A real run: after the goal review, a lesson about the goal lands in the goals skill
 - **Learn:**
 
@@ -139,7 +151,7 @@ flowchart LR
 - **Acceptance:**
   - [ ] `/simplify`
   - [ ] `TestStack_Found`: make target, compose file, `.prereview.yml`, none
-  - [ ] `TestStack_YesNeedsEvidence`: sent back once, then a pause
+  - [ ] `TestStack_YesNeedsARecordedRun`: files alone do not pass; a stack run recorded before the last code change does not pass; sent back once, then a pause
 - **Learn:**
 
 ### Phase 3 — evidence
@@ -168,8 +180,9 @@ flowchart LR
 - **Implementation:** the guide question and the commit task; the tracker adapter, GitHub and command.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestGuide_AskedOncePerRepository`
+  - [ ] `TestGuide_AskedOncePerRepository`; `TestGuide_TemplateHeadingsKept`
   - [ ] `TestTracker_GitHubAndCommand`: each step moves the state and posts one note, only after its approval; a skipped step sends neither
+  - [ ] `TestTracker_ChangesExecDidNotMakeAreShown`
   - [ ] `TestTracker_MappingAskedOnce`: the first run on a tracker asks; the next does not
   - [ ] `TestTracker_AbandonRestores`: an abandoned run puts the ticket back as it was
   - [ ] One real run from an issue to a merge that moves the issue through its states and posts three notes on it
@@ -184,6 +197,7 @@ flowchart LR
 ## Known gaps
 
 - **The decisions brief** (what `exec` finds by itself: weakened tests, new suppressions) is still not here.
+- **Left to the agent, with you as the check:** whether its lessons are good, whether the quiz asks about what matters and marks the right answers, and what it does with a running stack. `exec` makes sure each happens and shows you the result; it cannot judge it.
 
 ## Risks
 
