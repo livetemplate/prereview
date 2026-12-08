@@ -488,10 +488,20 @@ func approved(r *Run, out ReviewOutcome, what string, current map[string]string)
 	}
 	for file, hash := range current {
 		if out.Files[file] != hash {
-			return &StopError{Reason: "The review does not vouch for " + file + " as it is now: it changed after the reviewer last saw it. They must look at it again." + reopen}
+			return &LookAgain{File: file}
 		}
 	}
 	return nil
+}
+
+// LookAgain is an approval that does not cover the work as it is now: a file
+// differs from what the reviewer's page showed. Nothing is wrong that anyone
+// has to act on outside the review, so the run does not stop: it opens the
+// review again, showing the file as it is.
+type LookAgain struct{ File string }
+
+func (e *LookAgain) Error() string {
+	return e.File + " is not as the reviewer last saw it"
 }
 
 // review stops the run at a review, and returns how the reviewer ended it.

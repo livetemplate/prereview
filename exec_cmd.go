@@ -281,7 +281,7 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	if saved.Notify != "" {
 		deps.Notifier = execrun.Webhook{URL: saved.Notify}
 	}
-	m := execrun.Machine{Store: store}
+	m := execrun.Machine{Store: store, Out: stdout}
 	if mode.agent {
 		deps.Agent = execrun.Session{Out: stdout}
 	} else {

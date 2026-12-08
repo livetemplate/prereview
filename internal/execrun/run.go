@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -437,6 +438,8 @@ type Action func(ctx context.Context, r *Run) (Stage, error)
 
 // Machine drives a run through its stages.
 type Machine struct {
+	// Out receives what the machine itself says; nil says nothing.
+	Out io.Writer
 	Store   Store
 	Actions map[Stage]Action
 	// OnStage is called once per stage, before its action. Optional.
@@ -499,6 +502,13 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 			}
 			return r, err
 		}
+		var again *LookAgain
+		if errors.As(err, &again) {
+			// The review opens again, on the work as it is now.
+			fmt.Fprintf(m.out(), "REVIEW opens again: %s differs from what the review showed\n", again.File)
+			m.Store.record(r.ID, Entry{Note: "The review opened again: " + again.File + " differs from what it showed."})
+			next, err = r.Stage, nil
+		}
 		if err != nil {
 			return r, fmt.Errorf("%s: %w", r.Stage, err)
 		}
@@ -532,4 +542,11 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 		}
 	}
 	return r, nil
+}
+
+func (m Machine) out() io.Writer {
+	if m.Out == nil {
+		return io.Discard
+	}
+	return m.Out
 }

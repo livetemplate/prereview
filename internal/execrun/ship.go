@@ -195,6 +195,16 @@ func workTree(ctx context.Context, index string, r *Run) (string, error) {
 	_ = os.Remove(index)
 	defer os.Remove(index)
 	env := []string{"GIT_INDEX_FILE=" + index}
+	// The index starts as the commit the worktree is on. From empty, `git add`
+	// would leave out a file the repository tracks while its .gitignore also
+	// matches the name, and the file would look deleted.
+	if _, err := gitEnv(ctx, r.Worktree, env, "read-tree", "HEAD"); err != nil {
+		return "", err
+	}
+	// A review's store is never the work, committed or not.
+	if _, err := gitEnv(ctx, r.Worktree, env, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", library.StoreDir); err != nil {
+		return "", err
+	}
 	if _, err := gitEnv(ctx, r.Worktree, env, "add", "-A", "--", ".", ":(exclude)"+library.StoreDir); err != nil {
 		return "", err
 	}
