@@ -39,7 +39,7 @@ html,body{margin:0;padding:0}
 {{range .Steps}}<li class="{{.Class}}"><span class="m">{{.Mark}}</span><div class="h"><b>{{.Name}}</b><small>{{.Note}}</small></div></li>
 {{end}}</ol>
 {{if .Waiting}}<a role="button" href="{{.Open}}">Open what is waiting</a>
-{{else if eq .Run.Stage "done"}}<p>The pull request is open: <a href="{{.Run.PR}}" rel="noreferrer">{{.Run.PR}}</a></p>
+{{else if eq .Run.Stage "done"}}<p>The pull request is open: <a href="{{.Run.PR}}" target="_blank" rel="noopener noreferrer">{{.Run.PR}}</a></p>
 {{else if eq .Run.Stage "abandoned"}}<p>This run was abandoned. Its branch and worktree are kept.</p>
 {{else}}<p><small>Nothing needs you. This page reloads itself.</small></p>{{end}}
 {{with .Last}}<p><small>Your last answer</small><br>{{.}}</p>{{end}}

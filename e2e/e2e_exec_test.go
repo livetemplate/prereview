@@ -454,7 +454,7 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	runCmd(t, r.Worktree, "git", "add", "-A")
 	runCmd(t, r.Worktree, "git", "commit", "-q", "-m", "Retry the login once")
 	head, _ := exec.Command("git", "-C", r.Worktree, "rev-parse", "HEAD").Output()
-	mustWrite(t, filepath.Join(e.runs, e.id), "pr.md", "Retry the login once\n\nA failed login now retries.\n")
+	mustWrite(t, filepath.Join(e.runs, e.id), "pr.md", "Retry the login once\n\nA failed login now retries. See [the issue](https://github.com/acme/app/issues/412).\n")
 	// The commit is not pushed. exec opens the last review: the pull request
 	// text, the commit and the change, on one page.
 	out = e.exec("next", e.id)
@@ -483,6 +483,11 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 		}
 	}
 	notPushed("while the last review is open")
+	// A link out of the review opens in a new tab, so the review stays open.
+	var target string
+	if err := chromedp.Run(p.ctx, chromedp.AttributeValue(`.md-view a[href="https://github.com/acme/app/issues/412"]`, "target", &target, nil, chromedp.ByQuery)); err != nil || target != "_blank" {
+		t.Errorf("the issue link opens in this tab (target %q, %v)%s", target, err, diag())
+	}
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
 	out = e.exec("next", e.id)
 	if !strings.Contains(out, "PUSH ") || !strings.Contains(out, "DONE   https://github.com/acme/app/pull/431") {

@@ -16,12 +16,17 @@ Four things the reviewer asked for while auditing milestone 2. None is built.
 
 **To decide in the plan.** Who works the job when no agent learner runs: `exec` starts one (headless, `claude -p`), or the task the session agent gets next includes it.
 
-## 2. A quiz before the push
+## 2. Evidence and a quiz before the push
 
 Before the last review pushes anything, the reviewer is asked a few questions about the change: high-level design, and the lower-level decisions inside it. The point is that they understand what they are about to send.
 
 - prereview already has quizzes (`prereview quiz`); the last review would carry one, built from the diff and the run's `decisions.md`.
 - **To decide:** whether a wrong answer blocks the push or only shows the right answer.
+
+Next to the quiz, the reviewer looks at the **evidence** itself before the push: the commands' output, the browser test's console and screenshots, and how it was checked. The quiz can ask about it too.
+
+- By then the reviewer may already have ended a review, so `exec` opens one again by itself for this. It must not depend on anyone resuming the run.
+- **To decide:** where the evidence comes from (what `exec` ran, files the agent saves), and how much of it to show.
 
 ## 3. A pull request a reviewer can follow
 
@@ -44,5 +49,6 @@ The run should post progress to the task it came from: plan approved, pull reque
 |---|---|---|
 | M3-1 | Who works a learning job when the agent started no learner | High |
 | M3-2 | Does a wrong quiz answer block the push | Medium |
+| M3-5 | What counts as evidence, and where it comes from | Medium |
 | M3-3 | Where a repository's pull request guide tool is recorded | Medium |
 | M3-4 | Which ticket updates post, and are they approved first | High |
