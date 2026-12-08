@@ -81,9 +81,9 @@ flowchart LR
 | `Note(url, text)` | one comment, plain Markdown | an error, or nothing |
 
 - An adapter for any other tracker is a command, set in the user's library per tracker host: `note: "mytracker comment {url} --body-file -"`. `exec` runs it with the text on standard input.
-- The notes are fixed sentences `exec` writes, with links, and no agent text: **plan approved**, **pull requests open**, **merged**. They post without a review, after the reviewer says yes once on the goal and plan page: **Post progress to the ticket?**  
-  alternative: review every note.  
-  because: the text is prereview's own and holds nothing from the work.
+- The notes are fixed sentences `exec` writes, with links, and no agent text: **plan approved**, **pull requests open**, **merged**. Each one is approved before it posts: it comes as a question with the note's exact text, **Post it** or **Skip**, on the review that is open at that point, or on the run page when none is.  
+  alternative: one yes per run, then the notes post on their own.  
+  because: decided by the reviewer. A note is public text.
 
 ## Files
 
@@ -155,13 +155,13 @@ flowchart LR
 - **Acceptance:**
   - [ ] `/simplify`
   - [ ] `TestGuide_AskedOncePerRepository`
-  - [ ] `TestTracker_GitHubAndCommand`: one note per event, none before the yes
+  - [ ] `TestTracker_GitHubAndCommand`: one note per event, each only after its own approval; a skipped note is not posted
   - [ ] One real run from an issue to a merge that posts three notes on the issue
 - **Learn:**
 
 ## Constraints
 
-- No commit, push, comment or note without the reviewer's yes, except the bot rule of milestone 2 and the notes approved once here.
+- No commit, push, comment or note without the reviewer's yes, except the bot rule of milestone 2.
 - prereview calls no model: learning, the quiz and the guide are agent tasks.
 - A run started before this milestone keeps working; it is asked nothing new.
 
