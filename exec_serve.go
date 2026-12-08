@@ -15,6 +15,7 @@ import (
 	"github.com/livetemplate/prereview/internal/assets"
 	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/netaddr"
+	"github.com/livetemplate/prereview/internal/review"
 	"github.com/livetemplate/prereview/internal/runpage"
 )
 
@@ -58,7 +59,9 @@ func execServe(store execrun.Store, id string) error {
 	// Open to anyone, as on a review: asked before any token is held.
 	mux := http.NewServeMux()
 	mux.HandleFunc(serverPIDRoute, serveServerPID)
-	mux.Handle("/", runpage.Server{Store: store, ID: r.ID, Token: state.Token, Files: files})
+	prefs := uiPrefsPath()
+	mux.Handle("/", runpage.Server{Store: store, ID: r.ID, Token: state.Token, Files: files,
+		Theme: func() (string, string) { return review.Theme(prefs) }})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		for range time.Tick(time.Minute) {

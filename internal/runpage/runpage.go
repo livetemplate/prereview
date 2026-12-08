@@ -75,6 +75,9 @@ type Server struct {
 	ID    string
 	Token string
 	Files http.Handler // the stylesheets: /pico.min.css and /prereview.css
+	// Theme gives the reviewer's saved scheme and mode ("" = System), read on
+	// each load so the page looks like their reviews; nil means the defaults.
+	Theme func() (scheme, mode string)
 }
 
 // review is the review that is waiting, if one is.
@@ -225,6 +228,8 @@ type stepView struct {
 }
 
 type view struct {
+	Scheme   string
+	Mode     string
 	Run      *execrun.Run
 	Title    string
 	Steps    []stepView
@@ -281,6 +286,10 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 			}
 		}
 		v.Steps = append(v.Steps, sv)
+	}
+	v.Scheme = "solarized"
+	if s.Theme != nil {
+		v.Scheme, v.Mode = s.Theme()
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

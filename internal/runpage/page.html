@@ -27,7 +27,7 @@ html,body{margin:0;padding:0}
 </style>
 </head>
 <body>
-<div class="theme-root" data-scheme="solarized">
+<div class="theme-root" data-scheme="{{.Scheme}}"{{with .Mode}} data-mode="{{.}}"{{end}}>
 <main class="rp">
 <header><h1>{{.Title}}</h1><small>{{.Run.ID}} · branch {{.Run.Branch}}</small></header>
 {{if .FileName}}

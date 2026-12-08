@@ -224,3 +224,12 @@ func CheckPrefs(prefsPath, repo string) (disabled []string, trustVale bool) {
 	p := loadUIPrefs(prefsPath)
 	return p.DisabledChecks, slices.Contains(p.TrustedVale, repo)
 }
+
+// Theme is the scheme and Light/Dark mode saved at path, as a review's
+// .theme-root carries them: mode is "" for System. Pages outside a review,
+// such as a run's timeline, use it to look the same.
+func Theme(path string) (scheme, mode string) {
+	p := loadUIPrefs(path)
+	s := PrereviewState{SchemeName: p.SchemeName, ThemeMode: p.ThemeMode}
+	return s.DataScheme(), s.DataMode()
+}

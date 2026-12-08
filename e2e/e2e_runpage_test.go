@@ -22,6 +22,8 @@ import (
 func TestE2E_RunPage(t *testing.T) {
 	e := newExecRun(t)
 	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- The login still works.\n"
+	// The reviewer's saved look, which the timeline must share with the review.
+	mustWrite(t, filepath.Dir(e.repo), "prereview-ui-prefs.json", `{"scheme_name":"catppuccin","theme_mode":"light"}`)
 	out := e.start("--repo", e.repo, "retry the login once")
 	p, diag := e.review(out, "goal-review.log")
 	address := p.url
@@ -123,6 +125,12 @@ func TestE2E_RunPage(t *testing.T) {
 		}
 	}
 	see("the timeline during the build", `main.rp ol`, "Build", "working", "Nothing needs you", "Goal")
+	// The timeline looks like the review: the reviewer's scheme and mode, not
+	// the phone's system setting.
+	var look string
+	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`(() => { const r = document.querySelector('.theme-root'); return r.dataset.scheme + '/' + (r.dataset.mode || 'system') })()`, &look)); err != nil || look != "catppuccin/light" {
+		t.Errorf("the timeline's look is %q, want catppuccin/light (%v)%s", look, err, full())
+	}
 	shot("timeline.png")
 
 	r := e.listed()
