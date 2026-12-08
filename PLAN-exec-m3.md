@@ -28,6 +28,15 @@ Next to the quiz, the reviewer looks at the **evidence** itself before the push:
 - By then the reviewer may already have ended a review, so `exec` opens one again by itself for this. It must not depend on anyone resuming the run.
 - **To decide:** where the evidence comes from (what `exec` ran, files the agent saves), and how much of it to show.
 
+## 5. Ask whether to try it in a dev or test stack
+
+Whether the change is tried in a running dev or test environment is left to the plan, and plans often leave it out. prereview asks every time instead.
+
+- The goal and plan page carries a question, as it carries the checks question today: try the change in a dev or test stack, and which one, or not.
+- The answer is held to: if the reviewer said yes, the run does not reach the code review without evidence from that stack, which then shows on the evidence page.
+- The stack comes from the repository (a `make dev`, a compose file, a `.prereview.yml` entry). When none is found, the agent proposes one and the reviewer confirms it.
+- **To decide:** whether "no" needs a reason, and whether the answer is remembered for a repository.
+
 ## 3. A pull request a reviewer can follow
 
 The pull request text should guide its reviewers through the change in plain steps, not just list it.
@@ -52,3 +61,4 @@ The run should post progress to the task it came from: plan approved, pull reque
 | M3-5 | What counts as evidence, and where it comes from | Medium |
 | M3-3 | Where a repository's pull request guide tool is recorded | Medium |
 | M3-4 | Which ticket updates post, and are they approved first | High |
+| M3-6 | How a repository's dev or test stack is found, and whether the answer is remembered | Medium |
