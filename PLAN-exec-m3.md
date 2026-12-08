@@ -73,24 +73,28 @@ flowchart LR
 ### The ticket
 
 - A run keeps the ticket its task came from up to date, through a **tracker adapter**: it moves the ticket's state and posts a short note at each step. GitHub issues, through `gh`, is the first.
-- The run moves a ticket through four states. Each tracker maps them to its own:
+- A run has four steps that can move a ticket. You choose which of the tracker's own states each step moves it to. `exec` asks the first time it meets a tracker, such as a GitHub repository or a Jira project, and remembers the answer in your library.
 
-| Run state | When | GitHub issues |
+| Run step | When | Example on GitHub issues |
 |---|---|---|
-| `in progress` | the goal and plan are approved | assigned to you, label `in progress` |
-| `in review` | the pull requests are open | label `in review` |
-| `done` | the last pull request is merged | closed, as the pull request's `Fixes` line does |
-| `incoming` | the run is abandoned | labels removed; it goes back to how it was |
+| started | the goal and plan are approved | label `in progress` |
+| in review | the pull requests are open | label `in review` |
+| done | the last pull request is merged | closed |
+| abandoned | the run is abandoned | back to the state it had before |
 
+- The question lists the tracker's states, read through the adapter, with **Leave it** for a step that should not move the ticket. Without a list, you type the state's name. A Projects board, a Jira workflow or a custom label set all work the same way.  
+  alternative: fixed states per tracker, written into the adapter.  
+  because: decided by the reviewer. Every team names its states differently.
 - The contract, for a team to write another:
 
 | Call | Sends | Gets back |
 |---|---|---|
 | `Match(url)` | the task's link | whether this adapter owns it |
-| `State(url, state)` | one of the four run states | an error, or nothing |
+| `States(url)` | the ticket's link | the states the ticket can take, or none when the tracker cannot list them |
+| `Move(url, state)` | one of those states, as you mapped it | an error, or nothing |
 | `Note(url, text)` | one comment, plain Markdown | an error, or nothing |
 
-- An adapter for any other tracker is two commands, set in the user's library per tracker host, for example `note: "mytracker comment {url} --body-file -"` and `state: "mytracker move {url} {state}"`. `exec` runs the note command with the text on standard input. A state the tracker has no match for is left out.
+- An adapter for any other tracker is commands, set in the user's library per tracker host: `note: "mytracker comment {url} --body-file -"`, `move: "mytracker move {url} {state}"`, and optionally `states: "mytracker states {url}"` (one per line). `exec` runs the note command with the text on standard input.
 - The notes are fixed sentences `exec` writes, with links, and no agent text: **plan approved**, **pull requests open**, **merged**. Each step's state change and note are approved together before either is sent. They come as one question, showing the new state and the note's exact text, with **Send** or **Skip**. The question is on the review open at that point, or on the run page when none is.  
   alternative: one yes per run, then they are sent on their own.  
   because: decided by the reviewer. A note is public text, and a state change is seen by the team.
@@ -105,7 +109,7 @@ flowchart LR
 | `internal/execrun/stack.go` (new?) | Find a dev or test stack; the question; hold to the answer |
 | `internal/execrun/evidence.go` (new?) | Keep check output; list the `evidence/` folder for the last review |
 | `internal/execrun/ship.go`, `multi.go` | Evidence and quiz on the last review; reopen it when the quiz is unanswered |
-| `internal/execrun/tracker.go` (new?) | The adapter, its states, GitHub issues, and the command adapter |
+| `internal/execrun/tracker.go` (new?) | The adapter, the step-to-state mapping and its question, GitHub issues, and the command adapter |
 | `internal/execrun/actions.go` | The new questions on the goal and plan page |
 | `docs/cli.md`, `docs/security.md`, `skill/` | What a run asks, keeps and posts |
 
@@ -166,6 +170,7 @@ flowchart LR
   - [ ] `/simplify`
   - [ ] `TestGuide_AskedOncePerRepository`
   - [ ] `TestTracker_GitHubAndCommand`: each step moves the state and posts one note, only after its approval; a skipped step sends neither
+  - [ ] `TestTracker_MappingAskedOnce`: the first run on a tracker asks; the next does not
   - [ ] `TestTracker_AbandonRestores`: an abandoned run puts the ticket back as it was
   - [ ] One real run from an issue to a merge that moves the issue through its states and posts three notes on it
 - **Learn:**
