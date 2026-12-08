@@ -58,9 +58,9 @@ flowchart LR
 
 - `exec` keeps the full output of every check it runs in `evidence/`, next to what the agent saved. The last review shows it first: each check, passed or not, with its output folded, then each saved file, images shown.
 - The agent writes a quiz on the last review with `prereview quiz`: three to five questions on the decisions in the change, high-level and low-level, drawn from the diff and `decisions.md`.
-- Every question must be answered before **Approve and end** pushes. A wrong answer shows the reason and does not block.  
-  alternative: a wrong answer blocks the push.  
-  because: the point is understanding. Blocking turns it into a test the reviewer games.
+- Every question must be answered before **Approve and end** pushes. Whether a wrong answer also blocks is a setting, `quiz: show` (the default: the reason is shown, and the push is not blocked) or `quiz: block` (the push waits until every answer is right). It is kept in the user's library, and a repository's `.prereview.yml` can set it for that repository.  
+  alternative: one fixed rule.  
+  because: decided by the reviewer. Teams differ on how strict this should be.
 - If the reviewer ends the last review with questions unanswered, it opens again by itself, as a stale approval does now. Nobody has to resume the run.
 
 ### The pull request text
@@ -144,7 +144,7 @@ flowchart LR
 - **Implementation:** the quiz task, the answered-before-push rule, reopening.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestQuiz_UnansweredReopens`; `TestQuiz_WrongAnswerDoesNotBlock`
+  - [ ] `TestQuiz_UnansweredReopens`; `TestQuiz_Setting`: `show` lets a wrong answer through, `block` does not
   - [ ] `TestE2E_LastReviewQuiz`
 - **Learn:**
 
