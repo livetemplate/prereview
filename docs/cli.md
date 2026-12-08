@@ -398,13 +398,91 @@ left alone: no branch switch and no file write. The run stops where your
 judgment is needed, starting with the goal.
 
 ```
-prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] <prompt or issue URL>
+prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <duration>] <prompt or issue URL>
 prereview exec next <run-id>
 prereview exec pause <run-id> --reason "<why>"
+prereview exec goal <run-id> --file <new goal> --reason "<why>"
+prereview exec stack <run-id> [--for 30m]
 prereview exec resume [--agent] <run-id>
 prereview exec list [--json]
 prereview exec abandon <run-id>
 ```
+
+### Several repositories
+
+A task can span repositories that sit side by side. You name none of them. The
+agent lists the ones the work needs in the plan, in merge order, and you approve
+the list with the plan:
+
+```markdown
+## Repositories
+1. client
+2. app
+```
+
+The agent picks from the **workspace**: the folder you run in when it holds
+repositories, and otherwise the folder that holds your repository. It reads your
+checkouts while planning and changes nothing in them.
+
+- After the approval, each listed repository gets a worktree in one folder,
+  `<workspace>/exec-<run-id>/`, under its own name. A relative path such as
+  `../client` then reaches the run's copy. Go modules there get a `go.work`.
+- The goal's commands run from that folder: `cd client && npm test`.
+- Each changed repository has its own code review. One last review shows all
+  the commits and texts, and its approval pushes them and opens the pull
+  requests, which link to each other.
+- Merges come one at a time, in the plan's order.
+- A line that links one repository to another by a folder on your machine, such
+  as a `replace ../client` in `go.mod`, goes back to the agent before review.
+
+`exec` releases nothing and raises no version. So a later repository's checks
+can fail until the earlier one is released; the run waits, then asks you.
+`--no-plan` works on the current repository alone.
+
+### After the pull request
+
+The run stays on the pull request until it is merged or closed. `--no-watch`
+ends it at the open pull request instead.
+
+- **A bot or a failed check.** The agent fixes it and commits, and `exec`
+  pushes with no review. This happens only when the goal's commands pass and no
+  protected file changed. It also needs every change committed, and no decision
+  or reply from the agent. A change to a CI or hook file always comes to you.
+  Every such push is on the run page and in a `--notify` message.
+- **A person.** The agent fixes and drafts a reply. You see the change, then the
+  last review with the reply on it. Nothing is pushed or posted before you
+  approve.
+- **Nothing left to answer.** `exec` opens a merge review with the pull
+  request's text. **Approve and end** updates the text, squash-merges that
+  commit, and removes the run's branch and worktree. A worktree that holds a
+  file in no commit is kept. **End session** leaves the pull request open.
+
+A bot is an account GitHub marks as one. `exec` reads the pull request every two
+minutes. It asks you after five rounds of fixes, or after three days with
+nothing new. In a session the agent runs the waiting command in the background.
+`exec abandon` stops a watching run and leaves the pull request open.
+
+The CI and hook files that are always reviewed: anything under `.github/`,
+`.husky/`, `.githooks/`, `.circleci/` or `.buildkite/`, and `.gitlab-ci.yml`,
+`.pre-commit-config.yaml`, `lefthook.yml`, `.goreleaser.yml`, `.travis.yml`,
+`azure-pipelines.yml` and `Jenkinsfile`.
+
+### The run page
+
+Each run has one address, kept for its whole life. `exec` prints it at every
+stop, and it works the same from your phone.
+
+- When something waits for you, the address opens that review. A header above
+  it says which step it is and what **Approve and end** will do.
+- When nothing waits, it shows the run's timeline, with the goal, the plan and
+  the agent's decisions. The timeline reloads itself and moves to the next
+  review when there is one.
+- A tab left open on an earlier step can no longer act: reload it.
+
+`exec` starts the page by itself and it stays up until an hour after the run
+ends, or until `exec abandon`. The reviews behind it listen on this machine
+only. `PREREVIEW_EXEC_NO_PAGE` turns the page off: each review then has its own
+address, as before.
 
 ### In an agent session (`--agent`)
 
@@ -415,8 +493,8 @@ call prints one task and returns:
 ```console
 $ prereview exec --agent "sign the user out when a token refresh fails"
 RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a
-DO     goal-draft
-       Draft the goal for this task. Change no file in the repository.
+DO     plan-draft
+       Draft the plan for this task. Change no file in the repository.
        …
        Then run:  prereview exec next r-7f3a
 ```
@@ -425,23 +503,39 @@ The agent does the task and runs `prereview exec next <run-id>`. `exec` checks
 the result and prints the next task. A task that was not done well comes back
 with what to fix. The stages so far:
 
-1. **Goal draft.** The agent writes `goal.md`: what must be true when the work
-   is finished ("Done when"), what must not be done to get there ("Must stay
-   true"), and when to stop and ask. A goal with numbered steps, or without one
-   of the parts, is sent back. `exec` adds the stop conditions if the draft has
-   none.
-2. **Goal review.** `exec` opens a review of the goal and prints its link. When
-   the review's address is this machine, `exec` also opens it in your browser;
-   `--no-open` turns that off. A review you reach from another device is not
-   opened: use the printed link, or `--notify` to have it sent to you. On
-   the goal you see the commands `exec` will run to check the work (each "Done
-   when" line that opens with a command in backticks) and can answer **Run
-   nothing**. Only **Approve and end** moves the run on; a plain **End
-   session** leaves it at the review.
-3. **Plan draft and plan review**, the same way. `--no-plan` skips both.
+1. **Plan draft.** The agent writes `plan.md`: the steps, the files, what it
+   decided and how it will know the work is right.
+2. **Goal draft.** The agent writes `goal.md`, one level above the plan. It
+   states outcomes, not the design:
+   - "Done when": what must be true when the work is finished.
+   - "Must stay true": the behaviour to keep.
+   - "Constraints": limits you or the task set. It is usually absent.
+   - "Stop and ask when": when to stop and ask you.
+
+   A goal with numbered steps, without a required part, or with HTML in it is
+   sent back. `exec` adds the stop conditions if the draft has none.
+3. **Goal and plan review.** One page, the goal above the plan. `exec` prints
+   its link and, when the address is this machine, opens it in your browser
+   (`--no-open` turns that off). From another device, use the printed link or
+   `--notify`. On the page you see the commands `exec` will run to check the
+   work (each "Done when" line that opens with a command in backticks) and can
+   answer **Run nothing**. Only **Approve and end** moves the run on. Your
+   approval locks the goal. The agent may change the plan while it builds, and
+   it notes each change as a decision for you.
+
+   `--no-plan` skips the plan: the goal is reviewed alone.
+
+**How long checks may take.** Each of the goal's commands may run for one hour.
+`--check-timeout 3h` changes that and `0` removes the limit. It is accepted
+when the run starts, and on `exec next` and `exec resume`. A command that
+passes the limit is stopped, with everything it started, and the run stops with
+the command to run. In a session the agent runs `exec next` in the background,
+so its own command limit does not cut a long check off.
+
 4. **Build.** The agent does the work in the run's worktree. When it says it is
    done, `exec` checks three things itself. The goal is still the text you
-   approved. No file the goal's "Must stay true" part names has changed. The
+   approved. No file that its "Must stay true" or "Constraints" part names has
+   changed. The
    goal's commands pass, unless you answered **Run nothing**. A failing command
    goes back to the agent once, with its output. A second failure in a row
    pauses the run.
@@ -455,13 +549,64 @@ with what to fix. The stages so far:
    - **Carry on**: the agent carries on from where it stopped. To tell it what
      to do, comment on the work before you answer, or type it in place of
      picking.
-   - **Change the goal**: the goal goes back to its review.
+   - **Change the goal**: the goal opens for your comments (see *Changing the
+     goal*). Nothing you approved is repeated.
    - **Abandon the run**: nothing is merged; the branch and the worktree stay.
 
    Your answer moves the run on: you do not have to end the review as well.
    `exec` then says on the question what your answer did, and the page stays
    open until the run's next review opens. A paused run never restarts by
    itself.
+
+**Changing the goal.** An approved goal can be changed, only by your approval.
+The agent proposes with `prereview exec goal`, during the build or the code
+review, when the goal is wrong or you ask for a different one. `exec` shows one
+page: why, the lines that differ, files that stop being protected, and the new
+goal. **Approve and end** accepts it; **End session** keeps the old one. The
+run then goes on from where it was: the checks run again, and an approval of
+the code under the old goal no longer counts.
+
+**How the pull request is written.** The first time a run uses a repository,
+the goal's page also asks how its pull requests are written. It offers
+three choices: the repository's own template, a command you type, or
+prereview's guide. The guide is written for the people who review the pull
+request: what changed and why, the order to read it in, what to check by hand. For a template, `exec` names the one it finds, as committed
+in your checkout. The answer is
+kept in your library and not asked again. With a template, a text that drops
+one of its headings goes back to the agent once. A command runs after the
+commit, and what it prints is added to the text before the last review.
+
+**The ticket.** A run started from an issue keeps it up to date at three
+steps. It is started when the goal and plan are approved, in review when the
+pull requests are open, and done when the last one is merged. The first run on a tracker asks
+which of its states each step moves the ticket to, and keeps the answer in
+your library. Each step's move and its note, a fixed sentence with links, is
+asked as Send or Skip on the review that leads to it. Nothing is sent before
+that review is approved. GitHub issues go through `gh`. For another tracker,
+set its commands by host in your library's `exec-trackers.json`:
+
+```json
+{"jira.example.com": {"note": "jira comment {url}", "move": "jira move {url} {state}"}}
+```
+
+`{url}` and `{state}` stand for the environment variables
+`PREREVIEW_TICKET_URL` and `PREREVIEW_TICKET_STATE`, so a link or state is
+never read as shell code. A note comes on standard input.
+
+`exec abandon` leaves the ticket as it is, and prints the command that puts it
+back.
+
+**Trying it in a dev or test stack.** The goal's page also asks whether to try
+the change in a running dev or test stack. `exec` offers one it finds in the
+repository, as committed in your checkout: the live site's command in `.prereview.yml` (`external.run`, when it
+is one command), a `make dev` or
+`make test-stack` target, or a compose file. You can type another command, or
+pick **No stack**. If you choose one, the agent starts it with
+`prereview exec stack <run-id>`, which runs the command and records what it
+prints, with when it ran, in the run's `records/` folder. The agent saves what
+it saw (screenshots, notes) to the run's `evidence/` folder. The last review
+shows both, before anything is pushed. The work reaches the
+code review only after the stack has run on the last change to the code.
 
 6. **Code review.** When the checks pass, `exec` opens a review of the work:
    the worktree against the commit the run started from. The agent answers
@@ -491,6 +636,15 @@ with what to fix. The stages so far:
    **Approve and end** pushes the branch `exec/<run-id>` and opens the pull
    request with the `gh` CLI. Ending the review any other way pushes nothing,
    and `prereview exec resume` opens it again.
+
+   The page also shows the evidence: the end of each check's output, the dev
+   or test stack's last run, and what the agent saved. When the review opens,
+   the agent writes a quiz of three to five questions on the decisions in the
+   change. Nothing is pushed until you have answered every question. A wrong
+   answer shows why and does not hold the push, unless you set
+   `"quiz_block": true` in your view settings or the repository's
+   `.prereview.yml` says `quiz: block` (`quiz: show` turns it off for that
+   repository).
 
    The branch goes to the repository's `remote.pushDefault`, else its only
    remote, else `origin`. `exec` prints a `PUSH` line for each commit, then
@@ -694,6 +848,8 @@ second, random port. prereview refuses `--external` with `--public-url`.
 | `PREREVIEW_CHECKS_DIR` | Override the checks rule folder (default `~/.config/prereview/checks`). |
 | `PREREVIEW_LIBRARY_DIR` | Override the per-user library folder: learnings, sessions, the first-launch answer, and the default `checks`, `prompts`, `quizzes` and `explain` folders inside it (default `~/.config/prereview`). |
 | `PREREVIEW_EXEC_CLAUDE` | The Claude Code binary a headless `prereview exec` starts (default `claude` on your `PATH`). |
+| `PREREVIEW_EXEC_POLL` | How often `prereview exec` reads an open pull request (default `2m`). |
+| `PREREVIEW_EXEC_NO_PAGE` | Set to any value to give each review of a run its own address, with no run page. |
 | `PREREVIEW_EXEC_NO_OPEN` | Set to any value to keep `prereview exec` from opening a review in this machine's browser, as `--no-open` does for one run. |
 | `PREREVIEW_SCAN_HOME` | Where the first-launch scan looks for past reviews (default your home folder). |
 | `PREREVIEW_HOME` | The home folder prereview writes agent integrations under: its own skill (`--install-skill`, the startup sync) and generated skills (default your home folder). |

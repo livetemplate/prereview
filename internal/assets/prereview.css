@@ -4715,3 +4715,13 @@ html[data-edit-typing] .ann-nav { display: none; }
 @media (pointer: coarse) {
   .code.editing { font-size: 16px; }
 }
+
+/* The header of a review a `prereview exec` run opened. */
+.run-header { display: flex; flex-direction: column; gap: .1rem; padding: .45rem .8rem; border-bottom: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); font-size: .85rem; flex: 0 0 auto; }
+.run-header-step { font-size: .75rem; }
+.run-header-note { opacity: .85; }
+.queue-attention { display: inline-flex; align-items: center; justify-content: center; width: 1.05rem; height: 1.05rem; margin-left: .25rem; border-radius: 50%; background: var(--accent); color: var(--surface); font-size: .75rem; font-weight: 700; line-height: 1; }
+.queue-run-ready { padding: .5rem .7rem; font-weight: 600; border-bottom: 1px solid var(--pico-muted-border-color); }
+.question-noted { display: block; opacity: .8; }
+.queue-end-btn.is-run { margin: 0 0 .5rem; padding: .55rem .6rem; font-size: .9rem; font-weight: 600; border-color: var(--accent); background: var(--accent); color: var(--pico-primary-inverse, var(--surface)); }
+.queue-end-btn.is-run:hover { color: var(--pico-primary-inverse, var(--surface)); border-color: var(--accent); filter: brightness(1.08); }

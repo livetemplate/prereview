@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // buildGoal has one command that passes once the work is done, and protects a
@@ -188,7 +189,9 @@ func TestBuild_PauseCarriesTheReason(t *testing.T) {
 	// Change the goal: the goal is no longer approved and goes back to review.
 	s, _ = pause(t)
 	s.reviews.state, s.reviews.picked = ReviewEndedUnapproved, []string{changeGoal}
-	if _, r, _ := s.call(true); r.Stage != StageGoalReview || r.GoalHash != "" || r.Locked != nil {
+	// The goal alone is put to them; what they approved stands until they
+	// approve another.
+	if _, r, _ := s.call(true); r.Stage != StageGoalChange || r.GoalHash == "" || r.ChangeFrom != StagePaused {
 		t.Fatalf("change the goal: %+v", r)
 	}
 
@@ -235,11 +238,11 @@ func TestGoalLock_ChangedTestFilePauses(t *testing.T) {
 }
 
 func TestRunCheck_OutputTail(t *testing.T) {
-	out, err := runCheck(t.Context(), t.TempDir(), "echo first; echo last; exit 3")
+	out, err := runCheck(t.Context(), t.TempDir(), "echo first; echo last; exit 3", time.Minute, nil)
 	if err == nil || !strings.Contains(out, "last") {
 		t.Errorf("out %q err %v", out, err)
 	}
-	if out, err := runCheck(t.Context(), t.TempDir(), "echo fine"); err != nil || out != "fine" {
+	if out, err := runCheck(t.Context(), t.TempDir(), "echo fine", time.Minute, nil); err != nil || out != "fine" {
 		t.Errorf("out %q err %v", out, err)
 	}
 }
@@ -358,5 +361,32 @@ func TestBuild_AgentPauseOverProtectedFile(t *testing.T) {
 	s.reviews.picked = []string{allowChange}
 	if _, r, _ = s.call(true); r.Stage != StageBuild || len(r.Locked) != 0 {
 		t.Fatalf("allowed: %+v", r)
+	}
+}
+
+// A check that runs past its limit is stopped with everything it started, and
+// the run stops with how to give it longer. It is not sent to the agent as a
+// failure to fix. A longer limit then lets it pass.
+func TestBuild_CheckTimeout(t *testing.T) {
+	s, r := toBuild(t, "## Done when\n- `sleep 30 & sleep 2; test -f done.txt` exits 0.\n\n## Must stay true\n- The login works.\n")
+	work(t, r, "done.txt", "ok\n")
+	if err := s.store.SetCheckLimit(s.id, "500ms"); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	out, r, err := s.call(true)
+	var stop *StopError
+	if !errors.As(err, &stop) || r.Stage != StageCheck || r.SendBacks != 0 || !strings.Contains(stop.Reason, "--check-timeout 1s") || !strings.Contains(out, "TIMED OUT") {
+		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
+	}
+	if took := time.Since(start); took > 8*time.Second {
+		t.Errorf("stopping the check took %s: a child held the wait", took)
+	}
+	if err := s.store.SetCheckLimit(s.id, "0"); err != nil {
+		t.Fatal(err)
+	}
+	// With no limit it finishes, though the job it left behind holds the output.
+	if out, r, _ = s.call(false); r.Stage != StageCodeReview {
+		t.Fatalf("no limit: stage %q\n%s", r.Stage, out)
 	}
 }

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+{{if not .FileName}}<meta http-equiv="refresh" content="5">{{end}}
+<title>{{.Title}} · {{.Run.ID}}</title>
+<link rel="stylesheet" href="/pico.min.css">
+<link rel="stylesheet" href="/prereview.css">
+<style>
+html,body{margin:0;padding:0}
+.theme-root{display:block;min-height:100vh;background:var(--surface);color:var(--pico-color)}
+.rp{padding:1rem;max-width:34rem;margin:0 auto;font-size:15px}
+.rp h1{font-size:1.1rem;margin:0}
+.rp small{opacity:.7}
+.rp ol{list-style:none;padding:0;margin:1rem 0}
+.rp li{display:flex;gap:.7rem;list-style:none;padding:.55rem .7rem;margin:0;border-left:3px solid transparent}
+.rp .m{width:1.1rem;text-align:center}
+.rp .h{flex:1;display:flex;justify-content:space-between;gap:.5rem}
+.rp .ok .m{color:var(--pr-add)}
+.rp .now{border:1px solid var(--accent);border-left-width:3px;border-radius:.5rem}
+.rp .now .m,.rp .now small{color:var(--accent);opacity:1}
+.rp .todo{opacity:.55}
+.rp nav{display:flex;gap:1.2rem;margin:.8rem 0}
+.rp pre{white-space:pre-wrap;padding:.8rem;font-size:13px}
+.rp a[role=button]{display:block;width:100%;text-align:center}
+</style>
+</head>
+<body>
+<div class="theme-root" data-scheme="{{.Scheme}}"{{with .Mode}} data-mode="{{.}}"{{end}}>
+<main class="rp">
+<header><h1>{{.Title}}</h1><small>{{.Run.ID}} · branch {{.Run.Branch}}</small></header>
+{{if .FileName}}
+<p><a href="/_run/">‹ Timeline</a></p>
+<h1>{{.FileName}}</h1>
+<pre>{{.FileText}}</pre>
+{{else}}
+<ol>
+{{range .Steps}}<li class="{{.Class}}"><span class="m">{{.Mark}}</span><div class="h"><b>{{.Name}}</b><small>{{.Note}}</small></div></li>
+{{end}}</ol>
+{{if .Waiting}}<a role="button" href="{{.Open}}">Open what is waiting</a>
+{{else if eq .Run.Stage "done"}}<p>The pull request is open: <a href="{{.Run.PR}}" target="_blank" rel="noopener noreferrer">{{.Run.PR}}</a></p>
+{{else if eq .Run.Stage "abandoned"}}<p>This run was abandoned. Its branch and worktree are kept.</p>
+{{else}}<p><small>Nothing needs you. This page reloads itself.</small></p>{{end}}
+{{with .Last}}<p><small>Your last answer</small><br>{{.}}</p>{{end}}
+<nav><a href="/_run/goal">Goal</a><a href="/_run/plan">Plan</a><a href="/_run/decisions">Decisions</a></nav>
+{{end}}
+</main>
+</div>
+</body>
+</html>

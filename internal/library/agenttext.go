@@ -19,10 +19,17 @@ var (
 	SuggestionText = AgentText{Kind: "suggestion", Scope: "Suggestions", File: "suggestion.md", Noun: "suggestions", Use: "the suggested edits you propose with `prereview suggest`"}
 	QuizText       = AgentText{Kind: "quiz", Scope: "Quiz questions", File: "quiz.md", Noun: "quiz questions", Use: "the quiz questions you write with `prereview quiz`"}
 	ExplainText    = AgentText{Kind: "explain", Scope: "Walkthroughs", File: "explain.md", Noun: "walkthrough", Use: "the walkthroughs of a change you write with `prereview explain`"}
+	// What `prereview exec` has the agent write: its drafts, its questions and
+	// the pull request text. Each learns apart, so a lesson about the shape of
+	// a plan never reaches a pull request text.
+	GoalText     = AgentText{Kind: "goal", Scope: "Goals", File: "goal.md", Noun: "goal", Use: "the goals you draft for a `prereview exec` run"}
+	PlanText     = AgentText{Kind: "plan", Scope: "Plans", File: "plan.md", Noun: "plan", Use: "the plans you draft for a `prereview exec` run"}
+	QuestionText = AgentText{Kind: "question", Scope: "Questions", File: "question.md", Noun: "questions", Use: "the questions with options you ask with `prereview ask`"}
+	PRText       = AgentText{Kind: "pr", Scope: "Pull request texts", File: "pr.md", Noun: "pull request text", Use: "the pull request texts you write for a `prereview exec` run"}
 )
 
 // AgentTexts are every kind, in the order the prompt and the docs list them.
-var AgentTexts = []AgentText{ReplyText, SuggestionText, QuizText, ExplainText}
+var AgentTexts = []AgentText{ReplyText, SuggestionText, QuizText, ExplainText, GoalText, PlanText, QuestionText, PRText}
 
 // AgentTextFor is the kind a lesson scoped to scope is about, if any.
 func AgentTextFor(scope string) (AgentText, bool) {

@@ -41,18 +41,22 @@ func WorktreePath(repo, id string) string {
 // It is safe to repeat. A crash after git made the worktree but before the run
 // was saved leaves r without a worktree, so it looks for its own earlier work.
 func EnsureWorktree(ctx context.Context, r *Run) error {
-	path, branch := WorktreePath(r.Repo, r.ID), BranchName(r.ID)
+	return addWorktree(ctx, &r.RepoState, WorktreePath(r.Repo, r.ID), BranchName(r.ID))
+}
+
+// addWorktree gives st a worktree at path on branch.
+func addWorktree(ctx context.Context, st *RepoState, path, branch string) error {
 	if have, err := git(ctx, path, "rev-parse", "--abbrev-ref", "HEAD"); err == nil && have == branch {
-		if r.Base == "" {
+		if st.Base == "" {
 			// The branch has no commits of the agent's yet at this stage, so its
 			// tip is still the commit it was cut from.
 			base, err := git(ctx, path, "rev-parse", "HEAD")
 			if err != nil {
 				return err
 			}
-			r.Base = base
+			st.Base = base
 		}
-		r.Worktree, r.Branch = path, branch
+		st.Worktree, st.Branch = path, branch
 		return nil
 	}
 	if _, err := os.Stat(path); err == nil {
@@ -60,14 +64,14 @@ func EnsureWorktree(ctx context.Context, r *Run) error {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	base, err := git(ctx, r.Repo, "rev-parse", "HEAD")
+	base, err := git(ctx, st.Repo, "rev-parse", "HEAD")
 	if err != nil {
 		return fmt.Errorf("the repository has no commit to start from: %w", err)
 	}
-	if _, err := git(ctx, r.Repo, "worktree", "add", "-b", branch, path, base); err != nil {
+	if _, err := git(ctx, st.Repo, "worktree", "add", "-b", branch, path, base); err != nil {
 		return err
 	}
-	r.Worktree, r.Branch, r.Base = path, branch, base
+	st.Worktree, st.Branch, st.Base = path, branch, base
 	return nil
 }
 

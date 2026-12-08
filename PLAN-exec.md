@@ -579,7 +579,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - [x] `TestForgeGH_OpenPR` against a fake `gh`
   - [x] `TestE2E_ExecCodeReview`: comment, the agent answers, refresh, **Approve and end**, the fake `gh` receives one pull request for the pushed branch
   - [x] A real change is made with `prereview exec --agent`, start to pull request: client issue 149 to pull request 182, 2026-12-06. It was made in the client repository, not this one as first written
-  - [ ] The same on the fixed build: a second real run, to confirm what the agent is now told
+  - [x] The same on the fixed build: client issue 70 to pull request 184, 2026-12-07 (see PLAN-exec-m2.md, Phase 1)
 - **Learn:**
   - In a session there is no separate build task per comment batch: the agent is in the review and answers each comment there. Batches become goal runs only headless (Phase 5), so the criterion was renamed.
   - The checks run again after the code is approved, on exactly the approved files, because answering comments changes the work. A failure sends it to the agent and then back to the reviewer.

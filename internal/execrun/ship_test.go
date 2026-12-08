@@ -202,7 +202,7 @@ func TestGate_CodeApproval(t *testing.T) {
 	s.call(false) // the review opens again
 	s.approve()
 	work(t, r, "login.go", "package login\n\nfunc Backdoor() {}\n")
-	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageCodeReview || !strings.Contains(stop.Reason, "does not vouch for login.go") {
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || r.CodeApproved != "" || !strings.Contains(out, "REVIEW opens again: login.go") {
 		t.Fatalf("edited after approval: stage %q err %v", r.Stage, err)
 	}
 
@@ -514,8 +514,8 @@ func TestGate_DeletedAfterApprovalStops(t *testing.T) {
 	s, r := toCodeReview(t)
 	s.approve()
 	os.Remove(filepath.Join(r.Worktree, "login.go"))
-	var stop *StopError
-	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageCodeReview || !strings.Contains(stop.Reason, "does not vouch for login.go") {
+	// the review opens again; nothing moves on
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || r.CodeApproved != "" || !strings.Contains(out, "REVIEW opens again: login.go") {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
 }
@@ -605,8 +605,8 @@ func TestGate_Deletions(t *testing.T) {
 	s, r := toCodeReview(t)
 	s.approve()
 	os.Remove(filepath.Join(r.Worktree, "a.txt")) // after the approval
-	var stop *StopError
-	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageCodeReview || !strings.Contains(stop.Reason, "does not vouch for a.txt") {
+	// the review opens again; nothing moves on
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || r.CodeApproved != "" || !strings.Contains(out, "REVIEW opens again: a.txt") {
 		t.Fatalf("deleted after approval: stage %q err %v", r.Stage, err)
 	}
 }
@@ -669,8 +669,8 @@ func TestGate_ALinkIsNotVouchedFor(t *testing.T) {
 		t.Skip("no symlinks here:", err)
 	}
 	s.approve() // the review hashes a.txt's text for alias.txt
-	var stop *StopError
-	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StageCodeReview || !strings.Contains(stop.Reason, "does not vouch for alias.txt") {
+	// the review opens again; nothing moves on
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || r.CodeApproved != "" || !strings.Contains(out, "REVIEW opens again: alias.txt") {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
 }
@@ -893,5 +893,85 @@ func TestPlainTransport(t *testing.T) {
 		if plainTransport(url) != ok {
 			t.Errorf("plainTransport(%q) = %v, want %v", url, !ok, ok)
 		}
+	}
+}
+
+// Each file the reviewer is asked to approve says what it is and what
+// approving it does, and none of that reaches the goal's parts or the pull
+// request.
+func TestBanner_SaysWhatIsReviewed(t *testing.T) {
+	s, r, _ := toPR(t)
+	goal := s.read(goalFile)
+	if !strings.HasPrefix(goal, "# Goal:") || !strings.Contains(goal, "**Approve and end** accepts it") || len(ParseGoal(goal).Done) == 0 || ParseGoal(goal).Validate() != nil {
+		t.Errorf("goal:\n%s", goal)
+	}
+	commit(t, r, "Retry the login once")
+	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
+	if _, r, _ := s.call(true); r.Stage != StagePushReview {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	if doc := s.read(pushFile); !strings.HasPrefix(doc, "# Last review:") || !strings.Contains(doc, "pushes the commits") {
+		t.Errorf("last review:\n%s", doc)
+	}
+	s.approve()
+	if _, _, err := s.call(true); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.forge.prs) != 1 || s.forge.prs[0] != r.Branch+"\x00Retry the login once\x00A failed refresh now retries." {
+		t.Errorf("the banner reached the pull request: %q", s.forge.prs)
+	}
+	if again := withBanner("T", "w", withBanner("T", "w", "body")); strings.Count(again, bannerEnd) != 1 {
+		t.Errorf("a second banner was added:\n%s", again)
+	}
+}
+
+// The banner is cut off before the pull request is sent. Text added to it,
+// which could hide what follows from the page, stops the push.
+func TestBanner_ChangedBannerStopsThePush(t *testing.T) {
+	s, r, bare := toPR(t)
+	commit(t, r, "Retry the login once")
+	s.write(prFile, "Retry the login once\n\nA failed refresh now retries.\n")
+	if _, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StagePushReview {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+	s.write(pushFile, strings.Replace(s.read(pushFile), bannerEnd, "<!--\n"+bannerEnd, 1))
+	s.approve()
+	var stop *StopError
+	if _, r, err := s.call(true); !errors.As(err, &stop) || r.Stage != StagePushReview || !strings.Contains(stop.Reason, "banner") || len(s.forge.prs) != 0 {
+		t.Fatalf("stage %q err %v prs %d", r.Stage, err, len(s.forge.prs))
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Errorf("the branch was pushed: %q", pushed)
+	}
+}
+
+// A file the repository tracks, though its .gitignore matches the name, is
+// part of the work as git would commit it: not missing.
+func TestWorkTree_TrackedIgnoredFileIsKept(t *testing.T) {
+	s, r := toBuild(t, buildGoal)
+	_ = s
+	work(t, r, "Dockerfile.test", "FROM x\n")
+	execruntest.Git(t, r.Worktree, "add", "Dockerfile.test")
+	execruntest.Git(t, r.Worktree, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "tracked")
+	work(t, r, ".gitignore", "*.test\n")
+	tree, err := workTree(context.Background(), filepath.Join(t.TempDir(), "i"), r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := execruntest.Git(t, r.Worktree, "ls-tree", "--name-only", tree); !strings.Contains(out, "Dockerfile.test") {
+		t.Fatalf("the tracked, ignored file is missing from the work:\n%s", out)
+	}
+}
+
+// An approval that does not cover the work as it is now opens the review
+// again; the run does not stop.
+func TestReview_StaleApprovalOpensAgain(t *testing.T) {
+	s, r := toCodeReview(t)
+	opens := s.reviews.opens
+	s.approve()
+	work(t, r, "login.go", "package login\n\nfunc Late() {}\n")
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || s.reviews.opens != opens+1 || !strings.Contains(out, "REVIEW opens again: login.go") {
+		t.Fatalf("stage %q err %v opens %d\n%s", r.Stage, err, s.reviews.opens-opens, out)
 	}
 }

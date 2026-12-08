@@ -1063,7 +1063,7 @@
 {{template "moreMenu" $}}
 
 
-<div class="banner-slot" data-key="banners">{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
+<div class="banner-slot" data-key="banners">{{template "runHeader" $}}{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
 
 
 <div class="drawer-backdrop{{if .FileDrawerOpen}} open{{end}}" data-key="drawer-backdrop" lvt-on:click="closeFiles" aria-label="Close file list"></div>
@@ -1357,6 +1357,8 @@
 
 
 
+
+
 === previewCard ===
 {{with $.PreviewCard}}<div class="preview-card{{if .Box}} on-box{{if .Right}} is-right{{end}}{{end}}" data-key="preview-card-{{.Block.StartLine}}-{{.Block.EndLine}}"{{with .Box}} style="--card-top:{{.PercentBottom}};--card-left:{{.PercentX}};--card-right:{{.PercentRight}};"{{end}}>{{if eq $.SelectionEndMax 0}}<div class="preview-card-head"><button type="button" class="outline close-btn" lvt-on:click="closePreviewCard" aria-label="Close">{{template "iconClose16"}}</button></div>{{end}}{{template "blockComments" .Block}}{{template "blockSuggestions" .Block}}
           </div>{{end}}
@@ -1365,7 +1367,7 @@
 === questionCard ===
 {{$card := .}}{{if .Hidden}}<form method="POST" class="sg-hidden-marker question-hidden-marker" data-key="question-{{.ID}}"><input type="hidden" name="id" value="{{.ID}}"><span class="sg-hidden-label">1 hidden question</span> <button type="submit" name="showQuestion" class="sg-hide-btn">Show</button></form>{{else}}<div class="question-card{{if .Sent}} is-sent{{end}}{{if .Done}} is-done{{end}}{{if .Resolved}} is-resolved is-closed{{end}}{{if .Replaced}} is-replaced{{end}}" data-key="question-{{.ID}}" id="qs-{{.ID}}"><header{{if eq $.ScrollToItemKey (printf "qs:%s" .ID)}} lvt-fx:scroll="into-view"{{end}}>{{if eq $.NavAnchor (printf "qs:%s" .ID)}}<span class="nav-anchor" data-key="nav-{{$.NavSteps}}" lvt-fx:scroll="into-view" aria-hidden="true"></span>{{end}}{{if .InThread}}<span class="thread-author">agent</span>{{if .When}} · <small class="thread-when">{{.When}}</small>{{end}}{{else}}<span class="sg-label">{{template "iconQuiz"}} {{if .FromLearner}}about your edit{{else}}question{{end}}</span>{{end}}{{if gt .StepCount 1}} <small class="sg-group-tag">{{.StepCount}} questions</small>{{end}}{{if not .InThread}} · <small>{{.AnchorLabel}}</small>{{end}}{{if .Resolved}} · <small class="resolved-badge">resolved</small>{{end}}{{if .Replaced}} · <small class="resolved-badge">replaced</small>{{end}}{{if .Done}} · {{template "processedBadge"}}{{end}}{{if eq .QueueState "queued"}} · {{template "queuedBadge"}}{{end}}{{if and .Ungrounded (not .InThread)}} · <small class="quiz-ungrounded" title="This question cites {{.AnchorLabel}}, which is not in this diff">⚠ not in this diff</small>{{end}}{{if not .InThread}}<span class="sg-hide-actions"><form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="hideQuestion" class="sg-hide-btn" title="Hide this question from view">Hide</button></form></span>{{end}}
   </header>{{with .Rewrite}}{{template "rewriteDiff" .}}{{end}}{{if or .Sent .Resolved .Replaced}}{{if .Sent}}
-  <div class="question-answer">You picked <b>{{.Answer}}</b>{{if and (not .Done) (not .Resolved)}}<form method="POST" class="question-inline"><input type="hidden" name="set" value="{{.ID}}"><button type="submit" name="changeQuestionAnswers" class="ck-link question-link">Change</button></form>{{end}}</div>{{else}}
+  <div class="question-answer">You picked <b>{{.Answer}}</b>{{if and (not .Done) (not .Resolved)}}<form method="POST" class="question-inline"><input type="hidden" name="set" value="{{.ID}}"><button type="submit" name="changeQuestionAnswers" class="ck-link question-link">Change</button></form>{{end}}{{if and .NoWork (not .Done)}}<small class="question-noted">Noted. It is used when you approve; nothing more happens before that.</small>{{end}}</div>{{else}}
   <p class="question-prompt">{{.FirstPrompt}}</p>{{if .Replaced}}
   <p class="question-replaced">Replaced by a newer question below.</p>{{end}}{{end}}{{else}}{{if gt .StepCount 1}}
   <div class="question-steps" role="tablist" aria-label="Questions">{{range .Chips}}<form method="POST" class="question-inline"><input type="hidden" name="set" value="{{$card.ID}}"><input type="hidden" name="index" value="{{.Index}}"><button type="submit" name="questionStepTo" role="tab" aria-selected="{{if .Current}}true{{else}}false{{end}}" class="question-step{{if .Current}} is-current{{end}}{{if .Answered}} is-answered{{end}}">{{if .Answered}}✓ {{end}}{{.Label}}</button></form>{{end}}</div>{{end}}
@@ -1515,6 +1517,12 @@
   </form>
 === rewriteDiff ===
 <div class="sg-diff rewrite-diff{{if not .After}} is-deletion{{end}}"><pre class="sg-old">{{.Before}}</pre>{{if .After}}<pre class="sg-new">{{.After}}</pre>{{else}}<p class="sg-del-note">you deleted this</p>{{end}}</div>
+=== runHeader ===
+{{if .RunStep}}<div class="run-header" role="note">
+  <a class="run-header-step" href="/_run/">{{.RunStep}} · timeline</a>
+  <strong class="run-header-title">{{.RunTitle}}</strong>
+  <span class="run-header-note">{{.RunNote}}</span>
+</div>{{end}}
 === searchPalette ===
 <div class="search-backdrop{{if .SearchOpen}} is-open{{end}}" lvt-on:click="closeSearch" aria-hidden="true"></div>
 <div class="search-modal{{if .SearchOpen}} is-open{{end}}" role="dialog" aria-label="Search files" aria-modal="true">
@@ -1961,15 +1969,21 @@
 {{end}}
 === workQueue ===
   <div class="tb-dropdown queue-dropdown{{if .AgentPaused}} is-paused{{end}}" lvt-el:toggleClass:on:click="open" lvt-el:removeClass:on:click-away="open" lvt-el:addClass:on:toggle-queue-scope:pending="open">
-    <button type="button" id="queue-trigger-{{.EnqueueTick}}" class="contrast tb-dropdown-trigger queue-trigger{{if .AgentWorking}} is-working{{end}}{{if .AgentPaused}} is-paused{{end}}" aria-haspopup="menu" aria-label="Queue" title="{{if .AgentPaused}}Batching — comments held, not sent. {{end}}Work queue: queued, blocked, worked-on, drafts; Pause/Resume + End session inside">{{if .AgentPaused}}<span class="queue-paused-dot" aria-hidden="true">⏸</span>{{else}}{{if .AgentPhase}}<span class="agent-dot is-{{.AgentPhase}}" aria-hidden="true"></span>{{end}}{{end}}<span class="queue-icon">{{template "iconQueue"}}</span><span class="tb-label">Queue</span>{{if .AwaitingReplyCount}}<span class="q-num q-awaiting-reply" title="your replies still awaiting the agent (whole review)">{{.AwaitingReplyCount}}</span>{{end}}{{if .HasQueue}}<span class="queue-counts">{{if .AwaitingApplyCount}}<span class="q-num q-awaiting" title="accepted, not yet applied to the file">{{.AwaitingApplyCount}}</span> · {{end}}<span class="q-num q-queued">{{.QueuedCount}}</span>{{if .BlockedCount}} · <span class="q-num q-blocked" title="anchor gone — needs re-anchoring before the agent can act">{{.BlockedCount}}</span>{{end}}{{if .AnsweredCount}} · <span class="q-num q-answered" title="the agent replied with no edit — read its answer, then resolve or reply">{{.AnsweredCount}}</span>{{end}}{{if .DoneCount}} · <span class="q-num q-done">{{.DoneCount}}</span>{{end}}{{if .DraftCount}} · <span class="q-num q-draft">{{.DraftCount}}</span>{{end}}</span>{{end}}{{template "iconChevronDown"}}</button>
-    <div class="tb-dropdown-panel queue-panel" role="menu" aria-label="Work queue">
+    <button type="button" id="queue-trigger-{{.EnqueueTick}}" class="contrast tb-dropdown-trigger queue-trigger{{if .AgentWorking}} is-working{{end}}{{if .AgentPaused}} is-paused{{end}}" aria-haspopup="menu" aria-label="Queue" title="{{if .AgentPaused}}Batching — comments held, not sent. {{end}}Work queue: queued, blocked, worked-on, drafts; Pause/Resume + End session inside">{{if .AgentPaused}}<span class="queue-paused-dot" aria-hidden="true">⏸</span>{{else}}{{if .AgentPhase}}<span class="agent-dot is-{{.AgentPhase}}" aria-hidden="true"></span>{{end}}{{end}}<span class="queue-icon">{{template "iconQueue"}}</span><span class="tb-label">Queue</span>{{if and .RunStep (or .AwaitingAnswerCount (not .QueuedCount))}}<span class="queue-attention" title="your turn" aria-label="your turn">!</span>{{end}}{{if .AwaitingReplyCount}}<span class="q-num q-awaiting-reply" title="your replies still awaiting the agent (whole review)">{{.AwaitingReplyCount}}</span>{{end}}{{if .HasQueue}}<span class="queue-counts">{{if .AwaitingApplyCount}}<span class="q-num q-awaiting" title="accepted, not yet applied to the file">{{.AwaitingApplyCount}}</span> · {{end}}<span class="q-num q-queued">{{.QueuedCount}}</span>{{if .BlockedCount}} · <span class="q-num q-blocked" title="anchor gone — needs re-anchoring before the agent can act">{{.BlockedCount}}</span>{{end}}{{if .AnsweredCount}} · <span class="q-num q-answered" title="the agent replied with no edit — read its answer, then resolve or reply">{{.AnsweredCount}}</span>{{end}}{{if .DoneCount}} · <span class="q-num q-done">{{.DoneCount}}</span>{{end}}{{if .DraftCount}} · <span class="q-num q-draft">{{.DraftCount}}</span>{{end}}</span>{{end}}{{template "iconChevronDown"}}</button>
+    <div class="tb-dropdown-panel queue-panel" role="menu" aria-label="Work queue">{{if .RunStep}}
+      <div class="queue-run-ready">{{if .AwaitingAnswerCount}}{{.AwaitingAnswerCount}} question{{if ne .AwaitingAnswerCount 1}}s{{end}} still to answer, then approve.{{else}}{{if .QueuedCount}}The agent is working on your {{.QueuedCount}} comment{{if ne .QueuedCount 1}}s{{end}}. Wait, then refresh.{{else}}Nothing is waiting: approve when it reads right.{{end}}{{end}}</div>{{end}}
       
+      
+      {{if .RunStep}}<button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn is-run" role="menuitem">Approve or end session</button>
       <form method="POST" class="queue-pause-form">
         <button type="submit" name="toggleAgentPause" class="queue-pause-btn{{if .AgentPaused}} is-paused{{end}}">{{if .AgentPaused}}▶ Resume — send batch{{if .QueuedCount}} ({{.QueuedCount}}){{end}}{{else}}⏸ Pause — batch comments{{end}}{{with index $.KeyHint "toggleAgentPause"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
       </form>
       <div class="queue-mode{{if .AgentPaused}} is-batching{{end}}">{{if .AgentPaused}}Batching: comments are held, not sent. Resume sends them together.{{else}}Live: each comment is sent to the agent as you save it.{{end}}</div>
-      
-      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>
+      {{else}}<form method="POST" class="queue-pause-form">
+        <button type="submit" name="toggleAgentPause" class="queue-pause-btn{{if .AgentPaused}} is-paused{{end}}">{{if .AgentPaused}}▶ Resume — send batch{{if .QueuedCount}} ({{.QueuedCount}}){{end}}{{else}}⏸ Pause — batch comments{{end}}{{with index $.KeyHint "toggleAgentPause"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      </form>
+      <div class="queue-mode{{if .AgentPaused}} is-batching{{end}}">{{if .AgentPaused}}Batching: comments are held, not sent. Resume sends them together.{{else}}Live: each comment is sent to the agent as you save it.{{end}}</div>
+      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>{{end}}
       {{with .AgentPhaseLabel}}<div class="queue-agent is-{{$.AgentPhase}}"><span class="agent-dot is-{{$.AgentPhase}}" aria-hidden="true"></span>{{.}}</div>{{end}}
       
       {{if not .SingleFile}}

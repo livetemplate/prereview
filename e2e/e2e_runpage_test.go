@@ -1,0 +1,168 @@
+//go:build browser
+
+// End-to-end for the run page of `prereview exec` (#310, milestone 2): one
+// address for the whole run, a timeline when nothing waits, a header on every
+// stop, and a page from an earlier stop that can no longer act.
+// Run with: go test -tags=browser -run 'TestE2E_Run' ./e2e/...
+
+package e2e
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chromedp/chromedp"
+
+	"github.com/livetemplate/prereview/internal/execrun"
+)
+
+func TestE2E_RunPage(t *testing.T) {
+	e := newExecRun(t)
+	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- The login still works.\n"
+	// The reviewer's saved look, which the timeline must share with the review.
+	mustWrite(t, filepath.Dir(e.repo), "prereview-ui-prefs.json", `{"scheme_name":"catppuccin","theme_mode":"light"}`)
+	out := e.start("--repo", e.repo, "retry the login once")
+	p, diag := e.review(out, "goal-review.log")
+	address := p.url
+	full := func() string {
+		b, _ := os.ReadFile(filepath.Join(e.runs, e.id, "page.log"))
+		return diag() + "\nrun page log:\n" + string(b)
+	}
+	statuses := wsHandshakes(t, p.ctx)
+	see := func(what, sel string, wants ...string) string {
+		t.Helper()
+		ctx, cancel := within(p, 30*time.Second)
+		defer cancel()
+		var body string
+		if err := chromedp.Run(ctx, chromedp.WaitVisible(sel, chromedp.ByQuery), chromedp.Sleep(500*time.Millisecond), chromedp.Text(`body`, &body, chromedp.ByQuery)); err != nil {
+			t.Fatalf("%s: %v%s", what, err, full())
+		}
+		for _, w := range wants {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s does not show %q%s", what, w, full())
+			}
+		}
+		return body
+	}
+
+	// The address opens the review that waits, with the run's header above it,
+	// at phone width, and the page is live.
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844), chromedp.Navigate(address)); err != nil {
+		t.Fatal(err)
+	}
+	see("the first stop", `.run-header`, "step 1 of 8", "Review the goal and plan", "Approve and end accepts them")
+	waitUpgraded(t, statuses, "the run page's socket", full)
+	// On a phone, the Queue button says it is the reviewer's turn; its menu says
+	// what is waiting and holds the approval. The header stays short.
+	var height int
+	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(`.queue-trigger .queue-attention`, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector('.run-header').offsetHeight`, &height),
+		chromedp.Click(`.queue-trigger`, chromedp.ByQuery),
+		chromedp.WaitVisible(`.queue-run-ready`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("no sign on the Queue button, or nothing in its menu: %v%s", err, full())
+	}
+	if height > 110 {
+		t.Errorf("the run header takes %dpx of a phone screen", height)
+	}
+	see("the queue menu", `.queue-run-ready`, "still to answer", "Approve or end session")
+	var order bool
+	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`(() => { const a = document.querySelector('.queue-end-btn.is-run'), b = document.querySelector('.queue-pause-btn'); return !!a && !!b && a.getBoundingClientRect().top < b.getBoundingClientRect().top && getComputedStyle(a).backgroundColor !== 'rgba(0, 0, 0, 0)' })()`, &order)); err != nil || !order {
+		t.Errorf("approve is not first and filled above pause (%v)%s", err, full())
+	}
+	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-end-btn`, chromedp.ByQuery),
+		chromedp.WaitVisible(`#confirm-end-session button[name='approveAndEnd']`, chromedp.ByQuery),
+		chromedp.Click(`#confirm-end-session button[command='close']`, chromedp.ByQuery),
+		chromedp.WaitNotVisible(`#confirm-end-session button[name='approveAndEnd']`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the menu does not open the approve dialog: %v%s", err, full())
+	}
+	answerGoalQuestion(t, p, 1, full)
+	see("the answered question", `.question-noted`, "used when you approve")
+	// The first run on this repository also asks how its pull requests are
+	// written, once, beside the goal's question.
+	const styleCard = `[id^="qs-exec-page-pr-style-"]`
+	see("the pull request style question", styleCard, "How are pull requests written in", "prereview's guide", "Asked once")
+	tapIn(t, p, styleCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "pick prereview's guide", full)
+	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-trigger`, chromedp.ByQuery)); err != nil {
+		t.Fatal(err)
+	}
+	see("nothing waiting", `.queue-run-ready`, "Nothing is waiting: approve when it reads right.")
+	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-trigger`, chromedp.ByQuery)); err != nil {
+		t.Fatal(err)
+	}
+	var wide bool
+	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`document.documentElement.scrollWidth > 390`, &wide)); err != nil || wide {
+		t.Errorf("the page is wider than the phone (%v)", err)
+	}
+
+	// A second tab keeps this first stop's page open while the run moves on.
+	old, cancelOld := chromedp.NewContext(p.ctx)
+	defer cancelOld()
+	if err := chromedp.Run(old, chromedp.Navigate(address), chromedp.WaitVisible(`.run-header`, chromedp.ByQuery), chromedp.Sleep(time.Second)); err != nil {
+		t.Fatalf("second tab: %v%s", err, full())
+	}
+
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, full)
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "DO     build") {
+		t.Fatalf("build not handed out:\n%s", out)
+	}
+	// Nothing waits: the same address shows the timeline.
+	if err := chromedp.Run(p.ctx, chromedp.Navigate(address)); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if dir := os.Getenv("PREREVIEW_SHOTS"); dir != "" {
+			var png []byte
+			if err := chromedp.Run(p.ctx, chromedp.CaptureScreenshot(&png)); err == nil {
+				_ = os.WriteFile(filepath.Join(dir, "code-review.png"), png, 0o600)
+			}
+		}
+	}()
+	shot := func(name string) {
+		if dir := os.Getenv("PREREVIEW_SHOTS"); dir != "" {
+			var png []byte
+			if err := chromedp.Run(p.ctx, chromedp.CaptureScreenshot(&png)); err == nil {
+				_ = os.WriteFile(filepath.Join(dir, name), png, 0o600)
+			}
+		}
+	}
+	see("the timeline during the build", `main.rp ol`, "Build", "working", "Nothing needs you", "Goal")
+	// The timeline looks like the review: the reviewer's scheme and mode, not
+	// the phone's system setting.
+	var look string
+	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`(() => { const r = document.querySelector('.theme-root'); return r.dataset.scheme + '/' + (r.dataset.mode || 'system') })()`, &look)); err != nil || look != "catppuccin/light" {
+		t.Errorf("the timeline's look is %q, want catppuccin/light (%v)%s", look, err, full())
+	}
+	shot("timeline.png")
+
+	r := e.listed()
+	if err := os.WriteFile(filepath.Join(r.Worktree, "done.txt"), []byte("ok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "DO     code-review") {
+		t.Fatalf("code review not handed out:\n%s", out)
+	}
+	if got := e.field(out, "READY"); got != address {
+		t.Errorf("the address changed between stops: %s then %s", address, got)
+	}
+	store := e.field(out, "STORE")
+	// The timeline page reloads itself into the review that now waits.
+	see("the next stop, without a click", `.run-header`, "step 4 of 8", "Review the code", "Nothing is pushed from this page")
+
+	// The tab still showing the first stop cannot rule on this one.
+	var clicked bool
+	if err := chromedp.Run(old,
+		chromedp.Evaluate(`(() => { const b = document.querySelector('button[name="approveAndEnd"]'); if (!b) return false; b.click(); return true })()`, &clicked),
+		chromedp.Sleep(3*time.Second),
+	); err != nil || !clicked {
+		t.Fatalf("the old tab has no Approve and end to press (%v), so this proves nothing%s", err, full())
+	}
+	events, _ := os.ReadFile(filepath.Join(store, "events.jsonl"))
+	if strings.Contains(string(events), `"event":"end"`) {
+		t.Fatalf("a page from the first stop ended the code review:\n%s%s", events, full())
+	}
+}

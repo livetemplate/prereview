@@ -1,0 +1,9 @@
+{{/* The header of a review that `prereview exec` opened: where the run is, what
+     this page is, and what approving it does. Its words come from exec at
+     launch (--run-header), never from a file in the review. Whether it is the
+     reviewer's turn shows on the Queue button, where approving is. */}}
+{{define "runHeader"}}{{if .RunStep}}<div class="run-header" role="note">
+  <a class="run-header-step" href="/_run/">{{.RunStep}} · timeline</a>
+  <strong class="run-header-title">{{.RunTitle}}</strong>
+  <span class="run-header-note">{{.RunNote}}</span>
+</div>{{end}}{{end}}

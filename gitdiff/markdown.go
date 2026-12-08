@@ -160,6 +160,8 @@ func RenderMarkdownBlocks(src []byte, currentPath string) []MarkdownBlock {
 		if currentPath != "" {
 			htmlStr = rewriteRelativeURLs(htmlStr, currentPath)
 		}
+		// A link out of the review opens in a new tab, so the review stays open.
+		htmlStr = OpenExternalLinksInNewTab(htmlStr)
 		start, stop := segmentSpan(node)
 		var startLine, endLine int
 		if start == 0 && stop == 0 {
@@ -227,6 +229,7 @@ func RenderMarkdownBlocks(src []byte, currentPath string) []MarkdownBlock {
 					if currentPath != "" {
 						h = rewriteRelativeURLs(h, currentPath)
 					}
+					h = OpenExternalLinksInNewTab(h)
 					ln := lineAt(seg.Start)
 					out = append(out, MarkdownBlock{
 						HTML:      template.HTML(h), //nolint:gosec // single <p> of goldmark safe-mode output, else HTML-escaped text

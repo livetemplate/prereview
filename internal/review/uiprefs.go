@@ -79,6 +79,9 @@ type UIPrefs struct {
 	// AutoAcceptOff turns off "Accept automatically": a learning job's
 	// learnings then wait for you in Library → Learnings. On by default.
 	AutoAcceptOff bool `json:"auto_accept_off,omitempty"`
+	// QuizBlock makes a wrong answer on a run's last-review quiz hold the
+	// push (quiz: block). Off, the reason is shown and the push goes on.
+	QuizBlock bool `json:"quiz_block,omitempty"`
 	// AgentPointersOff turns off "Tell agents to use these skills": no block in
 	// the agents' memory files and no Claude Code hook. On by default.
 	AgentPointersOff bool `json:"agent_pointers_off,omitempty"`
@@ -224,3 +227,20 @@ func CheckPrefs(prefsPath, repo string) (disabled []string, trustVale bool) {
 	p := loadUIPrefs(prefsPath)
 	return p.DisabledChecks, slices.Contains(p.TrustedVale, repo)
 }
+
+// Theme is the scheme and Light/Dark mode saved at path, as a review's
+// .theme-root carries them: mode is "" for System. Pages outside a review,
+// such as a run's timeline, use it to look the same.
+func Theme(path string) (scheme, mode string) {
+	p := loadUIPrefs(path)
+	s := PrereviewState{SchemeName: p.SchemeName, ThemeMode: p.ThemeMode}
+	return s.DataScheme(), s.DataMode()
+}
+
+// AutoAccept reports whether learnings from a job are accepted without asking,
+// as the reviewer's "Accept automatically" setting at path says.
+func AutoAccept(path string) bool { return !loadUIPrefs(path).AutoAcceptOff }
+
+// QuizBlock reports the reviewer's quiz setting at path: true holds a run's
+// push until every quiz answer is right.
+func QuizBlock(path string) bool { return loadUIPrefs(path).QuizBlock }

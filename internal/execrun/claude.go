@@ -69,6 +69,14 @@ func (c Claude) Do(ctx context.Context, t Task) error {
 // review waits for the review to end. Each time the reviewer hands over
 // comments, it starts an agent to work that batch, then waits again.
 func (c Claude) review(ctx context.Context, t Task) error {
+	if t.First != "" {
+		first := t
+		first.Kind, first.Text, first.Notes = TaskWork, t.First, nil
+		if _, err := c.run(ctx, first); err != nil {
+			// The quiz is checked at the approval, which asks for it again.
+			fmt.Fprintf(c.Out, "NOTE   the agent did not finish its first task on the review: %v\n", err)
+		}
+	}
 	since, batches := -1, 0
 	for {
 		ev, err := c.Reviews.Watch(ctx, t.Store, since)
@@ -111,6 +119,12 @@ func (c Claude) Args(t Task, taskFile string) []string {
 	case TaskGoal:
 		// The approved goal is the condition; how to work is in the system prompt.
 		text = "/goal " + strings.TrimSpace(t.Goal)
+	case TaskLearn:
+		// Reading, and the learn commands: enforced here, not asked for.
+		args := []string{"-p", text, "--permission-mode", "dontAsk", "--output-format", "json",
+			"--max-budget-usd", strconv.FormatFloat(c.budget(), 'f', 2, 64),
+			"--tools", "Bash,Read,Grep,Glob", "--add-dir", t.Library, "--add-dir", t.Store, "--allowedTools"}
+		return append(args, learnTools(t.Store, t.Library)...)
 	}
 	args := []string{"-p", text, "--permission-mode", mode, "--output-format", "json",
 		"--max-budget-usd", strconv.FormatFloat(c.budget(), 'f', 2, 64), "--add-dir", t.RunDir}
@@ -155,6 +169,9 @@ func (c Claude) run(ctx context.Context, t Task) (claudeResult, error) {
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, bin, c.Args(t, taskFile)...)
 	cmd.Dir = t.Dir
+	if t.Kind == TaskLearn {
+		cmd.Dir = t.Store // not the code: the store is all it reads
+	}
 	// The agent is a run of its own, not part of a session exec was called from.
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "CLAUDECODE=") && !strings.HasPrefix(kv, "CLAUDE_CODE_ENTRYPOINT=") {
@@ -227,4 +244,21 @@ func OneLine(s string, max int) string {
 		return string(r[:max-1]) + "…"
 	}
 	return s
+}
+
+// learnTools are all a headless learning task may use: reading the review's
+// store and the library, and the `prereview learn` commands its job text
+// names. Reading is by path, so the task cannot read a key or a token
+// elsewhere and copy it into a lesson. A chained command is denied whole, so
+// `learn finish x; rm y` runs nothing.
+func learnTools(dirs ...string) []string {
+	var out []string
+	for _, tool := range []string{"Read", "Grep", "Glob"} {
+		for _, d := range dirs {
+			// "//" starts an absolute path in a permission rule.
+			out = append(out, tool+"(/"+filepath.Clean(d)+"/**)")
+		}
+	}
+	return append(out, "Bash(prereview learn propose:*)", "Bash(prereview learn ask:*)",
+		"Bash(prereview learn list:*)", "Bash(prereview learn finish:*)")
 }

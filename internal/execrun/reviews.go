@@ -30,6 +30,8 @@ type Reviews interface {
 	// option labels they chose, and what they typed instead of choosing. Both
 	// are empty when they have not answered it.
 	Answer(store, id string) (picked []string, typed string, err error)
+	// StepAnswer is the answer to one step of question set id.
+	StepAnswer(store, id, step string) (picked []string, typed string, err error)
 	// Acknowledge tells the reviewer, on question set id's card, what their
 	// answer set in motion, and marks the set handled so the answer is final.
 	Acknowledge(ctx context.Context, store, id, body string) error
@@ -68,6 +70,8 @@ const (
 
 // OpenRequest says what to review and how.
 type OpenRequest struct {
+	// Header is shown above the review; nil shows none.
+	Header *RunHeader
 	Target string // a file, or a folder
 	Base   string // the git base to diff a folder against; empty for the default
 	// Out is the folder the review's store goes under; empty puts it in the
@@ -75,6 +79,9 @@ type OpenRequest struct {
 	Out  string
 	Host string // address to bind on; empty lets prereview choose
 	Log  string // file the review's output goes to
+	// Also is more questions exec puts on the review when it opens, beside
+	// the one its stage asks. Open itself does not read it.
+	Also []review.QuestionSet
 }
 
 // Review is a running review: the links it printed and its store.
@@ -112,6 +119,13 @@ func (b BinReviews) Open(ctx context.Context, o OpenRequest) (Review, error) {
 	if o.Host != "" {
 		args = append(args, "--host", o.Host)
 	}
+	if o.Header != nil {
+		h, err := json.Marshal(o.Header)
+		if err != nil {
+			return Review{}, err
+		}
+		args = append(args, "--run-header", string(h))
+	}
 	args = append(args, o.Target)
 	// Its output goes to a file: the links are in it, and a pipe nobody drains
 	// would stop the server. The links hold the access token, so it is private.
@@ -124,7 +138,7 @@ func (b BinReviews) Open(ctx context.Context, o OpenRequest) (Review, error) {
 	// soon as the links are printed.
 	cmd := exec.Command(b.Bin, args...)
 	cmd.Stdout, cmd.Stderr = log, log
-	detach(cmd)
+	Detach(cmd)
 	if err := cmd.Start(); err != nil {
 		return Review{}, fmt.Errorf("start the review: %w", err)
 	}
@@ -184,11 +198,18 @@ func (BinReviews) Ask(store string, set review.QuestionSet) error {
 	}
 	// A run asks one question at a time. Its earlier ones in this store are
 	// settled, whatever their answer: close them, so the page shows only the
-	// question that waits for the reviewer.
+	// question that waits for the reviewer. A question that stands beside the
+	// others (besideQuestion: how pull requests are written, the ticket's)
+	// closes only earlier questions of its own family, and none closes it.
 	statusPath := filepath.Join(store, review.QuestionStatusFileName)
 	closed, _ := os.ReadFile(statusPath)
+	beside := strings.HasPrefix(set.ID, besideQuestion)
+	family := func(id string) string { return id[:max(strings.LastIndex(id, "-"), 0)] }
 	var old []any
 	for _, q := range review.LoadQuestionSets(filepath.Join(store, review.CommentsFileName)) {
+		if strings.HasPrefix(q.ID, besideQuestion) != beside || (beside && family(q.ID) != family(set.ID)) {
+			continue
+		}
 		if strings.HasPrefix(q.ID, ownQuestion) && q.ID != set.ID && !bytes.Contains(closed, []byte(`"`+q.ID+`"`)) {
 			old = append(old, review.QuestionStatus{SetID: q.ID, Resolved: true, At: time.Now().UnixNano()})
 		}
@@ -201,7 +222,12 @@ func (BinReviews) Ask(store string, set review.QuestionSet) error {
 	return review.AppendJSONL(filepath.Join(store, review.QuestionsFileName), set)
 }
 
-func (BinReviews) Answer(store, id string) (picked []string, typed string, err error) {
+func (b BinReviews) Answer(store, id string) (picked []string, typed string, err error) {
+	return b.StepAnswer(store, id, "")
+}
+
+// StepAnswer reads one step's answer; step "" reads every step's.
+func (BinReviews) StepAnswer(store, id, step string) (picked []string, typed string, err error) {
 	sets, err := review.LoadQuestions(filepath.Join(store, review.CommentsFileName), true)
 	if err != nil {
 		return nil, "", err
@@ -211,6 +237,9 @@ func (BinReviews) Answer(store, id string) (picked []string, typed string, err e
 			continue
 		}
 		for _, a := range s.Answers {
+			if step != "" && a.Step != step {
+				continue
+			}
 			picked = append(picked, a.Picked...)
 			if a.Other != "" {
 				typed = a.Other

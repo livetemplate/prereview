@@ -1,15 +1,34 @@
 Do the work, in the run's worktree: {{.Dir}}
-Change nothing in the repository's main checkout. Do not commit or push: both
+{{if .Repos}}That folder holds a worktree of each repository the plan lists, side by side:
+{{.Repos}}. To test one against another, link them with files outside every
+repository, or undo the link before you finish: a path to this machine left in
+a committed file stops the run. If the work needs a repository the plan does
+not list, stop with exec pause and name it.
+{{end}}Change nothing in the repository's main checkout. Do not commit or push: both
 need the reviewer's approval, and a later task asks for the commit.
 
 The goal the reviewer approved is in {{.GoalPath}}. Work until every "Done when"
-line holds and no "Must stay true" line is broken.{{if .PlanPath}} Follow the plan
-they approved, in {{.PlanPath}}.{{end}} Do not edit the goal{{if .PlanPath}} or the plan{{end}}.
+line holds, and no "Must stay true" or "Constraints" line is broken. Do not
+edit the goal.{{if .PlanPath}}{{if .PlanFirst}} Follow the plan in {{.PlanPath}}. You may change it as you
+learn: note each change in the decisions file below.{{else}} Follow the plan they approved, in
+{{.PlanPath}}. Do not edit it.{{end}}{{end}}
+
+If the goal itself is wrong, propose a new one and stop:
+  {{.Cmd}} exec goal {{.Run}} --file <the whole new goal> --reason "<why>"
+Only the reviewer's approval changes the goal.
 {{if .Checks}}
 When you say you are done, prereview runs these commands in the worktree, and
 the work goes on to the reviewer only if they pass:
 {{range .Checks}}  {{.}}
 {{end}}{{end}}
+{{if .Stack}}
+The reviewer wants the change tried in a running dev or test stack before the
+code review. When the code is ready, start it as a background command:
+  {{.Cmd}} exec stack {{.Run}}
+It runs `{{.Stack}}` and records what it prints. Try the change in it, save
+what you saw (screenshots, notes) to {{.Evidence}}, then stop it. The work
+goes on to the code review only after the stack has run on its last change.
+{{end}}
 If you reach a "Stop and ask when" condition, stop working and run:
   {{.Cmd}} exec pause {{.Run}} --reason "<which condition, and what you tried>"
 

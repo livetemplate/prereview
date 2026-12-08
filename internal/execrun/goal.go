@@ -26,7 +26,9 @@ type Goal struct {
 	DoneLine int
 	Done     []string
 	Must     []string
-	Stop     []string
+	// Constraints is optional: limits the task or the reviewer set.
+	Constraints []string
+	Stop        []string
 }
 
 // MaxGoalChars is the longest condition Claude Code's /goal accepts.
@@ -35,6 +37,7 @@ const MaxGoalChars = 4000
 const (
 	headDone = "Done when"
 	headMust = "Must stay true"
+	headCons = "Constraints"
 	headStop = "Stop and ask when"
 )
 
@@ -69,6 +72,8 @@ func ParseGoal(text string) Goal {
 				into, g.DoneLine = &g.Done, i+1
 			case strings.ToLower(headMust):
 				into = &g.Must
+			case strings.ToLower(headCons):
+				into = &g.Constraints
 			case strings.ToLower(headStop):
 				into = &g.Stop
 			default:

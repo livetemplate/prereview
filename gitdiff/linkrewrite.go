@@ -183,10 +183,9 @@ func looksWellFormed(out, in string) bool {
 // rewriteRelativeURLs, so a fragment with no external anchors — or a malformed
 // one — returns unchanged.
 //
-// Used by the standalone Usage page (RenderMarkdownDoc): that page is served
-// on its own route, so a same-tab click on a doc link would drop the reader
-// out of the app. The review-view renderer deliberately does NOT call this —
-// its links deep-link within the SPA.
+// Used by the Usage page and the review view: a same-tab click would take the
+// reader out of the review. A relative link, which moves within the review to
+// another file, has no scheme and keeps its tab.
 func OpenExternalLinksInNewTab(htmlFragment string) string {
 	if !strings.Contains(htmlFragment, "<a ") {
 		return htmlFragment

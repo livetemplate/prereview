@@ -10,8 +10,12 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,14 +40,16 @@ const execGoal = "## Done when\n" +
 // execRun is one `prereview exec` run in an agent session, with the test
 // playing the agent (the exec calls) and the reviewer (the browser).
 type execRun struct {
-	t      *testing.T
-	binary string
-	env    []string
-	repo   string
-	runs   string // the folder the runs are kept in
-	goal   string // what the "agent" writes when asked for the goal
-	id     string
-	ctx    context.Context
+	learned int // learning jobs the test finished, as the agent
+	t       *testing.T
+	binary  string
+	env     []string
+	plan    string // the plan the agent writes; empty for the default
+	repo    string
+	runs    string // the folder the runs are kept in
+	goal    string // what the "agent" writes when asked for the goal
+	id      string
+	ctx     context.Context
 }
 
 func newExecRun(t *testing.T) *execRun {
@@ -51,6 +57,10 @@ func newExecRun(t *testing.T) *execRun {
 	chromium := findChromium(t)
 	repo := execruntest.GitRepo(t)
 	e := &execRun{t: t, binary: prereviewBinary(t), env: append(prefsIsolatedEnv(repo), "PREREVIEW_EXEC_NO_OPEN=1"), repo: repo, goal: execGoal, runs: filepath.Join(libraryDirFor(repo), "runs")}
+	// exec starts each review as a server of its own, which outlives the call
+	// that started it. Stop every one this test's runs started: each names a
+	// path under this test's library.
+	t.Cleanup(func() { _ = exec.Command("pkill", "-f", libraryDirFor(repo)).Run() })
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.ExecPath(chromium), chromedp.Flag("headless", true), chromedp.Flag("disable-gpu", true),
 		chromedp.Flag("no-sandbox", true), chromedp.WindowSize(1200, 800))...)
@@ -69,8 +79,22 @@ func (e *execRun) exec(args ...string) string {
 	if err != nil {
 		e.t.Fatalf("prereview exec %v: %v\n%s", args, err, out)
 	}
+	// After an approval exec hands out learning from that review. The test is
+	// the agent: it finishes the job, as `prereview learn finish` would after
+	// proposing lessons, and says so; what that call prints follows.
+	if m := learnJob.FindStringSubmatch(string(out)); m != nil && strings.Contains(string(out), "DO     learn from the review you approved") {
+		finish := exec.Command(e.binary, "learn", "finish", m[1])
+		finish.Env = e.env
+		if fout, err := finish.CombinedOutput(); err != nil {
+			e.t.Fatalf("prereview learn finish %s: %v\n%s", m[1], err, fout)
+		}
+		e.learned++
+		return string(out) + e.exec("next", e.id)
+	}
 	return string(out)
 }
+
+var learnJob = regexp.MustCompile(`prereview learn finish (j[0-9a-f]+)`)
 
 // field is the first word after key at the start of a line of out.
 func (e *execRun) field(out, key string) string {
@@ -96,6 +120,14 @@ func (e *execRun) review(out, logName string) (*runningPrereview, func() string)
 		}
 		if b, err := os.ReadFile(filepath.Join(store, "server.pid")); err == nil && json.Unmarshal(b, &rec) == nil && rec.PID > 0 {
 			_ = syscall.Kill(rec.PID, syscall.SIGKILL)
+		}
+	})
+	e.t.Cleanup(func() { // so does the run's page
+		var page struct {
+			PID int `json:"pid"`
+		}
+		if b, err := os.ReadFile(filepath.Join(e.runs, e.id, "page.json")); err == nil && json.Unmarshal(b, &page) == nil && page.PID > 0 {
+			_ = syscall.Kill(page.PID, syscall.SIGKILL)
 		}
 	})
 	p := &runningPrereview{t: e.t, url: url, repo: filepath.Join(e.runs, e.id), store: store, binary: e.binary, stderr: newBytesBuf(), ctx: e.ctx}
@@ -138,12 +170,23 @@ func (e *execRun) end(p *runningPrereview, name string, want execrun.ReviewState
 	}
 }
 
-// start begins a run and writes the goal it is asked for; it returns what the
-// call that opens the goal review printed.
+// start begins a run and writes the files it is asked for (a plan first unless
+// --no-plan, then the goal); it returns what the call that opens the approval
+// review printed.
 func (e *execRun) start(args ...string) string {
 	e.t.Helper()
 	out := e.exec(append([]string{"--agent", "--host", "127.0.0.1"}, args...)...)
 	e.id = e.field(out, "RUN")
+	if strings.Contains(out, "DO     plan-draft") {
+		plan := e.plan
+		if plan == "" {
+			plan = "# Plan\n\nRetry inside the refresh call.\n"
+		}
+		if err := os.WriteFile(filepath.Join(e.runs, e.id, "plan.md"), []byte(plan), 0o600); err != nil {
+			e.t.Fatal(err)
+		}
+		out = e.exec("next", e.id)
+	}
 	if !strings.Contains(out, "DO     goal-draft") {
 		e.t.Fatalf("no goal-draft task:\n%s", out)
 	}
@@ -168,16 +211,20 @@ func (e *execRun) listed() execrun.Run {
 
 const checksCard = `[id^="qs-exec-checks-"]`
 
-func TestE2E_ExecGoalReview(t *testing.T) {
+func TestE2E_ExecPlanGoalReview(t *testing.T) {
 	e := newExecRun(t)
 	out := e.start("--repo", e.repo, "sign the user out when a refresh fails")
 	p, diag := e.review(out, "goal-review.log")
 
-	// The link opens the goal, with the commands exec would run shown on it.
+	// The link opens one page, the goal above the plan, with the commands exec
+	// would run shown on it.
 	e.open(p, checksCard, diag)
 	var body, question string
 	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery), chromedp.Text(checksCard, &question, chromedp.ByQuery)); err != nil {
 		t.Fatalf("read the page: %v%s", err, diag())
+	}
+	if goal, plan := strings.Index(body, "Must stay true"), strings.Index(body, "Retry inside the refresh call."); goal < 0 || plan < goal || !strings.Contains(body, "Approve and end accepts them") || !strings.Contains(body, "The goal (locked when you approve") {
+		t.Errorf("the page does not show the goal above the plan, saying what approving does%s", diag())
 	}
 	if !strings.Contains(body, "Must stay true") || !strings.Contains(body, "Stop and ask when") {
 		t.Errorf("the page does not show the goal with its added exit conditions%s", diag())
@@ -188,22 +235,48 @@ func TestE2E_ExecGoalReview(t *testing.T) {
 
 	// The reviewer says no command should run, then approves the goal. The
 	// review records exactly what was approved.
-	tapIn(t, p, checksCard+` .question-option-form:nth-of-type(2) button[name='pickQuestionOption']`, "pick Run nothing", diag)
-	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(checksCard+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the answer was not sent: %v%s", err, diag())
-	}
-	if ended := e.end(p, "approveAndEnd", execrun.ReviewApproved, diag); ended.Files["goal.md"] == "" {
-		t.Fatalf("the end event names no approved goal: %v%s", ended.Files, diag())
+	answerGoalQuestion(t, p, 2, diag)
+	if ended := e.end(p, "approveAndEnd", execrun.ReviewApproved, diag); ended.Files["plan-and-goal.md"] == "" {
+		t.Fatalf("the end event names no approved page: %v%s", ended.Files, diag())
 	}
 
-	// The agent says the review is over: the run moves on to the plan draft,
-	// with the goal locked and the reviewer's answer kept.
+	// The agent says the review is over: the run builds, with the goal locked
+	// and the reviewer's answer kept. There is no second review.
 	out = e.exec("next", e.id)
-	if !strings.Contains(out, "GOAL   approved; no command will be run") || !strings.Contains(out, "DO     plan-draft") {
+	if !strings.Contains(out, "GOAL   approved; no command will be run") || !strings.Contains(out, "DO     build") {
 		t.Fatalf("after approval:\n%s%s", out, diag())
 	}
-	if r := e.listed(); r.Stage != execrun.StagePlanDraft || !r.SkipChecks || r.GoalHash == "" {
+	// The approval was learned from, before the build was handed out.
+	if e.learned != 1 || !strings.Contains(out, "DO     learn from the review you approved") {
+		t.Errorf("learned %d times; the learning task was not handed out first:\n%s", e.learned, out)
+	}
+	if r := e.listed(); r.Stage != execrun.StageBuild || !r.SkipChecks || r.GoalHash == "" {
 		t.Errorf("run = %+v", r)
+	}
+
+	// The agent proposes a new goal. The reviewer sees what differs and
+	// approves; the run builds on against it.
+	newGoal := filepath.Join(e.runs, e.id, "new-goal.md")
+	mustWrite(t, filepath.Join(e.runs, e.id), "new-goal.md", "## Done when\n- The user is signed out after one retry.\n\n## Must stay true\n- A valid session stays.\n\n## Stop and ask when\n- Stuck.\n")
+	e.exec("goal", e.id, "--file", newGoal, "--reason", "the retry count was wrong")
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "DO     goal-change") {
+		t.Fatalf("no goal change review:\n%s", out)
+	}
+	p, diag = e.review(out, "goal-change.log")
+	e.open(p, `.md-view`, diag)
+	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery)); err != nil {
+		t.Fatalf("read the change: %v%s", err, diag())
+	}
+	for _, want := range []string{"do you accept the new goal", "the retry count was wrong", "What changes", "The user is signed out after one retry."} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the change page does not show %q%s", want, diag())
+		}
+	}
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "DO     build") || !strings.Contains(out, "The goal changed") {
+		t.Fatalf("after the change:\n%s%s", out, diag())
 	}
 }
 
@@ -314,7 +387,7 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	// Goal approved; the agent builds, and the checks pass.
-	out := e.start("--no-plan", "--repo", e.repo, "retry the login once")
+	out := e.start("--no-watch", "--no-plan", "--repo", e.repo, "retry the login once")
 	p, diag := e.review(out, "goal-review.log")
 	e.open(p, checksCard, diag)
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
@@ -405,7 +478,17 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	runCmd(t, r.Worktree, "git", "add", "-A")
 	runCmd(t, r.Worktree, "git", "commit", "-q", "-m", "Retry the login once")
 	head, _ := exec.Command("git", "-C", r.Worktree, "rev-parse", "HEAD").Output()
-	mustWrite(t, filepath.Join(e.runs, e.id), "pr.md", "Retry the login once\n\nA failed login now retries.\n")
+	mustWrite(t, filepath.Join(e.runs, e.id), "pr.md", "Retry the login once\n\nA failed login now retries. See [the issue](https://github.com/acme/app/issues/412).\n")
+	// The agent saved a screenshot of what it saw, for the evidence.
+	var shot bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
+	for i := range img.Pix {
+		img.Pix[i] = 200
+	}
+	if err := png.Encode(&shot, img); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(e.runs, e.id, "evidence"), "login.png", shot.String())
 	// The commit is not pushed. exec opens the last review: the pull request
 	// text, the commit and the change, on one page.
 	out = e.exec("next", e.id)
@@ -434,6 +517,35 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 		}
 	}
 	notPushed("while the last review is open")
+	// The evidence is on the page, at phone width: what the agent saved, the
+	// screenshot loaded through the run's one address.
+	var loaded bool
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844),
+		chromedp.Poll(`(() => { const i = document.querySelector('.md-view img[src$="evidence/login.png"]'); return !!i && i.complete && i.naturalWidth === 40 })()`, &loaded, chromedp.WithPollingTimeout(15*time.Second))); err != nil || !loaded {
+		t.Errorf("the saved screenshot does not load (%v)%s", err, diag())
+	}
+	for _, want := range []string{"Evidence", "Saved by the agent", "login.png"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the last review does not show %q%s", want, diag())
+		}
+	}
+	// Back to the width the rest of this test drives the page at.
+	if err := chromedp.Run(p.ctx, chromedp.EmulateReset()); err != nil {
+		t.Fatal(err)
+	}
+	// The task asked the agent to write the quiz first. The test is the agent:
+	// it submits one through prereview quiz, and the reviewer answers it on
+	// the page. Approving before that answer would push nothing.
+	if !strings.Contains(out, "write a quiz for the reviewer") {
+		t.Fatalf("the last review does not ask for the quiz:\n%s", out)
+	}
+	e.submitQuiz(p.store)
+	answerQuiz(t, p, diag)
+	// A link out of the review opens in a new tab, so the review stays open.
+	var target string
+	if err := chromedp.Run(p.ctx, chromedp.AttributeValue(`.md-view a[href="https://github.com/acme/app/issues/412"]`, "target", &target, nil, chromedp.ByQuery)); err != nil || target != "_blank" {
+		t.Errorf("the issue link opens in this tab (target %q, %v)%s", target, err, diag())
+	}
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
 	out = e.exec("next", e.id)
 	if !strings.Contains(out, "PUSH ") || !strings.Contains(out, "DONE   https://github.com/acme/app/pull/431") {
@@ -482,6 +594,15 @@ echo "$*" >> '` + calls + `'
 rundir=""; prev=""
 for a in "$@"; do [ "$prev" = "--add-dir" ] && rundir="$a"; prev="$a"; done
 case "$*" in
+*"prereview learn finish"*)
+	job=$(printf '%s' "$*" | grep -o 'prereview learn finish j[0-9a-f]*' | head -1 | sed 's/.* //')
+	'` + e.binary + `' learn finish "$job" > /dev/null
+	` + ok + ` ;;
+*"write a quiz for the reviewer"*)
+	store=$(printf '%s' "$2" | sed -n 's/.*quiz --out "\([^"]*\)" --file.*/\1/p' | head -1)
+	printf '%s' '` + lastQuiz + `' > "$rundir/quiz.json"
+	'` + e.binary + `' quiz --out "$store" --file "$rundir/quiz.json" > /dev/null
+	` + ok + ` ;;
 *"--permission-mode plan"*)
 	printf '%s\n' '{"result":"## Done when\n- ` + "`test -f done.txt`" + ` exits 0.\n\n## Must stay true\n- ` + "`a.txt`" + ` stays as it is.","is_error":false,"num_turns":1,"total_cost_usd":0.01}' ;;
 *"/goal #"*)
@@ -514,7 +635,7 @@ esac
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command(e.binary, "exec", "--host", "127.0.0.1", "--no-plan", "--repo", e.repo, "retry the login once")
+	cmd := exec.Command(e.binary, "exec", "--host", "127.0.0.1", "--no-watch", "--no-plan", "--repo", e.repo, "retry the login once")
 	cmd.Env, cmd.Stdout, cmd.Stderr = e.env, logFile, logFile
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -594,6 +715,7 @@ esac
 	}
 	p, diag = e.review(output()[strings.LastIndex(output(), "READY "):], "push-review.log")
 	e.open(p, `.md-view`, diag)
+	answerQuiz(t, p, diag) // the agent wrote it when the review opened
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
 	select {
 	case err := <-exited:
@@ -619,5 +741,70 @@ esac
 	}
 	if strings.Contains(string(agent), "bypassPermissions") || strings.Contains(string(agent), "dangerously") {
 		t.Errorf("the agent was started with permissions bypassed")
+	}
+}
+
+// answerGoalQuestion answers the question on the goal: option checks (from 1)
+// for the commands, then No stack for the dev stack, the step that follows,
+// then submits both.
+// The test repository has no stack to offer, so No stack is the second option.
+func answerGoalQuestion(t *testing.T, p *runningPrereview, checks int, diag func() string) {
+	t.Helper()
+	opt := func(n int) string {
+		return fmt.Sprintf(checksCard+` .question-option-form:nth-of-type(%d) button[name='pickQuestionOption']`, n)
+	}
+	tapIn(t, p, opt(checks), "answer the commands", diag)
+	ctx, cancel := within(p, 30*time.Second)
+	defer cancel()
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(checksCard+` .question-step.is-current`, chromedp.ByQuery),
+		chromedp.Poll(`document.querySelector('`+checksCard+`').innerText.includes('No stack')`, nil, chromedp.WithPollingTimeout(20*time.Second))); err != nil {
+		t.Fatalf("the dev stack step did not follow: %v%s", err, diag())
+	}
+	tapIn(t, p, opt(2), "pick No stack", diag)
+	// Two questions in one card are sent together.
+	submit := checksCard + ` button[name='sendQuestionAnswers']:not([disabled])`
+	ctx1, cancel1 := within(p, 30*time.Second)
+	defer cancel1()
+	if err := chromedp.Run(ctx1, chromedp.WaitVisible(submit, chromedp.ByQuery)); err != nil {
+		t.Fatalf("Submit did not become ready: %v%s", err, diag())
+	}
+	tapIn(t, p, submit, "submit both answers", diag)
+	ctx2, cancel2 := within(p, 30*time.Second)
+	defer cancel2()
+	if err := chromedp.Run(ctx2, chromedp.WaitVisible(checksCard+`.is-sent`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the answer was not sent: %v%s", err, diag())
+	}
+}
+
+// lastQuiz is the quiz the test, as the agent, writes on a last review.
+const lastQuiz = `{"id":"last","file":"push.md","questions":[{"id":"why","kind":"line","probe":"rationale","prompt":"Why does the login retry only once?","options":["A second failure means the token is bad","Retries are slow"],"answer":0,"why":"One retry covers a refresh race; a second failure is real.","from_line":1,"to_line":1,"side":"new"}]}`
+
+// submitQuiz submits lastQuiz to the review at store, as the agent does with
+// prereview quiz.
+func (e *execRun) submitQuiz(store string) {
+	e.t.Helper()
+	file := filepath.Join(e.t.TempDir(), "quiz.json")
+	if err := os.WriteFile(file, []byte(lastQuiz), 0o600); err != nil {
+		e.t.Fatal(err)
+	}
+	cmd := exec.Command(e.binary, "quiz", "--out", store, "--file", file)
+	cmd.Env = e.env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		e.t.Fatalf("prereview quiz: %v\n%s", err, out)
+	}
+}
+
+// answerQuiz is the reviewer answering the last review's quiz on the page.
+func answerQuiz(t *testing.T, p *runningPrereview, diag func() string) {
+	t.Helper()
+	answer := `.quiz-card .quiz-options li:nth-child(1) button[name='answerQuestion']`
+	ctx, cancel := within(p, 30*time.Second)
+	defer cancel()
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(answer, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the quiz is not on the last review: %v%s", err, diag())
+	}
+	tapIn(t, p, answer, "answer the quiz", diag)
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(`.quiz-card.is-answered`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the answer was not taken: %v%s", err, diag())
 	}
 }

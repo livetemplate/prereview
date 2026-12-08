@@ -19,5 +19,8 @@ paths, names or quoted errors:
 - No bold for emphasis and no label in bold at the start of a line. Use a list
   only for three or more parallel items or for steps in order.
 
-If you have a skill named simple-english, load it and follow it. If the
+{{with .Skills}}Load these skills before you write, and follow them: {{.}}. They are the
+reviewer's preferences, learned from their reviews.
+
+{{end}}If you have a skill named simple-english, load it and follow it. If the
 reviewer's own writing skills are loaded, they come first where they differ.

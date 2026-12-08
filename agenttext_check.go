@@ -146,3 +146,18 @@ func explainPieces(exps []review.Explanation) []agentPiece {
 	}
 	return out
 }
+
+// draftFindings is what the reviewer's own checks find in a draft that
+// `prereview exec` is about to show: its goal, plan or pull request text,
+// checked as the kind of text name is. The built-ins and command checks are
+// left out, as for the agent's other text; a broken rule finds nothing.
+func draftFindings(name, text string) []string {
+	var out []string
+	own := newAgentChecks(newCheckRun("").lib).own
+	for _, r := range own.RunAll(context.Background(), "", name, strings.Split(text, "\n"), false) {
+		for _, f := range r.Findings {
+			out = append(out, findingLine(name, r, f))
+		}
+	}
+	return out
+}

@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -40,7 +41,11 @@ const (
 	StageCodeReview Stage = "code-review"
 	StageCommit     Stage = "commit"
 	StagePushReview Stage = "push-review"
+	StageWatch      Stage = "watch"
+	StageFix        Stage = "fix"
+	StageMerge      Stage = "merge"
 	StageDone       Stage = "done"
+	StageGoalChange Stage = "goal-change"
 	StagePaused     Stage = "paused"
 	StageAbandoned  Stage = "abandoned"
 )
@@ -49,30 +54,150 @@ const (
 // the order: a run enters them from any stage.
 var Stages = []Stage{
 	StageInput, StageGoalDraft, StageGoalReview, StagePlanDraft, StagePlanReview,
-	StageBuild, StageCheck, StageCodeReview, StageCommit, StagePushReview, StageDone,
+	StageBuild, StageCheck, StageCodeReview, StageCommit, StagePushReview, StageWatch, StageFix, StageMerge, StageDone,
+}
+
+// Review reports whether a run at this stage waits at a review.
+func (s Stage) Review() bool {
+	return s == StageGoalReview || s == StagePlanReview || s == StageCodeReview || s == StagePushReview || s == StageMerge || s == StageGoalChange || s == StagePaused
+}
+
+// Repos is every repository of the run, in merge order.
+func (r *Run) Repos() []*RepoState { return append([]*RepoState{&r.RepoState}, r.More...) }
+
+// prs is the run's pull requests.
+func (r *Run) prs() []string {
+	var out []string
+	for _, st := range r.Repos() {
+		if st.PR != "" {
+			out = append(out, st.PR)
+		}
+	}
+	return out
+}
+
+// Dir is where the run's work is, and where its checks run: the worktree, or
+// the folder that holds the worktrees.
+func (r *Run) Dir() string {
+	if r.Root != "" {
+		return r.Root
+	}
+	return r.Worktree
 }
 
 // Closed reports whether nothing more will run: the run finished or was abandoned.
 func (s Stage) Closed() bool { return s == StageDone || s == StageAbandoned }
 
 func (s Stage) known() bool {
-	return s == StagePaused || s == StageAbandoned || slices.Contains(Stages, s)
+	return s == StagePaused || s == StageAbandoned || s == StageGoalChange || slices.Contains(Stages, s)
 }
 
 // Run is the content of exec.json.
-type Run struct {
-	ID       string `json:"id"`
-	Stage    Stage  `json:"stage"`
+// RepoState is what a run knows of one of its repositories.
+type RepoState struct {
+	// Name is the repository's folder name; empty for a run of one.
+	Name     string `json:"name,omitempty"`
 	Repo     string `json:"repo"`
 	Worktree string `json:"worktree,omitempty"`
 	Branch   string `json:"branch,omitempty"`
 	// Base is the commit the worktree was cut from. The code review diffs
 	// against it, so a commit by the agent cannot empty the diff.
-	Base   string `json:"base,omitempty"`
-	Input  string `json:"input"`
-	NoPlan bool   `json:"no_plan,omitempty"`
-	Notify string `json:"notify,omitempty"`
-	Host   string `json:"host,omitempty"`
+	Base string `json:"base,omitempty"`
+	// CodeApproved is what the reviewer approved at the code review: the git
+	// tree of the work, which holds every file's content and mode and every
+	// deletion. It is cleared when the agent works again.
+	CodeApproved string `json:"code_approved,omitempty"`
+	// Ship is what the reviewer allowed for the approved work at the code
+	// review: ShipCommit, or empty for nothing. Nothing is committed without
+	// it, and the push is decided later, at the last review.
+	Ship string `json:"ship,omitempty"`
+	// Committed is the branch's last commit as it stood when the reviewer had
+	// allowed a commit. Any other commit on the branch was made unasked.
+	Committed string `json:"committed,omitempty"`
+	// Unasked counts the times in a row the agent committed unasked.
+	Unasked int `json:"unasked,omitempty"`
+	// Pushed is the last commit the run pushed, and PushURL where, as the
+	// reviewer approved it. Later pushes go only there, and never by force.
+	Pushed string `json:"pushed,omitempty"`
+	// Reviewed is the last commit the reviewer approved; any after it were
+	// pushed for a bot, and the merge page shows them.
+	Reviewed string `json:"reviewed,omitempty"`
+	PushURL  string `json:"push_url,omitempty"`
+	// MergeDeclined is the commit the reviewer chose not to merge yet.
+	MergeDeclined string `json:"merge_declined,omitempty"`
+	// Merged: this repository's pull request is in.
+	Merged bool `json:"merged,omitempty"`
+	// PR is the pull request the run opened.
+	PR string `json:"pr,omitempty"`
+}
+
+type Run struct {
+	// RepoState is the first repository of the run, or its only one. It is
+	// embedded, so a saved run of one repository reads as it always has.
+	RepoState
+	// More is the run's other repositories, in merge order after the first.
+	More []*RepoState `json:"more,omitempty"`
+	// Workspace is the folder the run may take repositories from, and Root the
+	// run's own folder holding their worktrees; both empty for one repository.
+	Workspace string `json:"workspace,omitempty"`
+	Root      string `json:"root,omitempty"`
+	// At is the repository the code review is on, counted from 0.
+	At int `json:"at,omitempty"`
+	// Commented is the repository whose pull request a round answers.
+	Commented int    `json:"commented,omitempty"`
+	ID        string `json:"id"`
+	Stage     Stage  `json:"stage"`
+	Input     string `json:"input"`
+	NoPlan    bool   `json:"no_plan,omitempty"`
+	// PlanFirst runs draft the plan, then the goal, and approve both on one
+	// page. A run started before that order existed keeps the old one.
+	PlanFirst bool `json:"plan_first,omitempty"`
+	// M3 is set when a run is created on a version with milestone 3: it
+	// learns at each approval, and is asked about a dev or test stack. A run
+	// saved before has none, and is asked nothing new.
+	M3 bool `json:"m3,omitempty"`
+	// StackFound is the dev or test stack exec found to offer; Stack the one
+	// the reviewer chose, "" for none.
+	StackFound string `json:"stack_found,omitempty"`
+	Stack      string `json:"stack,omitempty"`
+	// CheckRound is the last round of the goal's checks, as exec ran them:
+	// the evidence the last review shows. It is kept in the run's state, not
+	// in the evidence folder the agent writes to.
+	CheckRound []CheckRecord `json:"check_round,omitempty"`
+	// QuizNote is why the last review opened again for its quiz, shown in its
+	// banner; QuizTries counts the times it opened for a quiz never written.
+	QuizNote  string `json:"quiz_note,omitempty"`
+	QuizTries int    `json:"quiz_tries,omitempty"`
+	// The ticket the task came from, as the run has kept it up to date:
+	// how it stood before the run first moved it, the state it last moved it
+	// to, the notes it posted, how many comments it had after the last one,
+	// the account those notes came from, and what changed that exec did not
+	// send (shown on the next review).
+	TicketBefore *Ticket  `json:"ticket_before,omitempty"`
+	TicketMoved  string   `json:"ticket_moved,omitempty"`
+	TicketPosted []string `json:"ticket_posted,omitempty"`
+	TicketSeen   int      `json:"ticket_seen,omitempty"`
+	TicketMe     string   `json:"ticket_me,omitempty"`
+	TicketNote   string   `json:"ticket_note,omitempty"`
+	// SentBack names each draft (goal.md, plan.md, pr.md) already sent back
+	// once for what the reviewer's checks found. Findings holds what they
+	// still find in each, shown on the review.
+	SentBack []string            `json:"sent_back,omitempty"`
+	Findings map[string][]string `json:"findings,omitempty"`
+	// AgentGuards are the plan's promises that rest on the agent alone, shown
+	// on its review; PlannedGuards the tests and files the plan says the work
+	// adds, looked for once it is built.
+	AgentGuards   []string `json:"agent_guards,omitempty"`
+	PlannedGuards []string `json:"planned_guards,omitempty"`
+	// ToLearn is each approved review still to be learned from, oldest first.
+	ToLearn []ToLearn `json:"to_learn,omitempty"`
+	// ChangeFrom is the stage a goal change was asked for at.
+	ChangeFrom Stage  `json:"change_from,omitempty"`
+	Notify     string `json:"notify,omitempty"`
+	Host       string `json:"host,omitempty"`
+	// CheckLimit is how long one check command may run, as a duration; "0" is
+	// no limit, empty the default.
+	CheckLimit string `json:"check_limit,omitempty"`
 	// NoOpen keeps the run from opening a review in this machine's browser.
 	NoOpen bool `json:"no_open,omitempty"`
 	// PausedAt is the stage that paused the run; PausedReason says why. Both
@@ -95,6 +220,9 @@ type Run struct {
 	// token, which is one reason exec.json is private.
 	ReviewStore string `json:"review_store,omitempty"`
 	ReviewLink  string `json:"review_link,omitempty"`
+	// ShownLink is the address the reviewer is given when it is not the
+	// review's own: the run page's.
+	ShownLink string `json:"shown_link,omitempty"`
 	// AskedQuestion is the id of the question that review was opened with.
 	AskedQuestion string `json:"asked_question,omitempty"`
 	// GoalHash is the approved goal's hash; a different one later means the goal
@@ -104,28 +232,28 @@ type Run struct {
 	// Locked is the files the approved goal's "Must stay true" part names, with
 	// the hash each had at approval. A change to one pauses the run.
 	Locked map[string]string `json:"locked_files,omitempty"`
-	// CodeApproved is what the reviewer approved at the code review: the git
-	// tree of the work, which holds every file's content and mode and every
-	// deletion. It is cleared when the agent works again.
-	CodeApproved string `json:"code_approved,omitempty"`
-	// Ship is what the reviewer allowed for the approved work at the code
-	// review: ShipCommit, or empty for nothing. Nothing is committed without
-	// it, and the push is decided later, at the last review.
-	Ship string `json:"ship,omitempty"`
-	// Committed is the branch's last commit as it stood when the reviewer had
-	// allowed a commit. Any other commit on the branch was made unasked.
-	Committed string `json:"committed,omitempty"`
 	// PushApproved is the hash of the last review's file as the reviewer
 	// approved it: the pull request text and the commits it showed.
 	PushApproved string `json:"push_approved,omitempty"`
-	// Unasked counts the times in a row the agent committed unasked.
-	Unasked int `json:"unasked,omitempty"`
 	// Redos counts how many times in a row the current stage was asked for again.
 	Redos int `json:"redos,omitempty"`
+	// swapped is the repositories exchanged into the embedded one just now.
+	swapped []int
 	// resume is the command that continues the run the way this call runs it.
 	resume string
-	// PR is the pull request the run opened.
-	PR string `json:"pr,omitempty"`
+	// NoWatch ends the run at the open pull request.
+	NoWatch bool `json:"no_watch,omitempty"`
+	// Seen is what was said on the pull request that has been dealt with, and
+	// Batch what the fix stage is working on now.
+	Seen  []string `json:"seen,omitempty"`
+	Batch []string `json:"batch,omitempty"`
+	// BotRound: everything in Batch is from a bot or a check, so a fix that
+	// passes the rule is pushed without a review.
+	BotRound bool `json:"bot_round,omitempty"`
+	// Decisions is the size of the decisions file when the fix began.
+	Decisions int64 `json:"decisions_size,omitempty"`
+	// Rounds counts fixes on the pull request that pushed or asked.
+	Rounds int `json:"rounds,omitempty"`
 	// SendBacks counts the times in a row the checks failed and the work went
 	// back to the agent without the reviewer.
 	SendBacks int       `json:"send_backs,omitempty"`
@@ -150,10 +278,16 @@ var ErrNoRun = errors.New("no such run")
 
 // Options are what the reviewer chose when starting a run.
 type Options struct {
-	NoPlan bool   // skip the plan stages
-	Notify string // webhook to tell at each stop
-	Host   string // address the run's reviews bind on; empty lets prereview choose
-	NoOpen bool   // do not open a review in this machine's browser
+	NoPlan  bool   // skip the plan stages
+	Notify  string // webhook to tell at each stop
+	Host    string // address the run's reviews bind on; empty lets prereview choose
+	NoOpen  bool   // do not open a review in this machine's browser
+	NoWatch bool   // end at the open pull request
+	// Workspace is the folder to take repositories from, when it holds more than
+	// one; empty works on the one repository.
+	Workspace string
+	// CheckLimit is how long one check command may run; see Run.CheckLimit.
+	CheckLimit string
 }
 
 // Create starts a run at the input stage and writes it.
@@ -177,7 +311,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, Repo: repo, Input: input, NoPlan: o.NoPlan, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")
@@ -191,10 +325,21 @@ func newID() (string, error) {
 	return "r-" + hex.EncodeToString(b[:]), nil
 }
 
+// SetCheckLimit changes how long run id's checks may take.
+func (s Store) SetCheckLimit(id, limit string) error {
+	r, unlock, err := s.lockAndLoad(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	r.CheckLimit = limit
+	return s.Save(r)
+}
+
 // Save writes r atomically, so a crash leaves either the old state or the new.
 func (s Store) Save(r *Run) error {
 	r.UpdatedAt = time.Now().UTC()
-	data, err := json.MarshalIndent(r, "", "  ")
+	data, err := json.MarshalIndent(r.inOrder(), "", "  ")
 	if err != nil {
 		return err
 	}
@@ -273,8 +418,8 @@ func (s Store) RequestPause(id, reason string) error {
 	if err != nil {
 		return err
 	}
-	if r.Stage != StageBuild {
-		return fmt.Errorf("run %s is at %s; only the build can be paused this way", id, r.Stage)
+	if r.Stage != StageBuild && r.Stage != StageFix {
+		return fmt.Errorf("run %s is at %s; only the build can be paused this way, or a fix on its pull request", id, r.Stage)
 	}
 	return library.WriteFileAtomic(filepath.Join(s.Dir(id), pauseRequestFile), []byte(reason), 0o600)
 }
@@ -332,6 +477,8 @@ type Action func(ctx context.Context, r *Run) (Stage, error)
 
 // Machine drives a run through its stages.
 type Machine struct {
+	// Out receives what the machine itself says; nil says nothing.
+	Out     io.Writer
 	Store   Store
 	Actions map[Stage]Action
 	// OnStage is called once per stage, before its action. Optional.
@@ -394,6 +541,13 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 			}
 			return r, err
 		}
+		var again *LookAgain
+		if errors.As(err, &again) {
+			// The review opens again, on the work as it is now.
+			fmt.Fprintf(m.out(), "REVIEW opens again: %s differs from what the review showed\n", again.File)
+			m.Store.record(r.ID, Entry{Note: "The review opened again: " + again.File + " differs from what it showed."})
+			next, err = r.Stage, nil
+		}
 		if err != nil {
 			return r, fmt.Errorf("%s: %w", r.Stage, err)
 		}
@@ -408,6 +562,9 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 			r.Redos++
 		} else {
 			r.Redos = 0
+		}
+		if next != r.Stage {
+			m.Store.record(r.ID, Entry{Stage: next})
 		}
 		// The task that was handed out is settled: accepted, or to be redone.
 		r.Stage, r.Handed = next, false
@@ -424,4 +581,22 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 		}
 	}
 	return r, nil
+}
+
+func (m Machine) out() io.Writer {
+	if m.Out == nil {
+		return io.Discard
+	}
+	return m.Out
+}
+
+// ToLearn is an approved review whose comments are still to be learned from.
+type ToLearn struct {
+	Store string `json:"store"`
+	Stage Stage  `json:"stage"`         // the stage the review ended at
+	Job   string `json:"job,omitempty"` // the learning job, once claimed
+	Tries int    `json:"tries,omitempty"`
+	// Handed is set while its task is with a session agent, so the stage's
+	// own task is not taken as done when that agent runs `exec next`.
+	Handed bool `json:"handed,omitempty"`
 }

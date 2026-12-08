@@ -1,0 +1,131 @@
+package runpage
+
+import (
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/livetemplate/prereview/internal/execrun"
+	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+)
+
+// stop is a stand-in review: it answers with its name and records what posts.
+type stop struct {
+	srv   *httptest.Server
+	posts []string
+}
+
+func newStop(t *testing.T, name string) *stop {
+	s := &stop{}
+	s.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			s.posts = append(s.posts, r.URL.Path+" origin="+r.Header.Get("Origin"))
+		}
+		_, _ = io.WriteString(w, name+" "+r.URL.Path)
+	}))
+	t.Cleanup(s.srv.Close)
+	return s
+}
+
+type page struct {
+	t     *testing.T
+	store execrun.Store
+	id    string
+	url   string
+	c     *http.Client
+}
+
+func newPage(t *testing.T) *page {
+	store := execrun.Store{Root: t.TempDir()}
+	r, err := store.Create(execruntest.GitRepo(t), "fix the login", execrun.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(Server{Store: store, ID: r.ID, Token: "secret", Files: http.NotFoundHandler()})
+	t.Cleanup(srv.Close)
+	jar, _ := cookiejar.New(nil)
+	return &page{t: t, store: store, id: r.ID, url: srv.URL, c: &http.Client{Jar: jar}}
+}
+
+// stopsAt puts the run at a review served by s.
+func (p *page) stopsAt(stage execrun.Stage, s *stop, token string) {
+	r, err := p.store.Load(p.id)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	r.Stage, r.ReviewLink, r.ReviewStore = stage, s.srv.URL+"/?token="+token, p.t.TempDir()
+	if err := p.store.Save(r); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+func (p *page) do(method, path, origin string) (int, string, string) {
+	req, _ := http.NewRequest(method, p.url+path, nil)
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	res, err := p.c.Do(req)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	return res.StatusCode, res.Request.URL.Path, string(body)
+}
+
+// One address serves one stop after another, and a page from an earlier stop
+// can no longer act: its posts are refused, never forwarded to the new one.
+func TestRunPage_AddressSurvivesStops(t *testing.T) {
+	p := newPage(t)
+	if code, _, body := p.do("GET", "/?token=secret", ""); code != 200 || !strings.Contains(body, "Plan and goal") {
+		t.Fatalf("no review yet: %d %s", code, body)
+	}
+	one, two := newStop(t, "one"), newStop(t, "two")
+	p.stopsAt(execrun.StageGoalReview, one, "t1")
+	_, oldPath, body := p.do("GET", "/", "")
+	if !strings.HasPrefix(oldPath, "/s/") || body != "one /" {
+		t.Fatalf("first stop: %s %q", oldPath, body)
+	}
+	if code, _, _ := p.do("POST", oldPath, p.url); code != 200 || len(one.posts) != 1 || !strings.Contains(one.posts[0], "origin="+one.srv.URL) {
+		t.Fatalf("a post on the current page: %d %v", code, one.posts)
+	}
+	p.stopsAt(execrun.StageCodeReview, two, "t2")
+	if code, _, _ := p.do("POST", oldPath, p.url); code != http.StatusConflict || len(two.posts) != 0 || len(one.posts) != 1 {
+		t.Fatalf("a post from the earlier page: %d, forwarded %v", code, two.posts)
+	}
+	if code, _, _ := p.do("POST", "/", p.url); code != http.StatusConflict || len(two.posts) != 0 {
+		t.Fatalf("a post to the bare address: %d %v", code, two.posts)
+	}
+	if _, path, body := p.do("GET", oldPath, ""); path == oldPath || body != "two /" {
+		t.Fatalf("reloading the old page: %s %q", path, body)
+	}
+}
+
+func TestRunPage_NeedsTheToken(t *testing.T) {
+	p := newPage(t)
+	one := newStop(t, "one")
+	p.stopsAt(execrun.StageGoalReview, one, "t1")
+	for _, path := range []string{"/", "/_run/goal", "/?token=wrong"} {
+		if code, _, _ := p.do("GET", path, ""); code != http.StatusForbidden {
+			t.Errorf("%s without the token: %d", path, code)
+		}
+	}
+	_, path, _ := p.do("GET", "/?token=secret", "")
+	for _, origin := range []string{"", "http://evil.example"} {
+		if code, _, _ := p.do("POST", path, origin); code != http.StatusForbidden || len(one.posts) != 0 {
+			t.Errorf("a post from origin %q: %d %v", origin, code, one.posts)
+		}
+	}
+	u, _ := url.Parse(p.url)
+	if got := p.c.Jar.Cookies(u); len(got) != 1 {
+		t.Errorf("cookies = %v", got)
+	}
+	if _, err := os.Stat(p.store.Dir(p.id)); err != nil {
+		t.Fatal(err)
+	}
+}

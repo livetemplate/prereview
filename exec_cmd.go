@@ -12,15 +12,20 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/prereview/internal/review"
 )
 
 const execUsage = `Usage:
-  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] <prompt or issue URL>
+  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <d>] <prompt or issue URL>
   prereview exec next <run-id>            (an agent: the task it was given is done)
   prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
+  prereview exec goal <run-id> --file <f> --reason "…"   (an agent: propose a new goal)
+  prereview exec stack <run-id> [--for 30m]   (an agent: start the dev or test stack the reviewer chose)
   prereview exec resume [--agent] <run-id>   (also: --resume <run-id>)
   prereview exec list [--json]
   prereview exec abandon <run-id>
@@ -36,6 +41,9 @@ Without it, exec starts Claude Code itself for each task ("claude -p") and
 keeps running until the pull request is open or the run needs you. Each run of
 the agent is limited to 45 minutes and 5 USD. PREREVIEW_EXEC_CLAUDE names
 another claude binary.
+
+One of the goal's check commands may run for an hour; --check-timeout changes
+that, also on next and resume.
 
 Each review's link is printed. When the review's address is this machine, exec
 also opens it in your browser; --no-open turns that off.
@@ -93,6 +101,15 @@ func runExec(args []string, stdout io.Writer) error {
 	if len(args) > 1 && args[0] == "pause" && execrun.IsRunID(args[1]) {
 		return execPause(store, args[1:], stdout)
 	}
+	if len(args) == 2 && args[0] == "serve" && execrun.IsRunID(args[1]) {
+		return execServe(store, args[1])
+	}
+	if len(args) > 1 && args[0] == "goal" && execrun.IsRunID(args[1]) {
+		return execGoal(store, args[1:], stdout)
+	}
+	if len(args) > 1 && args[0] == "stack" && execrun.IsRunID(args[1]) {
+		return execStack(store, args[1:], stdout)
+	}
 
 	fs := flag.NewFlagSet("exec", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(fs.Output(), execUsage) }
@@ -101,6 +118,8 @@ func runExec(args []string, stdout io.Writer) error {
 	resume := fs.String("resume", "", "continue the stopped run with this id (same as `exec resume <id>`)")
 	notify := fs.String("notify", "", "webhook to POST to at each stop")
 	noPlan := fs.Bool("no-plan", false, "skip the plan review")
+	checkLimit := fs.String("check-timeout", "", "how long one of the goal's check commands may run, e.g. 90m or 3h; 0 for no limit (default 1h)")
+	noWatch := fs.Bool("no-watch", false, "end the run at the open pull request")
 	noOpen := fs.Bool("no-open", false, "do not open a review in this machine's browser")
 	host := fs.String("host", "", "address the run's reviews bind on, as for `prereview --host` (default: prereview chooses)")
 	if err := parseInterspersedText(fs, args); err != nil {
@@ -109,12 +128,15 @@ func runExec(args []string, stdout io.Writer) error {
 		}
 		return err
 	}
+	if err := validCheckLimit(*checkLimit); err != nil {
+		return err
+	}
 	input := strings.TrimSpace(strings.Join(fs.Args(), " "))
 	switch {
 	case *resume != "" && input != "":
 		return errors.New("--resume continues an existing run; it takes no prompt")
 	case *resume != "":
-		return execDrive(store, *resume, stdout, driveMode{agent: *agent})
+		return execDrive(store, *resume, stdout, driveMode{agent: *agent, checkLimit: *checkLimit})
 	case input == "":
 		fmt.Fprint(os.Stderr, execUsage)
 		return errors.New("give a prompt or an issue URL")
@@ -126,11 +148,19 @@ func runExec(args []string, stdout io.Writer) error {
 	if dir == "" {
 		dir = "."
 	}
-	root, err := execrun.RepoRoot(context.Background(), dir)
+	// A task can span the repositories beside this one. Which of them it needs
+	// is the plan's to say, so a run without a plan stays in one.
+	workspace, root, err := execrun.FindWorkspace(context.Background(), dir)
 	if err != nil {
 		return err
 	}
-	r, err := store.Create(root, input, execrun.Options{NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen})
+	if *noPlan || (root != "" && len(execrun.Repositories(workspace)) < 2) {
+		if root == "" {
+			return fmt.Errorf("%s is not a git repository, and --no-plan has nothing to name one", dir)
+		}
+		workspace = ""
+	}
+	r, err := store.Create(root, input, execrun.Options{Workspace: workspace, NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, NoWatch: *noWatch, CheckLimit: *checkLimit})
 	if err != nil {
 		return err
 	}
@@ -162,6 +192,7 @@ func execContinue(store execrun.Store, verb string, args []string, stdout io.Wri
 	} else {
 		fs.BoolVar(&mode.agent, "agent", false, "print the run's current task for the calling agent")
 	}
+	fs.StringVar(&mode.checkLimit, "check-timeout", "", "how long one check command may run from now on; 0 for no limit")
 	if err := parseInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -199,7 +230,22 @@ func execPause(store execrun.Store, args []string, stdout io.Writer) error {
 
 // driveMode is how one call works on a run: agent picks the session path, and
 // next means the calling agent says the task it was handed is done.
-type driveMode struct{ agent, next bool }
+type driveMode struct {
+	agent, next bool
+	// checkLimit, when set, replaces the run's check limit before it is driven.
+	checkLimit string
+}
+
+// validCheckLimit accepts a duration, "0", or nothing.
+func validCheckLimit(s string) error {
+	if s == "" {
+		return nil
+	}
+	if d, err := time.ParseDuration(s); err != nil || d < 0 {
+		return fmt.Errorf("--check-timeout %q is not a duration such as 90m or 3h (0 for no limit)", s)
+	}
+	return nil
+}
 
 // execDrive works on run id until it closes, hands a task to the calling
 // agent, stops for someone to act, or is interrupted. Every stop says how to
@@ -207,6 +253,14 @@ type driveMode struct{ agent, next bool }
 func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if mode.checkLimit != "" {
+		if err := validCheckLimit(mode.checkLimit); err != nil {
+			return err
+		}
+		if err := store.SetCheckLimit(id, mode.checkLimit); err != nil {
+			return err
+		}
+	}
 	saved, err := store.Load(id)
 	if err != nil {
 		return err
@@ -221,13 +275,23 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	}
 	deps := execrun.Deps{Store: store, Out: stdout, Forge: execrun.GH{}, Reviews: execrun.BinReviews{Bin: bin}, Next: mode.next}
 	deps.StopReview = stopReviewServer
+	deps.Library, deps.AutoAccept = library.Dir(), review.AutoAccept(uiPrefsPath())
+	deps.Check = draftFindings
+	deps.QuizBlock = review.QuizBlock(uiPrefsPath())
+	deps.Trackers = trackers()
+	if d, err := time.ParseDuration(os.Getenv("PREREVIEW_EXEC_POLL")); err == nil && d > 0 {
+		deps.Poll = d
+	}
+	if os.Getenv("PREREVIEW_EXEC_NO_PAGE") == "" {
+		deps.Page = func(r *execrun.Run) (execrun.Review, error) { return ensureRunPage(store, bin, r) }
+	}
 	if os.Getenv("PREREVIEW_EXEC_NO_OPEN") == "" {
 		deps.Browser = openBrowser
 	}
 	if saved.Notify != "" {
 		deps.Notifier = execrun.Webhook{URL: saved.Notify}
 	}
-	m := execrun.Machine{Store: store}
+	m := execrun.Machine{Store: store, Out: stdout}
 	if mode.agent {
 		deps.Agent = execrun.Session{Out: stdout}
 	} else {
@@ -301,6 +365,14 @@ func execAbandon(store execrun.Store, args []string, stdout io.Writer) error {
 	}
 	r, err := store.Abandon(args[0])
 	if errors.Is(err, execrun.ErrActive) {
+		// A run watching its pull request holds the lock for hours: ask it.
+		if saved, lerr := store.Load(args[0]); lerr == nil && saved.Stage == execrun.StageWatch {
+			if werr := os.WriteFile(filepath.Join(store.Dir(saved.ID), execrun.AbandonFile), nil, 0o600); werr != nil {
+				return werr
+			}
+			fmt.Fprintf(stdout, "RUN    %s   it is watching its pull request, and stops at its next read\n", saved.ID)
+			return nil
+		}
 		return fmt.Errorf("%w; stop it there first (Ctrl-C), then abandon", err)
 	}
 	if err != nil {
@@ -312,11 +384,23 @@ func execAbandon(store execrun.Store, args []string, stdout io.Writer) error {
 	}
 	// A run abandoned at a review leaves that review's server behind; stop it.
 	stopReviewServer(r.ReviewStore)
+	stopRunPage(store, r.ID, os.Stderr)
 	fmt.Fprintf(stdout, "RUN    %s   abandoned\n", r.ID)
 	if r.Worktree != "" {
 		fmt.Fprintf(stdout, "       Kept for you to look at: worktree %s, branch %s\n", r.Worktree, r.Branch)
 	}
+	// The ticket is left as the run last moved it: abandoning is often the
+	// agent's call, not the reviewer's yes. Say how to put it back.
+	if undo := (execrun.Deps{Trackers: trackers()}).RestoreTicket(r); undo != "" {
+		fmt.Fprintf(stdout, "TICKET left as the run moved it. To put it back:\n         %s\n", undo)
+	}
 	return nil
+}
+
+// trackers are the ticket trackers a run keeps up to date: GitHub issues, and
+// any the user set up by command in their library.
+func trackers() []execrun.Tracker {
+	return []execrun.Tracker{execrun.GitHubIssues{}, execrun.CommandTracker{Library: library.Dir()}}
 }
 
 // stopReviewServer stops the review server running for store, if one is. It
@@ -331,4 +415,47 @@ func stopReviewServer(store string) {
 			fmt.Fprintln(os.Stderr, "prereview exec: the run's review is still running:", err)
 		}
 	}
+}
+
+// execGoal is `exec goal <id> --file <f> --reason "…"`: the agent proposes a
+// new goal. Nothing changes until the reviewer approves it.
+func execGoal(store execrun.Store, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec goal", flag.ContinueOnError)
+	file := fs.String("file", "", "the whole new goal, as a Markdown file")
+	reason := fs.String("reason", "", "why the goal must change")
+	if err := parseInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 || *file == "" {
+		return errors.New("usage: prereview exec goal <run-id> --file <new goal> --reason \"why\"")
+	}
+	text, err := os.ReadFile(*file)
+	if err != nil {
+		return err
+	}
+	if err := store.RequestGoalChange(fs.Arg(0), string(text), *reason); err != nil {
+		return err
+	}
+	fmt.Fprintln(stdout, "GOAL   change proposed; the reviewer rules on it. The goal stands until they approve.")
+	return nil
+}
+
+// execStack runs a run's dev or test stack until it is stopped or its limit
+// passes, recording what it prints in the run's evidence folder.
+func execStack(store execrun.Store, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec stack", flag.ContinueOnError)
+	limit := fs.Duration("for", execrun.StackLimit, "how long to keep the stack running")
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), "Usage: prereview exec stack <run> [--for 30m]\n\n  Start the run's dev or test stack, the one the reviewer chose, and record\n  what it prints in the run's evidence folder. It runs until you stop it or\n  --for passes. Run it as a background command.\n\n")
+		fs.PrintDefaults()
+	}
+	if err := parseInterspersed(fs, args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return execrun.RunStack(ctx, store, args[0], stdout, *limit)
 }

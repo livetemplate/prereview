@@ -101,7 +101,11 @@ func (d Deps) notifyReview(ctx context.Context, r *Run, rv Review) {
 	if !PrivateLink(link) {
 		link, hint = "", " (`"+Command+" links` prints the link)"
 	}
-	d.notify(ctx, r, reviewSummary[r.Stage], link, hint)
+	summary := reviewSummary[r.Stage]
+	if r.PlanFirst && r.Stage == StageGoalReview {
+		summary = "The goal and plan are ready for your review."
+	}
+	d.notify(ctx, r, summary, link, hint)
 }
 
 // NotifyStop tells the reviewer the run stopped and waits for them. It does

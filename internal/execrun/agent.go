@@ -45,6 +45,11 @@ type Task struct {
 	// Until names a question on the review whose answer ends the task, with
 	// the review still open. Empty waits for the review's end.
 	Until string
+	// TaskLearn: the library folder the learnings go to.
+	Library string
+	// TaskReview: work to do once, when the review opens, before waiting on
+	// it (the last review's quiz). A session agent reads it in Text.
+	First string
 }
 
 // TaskKind is what a task lets the agent do.
@@ -55,6 +60,11 @@ const (
 	TaskDraft                  // read only; the result is saved to Output
 	TaskGoal                   // work until Goal holds, with Text as the instructions
 	TaskReview                 // wait for the review at Store to end, working its comments
+	// TaskWait is nothing to do but wait: only a session agent is given it.
+	TaskWait
+	// TaskLearn reads a review's store and proposes learnings. Headless, it can
+	// read and run the `prereview learn` commands, nothing else.
+	TaskLearn
 )
 
 // Command is how to call this prereview, in what an agent or the reviewer is
@@ -101,8 +111,18 @@ const outsideRun = "If that command, or any other exec command, fails or is not 
 	"prereview checks the work only when you call it."
 
 func (s Session) Do(_ context.Context, t Task) error {
-	fmt.Fprintf(s.Out, "DO     %s\n", t.Stage)
-	body := taskText(t) + "\n\nThen run:  " + Command + " exec next " + t.Run + "\n\n" + outsideRun
+	what := string(t.Stage)
+	if t.Kind == TaskLearn {
+		what = "learn from the review you approved"
+	}
+	fmt.Fprintf(s.Out, "DO     %s\n", what)
+	body := taskText(t) + "\n\nThen run:  " + Command + " exec next " + t.Run
+	if t.Stage == StageBuild || t.Stage == StageCodeReview || t.Stage == StageFix {
+		// That call runs the goal's checks, which can take longer than an
+		// agent's command tool waits.
+		body += "\nRun it as a background command: it runs the goal's checks, which can take\nlonger than your command tool waits. Wait for it to finish, then do what it prints."
+	}
+	body += "\n\n" + outsideRun
 	for _, line := range strings.Split(body, "\n") {
 		fmt.Fprintln(s.Out, strings.TrimRight("       "+line, " "))
 	}
