@@ -50,7 +50,9 @@ flowchart LR
   class D,F,C,A tool
 ```
 
-- The code review's approval waits until every card is answered, as the last review waits for its quiz. **Change it** sends the work back to the build, with the card's line and your comment.
+- Each card has a score: **high** for a skipped test, a removed assertion, a lint suppression and a CI or hook change; **low** for a new dependency, a deleted file and the agent's own decisions. The code review's approval waits until every high card is answered, as the last review waits for its quiz. A low card can be left, or all of them skipped with one tap: **Skip the low ones**. **Change it** sends the work back to the build, with the card's line and your comment.  
+  alternative: hold for every card, or for none.  
+  because: decided by the reviewer. The cards that matter hold; the rest can be skipped.
 - With more than 12 cards, `exec`'s own findings come first; the agent's decisions after the 12th go into one card that lists them.  
   alternative: no limit.  
   because: a hundred cards is not a review.
@@ -102,7 +104,7 @@ flowchart LR
 |---|---|
 | Nothing is released before the merge review is approved | `exec`: it reads that review's answer before it runs the command |
 | A release never runs in your checkout | `exec`: the release worktree is made from the merged commit |
-| The code review is not approved with a card unanswered | new `TestBrief_UnansweredHoldsApproval` |
+| The code review is not approved with a high card unanswered | new `TestBrief_UnansweredHoldsApproval` |
 | The stack gate does not loop on a rewritten file | new `TestStack_TreeNotTimes` |
 
 ## Files
@@ -122,14 +124,15 @@ flowchart LR
 
 Each rule finds lines in the diff. A rule names the files it reads.
 
-| Rule | Files | Finds an added line that |
-|---|---|---|
-| skipped test | `*_test.go`, `*.test.*`, `*.spec.*`, `test_*.py` | skips a test: `t.Skip(`, `.skip(`, `xit(`, `@pytest.mark.skip` |
-| removed assertion | the same | a removed line holds an assertion and no added line replaces it |
-| lint suppression | all | `//nolint`, `eslint-disable`, `# noqa`, `@ts-ignore`, `#[allow(` |
-| CI or hook change | `.github/**`, `.githooks/**`, `lefthook.yml` | any change |
-| new dependency | `go.mod`, `package.json`, `requirements*.txt`, `Cargo.toml` | adds a dependency |
-| deleted file | all | a file the work deletes |
+| Rule | Score | Files | Finds an added line that |
+|---|---|---|---|
+| skipped test | high | `*_test.go`, `*.test.*`, `*.spec.*`, `test_*.py` | skips a test: `t.Skip(`, `.skip(`, `xit(`, `@pytest.mark.skip` |
+| removed assertion | high | the same | a removed line holds an assertion and no added line replaces it |
+| lint suppression | high | all | `//nolint`, `eslint-disable`, `# noqa`, `@ts-ignore`, `#[allow(` |
+| CI or hook change | high | `.github/**`, `.githooks/**`, `lefthook.yml` | any change |
+| new dependency | low | `go.mod`, `package.json`, `requirements*.txt`, `Cargo.toml` | adds a dependency |
+| deleted file | low | all | a file the work deletes |
+| the agent's decision | low | the file `decisions.md` names | the line it names |
 
 ## Assumptions to verify
 
@@ -157,7 +160,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Acceptance:**
   - [ ] `/simplify`
   - [ ] `TestBrief_Rules`: one case for each rule in the table
-  - [ ] `TestBrief_UnansweredHoldsApproval`; `TestBrief_ChangeItGoesBack`; `TestBrief_Limit`
+  - [ ] `TestBrief_UnansweredHoldsApproval`: an unanswered high card holds; low ones do not, and Skip the low ones answers them all; `TestBrief_ChangeItGoesBack`; `TestBrief_Limit`
   - [ ] A browser test at 390 px: a card on its line, answered
 - **Learn:**
 
@@ -192,7 +195,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 | # | Question | Severity |
 |---|---|---|
 | M4-1 | One review of several repositories: a change to prereview's core, or a built review repository | High |
-| M4-2 | Does an unanswered card hold the code review's approval, or only show | Medium |
+| M4-2 | Does an unanswered card hold the code review's approval: high cards hold, low ones can be skipped (decided) | Medium |
 | M4-3 | Is 12 cards the right limit | Low |
 
 ## Risks
