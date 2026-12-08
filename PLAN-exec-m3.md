@@ -32,6 +32,23 @@ The last review after this milestone, at phone width ([HTML mockup](mockups/run-
   alternative: trust the draft task's instruction to load the skill.  
   because: decided by the reviewer. An instruction is not a guardrail.
 
+### Guards in a drafted plan name their mechanism
+
+A plan `exec` drafts often promises safety: "the task is read-only", "nothing is pushed without approval", "the agent checks the logs". Each promise is either enforced by something, or only an instruction the agent may not follow. The reviewer should see which.
+
+- The plan task asks for a `## Guards` section: one row per promise, with what enforces it.
+
+| Guard | Enforced by |
+|---|---|
+| Nothing is pushed before the last review | `exec`: the push step reads the review's approval |
+| The migration keeps old rows | test `TestMigrate_KeepsRows` |
+| The agent tries the change in the dev stack | the agent |
+
+- `exec` checks the section before the reviewer sees the page. A row that names a test, command or file is looked up, and one that does not exist sends the plan back once. A row enforced by **the agent** is allowed, but it is shown first on the page, under **Up to the agent**, so the reviewer can ask for a mechanism.  
+  alternative: a judge rubric that reads the plan and flags promises.  
+  because: a judge is another model reading prose, and the point is not to rest on that. The judge stays as an extra check the reviewer can run.
+- A plan with no promises needs no rows. A plan that makes a promise outside the section is caught by the judge, not by `exec`: that part is a known gap.
+
 ```mermaid
 flowchart LR
   A{Reviewer approves} --> Q[exec queues a learning job]
@@ -113,10 +130,10 @@ flowchart LR
 |---|---|
 | `internal/execrun/learn.go` (new?) | Queue and hand out a learning job after each approval |
 | `internal/library/agenttext.go` | The four new kinds |
-| `internal/execrun/prompts/` | `learn.md` (new?); the drafts name their kind's skill; the commit task writes a guide |
+| `internal/execrun/prompts/` | `learn.md` (new?); the drafts name their kind's skill; the plan task asks for `## Guards`; the commit task writes a guide |
 | `internal/execrun/stack.go` (new?), `exec_cmd.go` | Find a dev or test stack; the question; `exec stack`, which runs and records it; hold to the answer |
 | `internal/execrun/claude.go` | The learning task's allowed tools |
-| `internal/execrun/drafts.go` (new?) | `prereview check` on each draft, and the template headings check |
+| `internal/execrun/drafts.go` (new?) | `prereview check` on each draft, the template headings check, and the plan's `## Guards` check |
 | `internal/execrun/evidence.go` (new?) | Keep check output; list the `evidence/` folder for the last review |
 | `internal/execrun/ship.go`, `multi.go` | Evidence and quiz on the last review; reopen it when the quiz is unanswered |
 | `internal/execrun/tracker.go` (new?) | The adapter, the step-to-state mapping and its question, GitHub issues, and the command adapter |
@@ -141,6 +158,7 @@ flowchart LR
   - [ ] `TestLearn_EveryApprovalQueuesAndHandsOut`: after each approval the next task is the learning job, and the run goes on after it
   - [ ] `TestLearn_HeadlessIsReadOnly`: the learning task's `claude -p` gets only the reading tools and the two `learn` commands
   - [ ] `TestDraft_ChecksSendBack`: a goal that fails its kind's check goes back once, then shows the findings
+  - [ ] `TestPlan_GuardsNameAMechanism`: a guard naming a test that does not exist sends the plan back; a guard left to the agent shows under **Up to the agent**
   - [ ] A real run: after the goal review, a lesson about the goal lands in the goals skill
 - **Learn:**
 
@@ -197,6 +215,7 @@ flowchart LR
 ## Known gaps
 
 - **The decisions brief** (what `exec` finds by itself: weakened tests, new suppressions) is still not here.
+- **A promise outside a plan's `## Guards` section** is found only by the judge, which is a model reading the plan.
 - **Left to the agent, with you as the check:** whether its lessons are good, whether the quiz asks about what matters and marks the right answers, and what it does with a running stack. `exec` makes sure each happens and shows you the result; it cannot judge it.
 
 ## Risks
