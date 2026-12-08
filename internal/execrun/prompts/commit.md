@@ -14,7 +14,9 @@ Write it as plain Markdown. Put any HTML tag in backticks, and write each link
 in place as `[text](address)`. A text with HTML or a link definition outside
 a code block is not taken. A page can hide those from the reviewer.
 The goal is in {{.GoalPath}} and the task in {{.InputPath}}.
-
+{{with .Guide}}
+{{.}}
+{{end}}
 {{template "writing.md" .}}
 prereview makes no commit itself. It checks that the last commit holds exactly
 what the reviewer approved, then shows the reviewer your commits and this text

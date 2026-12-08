@@ -157,14 +157,16 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 	if !r.multi() {
 		return d.openPR(ctx, r)
 	}
-	type one struct{ Name, Dir, Output string }
+	type one struct{ Name, Dir, Output, Guide string }
 	var list []one
 	var at []int
 	for i, st := range r.Repos() {
 		if st.CodeApproved != "" && st.Ship != "" {
 			name := ""
 			_ = r.on(i, func() error { name = d.path(r, d.prName(r)); return nil })
-			list = append(list, one{st.Name, st.Worktree, name})
+			guide := ""
+			_ = r.on(i, func() error { guide = d.guideFor(ctx, r); return nil })
+			list = append(list, one{st.Name, st.Worktree, name, guide})
 			at = append(at, i)
 		}
 	}
@@ -195,6 +197,15 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 				stop = true
 				next, err = again(r, found...)
 				return err
+			}
+			if styled, found := d.prTextProblem(ctx, r, d.prName(r), string(text)); found != nil {
+				stop = true
+				next, err = again(r, found...)
+				return err
+			} else if styled != string(text) {
+				if err := library.WriteFileAtomic(d.path(r, d.prName(r)), []byte(strings.TrimSpace(styled)+"\n"), 0o600); err != nil {
+					return err
+				}
 			}
 			commit, to, err := d.approvedCommit(ctx, r)
 			if commit == "" {

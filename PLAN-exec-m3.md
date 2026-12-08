@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 3
 
-State: `Done: Phases 1 to 4, committed locally (the real-run checks are the reviewer's). Next: Phase 5; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 to 4 and the pull request guide of Phase 5, committed locally (the real-run checks are the reviewer's). Next: the ticket, Phase 5b; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 What the reviewer learned auditing milestone 2 on a real run (client issue 177, 2026-12-07 and 08). Six changes, in the order they would be built:
 
@@ -223,13 +223,16 @@ flowchart LR
 - **Implementation:** the guide question and the commit task; the tracker adapter, GitHub and command.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestGuide_AskedOncePerRepository`; `TestGuide_TemplateHeadingsKept`
+  - [x] `TestGuide_AskedOncePerRepository`; `TestGuide_TemplateHeadingsKept`; `TestGuide_Command`; `TestGuide_AskedBesideTheGoalQuestion`; the style question on the page at 390 px in `TestE2E_RunPage`
   - [ ] `TestTracker_GitHubAndCommand`: each step moves the state and posts one note, only after its approval; a skipped step sends neither
   - [ ] `TestTracker_ChangesExecDidNotMakeAreShown`
   - [ ] `TestTracker_MappingAskedOnce`: the first run on a tracker asks; the next does not
   - [ ] `TestTracker_AbandonRestores`: an abandoned run puts the ticket back as it was
   - [ ] One real run from an issue to a merge that moves the issue through its states and posts three notes on it
 - **Learn:**
+  - 5a, the pull request guide, is built. The style question is a question of its own beside the goal's, not more steps on it: the goal's card stays short on a phone, and a saved run's question keeps its id.
+  - exec's `Ask` closed every earlier exec question in the store, since a run asked one at a time. The style question stands beside the others now; asking one kind closes only earlier ones of that kind.
+  - The template and its headings are read as committed in the reviewer's checkout, not from the worktree, so the agent cannot change the template its text is checked against. A guide command runs before the last review is built, so its output is on the page that is approved.
 
 ## Constraints
 

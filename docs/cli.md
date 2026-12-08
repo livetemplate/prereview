@@ -566,6 +566,15 @@ goal. **Approve and end** accepts it; **End session** keeps the old one. The
 run then goes on from where it was: the checks run again, and an approval of
 the code under the old goal no longer counts.
 
+**How the pull request is written.** The first time a run uses a repository,
+the goal's page also asks how its pull requests are written: prereview's guide
+for the people who review it (what changed and why, the order to read it in,
+what to check by hand), the repository's own template (`exec` names the one it
+finds, as committed in your checkout), or a command you type. The answer is
+kept in your library and not asked again. With a template, a text that drops
+one of its headings goes back to the agent once. A command runs after the
+commit, and what it prints is added to the text before the last review.
+
 **Trying it in a dev or test stack.** The goal's page also asks whether to try
 the change in a running dev or test stack. `exec` offers one it finds in the
 repository: the live site's command in `.prereview.yml` (`external.run`, when it

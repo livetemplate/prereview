@@ -80,6 +80,11 @@ func TestE2E_RunPage(t *testing.T) {
 	}
 	answerGoalQuestion(t, p, 1, full)
 	see("the answered question", `.question-noted`, "used when you approve")
+	// The first run on this repository also asks how its pull requests are
+	// written, once, beside the goal's question.
+	const styleCard = `[id^="qs-exec-pr-style-"]`
+	see("the pull request style question", styleCard, "How are pull requests written in", "prereview's guide", "Asked once")
+	tapIn(t, p, styleCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "pick prereview's guide", full)
 	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-trigger`, chromedp.ByQuery)); err != nil {
 		t.Fatal(err)
 	}

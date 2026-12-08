@@ -208,6 +208,8 @@ func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind T
 		"PlanPath": "",
 		// The reviewer's learned skills for this kind of text.
 		"Skills": d.skillsFor(name),
+		// How this repository's pull requests are written (the commit task).
+		"Guide": d.guideFor(ctx, r),
 	}
 	if r.PlanFirst {
 		fill["PlanPath"] = d.path(r, planFile)
@@ -369,8 +371,14 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	if ask != nil {
 		ask.File = approvalFile
 	}
-	approved, err := d.reviewStage(ctx, r, path, "the goal and the plan", ask,
-		"The goal is above the heading `"+planMarker+"` and the plan below it. Keep that heading, and the banner at the top.")
+	// The first time a repository is used: how its pull requests are written.
+	var also []review.QuestionSet
+	prQ := d.prStyleQuestion(ctx, r, planText)
+	if prQ != nil {
+		also = append(also, *prQ)
+	}
+	approved, _, err := d.reviewWith(ctx, r, path, "the goal and the plan", ask,
+		"The goal is above the heading `"+planMarker+"` and the plan below it. Keep that heading, and the banner at the top.", false, also)
 	if err != nil {
 		return "", err
 	}
@@ -407,6 +415,9 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	}
 	if err := d.acceptGoal(ctx, r, g, goalQuestion(r, g)); err != nil {
 		return "", err
+	}
+	if err := d.keepPRStyles(ctx, r, planText, r.ReviewStore, prQ); err != nil {
+		fmt.Fprintf(d.Out, "NOTE   the pull request styles were not kept: %v\n", err)
 	}
 	for name, text := range map[string]string{goalFile: goal, planFile: strings.TrimSpace(plan) + "\n"} {
 		if err := library.WriteFileAtomic(d.path(r, name), []byte(text), 0o600); err != nil {
@@ -518,21 +529,21 @@ func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *r
 // reviewOutcome is reviewStage that also says how the review ended. A review
 // ended without approval returns the stop error and that state.
 func (d Deps) reviewOutcome(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet, extra string) (string, ReviewState, error) {
-	return d.reviewWith(ctx, r, file, what, ask, extra, false)
+	return d.reviewWith(ctx, r, file, what, ask, extra, false, nil)
 }
 
 // lastReviewStage is reviewStage for a last review: it carries the quiz.
 func (d Deps) lastReviewStage(ctx context.Context, r *Run, file, what, extra string) (string, error) {
-	text, _, err := d.reviewWith(ctx, r, file, what, nil, extra, true)
+	text, _, err := d.reviewWith(ctx, r, file, what, nil, extra, true, nil)
 	return text, err
 }
 
-func (d Deps) reviewWith(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet, extra string, quiz bool) (string, ReviewState, error) {
+func (d Deps) reviewWith(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet, extra string, quiz bool, also []review.QuestionSet) (string, ReviewState, error) {
 	quizPage := ""
 	if quiz {
 		quizPage = filepath.Base(file)
 	}
-	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", map[string]string{"What": what, "Output": file, "Extra": extra},
+	out, err := d.review(ctx, r, OpenRequest{Target: file, Also: also}, ask, "review", map[string]string{"What": what, "Output": file, "Extra": extra},
 		map[string]string{"Where": file, "Code": ""}, false, quizPage)
 	if err != nil {
 		return "", ReviewOpen, err
@@ -619,6 +630,11 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 				return ReviewOutcome{}, err
 			}
 			r.AskedQuestion = ask.ID
+		}
+		for _, q := range o.Also {
+			if err := d.Reviews.Ask(rv.Store, q); err != nil {
+				return ReviewOutcome{}, err
+			}
 		}
 		if d.Page != nil {
 			// The run page reads which review is current from the run's state.

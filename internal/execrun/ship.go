@@ -374,6 +374,14 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 	if found := d.checkDraft(r, prFile, prFile, text); found != nil {
 		return again(r, found...)
 	}
+	if styled, found := d.prTextProblem(ctx, r, prFile, text); found != nil {
+		return again(r, found...)
+	} else if styled != text {
+		text = strings.TrimSpace(styled)
+		if err := library.WriteFileAtomic(d.path(r, prFile), []byte(text+"\n"), 0o600); err != nil {
+			return "", err
+		}
+	}
 	commit, next, err := d.approvedCommit(ctx, r)
 	if commit == "" {
 		return next, err

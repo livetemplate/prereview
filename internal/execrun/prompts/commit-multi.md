@@ -6,7 +6,8 @@ would need their review again.
   Commit in {{.Dir}}, on the branch it is on: every changed file as it is now,
   and nothing else. Then write {{.Output}}. Its first line is the pull
   request's title; after a blank line, what changed and why, and how it was
-  checked.
+  checked.{{with .Guide}}
+  {{.}}{{end}}
 {{end}}
 Leave out any .prereview folder. Let each repository's commit hooks run: do not
 skip them. The goal is in {{.GoalPath}} and the task in {{.InputPath}}.

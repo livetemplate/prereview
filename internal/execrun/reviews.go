@@ -79,6 +79,9 @@ type OpenRequest struct {
 	Out  string
 	Host string // address to bind on; empty lets prereview choose
 	Log  string // file the review's output goes to
+	// Also is more questions exec puts on the review when it opens, beside
+	// the one its stage asks. Open itself does not read it.
+	Also []review.QuestionSet
 }
 
 // Review is a running review: the links it printed and its store.
@@ -195,11 +198,17 @@ func (BinReviews) Ask(store string, set review.QuestionSet) error {
 	}
 	// A run asks one question at a time. Its earlier ones in this store are
 	// settled, whatever their answer: close them, so the page shows only the
-	// question that waits for the reviewer.
+	// question that waits for the reviewer. The question of how a repository's
+	// pull requests are written stands beside the others: asking one kind
+	// closes only earlier questions of the same kind.
 	statusPath := filepath.Join(store, review.QuestionStatusFileName)
 	closed, _ := os.ReadFile(statusPath)
+	beside := strings.HasPrefix(set.ID, prQuestion)
 	var old []any
 	for _, q := range review.LoadQuestionSets(filepath.Join(store, review.CommentsFileName)) {
+		if strings.HasPrefix(q.ID, prQuestion) != beside {
+			continue
+		}
 		if strings.HasPrefix(q.ID, ownQuestion) && q.ID != set.ID && !bytes.Contains(closed, []byte(`"`+q.ID+`"`)) {
 			old = append(old, review.QuestionStatus{SetID: q.ID, Resolved: true, At: time.Now().UnixNano()})
 		}

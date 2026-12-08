@@ -24,12 +24,14 @@ type fakeReviews struct {
 	approved   map[string]string // what the review recorded at approval
 	picked     []string
 	typed      string
-	stackTyped string   // a stack command the reviewer typed
-	bases      []string // the git base each review was opened with
-	outs       []string // where each review was told to keep its store
-	events     []ReviewEvents
-	watches    int
-	acks       []string // what exec told the reviewer on a question's card
+	stackTyped string // a stack command the reviewer typed
+	// steps answers a question step by its id, over picked and typed.
+	steps   map[string][]string
+	bases   []string // the git base each review was opened with
+	outs    []string // where each review was told to keep its store
+	events  []ReviewEvents
+	watches int
+	acks    []string // what exec told the reviewer on a question's card
 }
 
 func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {
@@ -50,6 +52,9 @@ func (f *fakeReviews) Answer(string, string) ([]string, string, error) {
 }
 
 func (f *fakeReviews) StepAnswer(_, _, step string) ([]string, string, error) {
+	if picked, ok := f.steps[step]; ok {
+		return picked, "", nil
+	}
 	if step == stackStep {
 		return f.picked, f.stackTyped, nil
 	}
