@@ -110,7 +110,7 @@ flowchart LR
 | abandoned | the run is abandoned | nothing is moved; `exec abandon` prints the command that puts it back |
 
 - The question lists the tracker's states, read through the adapter, with **Leave it** for a step that should not move the ticket. Without a list, you type the state's name. A Projects board, a Jira workflow or a custom label set all work the same way.  
-  *Changed while building, to confirm:* a question step holds four options at most, and a repository can have a dozen labels. Each step offers the three states whose names match it best (progress, review, done or closed), **Leave it**, and **Something else** to type any other.
+  *Changed while building, decided by the reviewer 2026-12-08:* a question step holds four options at most, and a repository can have a dozen labels. Each step offers the three states whose names match it best (progress, review, done or closed), **Leave it**, and **Something else** to type any other.
   alternative: fixed states per tracker, written into the adapter.  
   because: decided by the reviewer. Every team names its states differently.
 - The contract, for a team to write another:
@@ -127,8 +127,8 @@ flowchart LR
 - After each step, `exec` reads the ticket and compares it with what it last sent. A comment or state change made with your account during the run that `exec` did not make shows on the run page, and on the next review, for you to look at. In a session the agent has your credentials and could post on its own; this finds it after the fact, and it cannot stop it.  
   alternative: none considered.
 - The notes are fixed sentences `exec` writes, with links, and no agent text: **plan approved**, **pull requests open**, **merged**. Each step's state change and note are approved together before either is sent. They come as one question, showing the new state and the note's exact text, with **Send** or **Skip**.  
-  *Changed while building, to confirm:* the question is on the review whose approval leads to the step: **started** on the goal and plan page, **in review** on the last review, **done** on the merge review. The run page has no forms to answer on. Nothing is sent before the review it is on is approved.
-- *Changed while building, to confirm:* an abandoned run sends nothing. `exec abandon` is often run by the agent, so it is not your yes. It prints the state the ticket had before the run first moved it, as the command that puts it back.  
+  *Changed while building, decided by the reviewer 2026-12-08:* the question is on the review whose approval leads to the step: **started** on the goal and plan page, **in review** on the last review, **done** on the merge review. The run page has no forms to answer on. Nothing is sent before the review it is on is approved.
+- *Changed while building, decided by the reviewer 2026-12-08:* an abandoned run sends nothing. `exec abandon` is often run by the agent, so it is not your yes. It prints the state the ticket had before the run first moved it, as the command that puts it back.  
   alternative: one yes per run, then they are sent on their own.  
   because: decided by the reviewer. A note is public text, and a state change is seen by the team.
 
