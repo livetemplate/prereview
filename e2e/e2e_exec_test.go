@@ -57,6 +57,10 @@ func newExecRun(t *testing.T) *execRun {
 	chromium := findChromium(t)
 	repo := execruntest.GitRepo(t)
 	e := &execRun{t: t, binary: prereviewBinary(t), env: append(prefsIsolatedEnv(repo), "PREREVIEW_EXEC_NO_OPEN=1"), repo: repo, goal: execGoal, runs: filepath.Join(libraryDirFor(repo), "runs")}
+	// exec starts each review as a server of its own, which outlives the call
+	// that started it. Stop every one this test's runs started: each names a
+	// path under this test's library.
+	t.Cleanup(func() { _ = exec.Command("pkill", "-f", libraryDirFor(repo)).Run() })
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), append(chromedp.DefaultExecAllocatorOptions[:],
 		chromedp.ExecPath(chromium), chromedp.Flag("headless", true), chromedp.Flag("disable-gpu", true),
 		chromedp.Flag("no-sandbox", true), chromedp.WindowSize(1200, 800))...)
