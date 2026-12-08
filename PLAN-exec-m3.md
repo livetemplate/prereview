@@ -188,6 +188,7 @@ flowchart LR
 - **Learn:**
   - Audit: none of client, lvt, livetemplate or prereview has a `make dev` target, a compose file or a stack in `.prereview.yml`. In this workspace the question usually comes with nothing found, and the reviewer types the command.
   - `.prereview.yml` already names a stack: the live site's `external.run`. It is offered first when it is one command, instead of a new `dev:` key.
+  - The stack offered is read from the reviewer's checkout as committed, like the quiz setting and the template. Read from the worktree, an agent could plant a command to be offered as found and recommended (`TestStack_Found`, an uncommitted target).
   - The stack is a second step on the goal's question. A card with two steps needs **Submit**, one more tap than before.
   - A goal change asks about its commands only. Accepting it compared the answer with the full question, stack step included, and stopped the run; `acceptGoal` now takes the question that was asked (`TestGoalChange_KeepsTheStack`).
   - The question validator wants two options at least, so with nothing found the step offers "I'll type a command" beside **No stack**. The unit tests' fake did not validate; `TestStack_QuestionAndAnswer` now runs the real validator.
@@ -247,6 +248,7 @@ flowchart LR
 
 - **The decisions brief** (what `exec` finds by itself: weakened tests, new suppressions) is still not here.
 - **A promise outside a plan's `## Guards` section** is found only by the judge, which is a model reading the plan.
+- **A check that rewrites a file can loop the stack gate.** The gate compares the stack's start with the newest changed file, after the checks run. A check that regenerates a file in the worktree makes the stack's run look old each round, until the run pauses. Comparing the work's tree at the stack's start would fix it.
 - **An abandoned run leaves the ticket as the run last moved it.** `exec abandon` prints how to put it back; it does not do it.
 - **`exec`'s records are apart, not sealed.** The agent is pointed at `evidence/` only, and the check results are in the run's state. An agent that sets out to edit the run's folder can still change them; a signature would be its own step.
 - **Left to the agent, with you as the check:** whether its lessons are good, whether the quiz asks about what matters and marks the right answers, and what it does with a running stack. `exec` makes sure each happens and shows you the result; it cannot judge it.

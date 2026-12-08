@@ -578,7 +578,7 @@ commit, and what it prints is added to the text before the last review.
 
 **Trying it in a dev or test stack.** The goal's page also asks whether to try
 the change in a running dev or test stack. `exec` offers one it finds in the
-repository: the live site's command in `.prereview.yml` (`external.run`, when it
+repository, as committed in your checkout: the live site's command in `.prereview.yml` (`external.run`, when it
 is one command), a `make dev` or
 `make test-stack` target, or a compose file. You can type another command, or
 pick **No stack**. If you choose one, the agent starts it with

@@ -272,7 +272,7 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 	// The reviewer may edit the goal in the review, so the goal from here on is
 	// the text they approved, not the draft read above.
 	if r.M3 && r.StackFound == "" {
-		r.StackFound = findStack(worktrees(r))
+		r.StackFound = findStack(ctx, checkouts(r, ""))
 	}
 	approved, err := d.reviewStage(ctx, r, path, "the goal", goalQuestion(r, ParseGoal(string(data))), "")
 	if err != nil {
@@ -365,7 +365,7 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	}
 	top, planText, _ := strings.Cut(string(data), planMarker)
 	if r.M3 && r.StackFound == "" {
-		r.StackFound = findStack(guardDirs(r, planText))
+		r.StackFound = findStack(ctx, checkouts(r, planText))
 	}
 	ask := goalQuestion(r, ParseGoal(top))
 	if ask != nil {

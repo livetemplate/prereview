@@ -36,12 +36,14 @@ const (
 
 // findStack is the command that starts a dev or test stack in the first of
 // dirs that has one: the live site's one `external.run` command in
-// .prereview.yml, a `dev` or
-// `test-stack` make target, or a compose file. With several folders it starts
-// from the run's folder, as the goal's commands do.
-func findStack(dirs []string) string {
+// .prereview.yml, a `dev` or `test-stack` make target, or a compose file.
+// dirs are the reviewer's checkouts, read as committed, never the run's
+// worktrees: an agent could plant a command there to be offered as found.
+// With several folders it starts from the run's folder, as the goal's
+// commands do.
+func findStack(ctx context.Context, dirs []string) string {
 	for _, dir := range dirs {
-		cmd := stackIn(dir)
+		cmd := stackIn(ctx, dir)
 		if cmd == "" {
 			continue
 		}
@@ -53,16 +55,16 @@ func findStack(dirs []string) string {
 	return ""
 }
 
-func stackIn(dir string) string {
+func stackIn(ctx context.Context, dir string) string {
 	// The live site a review attaches to (siteconfig.go) is the stack: one
 	// command that starts it. Several are left to the reviewer to combine.
-	if data, err := os.ReadFile(filepath.Join(dir, ".prereview.yml")); err == nil {
-		if cfg, ok := parseRepoConfig(data); ok && len(cfg.External.Run) == 1 && strings.TrimSpace(cfg.External.Run[0]) != "" {
+	if data, ok := committedFile(ctx, dir, ".prereview.yml"); ok {
+		if cfg, ok := parseRepoConfig([]byte(data)); ok && len(cfg.External.Run) == 1 && strings.TrimSpace(cfg.External.Run[0]) != "" {
 			return strings.TrimSpace(cfg.External.Run[0])
 		}
 	}
-	if data, err := os.ReadFile(filepath.Join(dir, "Makefile")); err == nil {
-		lines := strings.Split(string(data), "\n")
+	if data, ok := committedFile(ctx, dir, "Makefile"); ok {
+		lines := strings.Split(data, "\n")
 		for _, target := range []string{"dev", "test-stack"} {
 			if slices.ContainsFunc(lines, func(l string) bool { return strings.HasPrefix(l, target+":") }) {
 				return "make " + target
@@ -70,11 +72,21 @@ func stackIn(dir string) string {
 		}
 	}
 	for _, f := range []string{"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"} {
-		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+		if _, ok := committedFile(ctx, dir, f); ok {
 			return "docker compose up"
 		}
 	}
 	return ""
+}
+
+// checkouts is the reviewer's checkout of each repository the run's plan
+// names: what exec reads a repository's own settings from.
+func checkouts(r *Run, plan string) []string {
+	var dirs []string
+	for _, ref := range planRepos(r, plan) {
+		dirs = append(dirs, ref.Dir)
+	}
+	return dirs
 }
 
 // stackQuestion is the page's question about a stack, with the one exec
