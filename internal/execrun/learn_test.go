@@ -2,6 +2,7 @@ package execrun
 
 import (
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -108,7 +109,7 @@ func TestLearn_SavedRunIsAskedNothingNew(t *testing.T) {
 func TestLearn_HeadlessIsReadOnly(t *testing.T) {
 	args := strings.Join(Claude{}.Args(Task{Kind: TaskLearn, Library: "/lib", Store: "/store", Text: "x"}, "task.md"), " ")
 	for _, want := range []string{"--permission-mode dontAsk", "--tools Bash,Read,Grep,Glob", "--add-dir /lib", "--add-dir /store",
-		"Bash(prereview learn propose:*)", "Bash(prereview learn finish:*)"} {
+		"Read(//store/**)", "Read(//lib/**)", "Grep(//lib/**)", "Bash(prereview learn propose:*)", "Bash(prereview learn finish:*)"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("no %q in %s", want, args)
 		}
@@ -117,5 +118,39 @@ func TestLearn_HeadlessIsReadOnly(t *testing.T) {
 		if strings.Contains(args, bad) {
 			t.Errorf("%q in %s", bad, args)
 		}
+	}
+	// No read rule without a path: that would reach any file.
+	for _, a := range strings.Fields(args) {
+		if a == "Read" || a == "Grep" || a == "Glob" {
+			t.Errorf("a bare %q rule in %s", a, args)
+		}
+	}
+}
+
+// Each draft gets the skills for its own kind, never another's.
+func TestLearn_DraftsLoadTheirKind(t *testing.T) {
+	lib := t.TempDir()
+	for _, l := range []library.Learning{
+		{Text: "Keep a goal to five lines.", Scope: library.GoalText.Scope, Status: library.StatusAccepted},
+		{Text: "List the repositories first.", Scope: library.PlanText.Scope, Status: library.StatusAccepted},
+	} {
+		l.ID = library.NewID()
+		if err := library.Append(filepath.Join(lib, library.LearningsFile), l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := Deps{Library: lib}
+	goal, plan, pr := d.skillsFor(goalFile), d.skillsFor(planFile), d.skillsFor(prFile)
+	if !strings.Contains(goal, "goals") || strings.Contains(goal, "plans") {
+		t.Errorf("goal skills = %q", goal)
+	}
+	if !strings.Contains(plan, "plans") || strings.Contains(plan, "goals") {
+		t.Errorf("plan skills = %q", plan)
+	}
+	if strings.Contains(pr, "goals") || strings.Contains(pr, "plans") {
+		t.Errorf("pull request skills = %q", pr)
+	}
+	if (Deps{}).skillsFor(goalFile) != "" {
+		t.Error("no library still names skills")
 	}
 }

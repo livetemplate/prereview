@@ -116,7 +116,7 @@ func (c Claude) Args(t Task, taskFile string) []string {
 		args := []string{"-p", text, "--permission-mode", "dontAsk", "--output-format", "json",
 			"--max-budget-usd", strconv.FormatFloat(c.budget(), 'f', 2, 64),
 			"--tools", "Bash,Read,Grep,Glob", "--add-dir", t.Library, "--add-dir", t.Store, "--allowedTools"}
-		return append(args, learnTools...)
+		return append(args, learnTools(t.Store, t.Library)...)
 	}
 	args := []string{"-p", text, "--permission-mode", mode, "--output-format", "json",
 		"--max-budget-usd", strconv.FormatFloat(c.budget(), 'f', 2, 64), "--add-dir", t.RunDir}
@@ -161,6 +161,9 @@ func (c Claude) run(ctx context.Context, t Task) (claudeResult, error) {
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, bin, c.Args(t, taskFile)...)
 	cmd.Dir = t.Dir
+	if t.Kind == TaskLearn {
+		cmd.Dir = t.Store // not the code: the store is all it reads
+	}
 	// The agent is a run of its own, not part of a session exec was called from.
 	for _, kv := range os.Environ() {
 		if !strings.HasPrefix(kv, "CLAUDECODE=") && !strings.HasPrefix(kv, "CLAUDE_CODE_ENTRYPOINT=") {
@@ -235,9 +238,19 @@ func OneLine(s string, max int) string {
 	return s
 }
 
-// learnTools are all a headless learning task may use: reading, and the
-// `prereview learn` commands its job text names. A chained command is denied
-// whole, so `learn finish x; rm y` runs nothing.
-var learnTools = []string{"Read", "Grep", "Glob",
-	"Bash(prereview learn propose:*)", "Bash(prereview learn ask:*)",
-	"Bash(prereview learn list:*)", "Bash(prereview learn finish:*)"}
+// learnTools are all a headless learning task may use: reading the review's
+// store and the library, and the `prereview learn` commands its job text
+// names. Reading is by path, so the task cannot read a key or a token
+// elsewhere and copy it into a lesson. A chained command is denied whole, so
+// `learn finish x; rm y` runs nothing.
+func learnTools(dirs ...string) []string {
+	var out []string
+	for _, tool := range []string{"Read", "Grep", "Glob"} {
+		for _, d := range dirs {
+			// "//" starts an absolute path in a permission rule.
+			out = append(out, tool+"(/"+filepath.Clean(d)+"/**)")
+		}
+	}
+	return append(out, "Bash(prereview learn propose:*)", "Bash(prereview learn ask:*)",
+		"Bash(prereview learn list:*)", "Bash(prereview learn finish:*)")
+}

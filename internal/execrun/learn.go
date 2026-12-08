@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 
 	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/prereview/internal/skills"
 )
 
 // learnTries is how many times a learning task is handed out before the run
@@ -119,4 +121,16 @@ func (d Deps) learnTask(ctx context.Context, r *Run, l ToLearn) error {
 func (d Deps) learnSkipped(r *Run, note string) {
 	d.Store.record(r.ID, Entry{Note: note})
 	r.ToLearn = r.ToLearn[1:]
+}
+
+// draftKinds is which kind of learned text each draft is.
+var draftKinds = map[string]string{goalFile: library.GoalText.Kind, planFile: library.PlanText.Kind, prFile: library.PRText.Kind}
+
+// skillsFor names the reviewer's learned skills to load before writing the
+// file name: Writing, then the kind's own. Empty when there are none.
+func (d Deps) skillsFor(name string) string {
+	if d.Library == "" {
+		return ""
+	}
+	return strings.Join(skills.WriteWithFor(d.Library)[draftKinds[name]], ", ")
 }

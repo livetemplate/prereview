@@ -503,7 +503,7 @@ func TestBinReviews_StateAndAsk(t *testing.T) {
 // Every prompt renders: they are parsed on first use, so a bad one would
 // otherwise surface only when its stage runs.
 func TestPromptsRender(t *testing.T) {
-	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s", "Extra": "", "PlanPath": "", "Repos": ""}
+	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s", "Extra": "", "PlanPath": "", "Repos": "", "Skills": "learned-writing, learned-plans"}
 	for _, name := range []string{"goal-draft", "plan-draft", "review"} {
 		if prompt(name, data) == "" {
 			t.Errorf("%s rendered empty", name)
@@ -514,6 +514,14 @@ func TestPromptsRender(t *testing.T) {
 		if !strings.Contains(prompt(name, data), "Write it in plain English") {
 			t.Errorf("%s does not carry the writing rules", name)
 		}
+	}
+	// A draft names the reviewer's learned skills for its kind, when there are any.
+	if p := prompt("goal-draft", data); !strings.Contains(p, "Load these skills before you write, and follow them: learned-writing, learned-plans.") {
+		t.Errorf("the goal draft does not name its skills")
+	}
+	data["Skills"] = ""
+	if p := prompt("goal-draft", data); strings.Contains(p, "Load these skills") {
+		t.Errorf("a draft with no skills names some")
 	}
 	// A review task shows the address itself and keeps the session free.
 	if p := prompt("review", data); !strings.Contains(p, "on a line of its own") || !strings.Contains(p, "background command") {

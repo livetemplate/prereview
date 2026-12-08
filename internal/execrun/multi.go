@@ -171,7 +171,7 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 	if list == nil {
 		return StageCodeReview, nil
 	}
-	err := d.do(ctx, r, Task{Kind: TaskWork, Text: prompt("commit-multi", map[string]any{"Repos": list, "GoalPath": d.path(r, goalFile), "InputPath": d.path(r, inputFile)})})
+	err := d.do(ctx, r, Task{Kind: TaskWork, Text: prompt("commit-multi", map[string]any{"Repos": list, "GoalPath": d.path(r, goalFile), "InputPath": d.path(r, inputFile), "Skills": d.skillsFor(prFile)})})
 	if err != nil {
 		return "", err
 	}

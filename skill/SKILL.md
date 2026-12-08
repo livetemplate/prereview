@@ -397,7 +397,9 @@ prereview reply --out "<STORE>" <comment-or-suggestion-id> --body "Renamed to us
 skills.** They are prose the reviewer reads, so their learned preferences apply.
 Each snapshot's `write_with` names the skills for each: `write_with.reply`,
 `write_with.suggestion`, `write_with.quiz` and `write_with.explain` (absent until a
-skill exists). Load those skills before you write one. `reply`, `suggest`, `quiz`
+skill exists). Load those skills before you write one. A question you ask with
+`prereview ask` uses `write_with.question`. A `prereview exec` run names the skills
+for its goal, plan and pull request text in each task. `reply`, `suggest`, `quiz`
 and `explain` then check what you sent against the
 reviewer's checks and print any findings and judge questions to stderr. They never
 fail on a finding, so read them and apply them next time. A reply can't be revised

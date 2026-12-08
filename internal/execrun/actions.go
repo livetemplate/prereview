@@ -199,6 +199,8 @@ func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind T
 		"Repos": "",
 		// PlanPath is set once there is a plan written ahead of the goal.
 		"PlanPath": "",
+		// The reviewer's learned skills for this kind of text.
+		"Skills": d.skillsFor(name),
 	}
 	if r.PlanFirst {
 		fill["PlanPath"] = d.path(r, planFile)
