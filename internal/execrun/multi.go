@@ -260,7 +260,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 		r.PushApproved = ""
 		if !(r.Handed && d.Next) {
 			var page strings.Builder
-			for _, i := range at {
+			for k, i := range at {
 				if err := r.on(i, func() error {
 					text, err := os.ReadFile(d.path(r, d.prName(r)))
 					if err != nil {
@@ -283,7 +283,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 					if reply, err := os.ReadFile(d.path(r, repliesFile)); err == nil && strings.TrimSpace(string(reply)) != "" && i == r.Commented {
 						body += "\n\n" + replyHeading + "\n\n" + strings.TrimSpace(string(reply))
 					}
-					page.WriteString(repoHeading(r.Name) + "\n\n" + body + "\n\n" + pushMarker + "\n\n" + strings.TrimSpace(summary) + "\n\n")
+					page.WriteString(repoHeading(r.Name) + "\n\n" + body + "\n\n" + pushMarker + "\n\n" + strings.TrimSpace(d.withEvidence(r, summary, k == 0)) + "\n\n")
 					return nil
 				}); err != nil {
 					return "", err
@@ -358,7 +358,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			if err != nil {
 				return err
 			}
-			if commit != r.Committed || strings.TrimSpace(shown) != strings.TrimSpace(now) {
+			if commit != r.Committed || strings.TrimSpace(shown) != strings.TrimSpace(d.withEvidence(r, now, n == 0)) {
 				r.Committed, moved, next = commit, true, StagePushReview
 			}
 			return nil

@@ -238,11 +238,11 @@ func TestGoalLock_ChangedTestFilePauses(t *testing.T) {
 }
 
 func TestRunCheck_OutputTail(t *testing.T) {
-	out, err := runCheck(t.Context(), t.TempDir(), "echo first; echo last; exit 3", time.Minute)
+	out, err := runCheck(t.Context(), t.TempDir(), "echo first; echo last; exit 3", time.Minute, nil)
 	if err == nil || !strings.Contains(out, "last") {
 		t.Errorf("out %q err %v", out, err)
 	}
-	if out, err := runCheck(t.Context(), t.TempDir(), "echo fine", time.Minute); err != nil || out != "fine" {
+	if out, err := runCheck(t.Context(), t.TempDir(), "echo fine", time.Minute, nil); err != nil || out != "fine" {
 		t.Errorf("out %q err %v", out, err)
 	}
 }

@@ -2,7 +2,6 @@ package execrun
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -173,15 +172,7 @@ func RunStack(ctx context.Context, s Store, id string, out io.Writer, limit time
 
 // stackRan reports whether the run's stack was started at or after t.
 func stackRan(runDir string, t time.Time) bool {
-	data, err := os.ReadFile(filepath.Join(runDir, evidenceDir, stackRecords))
-	if err != nil {
-		return false
-	}
-	for _, line := range strings.Split(string(data), "\n") {
-		var rec StackRecord
-		if json.Unmarshal([]byte(line), &rec) != nil {
-			continue
-		}
+	for _, rec := range readJSONLines[StackRecord](filepath.Join(runDir, evidenceDir, stackRecords)) {
 		if at, err := time.Parse(time.RFC3339Nano, rec.Started); err == nil && !at.Before(t) {
 			return true
 		}

@@ -455,7 +455,7 @@ func (d Deps) pushDoc(ctx context.Context, r *Run, text string) (string, error) 
 		return "", err
 	}
 	doc := lastBanner(r, text)
-	return doc + "\n" + pushMarker + "\n\n" + generated, nil
+	return doc + "\n" + pushMarker + "\n\n" + d.withEvidence(r, generated, true), nil
 }
 
 // lastBanner puts the last review's banner above the pull request text.
@@ -615,7 +615,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	top = withoutBanner(top)
 	if now, err := pushSummary(ctx, r); err != nil {
 		return "", err
-	} else if commit != r.Committed || strings.TrimSpace(shown) != strings.TrimSpace(now) {
+	} else if commit != r.Committed || strings.TrimSpace(shown) != strings.TrimSpace(d.withEvidence(r, now, true)) {
 		r.Committed, r.PushApproved = commit, ""
 		r.Notes = []string{"The commits changed after the reviewer saw them."}
 		return StagePushReview, nil

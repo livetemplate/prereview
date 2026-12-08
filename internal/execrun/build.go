@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -113,9 +114,23 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 	// its one send-back is not spent on the first of them.
 	var failures []string
 	if !r.SkipChecks {
-		for _, cmd := range g.Checks() {
+		var round []CheckRecord
+		defer func() {
+			if round != nil {
+				_ = saveCheckRound(d.Store.Dir(r.ID), round) // the evidence; a write that fails loses only that
+			}
+		}()
+		for i, cmd := range g.Checks() {
 			limit := r.checkLimit()
-			out, err := runCheck(ctx, r.Dir(), cmd, limit)
+			logPath := checkLog(d.Store.Dir(r.ID), i)
+			_ = os.MkdirAll(filepath.Dir(logPath), 0o700)
+			log, _ := os.Create(logPath)
+			began := time.Now()
+			out, err := runCheck(ctx, r.Dir(), cmd, limit, fileOrNil(log))
+			if log != nil {
+				_ = log.Close()
+			}
+			round = append(round, CheckRecord{Command: cmd, OK: err == nil, Seconds: time.Since(began).Seconds(), Log: filepath.Base(logPath)})
 			if ctx.Err() != nil {
 				return "", ctx.Err()
 			}
@@ -221,7 +236,7 @@ func (r *Run) checkLimit() time.Duration {
 
 // runCheck runs one of the goal's commands in dir, as the reviewer would type
 // it, and returns the end of its output.
-func runCheck(ctx context.Context, dir, command string, limit time.Duration) (string, error) {
+func runCheck(ctx context.Context, dir, command string, limit time.Duration, full io.Writer) (string, error) {
 	cancel := func() {}
 	if limit > 0 {
 		ctx, cancel = context.WithTimeout(ctx, limit)
@@ -229,7 +244,11 @@ func runCheck(ctx context.Context, dir, command string, limit time.Duration) (st
 	defer cancel()
 	cmd := shellCmd(ctx, dir, command)
 	out := &tailWriter{max: checkOutputTail}
-	cmd.Stdout, cmd.Stderr = out, out
+	var w io.Writer = out
+	if full != nil {
+		w = io.MultiWriter(out, full)
+	}
+	cmd.Stdout, cmd.Stderr = w, w
 	err := cmd.Run()
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = errCheckTimedOut
@@ -524,4 +543,12 @@ func shellCmd(ctx context.Context, dir, command string) *exec.Cmd {
 	killsTree(cmd)
 	cmd.WaitDelay = 10 * time.Second
 	return cmd
+}
+
+// fileOrNil is f as a writer, or nil when it could not be opened.
+func fileOrNil(f *os.File) io.Writer {
+	if f == nil {
+		return nil
+	}
+	return f
 }

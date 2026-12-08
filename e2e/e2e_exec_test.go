@@ -10,9 +10,12 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -472,6 +475,16 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	runCmd(t, r.Worktree, "git", "commit", "-q", "-m", "Retry the login once")
 	head, _ := exec.Command("git", "-C", r.Worktree, "rev-parse", "HEAD").Output()
 	mustWrite(t, filepath.Join(e.runs, e.id), "pr.md", "Retry the login once\n\nA failed login now retries. See [the issue](https://github.com/acme/app/issues/412).\n")
+	// The agent saved a screenshot of what it saw, for the evidence.
+	var shot bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
+	for i := range img.Pix {
+		img.Pix[i] = 200
+	}
+	if err := png.Encode(&shot, img); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(e.runs, e.id, "evidence"), "login.png", shot.String())
 	// The commit is not pushed. exec opens the last review: the pull request
 	// text, the commit and the change, on one page.
 	out = e.exec("next", e.id)
@@ -500,6 +513,22 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 		}
 	}
 	notPushed("while the last review is open")
+	// The evidence is on the page, at phone width: what the agent saved, the
+	// screenshot loaded through the run's one address.
+	var loaded bool
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844),
+		chromedp.Poll(`(() => { const i = document.querySelector('.md-view img[src$="evidence/login.png"]'); return !!i && i.complete && i.naturalWidth === 40 })()`, &loaded, chromedp.WithPollingTimeout(15*time.Second))); err != nil || !loaded {
+		t.Errorf("the saved screenshot does not load (%v)%s", err, diag())
+	}
+	for _, want := range []string{"Evidence", "Saved by the agent", "login.png"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the last review does not show %q%s", want, diag())
+		}
+	}
+	// Back to the width the rest of this test drives the page at.
+	if err := chromedp.Run(p.ctx, chromedp.EmulateReset()); err != nil {
+		t.Fatal(err)
+	}
 	// A link out of the review opens in a new tab, so the review stays open.
 	var target string
 	if err := chromedp.Run(p.ctx, chromedp.AttributeValue(`.md-view a[href="https://github.com/acme/app/issues/412"]`, "target", &target, nil, chromedp.ByQuery)); err != nil || target != "_blank" {
