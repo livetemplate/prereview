@@ -78,7 +78,7 @@ func TestE2E_RunPage(t *testing.T) {
 		chromedp.WaitNotVisible(`#confirm-end-session button[name='approveAndEnd']`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("the menu does not open the approve dialog: %v%s", err, full())
 	}
-	tapIn(t, p, checksCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "answer the checks question", full)
+	answerGoalQuestion(t, p, 1, full)
 	see("the answered question", `.question-noted`, "used when you approve")
 	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-trigger`, chromedp.ByQuery)); err != nil {
 		t.Fatal(err)

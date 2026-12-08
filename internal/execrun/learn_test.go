@@ -94,7 +94,7 @@ func TestLearn_SavedRunIsAskedNothingNew(t *testing.T) {
 	s := toGoalReview(t, Options{})
 	s.lib = t.TempDir()
 	r, _ := s.store.Load(s.id)
-	r.Learns = false
+	r.M3 = false
 	if err := s.store.Save(r); err != nil {
 		t.Fatal(err)
 	}

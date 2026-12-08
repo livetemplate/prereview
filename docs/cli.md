@@ -402,6 +402,7 @@ prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no
 prereview exec next <run-id>
 prereview exec pause <run-id> --reason "<why>"
 prereview exec goal <run-id> --file <new goal> --reason "<why>"
+prereview exec stack <run-id> [--for 30m]
 prereview exec resume [--agent] <run-id>
 prereview exec list [--json]
 prereview exec abandon <run-id>
@@ -564,6 +565,15 @@ page: why, the lines that differ, files that stop being protected, and the new
 goal. **Approve and end** accepts it; **End session** keeps the old one. The
 run then goes on from where it was: the checks run again, and an approval of
 the code under the old goal no longer counts.
+
+**Trying it in a dev or test stack.** The goal's page also asks whether to try
+the change in a running dev or test stack. `exec` offers one it finds in the
+repository: a `dev:` entry in `.prereview.yml`, a `make dev` or
+`make test-stack` target, or a compose file. You can type another command, or
+pick **No stack**. If you choose one, the agent starts it with
+`prereview exec stack <run-id>`, which runs the command and records what it
+prints in the run's `evidence/` folder, with when it ran. The work reaches the
+code review only after the stack has run on the last change to the code.
 
 6. **Code review.** When the checks pass, `exec` opens a review of the work:
    the worktree against the commit the run started from. The agent answers

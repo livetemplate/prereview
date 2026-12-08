@@ -12,6 +12,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -227,10 +228,7 @@ func TestE2E_ExecPlanGoalReview(t *testing.T) {
 
 	// The reviewer says no command should run, then approves the goal. The
 	// review records exactly what was approved.
-	tapIn(t, p, checksCard+` .question-option-form:nth-of-type(2) button[name='pickQuestionOption']`, "pick Run nothing", diag)
-	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(checksCard+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the answer was not sent: %v%s", err, diag())
-	}
+	answerGoalQuestion(t, p, 2, diag)
 	if ended := e.end(p, "approveAndEnd", execrun.ReviewApproved, diag); ended.Files["plan-and-goal.md"] == "" {
 		t.Fatalf("the end event names no approved page: %v%s", ended.Files, diag())
 	}
@@ -692,5 +690,37 @@ esac
 	}
 	if strings.Contains(string(agent), "bypassPermissions") || strings.Contains(string(agent), "dangerously") {
 		t.Errorf("the agent was started with permissions bypassed")
+	}
+}
+
+// answerGoalQuestion answers the question on the goal: option checks (from 1)
+// for the commands, then No stack for the dev stack, the step that follows,
+// then submits both.
+// The test repository has no stack to offer, so No stack is the second option.
+func answerGoalQuestion(t *testing.T, p *runningPrereview, checks int, diag func() string) {
+	t.Helper()
+	opt := func(n int) string {
+		return fmt.Sprintf(checksCard+` .question-option-form:nth-of-type(%d) button[name='pickQuestionOption']`, n)
+	}
+	tapIn(t, p, opt(checks), "answer the commands", diag)
+	ctx, cancel := within(p, 30*time.Second)
+	defer cancel()
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(checksCard+` .question-step.is-current`, chromedp.ByQuery),
+		chromedp.Poll(`document.querySelector('`+checksCard+`').innerText.includes('No stack')`, nil, chromedp.WithPollingTimeout(20*time.Second))); err != nil {
+		t.Fatalf("the dev stack step did not follow: %v%s", err, diag())
+	}
+	tapIn(t, p, opt(2), "pick No stack", diag)
+	// Two questions in one card are sent together.
+	submit := checksCard + ` button[name='sendQuestionAnswers']:not([disabled])`
+	ctx1, cancel1 := within(p, 30*time.Second)
+	defer cancel1()
+	if err := chromedp.Run(ctx1, chromedp.WaitVisible(submit, chromedp.ByQuery)); err != nil {
+		t.Fatalf("Submit did not become ready: %v%s", err, diag())
+	}
+	tapIn(t, p, submit, "submit both answers", diag)
+	ctx2, cancel2 := within(p, 30*time.Second)
+	defer cancel2()
+	if err := chromedp.Run(ctx2, chromedp.WaitVisible(checksCard+`.is-sent`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the answer was not sent: %v%s", err, diag())
 	}
 }

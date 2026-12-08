@@ -152,9 +152,14 @@ type Run struct {
 	// PlanFirst runs draft the plan, then the goal, and approve both on one
 	// page. A run started before that order existed keeps the old one.
 	PlanFirst bool `json:"plan_first,omitempty"`
-	// Learns is set when a run is created on a version that learns at each
-	// approval. A run saved before has none, and is asked nothing new.
-	Learns bool `json:"learns,omitempty"`
+	// M3 is set when a run is created on a version with milestone 3: it
+	// learns at each approval, and is asked about a dev or test stack. A run
+	// saved before has none, and is asked nothing new.
+	M3 bool `json:"m3,omitempty"`
+	// StackFound is the dev or test stack exec found to offer; Stack the one
+	// the reviewer chose, "" for none.
+	StackFound string `json:"stack_found,omitempty"`
+	Stack      string `json:"stack,omitempty"`
 	// SentBack names each draft (goal.md, plan.md, pr.md) already sent back
 	// once for what the reviewer's checks found. Findings holds what they
 	// still find in each, shown on the review.
@@ -287,7 +292,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, Learns: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")

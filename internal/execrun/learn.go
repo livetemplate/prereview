@@ -17,7 +17,7 @@ const learnTries = 2
 
 // learnFrom notes an approved review to learn from, once.
 func (r *Run) learnFrom(store string) {
-	if !r.Learns || store == "" || slices.ContainsFunc(r.ToLearn, func(l ToLearn) bool { return l.Store == store }) {
+	if !r.M3 || store == "" || slices.ContainsFunc(r.ToLearn, func(l ToLearn) bool { return l.Store == store }) {
 		return
 	}
 	r.ToLearn = append(r.ToLearn, ToLearn{Store: store, Stage: r.Stage})

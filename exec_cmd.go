@@ -12,6 +12,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/livetemplate/prereview/internal/execrun"
@@ -24,6 +25,7 @@ const execUsage = `Usage:
   prereview exec next <run-id>            (an agent: the task it was given is done)
   prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
   prereview exec goal <run-id> --file <f> --reason "…"   (an agent: propose a new goal)
+  prereview exec stack <run-id> [--for 30m]   (an agent: start the dev or test stack the reviewer chose)
   prereview exec resume [--agent] <run-id>   (also: --resume <run-id>)
   prereview exec list [--json]
   prereview exec abandon <run-id>
@@ -104,6 +106,9 @@ func runExec(args []string, stdout io.Writer) error {
 	}
 	if len(args) > 1 && args[0] == "goal" && execrun.IsRunID(args[1]) {
 		return execGoal(store, args[1:], stdout)
+	}
+	if len(args) > 1 && args[0] == "stack" && execrun.IsRunID(args[1]) {
+		return execStack(store, args[1:], stdout)
 	}
 
 	fs := flag.NewFlagSet("exec", flag.ContinueOnError)
@@ -420,4 +425,24 @@ func execGoal(store execrun.Store, args []string, stdout io.Writer) error {
 	}
 	fmt.Fprintln(stdout, "GOAL   change proposed; the reviewer rules on it. The goal stands until they approve.")
 	return nil
+}
+
+// execStack runs a run's dev or test stack until it is stopped or its limit
+// passes, recording what it prints in the run's evidence folder.
+func execStack(store execrun.Store, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec stack", flag.ContinueOnError)
+	limit := fs.Duration("for", 30*time.Minute, "how long to keep the stack running")
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), "Usage: prereview exec stack <run> [--for 30m]\n\n  Start the run's dev or test stack, the one the reviewer chose, and record\n  what it prints in the run's evidence folder. It runs until you stop it or\n  --for passes. Run it as a background command.\n\n")
+		fs.PrintDefaults()
+	}
+	if err := parseInterspersed(fs, args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return execrun.RunStack(ctx, store, args[0], stdout, *limit)
 }

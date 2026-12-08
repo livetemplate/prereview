@@ -245,7 +245,8 @@ func (d Deps) goalChange(ctx context.Context, r *Run) (Stage, error) {
 	// A file the old goal protected and the new one still names keeps the
 	// content it had at approval: a change made since is not accepted unseen.
 	was := r.Locked
-	if err := d.acceptGoal(ctx, r, ParseGoal(next)); err != nil {
+	// The change asked about its commands only: the stack answer stands.
+	if err := d.acceptGoal(ctx, r, ParseGoal(next), checksQuestionFor(ParseGoal(next))); err != nil {
 		return "", err
 	}
 	for file, sum := range was {

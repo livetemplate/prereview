@@ -57,7 +57,8 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 			repos = append(repos, st.Name)
 		}
 	}
-	data := map[string]any{"Run": r.ID, "Cmd": Command, "Repos": strings.Join(repos, ", "), "Dir": r.Dir(), "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil), "DecisionsPath": d.path(r, decisionsFile), "PlanFirst": r.PlanFirst}
+	data := map[string]any{"Run": r.ID, "Cmd": Command, "Repos": strings.Join(repos, ", "), "Dir": r.Dir(), "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil), "DecisionsPath": d.path(r, decisionsFile), "PlanFirst": r.PlanFirst,
+		"Stack": r.Stack, "Evidence": d.path(r, evidenceDir)}
 	if !r.NoPlan {
 		data["PlanPath"] = d.path(r, planFile)
 	}
@@ -145,6 +146,9 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 				return r.Pause("The work now changes " + st.Name + ", whose pull request is already merged. This run cannot send that: undo it, or take it as a new task."), nil
 			}
 		}
+	}
+	if problem := d.stackProblem(ctx, r); problem != "" {
+		failures = append(failures, problem)
 	}
 	if missing := missingPlanned(ctx, r); missing != nil {
 		failures = append(failures, "The plan's Guards table says the work adds these, and they are not in the code: `"+strings.Join(missing, "`, `")+"`.")

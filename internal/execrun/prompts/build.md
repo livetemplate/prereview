@@ -21,6 +21,14 @@ When you say you are done, prereview runs these commands in the worktree, and
 the work goes on to the reviewer only if they pass:
 {{range .Checks}}  {{.}}
 {{end}}{{end}}
+{{if .Stack}}
+The reviewer wants the change tried in a running dev or test stack before the
+code review. When the code is ready, start it as a background command:
+  {{.Cmd}} exec stack {{.Run}}
+It runs `{{.Stack}}` and records what it prints. Try the change in it, save
+what you saw (screenshots, notes) to {{.Evidence}}, then stop it. The work
+goes on to the code review only after the stack has run on its last change.
+{{end}}
 If you reach a "Stop and ask when" condition, stop working and run:
   {{.Cmd}} exec pause {{.Run}} --reason "<which condition, and what you tried>"
 

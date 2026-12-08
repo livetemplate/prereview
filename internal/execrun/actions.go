@@ -266,7 +266,10 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// The reviewer may edit the goal in the review, so the goal from here on is
 	// the text they approved, not the draft read above.
-	approved, err := d.reviewStage(ctx, r, path, "the goal", checksQuestionFor(ParseGoal(string(data))), "")
+	if r.M3 && r.StackFound == "" {
+		r.StackFound = findStack(worktrees(r))
+	}
+	approved, err := d.reviewStage(ctx, r, path, "the goal", goalQuestion(r, ParseGoal(string(data))), "")
 	if err != nil {
 		return "", err
 	}
@@ -275,7 +278,7 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 		r.Notes = append([]string{"The goal the reviewer approved cannot be used:"}, problems...)
 		return StageGoalDraft, nil
 	}
-	if err := d.acceptGoal(ctx, r, g); err != nil {
+	if err := d.acceptGoal(ctx, r, g, goalQuestion(r, g)); err != nil {
 		return "", err
 	}
 	if r.NoPlan {
@@ -285,14 +288,16 @@ func (d Deps) goalReview(ctx context.Context, r *Run) (Stage, error) {
 }
 
 // acceptGoal takes g as the run's goal, as the reviewer just approved it: its
-// hash, its locked files, and whether its commands are run.
-func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal) error {
+// hash, its locked files, and what they answered on asked, the question the
+// page put to them: whether its commands are run and, when it asked, the
+// stack to try the change in.
+func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal, asked *review.QuestionSet) error {
 	// The question the reviewer saw listed the draft's commands. If the goal
 	// they approved names different ones (it was edited during the review),
 	// they have not been shown that list: open the review again, which asks
 	// about the new one. Its id differs, so the old answer does not carry over.
 	r.SkipChecks = false
-	if q := checksQuestionFor(g); q != nil {
+	if q := asked; q != nil {
 		if q.ID != r.AskedQuestion {
 			return &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `" + r.resume + "` opens the review again with the new list."}
 		}
@@ -302,6 +307,16 @@ func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal) error {
 			return err
 		}
 		r.SkipChecks = slices.Contains(picked, runNothing)
+		if slices.ContainsFunc(q.Steps, func(s review.QuestionStep) bool { return s.ID == stackStep }) {
+			picked, typed, err := d.Reviews.StepAnswer(r.ReviewStore, q.ID, stackStep)
+			if err != nil {
+				return err
+			}
+			r.Stack = stackFrom(picked, typed)
+		}
+	}
+	if r.Stack != "" {
+		fmt.Fprintf(d.Out, "STACK  the change is tried in `%s` before the code review\n", r.Stack)
 	}
 	r.GoalHash, r.Locked = g.Hash(), lockedFiles(g, r.Dir())
 	if len(r.Locked) > 0 {
@@ -343,8 +358,11 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	if err != nil {
 		return "", err
 	}
-	top, _, _ := strings.Cut(string(data), planMarker)
-	ask := checksQuestionFor(ParseGoal(top))
+	top, planText, _ := strings.Cut(string(data), planMarker)
+	if r.M3 && r.StackFound == "" {
+		r.StackFound = findStack(guardDirs(r, planText))
+	}
+	ask := goalQuestion(r, ParseGoal(top))
 	if ask != nil {
 		ask.File = approvalFile
 	}
@@ -374,7 +392,7 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	if r.Workspace != "" && r.Dir() == "" {
 		// The repositories are taken once: not while the approval can still be
 		// sent back for its commands.
-		if q := checksQuestionFor(g); q != nil && q.ID != r.AskedQuestion {
+		if q := goalQuestion(r, g); q != nil && q.ID != r.AskedQuestion {
 			return "", &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `" + r.resume + "` opens the review again with the new list."}
 		}
 		if err := takeRepositories(ctx, r, plan); err != nil {
@@ -384,7 +402,7 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 			fmt.Fprintf(d.Out, "REPO   %s   worktree %s\n", filepath.Base(st.Repo), st.Worktree)
 		}
 	}
-	if err := d.acceptGoal(ctx, r, g); err != nil {
+	if err := d.acceptGoal(ctx, r, g, goalQuestion(r, g)); err != nil {
 		return "", err
 	}
 	for name, text := range map[string]string{goalFile: goal, planFile: strings.TrimSpace(plan) + "\n"} {
@@ -395,20 +413,18 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	return StageBuild, nil
 }
 
-// checksQuestionFor is the question that shows the reviewer, on the goal
-// itself, which commands exec will run on their machine once they approve, and
-// lets them say no. Nil when the goal has no command to run.
-func checksQuestionFor(g Goal) *review.QuestionSet {
+// checksQuestionFor is the commands part alone: a goal change asks only that.
+func checksQuestionFor(g Goal) *review.QuestionSet { return goalQuestion(&Run{}, g) }
+
+// goalQuestion is the question on the goal's "Done when" line: which commands
+// run (when the goal has any) and, for a run on milestone 3, whether to try the
+// change in a dev or test stack. Nil when there is nothing to ask.
+func goalQuestion(r *Run, g Goal) *review.QuestionSet {
 	checks := g.Checks()
-	if len(checks) == 0 {
-		return nil
-	}
-	// The id names this exact list, so an answer belongs to the commands it
-	// was given for.
-	rec := 0
-	return &review.QuestionSet{
-		ID: checksQuestion + hashBytes([]byte(strings.Join(checks, "\n")))[:8], File: goalFile, NoWork: true, Kind: review.QuestionKindLine, FromLine: g.DoneLine, ToLine: g.DoneLine, Side: "new",
-		Steps: []review.QuestionStep{{
+	var steps []review.QuestionStep
+	if len(checks) > 0 {
+		rec := 0
+		steps = append(steps, review.QuestionStep{
 			ID: "run", Header: "Checks",
 			Prompt: "After each round of work, prereview will run these commands on this machine to check the goal: `" +
 				strings.Join(checks, "`, `") + "`. Run them?",
@@ -417,7 +433,19 @@ func checksQuestionFor(g Goal) *review.QuestionSet {
 				{Label: runNothing, Detail: "No command is run. You judge the work at the code review."},
 			},
 			Recommended: &rec,
-		}},
+		})
+	}
+	if r.M3 {
+		steps = append(steps, stackQuestion(r.StackFound))
+	}
+	if steps == nil {
+		return nil
+	}
+	// The id names this exact list and offer, so an answer belongs to what it
+	// was given for.
+	return &review.QuestionSet{
+		ID: checksQuestion + hashBytes([]byte(strings.Join(checks, "\n")+"\n"+r.StackFound))[:8], File: goalFile, NoWork: true, Kind: review.QuestionKindLine, FromLine: g.DoneLine, ToLine: g.DoneLine, Side: "new",
+		Steps: steps,
 	}
 }
 

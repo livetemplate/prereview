@@ -24,6 +24,7 @@ type fakeReviews struct {
 	approved map[string]string // what the review recorded at approval
 	picked   []string
 	typed    string
+	stackTyped string // a stack command the reviewer typed
 	bases    []string // the git base each review was opened with
 	outs     []string // where each review was told to keep its store
 	events   []ReviewEvents
@@ -45,6 +46,13 @@ func (f *fakeReviews) Ask(_ string, set review.QuestionSet) error {
 }
 
 func (f *fakeReviews) Answer(string, string) ([]string, string, error) {
+	return f.picked, f.typed, nil
+}
+
+func (f *fakeReviews) StepAnswer(_, _, step string) ([]string, string, error) {
+	if step == stackStep {
+		return f.picked, f.stackTyped, nil
+	}
 	return f.picked, f.typed, nil
 }
 

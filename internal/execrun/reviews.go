@@ -30,6 +30,8 @@ type Reviews interface {
 	// option labels they chose, and what they typed instead of choosing. Both
 	// are empty when they have not answered it.
 	Answer(store, id string) (picked []string, typed string, err error)
+	// StepAnswer is the answer to one step of question set id.
+	StepAnswer(store, id, step string) (picked []string, typed string, err error)
 	// Acknowledge tells the reviewer, on question set id's card, what their
 	// answer set in motion, and marks the set handled so the answer is final.
 	Acknowledge(ctx context.Context, store, id, body string) error
@@ -210,7 +212,12 @@ func (BinReviews) Ask(store string, set review.QuestionSet) error {
 	return review.AppendJSONL(filepath.Join(store, review.QuestionsFileName), set)
 }
 
-func (BinReviews) Answer(store, id string) (picked []string, typed string, err error) {
+func (b BinReviews) Answer(store, id string) (picked []string, typed string, err error) {
+	return b.StepAnswer(store, id, "")
+}
+
+// StepAnswer reads one step's answer; step "" reads every step's.
+func (BinReviews) StepAnswer(store, id, step string) (picked []string, typed string, err error) {
 	sets, err := review.LoadQuestions(filepath.Join(store, review.CommentsFileName), true)
 	if err != nil {
 		return nil, "", err
@@ -220,6 +227,9 @@ func (BinReviews) Answer(store, id string) (picked []string, typed string, err e
 			continue
 		}
 		for _, a := range s.Answers {
+			if step != "" && a.Step != step {
+				continue
+			}
 			picked = append(picked, a.Picked...)
 			if a.Other != "" {
 				typed = a.Other

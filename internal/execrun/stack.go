@@ -1,0 +1,230 @@
+package execrun
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/prereview/internal/review"
+	"gopkg.in/yaml.v3"
+)
+
+// A dev or test stack is a running copy of the app the change can be tried
+// in. The goal and plan page asks whether to try it in one. A yes is held to:
+// the agent starts the stack through `prereview exec stack`, which records
+// what it printed and when it ran, and the run does not reach the code review
+// without a run of it after the last change to the code.
+
+const (
+	stackStep = "stack"
+	stackYes  = "Yes: "
+	stackNo   = "No stack"
+	// stackTyped is picked to type a command, when exec found none to offer.
+	stackTyped = "I'll type a command"
+	// evidenceDir is the run's folder of what was run and seen: the stack's
+	// output, and what the agent saves there.
+	evidenceDir  = "evidence"
+	stackRecords = "stack.jsonl"
+	// stackLimit is how long `exec stack` keeps a stack running by default.
+	stackLimit = 30 * time.Minute
+)
+
+// findStack is the command that starts a dev or test stack in the first of
+// dirs that has one: a `dev:` entry in .prereview.yml, a `dev` or
+// `test-stack` make target, or a compose file. With several folders it starts
+// from the run's folder, as the goal's commands do.
+func findStack(dirs []string) string {
+	for _, dir := range dirs {
+		cmd := stackIn(dir)
+		if cmd == "" {
+			continue
+		}
+		if len(dirs) > 1 {
+			cmd = "cd " + filepath.Base(dir) + " && " + cmd
+		}
+		return cmd
+	}
+	return ""
+}
+
+func stackIn(dir string) string {
+	if data, err := os.ReadFile(filepath.Join(dir, ".prereview.yml")); err == nil {
+		var cfg struct {
+			Dev string `yaml:"dev"`
+		}
+		if yaml.Unmarshal(data, &cfg) == nil && strings.TrimSpace(cfg.Dev) != "" {
+			return strings.TrimSpace(cfg.Dev)
+		}
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "Makefile")); err == nil {
+		for _, target := range []string{"dev", "test-stack"} {
+			for _, line := range strings.Split(string(data), "\n") {
+				if strings.HasPrefix(line, target+":") {
+					return "make " + target
+				}
+			}
+		}
+	}
+	for _, f := range []string{"compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml"} {
+		if _, err := os.Stat(filepath.Join(dir, f)); err == nil {
+			return "docker compose up"
+		}
+	}
+	return ""
+}
+
+// stackQuestion is the page's question about a stack, with the one exec
+// found as the recommended answer. The reviewer can also type a command.
+func stackQuestion(found string) review.QuestionStep {
+	q := review.QuestionStep{ID: stackStep, Header: "Dev stack",
+		Prompt: "Try the change in a running dev or test stack before the code review? Pick one, or type the command that starts one."}
+	if found != "" {
+		rec := 0
+		q.Options = append(q.Options, review.QuestionOption{Label: stackYes + found, Detail: "Found in the repository. The agent starts it, and prereview records what it prints."})
+		q.Recommended = &rec
+	} else {
+		q.Options = append(q.Options, review.QuestionOption{Label: stackTyped, Detail: "None was found in the repository. Pick Something else below and type the command that starts one."})
+	}
+	q.Options = append(q.Options, review.QuestionOption{Label: stackNo, Detail: "The goal's commands and your review check the change."})
+	return q
+}
+
+// stackFrom is the command the reviewer chose, or "" for none.
+func stackFrom(picked []string, typed string) string {
+	if t := strings.TrimSpace(typed); t != "" {
+		return t
+	}
+	for _, p := range picked {
+		if cmd, ok := strings.CutPrefix(p, stackYes); ok {
+			return cmd
+		}
+	}
+	return ""
+}
+
+// StackRecord is one line of the run's stack log: a start, then its stop.
+type StackRecord struct {
+	Command string `json:"command"`
+	Log     string `json:"log"`
+	Started string `json:"started"`
+	Stopped string `json:"stopped,omitempty"`
+	Exit    string `json:"exit,omitempty"`
+}
+
+// RunStack starts run id's stack, as `prereview exec stack` does, and keeps it
+// running until ctx ends or limit passes. What it prints goes to out and to a
+// log in the run's evidence folder, and its start and stop are recorded
+// there. It does not lock the run: the agent runs it while it works.
+func RunStack(ctx context.Context, s Store, id string, out io.Writer, limit time.Duration) error {
+	r, err := s.Load(id)
+	if err != nil {
+		return err
+	}
+	if r.Stack == "" {
+		return errors.New("run " + id + " has no dev or test stack: the reviewer chose none")
+	}
+	dir := filepath.Join(s.Dir(id), evidenceDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	started := time.Now().UTC()
+	logPath := filepath.Join(dir, "stack-"+started.Format("20060102T150405Z")+".log")
+	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	defer logFile.Close()
+	rec := StackRecord{Command: r.Stack, Log: filepath.Base(logPath), Started: started.Format(time.RFC3339Nano)}
+	if err := library.Append(filepath.Join(dir, stackRecords), rec); err != nil {
+		return err
+	}
+	if limit > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, limit)
+		defer cancel()
+	}
+	shell, flag := "sh", "-c"
+	if runtime.GOOS == "windows" {
+		shell, flag = "cmd", "/C"
+	}
+	cmd := exec.CommandContext(ctx, shell, flag, r.Stack)
+	cmd.Dir = r.Dir()
+	if env := goEnv(cmd.Dir); env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	killsTree(cmd)
+	cmd.WaitDelay = 10 * time.Second
+	w := io.MultiWriter(out, logFile)
+	cmd.Stdout, cmd.Stderr = w, w
+	fmt.Fprintf(out, "STACK  %s   log %s\n", r.Stack, logPath)
+	runErr := cmd.Run()
+	rec.Stopped, rec.Exit = time.Now().UTC().Format(time.RFC3339Nano), "0"
+	if runErr != nil {
+		rec.Exit = runErr.Error()
+	}
+	if err := library.Append(filepath.Join(dir, stackRecords), rec); err != nil {
+		return err
+	}
+	if ctx.Err() != nil {
+		return nil // stopped by its limit or by the agent: that is how a stack ends
+	}
+	return runErr
+}
+
+// stackRan reports whether the run's stack was started at or after t.
+func stackRan(runDir string, t time.Time) bool {
+	data, err := os.ReadFile(filepath.Join(runDir, evidenceDir, stackRecords))
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		var rec StackRecord
+		if json.Unmarshal([]byte(line), &rec) != nil {
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339Nano, rec.Started); err == nil && !at.Before(t) {
+			return true
+		}
+	}
+	return false
+}
+
+// lastChange is when the work last changed: the newest file git shows as
+// changed or new in the run's worktrees.
+func lastChange(ctx context.Context, r *Run) time.Time {
+	var last time.Time
+	for _, dir := range worktrees(r) {
+		out, err := exec.CommandContext(ctx, "git", "-C", dir, "status", "--porcelain", "-z", "--untracked-files=all").Output()
+		if err != nil {
+			continue
+		}
+		for _, entry := range strings.Split(string(out), "\x00") {
+			if len(entry) < 4 {
+				continue
+			}
+			if fi, err := os.Stat(filepath.Join(dir, entry[3:])); err == nil && fi.ModTime().After(last) {
+				last = fi.ModTime()
+			}
+		}
+	}
+	return last
+}
+
+// stackProblem is why the work cannot go on to the code review yet: the
+// reviewer chose a stack and it has not run on the work as it is now.
+func (d Deps) stackProblem(ctx context.Context, r *Run) string {
+	if r.Stack == "" || stackRan(d.Store.Dir(r.ID), lastChange(ctx, r)) {
+		return ""
+	}
+	return fmt.Sprintf("The reviewer chose to try the change in a dev or test stack, and it has not run since the last change to the code. Start it with `%s exec stack %s` as a background command, try the change in it, and save what you saw (screenshots, notes) to %s. Stop it when you are done.",
+		Command, r.ID, filepath.Join(d.Store.Dir(r.ID), evidenceDir))
+}
