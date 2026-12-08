@@ -589,6 +589,10 @@ set its commands by host in your library's `exec-trackers.json`:
 {"jira.example.com": {"note": "jira comment {url}", "move": "jira move {url} {state}"}}
 ```
 
+`{url}` and `{state}` stand for the environment variables
+`PREREVIEW_TICKET_URL` and `PREREVIEW_TICKET_STATE`, so a link or state is
+never read as shell code. A note comes on standard input.
+
 `exec abandon` leaves the ticket as it is, and prints the command that puts it
 back.
 

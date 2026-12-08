@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -93,11 +93,10 @@ func (d Deps) tracker(r *Run) (Tracker, string, bool) {
 }
 
 func loadTicketMaps(lib string) map[string]map[string]string {
-	out := map[string]map[string]string{}
-	if data, err := os.ReadFile(filepath.Join(lib, ticketsFile)); err == nil {
-		_ = json.Unmarshal(data, &out)
+	if m := loadLibJSON[map[string]map[string]string](lib, ticketsFile); m != nil {
+		return m
 	}
-	return out
+	return map[string]map[string]string{}
 }
 
 // bestStates is up to three of states that fit step by name.
@@ -149,9 +148,9 @@ func sendQuestion(r *Run, step string, links []string, file string) review.Quest
 	if step != stepStarted && len(links) == 0 {
 		note = ticketNote(step, []string{"(its link)"})
 	}
-	return review.QuestionSet{ID: besideQuestion + "ticket-" + step + "-" + hashBytes([]byte(r.ID))[:6], File: file, NoWork: true, Kind: review.QuestionKindFile,
+	return review.QuestionSet{ID: sendQuestionID(r, step), File: file, NoWork: true, Kind: review.QuestionKindFile,
 		Steps: []review.QuestionStep{{ID: "send", Header: "Ticket",
-			Prompt: "When you approve this page, update " + r.Input + ": move it to the state mapped for \"" + stepNames[step] + "\", and post this note: «" + note + "» Send it?",
+			Prompt:  "When you approve this page, update " + r.Input + ": move it to the state mapped for \"" + stepNames[step] + "\", and post this note: «" + note + "» Send it?",
 			Options: []review.QuestionOption{{Label: ticketSend}, {Label: ticketSkip, Detail: "The ticket is left as it is at this step."}}}}}
 }
 
@@ -179,16 +178,20 @@ func (d Deps) keepTicketAnswers(ctx context.Context, r *Run, store string, asked
 		}
 		all := loadTicketMaps(d.Library)
 		all[key] = mapping
-		if data, err := json.MarshalIndent(all, "", "  "); err == nil {
-			_ = library.WriteFileAtomic(filepath.Join(d.Library, ticketsFile), append(data, '\n'), 0o600)
+		if err := saveLibJSON(d.Library, ticketsFile, all); err != nil {
+			fmt.Fprintf(d.Out, "NOTE   the ticket's states were not kept: %v\n", err)
 		}
 	}
 }
 
+// sendQuestionID is the id of step's Send or Skip question in run r.
+func sendQuestionID(r *Run, step string) string {
+	return besideQuestion + "ticket-" + step + "-" + hashBytes([]byte(r.ID))[:6]
+}
+
 // sendApproved reports whether the reviewer picked Send on step's question.
 func (d Deps) sendApproved(r *Run, store, step string) bool {
-	q := sendQuestion(r, step, nil, "")
-	picked, _, err := d.Reviews.StepAnswer(store, q.ID, "send")
+	picked, _, err := d.Reviews.StepAnswer(store, sendQuestionID(r, step), "send")
 	return err == nil && slices.Contains(picked, ticketSend)
 }
 
@@ -272,7 +275,9 @@ type GitHubIssues struct {
 	Run func(ctx context.Context, stdin string, args ...string) ([]byte, error)
 }
 
-var ghTicketRE = regexp.MustCompile(`^https://github\.com/([^/]+/[^/]+)/issues/\d+$`)
+// Owner and repository names are only these characters on GitHub, so a link
+// that matches holds nothing a shell reads.
+var ghTicketRE = regexp.MustCompile(`^https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/issues/\d+$`)
 
 func (g GitHubIssues) gh(ctx context.Context, stdin string, args ...string) ([]byte, error) {
 	if g.Run != nil {
@@ -295,8 +300,7 @@ func (g GitHubIssues) States(ctx context.Context, u string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	states := strings.Split(strings.TrimSpace(string(out)), "\n")
-	return append(slices.DeleteFunc(states, func(s string) bool { return s == "" }), "closed"), nil
+	return append(nonEmptyLines(out), "closed"), nil
 }
 
 func (g GitHubIssues) Move(ctx context.Context, u, from, state string) error {
@@ -350,14 +354,14 @@ func (g GitHubIssues) Read(ctx context.Context, u string) (Ticket, error) {
 func (GitHubIssues) Restore(u string, before Ticket, moved string) string {
 	if moved == "closed" {
 		if before.State == "open" {
-			return "gh issue reopen " + u
+			return "gh issue reopen " + shellQuote(u)
 		}
 		return ""
 	}
 	if slices.Contains(before.Labels, moved) {
 		return ""
 	}
-	return "gh issue edit " + u + " --remove-label '" + strings.ReplaceAll(moved, "'", "") + "'"
+	return "gh issue edit " + shellQuote(u) + " --remove-label " + shellQuote(moved)
 }
 
 // CommandTracker is a tracker the user sets up in their library, by host:
@@ -383,27 +387,39 @@ func (c CommandTracker) commands(u string) (TrackerCommands, bool) {
 	if err != nil || p.Host == "" || c.Library == "" {
 		return TrackerCommands{}, false
 	}
-	all := map[string]TrackerCommands{}
-	data, err := os.ReadFile(filepath.Join(c.Library, trackersFile))
-	if err != nil || json.Unmarshal(data, &all) != nil {
-		return TrackerCommands{}, false
-	}
-	cmds, ok := all[p.Host]
+	cmds, ok := loadLibJSON[map[string]TrackerCommands](c.Library, trackersFile)[p.Host]
 	return cmds, ok && cmds.Note != ""
+}
+
+// The ticket's link and state reach a command as environment variables, which
+// the shell expands without reading them as code: {url} and {state} in the
+// command stand for them.
+const (
+	ticketURLVar   = "PREREVIEW_TICKET_URL"
+	ticketStateVar = "PREREVIEW_TICKET_STATE"
+)
+
+// withVars puts the variables in place of {url} and {state}, quoted for the
+// platform's shell.
+func withVars(command string) string {
+	ref := func(v string) string { return `"$` + v + `"` }
+	if runtime.GOOS == "windows" {
+		ref = func(v string) string { return `"%` + v + `%"` }
+	}
+	return strings.NewReplacer("{url}", ref(ticketURLVar), "{state}", ref(ticketStateVar)).Replace(command)
 }
 
 func (c CommandTracker) run(ctx context.Context, stdin, command, u, state string) ([]byte, error) {
 	if command == "" {
 		return nil, errors.New("no command is set for this")
 	}
-	// Quoted for the shell: neither comes from the agent, but a link can hold
-	// characters a shell reads.
-	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-	full := strings.NewReplacer("{url}", q(u), "{state}", q(state)).Replace(command)
+	full := withVars(command)
+	env := []string{ticketURLVar + "=" + u, ticketStateVar + "=" + state}
 	if c.Run != nil {
-		return c.Run(ctx, stdin, full)
+		return c.Run(ctx, stdin, full+" ["+strings.Join(env, " ")+"]")
 	}
 	cmd := shellCmd(ctx, "", full)
+	cmd.Env = append(append(os.Environ(), cmd.Env...), env...)
 	cmd.Stdin = strings.NewReader(stdin)
 	return cmd.Output()
 }
@@ -422,7 +438,7 @@ func (c CommandTracker) States(ctx context.Context, u string) ([]string, error) 
 		return nil, nil
 	}
 	out, err := c.run(ctx, "", cmds.States, u, "")
-	return slices.DeleteFunc(strings.Split(strings.TrimSpace(string(out)), "\n"), func(s string) bool { return s == "" }), err
+	return nonEmptyLines(out), err
 }
 
 func (c CommandTracker) Move(ctx context.Context, u, _, state string) error {
@@ -455,5 +471,24 @@ func (c CommandTracker) Restore(u string, before Ticket, _ string) string {
 	if !ok || before.State == "" || cmds.Move == "" {
 		return ""
 	}
-	return strings.NewReplacer("{url}", u, "{state}", before.State).Replace(cmds.Move)
+	return ticketURLVar + "=" + shellQuote(u) + " " + ticketStateVar + "=" + shellQuote(before.State) + " " + withVars(cmds.Move)
+}
+
+// nonEmptyLines is out's lines, blank ones left out. A state name can hold
+// spaces, so lines, not words.
+func nonEmptyLines(out []byte) []string {
+	return slices.DeleteFunc(strings.Split(strings.TrimSpace(string(out)), "\n"), func(s string) bool { return strings.TrimSpace(s) == "" })
+}
+
+// shellQuote quotes s as one word for a POSIX shell, for a command printed for
+// the reviewer to run.
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+// ticketNoteLine is the banner line for what changed on the ticket that exec
+// did not send; empty when nothing did.
+func (r *Run) ticketNoteLine() string {
+	if r.TicketNote == "" {
+		return ""
+	}
+	return " **The ticket: " + inertCode(r.TicketNote) + "**"
 }

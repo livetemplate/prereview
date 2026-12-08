@@ -24,9 +24,9 @@ const (
 	// other questions; it closes only earlier ones of its own family.
 	besideQuestion = ownQuestion + "page-"
 	prQuestion     = besideQuestion + "pr-style-"
-	styleGuide       = "prereview's guide"
-	styleTemplate    = "The repository's template: "
-	styleCommand     = "A command that writes it"
+	styleGuide     = "prereview's guide"
+	styleTemplate  = "The repository's template: "
+	styleCommand   = "A command that writes it"
 )
 
 // RepoSettings is what the user chose for one repository.
@@ -65,19 +65,26 @@ func repoKey(ctx context.Context, dir string) string {
 }
 
 func loadRepoSettings(lib string) map[string]RepoSettings {
-	out := map[string]RepoSettings{}
-	if data, err := os.ReadFile(filepath.Join(lib, repoSettingsFile)); err == nil {
-		_ = json.Unmarshal(data, &out)
-	}
-	return out
+	return loadLibJSON[map[string]RepoSettings](lib, repoSettingsFile)
 }
 
-func saveRepoSettings(lib string, s map[string]RepoSettings) error {
-	data, err := json.MarshalIndent(s, "", "  ")
+// loadLibJSON reads the library's JSON file name into a T; missing or broken
+// gives T's zero value.
+func loadLibJSON[T any](lib, name string) T {
+	var v T
+	if data, err := os.ReadFile(filepath.Join(lib, name)); err == nil {
+		_ = json.Unmarshal(data, &v)
+	}
+	return v
+}
+
+// saveLibJSON writes v as the library's JSON file name.
+func saveLibJSON(lib, name string, v any) error {
+	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	return library.WriteFileAtomic(filepath.Join(lib, repoSettingsFile), append(data, '\n'), 0o600)
+	return library.WriteFileAtomic(filepath.Join(lib, name), append(data, '\n'), 0o600)
 }
 
 // prTemplates are where a repository keeps its pull request template.
@@ -106,11 +113,12 @@ func styleStep(key string) string { return "repo-" + hashBytes([]byte(key))[:12]
 
 // prStyleQuestion asks, for each repository with no choice kept yet, how its
 // pull requests are written. Nil when every one has a choice.
-func (d Deps) prStyleQuestion(ctx context.Context, r *Run, plan string) *review.QuestionSet {
+func (d Deps) prStyleQuestion(ctx context.Context, r *Run, plan string) (*review.QuestionSet, map[string]string) {
 	if !r.M3 || d.Library == "" {
-		return nil
+		return nil, nil
 	}
 	kept := loadRepoSettings(d.Library)
+	keys := map[string]string{} // step id → the repository's key
 	var steps []review.QuestionStep
 	var ids []string
 	for _, ref := range planRepos(r, plan) {
@@ -124,35 +132,32 @@ func (d Deps) prStyleQuestion(ctx context.Context, r *Run, plan string) *review.
 		}
 		opts = append(opts, review.QuestionOption{Label: styleCommand, Detail: "Pick Something else below and type it. prereview runs it after the commit and adds what it prints."})
 		rec := 0
+		keys[styleStep(key)] = key
 		steps = append(steps, review.QuestionStep{ID: styleStep(key), Header: ref.Name,
 			Prompt: "How are pull requests written in " + ref.Name + "? Asked once; the answer is kept for later runs.", Options: opts, Recommended: &rec})
 		ids = append(ids, ref.Name)
 	}
 	if steps == nil {
-		return nil
+		return nil, nil
 	}
 	return &review.QuestionSet{ID: prQuestion + hashBytes([]byte(strings.Join(ids, "\n")))[:8], File: approvalFile, NoWork: true,
-		Kind: review.QuestionKindFile, Steps: steps}
+		Kind: review.QuestionKindFile, Steps: steps}, keys
 }
 
-// keepPRStyles records the answers to the question on store. A step left
-// unanswered keeps nothing, and is asked again next time.
-func (d Deps) keepPRStyles(ctx context.Context, r *Run, plan, store string, q *review.QuestionSet) error {
+// keepPRStyles records the answers to the question on store, each for the
+// repository its step was asked about (keys, from prStyleQuestion). A step
+// left unanswered keeps nothing, and is asked again next time.
+func (d Deps) keepPRStyles(store string, q *review.QuestionSet, keys map[string]string) error {
 	if q == nil {
 		return nil
 	}
 	kept := loadRepoSettings(d.Library)
-	asked := map[string]bool{}
-	for _, st := range q.Steps {
-		asked[st.ID] = true
+	if kept == nil {
+		kept = map[string]RepoSettings{}
 	}
 	changed := false
-	for _, ref := range planRepos(r, plan) {
-		key := repoKey(ctx, ref.Dir)
-		if !asked[styleStep(key)] {
-			continue // not on the page the reviewer answered
-		}
-		picked, typed, err := d.Reviews.StepAnswer(store, q.ID, styleStep(key))
+	for _, st := range q.Steps {
+		picked, typed, err := d.Reviews.StepAnswer(store, q.ID, st.ID)
 		if err != nil {
 			return err
 		}
@@ -165,7 +170,7 @@ func (d Deps) keepPRStyles(ctx context.Context, r *Run, plan, store string, q *r
 		case len(picked) > 0 && strings.HasPrefix(picked[0], styleTemplate):
 			style = "template:" + strings.TrimPrefix(picked[0], styleTemplate)
 		}
-		if style != "" {
+		if key := keys[st.ID]; style != "" && key != "" {
 			kept[key] = RepoSettings{PR: style}
 			changed = true
 		}
@@ -173,7 +178,7 @@ func (d Deps) keepPRStyles(ctx context.Context, r *Run, plan, store string, q *r
 	if !changed {
 		return nil
 	}
-	return saveRepoSettings(d.Library, kept)
+	return saveLibJSON(d.Library, repoSettingsFile, kept)
 }
 
 // prStyle is the kept choice for the repository r is on: "guide" when there

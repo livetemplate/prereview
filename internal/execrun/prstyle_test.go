@@ -68,7 +68,7 @@ func TestGuide_AskedOncePerRepository(t *testing.T) {
 	if got := d.prStyle(context.Background(), r); got != "template:.github/pull_request_template.md" {
 		t.Errorf("kept %q", got)
 	}
-	if again := d.prStyleQuestion(context.Background(), r, samplePlan); again != nil {
+	if again, _ := d.prStyleQuestion(context.Background(), r, samplePlan); again != nil {
 		t.Errorf("asked again: %+v", again)
 	}
 }
@@ -106,7 +106,7 @@ func TestGuide_Command(t *testing.T) {
 	s.reviews.typed = ""
 	d := Deps{Store: s.store, Library: s.lib, Reviews: s.reviews}
 	ctx := context.Background()
-	if err := saveRepoSettings(s.lib, map[string]RepoSettings{repoKey(ctx, r.Repo): {PR: "command:printf 'Read auth.go first.'"}}); err != nil {
+	if err := saveLibJSON(s.lib, repoSettingsFile, map[string]RepoSettings{repoKey(ctx, r.Repo): {PR: "command:printf 'Read auth.go first.'"}}); err != nil {
 		t.Fatal(err)
 	}
 	r.Worktree = r.Repo // the command runs in the run's worktree
@@ -152,11 +152,11 @@ func TestGuide_AnswerBoundToItsRepository(t *testing.T) {
 	s, r := toStyledApproval(t)
 	ctx := context.Background()
 	d := Deps{Library: s.lib, Reviews: s.reviews}
-	q := d.prStyleQuestion(ctx, r, samplePlan)
+	q, keys := d.prStyleQuestion(ctx, r, samplePlan)
 	other := t.TempDir()
 	execruntest.Git(t, other, "init", "-q")
 	s.reviews.steps = map[string][]string{styleStep(repoKey(ctx, other)): {styleGuide}}
-	if err := d.keepPRStyles(ctx, r, samplePlan, "", q); err != nil {
+	if err := d.keepPRStyles("", q, keys); err != nil {
 		t.Fatal(err)
 	}
 	if kept := loadRepoSettings(s.lib); len(kept) != 0 {

@@ -413,7 +413,7 @@ func (d Deps) botRule(ctx context.Context, r *Run, head, tree string, hasReply b
 
 func mergeBanner(r *Run, text string) string {
 	return withBanner("Merge: do you want this pull request in?",
-		"Run "+r.ID+" has nothing more to answer. **Approve and end** updates the pull request with the text below, merges it, and removes the run's branch. **End session** leaves it open.", text)
+		"Run "+r.ID+" has nothing more to answer. **Approve and end** updates the pull request with the text below, merges it, and removes the run's branch. **End session** leaves it open."+r.ticketNoteLine(), text)
 }
 
 // unreviewed is what was pushed for a bot since the reviewer last approved,

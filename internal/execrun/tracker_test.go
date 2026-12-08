@@ -160,7 +160,7 @@ func TestTracker_GitHubAndCommand(t *testing.T) {
 			t.Errorf("no %q in %q", want, calls)
 		}
 	}
-	if got := g.Restore(u, Ticket{State: "open"}, "closed"); got != "gh issue reopen "+u {
+	if got := g.Restore(u, Ticket{State: "open"}, "closed"); got != "gh issue reopen '"+u+"'" {
 		t.Errorf("restore = %q", got)
 	}
 
@@ -179,10 +179,36 @@ func TestTracker_GitHubAndCommand(t *testing.T) {
 	}
 	_ = c.Move(ctx, ju, "", "In Review")
 	_ = c.Note(ctx, ju, "a note")
-	if !slices.Equal(cmds, []string{"jira move '" + ju + "' 'In Review'|", "jira comment '" + ju + "'|a note"}) {
+	if !slices.Equal(cmds, []string{`jira move "$PREREVIEW_TICKET_URL" "$PREREVIEW_TICKET_STATE" [PREREVIEW_TICKET_URL=` + ju + ` PREREVIEW_TICKET_STATE=In Review]|`, `jira comment "$PREREVIEW_TICKET_URL" [PREREVIEW_TICKET_URL=` + ju + ` PREREVIEW_TICKET_STATE=]|a note`}) {
 		t.Errorf("commands %q", cmds)
 	}
 	if _, ok := c.Match("https://other.example.com/x/1"); ok {
 		t.Error("a host with no commands matched")
+	}
+}
+
+// A link or state a shell would read as code reaches a command as data only.
+func TestTracker_CommandValuesAreNotCode(t *testing.T) {
+	lib := t.TempDir()
+	out := filepath.Join(t.TempDir(), "got")
+	if err := os.WriteFile(filepath.Join(lib, trackersFile), []byte(`{"jira.example.com":{"note":"cat > /dev/null","move":"printf '%s|%s' {url} {state} > `+out+`"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c := CommandTracker{Library: lib}
+	u, state := "https://jira.example.com/browse/APP-7?x=$(touch pwned)", "Done'; touch pwned2; '"
+	if err := c.Move(context.Background(), u, "", state); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(out); string(got) != u+"|"+state {
+		t.Errorf("the command got %q", got)
+	}
+	for _, f := range []string{"pwned", "pwned2"} {
+		if _, err := os.Stat(f); err == nil {
+			os.Remove(f)
+			t.Errorf("%s was run", f)
+		}
+	}
+	if _, ok := (GitHubIssues{}).Match("https://github.com/a;b/c/issues/1"); ok {
+		t.Error("a GitHub link with shell characters matched")
 	}
 }

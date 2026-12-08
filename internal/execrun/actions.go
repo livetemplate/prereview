@@ -376,7 +376,7 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// The first time a repository is used: how its pull requests are written.
 	var also []review.QuestionSet
-	prQ := d.prStyleQuestion(ctx, r, planText)
+	prQ, prKeys := d.prStyleQuestion(ctx, r, planText)
 	if prQ != nil {
 		also = append(also, *prQ)
 	}
@@ -421,7 +421,7 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	if err := d.acceptGoal(ctx, r, g, goalQuestion(r, g)); err != nil {
 		return "", err
 	}
-	if err := d.keepPRStyles(ctx, r, planText, r.ReviewStore, prQ); err != nil {
+	if err := d.keepPRStyles(r.ReviewStore, prQ, prKeys); err != nil {
 		fmt.Fprintf(d.Out, "NOTE   the pull request styles were not kept: %v\n", err)
 	}
 	d.keepTicketAnswers(ctx, r, r.ReviewStore, ticketQs)

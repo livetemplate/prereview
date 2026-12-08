@@ -469,7 +469,7 @@ func (d Deps) pushDoc(ctx context.Context, r *Run, text string) (string, error) 
 // lastBanner puts the last review's banner above the pull request text.
 func lastBanner(r *Run, text string) string {
 	return withBanner("Last review: before anything is pushed",
-		"You are reviewing what run "+r.ID+" will push. **Approve and end** pushes the commits and opens the pull request with the text below. Nothing is pushed any other way."+r.quizNote()+r.stillFound(), text)
+		"You are reviewing what run "+r.ID+" will push. **Approve and end** pushes the commits and opens the pull request with the text below. Nothing is pushed any other way."+r.quizNote()+r.ticketNoteLine()+r.stillFound(), text)
 }
 
 // maxPushDiffLines is how much of the change the last review shows. The
