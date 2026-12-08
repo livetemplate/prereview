@@ -152,6 +152,7 @@ type session struct {
 	lib       string   // the library learnings go to; empty learns nothing
 	noQuiz    bool     // the last review is approved with no quiz written or answered
 	quizBlock bool     // the reviewer's quiz: block setting
+	trackers  []Tracker
 	check     func(name, text string) []string
 }
 
@@ -179,7 +180,7 @@ func newSession(t *testing.T, input string, o Options) *session {
 func (s *session) call(next bool) (string, *Run, error) {
 	s.t.Helper()
 	s.out.Reset()
-	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next, Poll: time.Millisecond, Library: s.lib, Check: s.check, QuizBlock: s.quizBlock,
+	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next, Poll: time.Millisecond, Library: s.lib, Check: s.check, QuizBlock: s.quizBlock, Trackers: s.trackers,
 		StopReview: func(store string) { s.stopped = append(s.stopped, store) }}
 	_, err := Machine{Store: s.store, Out: &s.out, Actions: Actions(d), Resume: d.ResumeCommand}.Drive(context.Background(), s.id)
 	saved, lerr := s.store.Load(s.id)

@@ -576,6 +576,22 @@ kept in your library and not asked again. With a template, a text that drops
 one of its headings goes back to the agent once. A command runs after the
 commit, and what it prints is added to the text before the last review.
 
+**The ticket.** A run started from an issue keeps it up to date at three
+steps: started (the goal and plan are approved), in review (the pull requests
+are open) and done (the last one is merged). The first run on a tracker asks
+which of its states each step moves the ticket to, and keeps the answer in
+your library. Each step's move and its note, a fixed sentence with links, is
+asked as Send or Skip on the review that leads to it. Nothing is sent before
+that review is approved. GitHub issues go through `gh`. For another tracker,
+set its commands by host in your library's `exec-trackers.json`:
+
+```json
+{"jira.example.com": {"note": "jira comment {url}", "move": "jira move {url} {state}"}}
+```
+
+`exec abandon` leaves the ticket as it is, and prints the command that puts it
+back.
+
 **Trying it in a dev or test stack.** The goal's page also asks whether to try
 the change in a running dev or test stack. `exec` offers one it finds in the
 repository, as committed in your checkout: the live site's command in `.prereview.yml` (`external.run`, when it

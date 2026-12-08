@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/prereview/internal/review"
 )
 
 // After the pull request opens, the run stays on it: it fixes what bots and
@@ -512,8 +513,13 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 			return "", err
 		}
 	}
-	approvedText, outcome, err := d.reviewOutcome(ctx, r, file, "the merge", nil,
-		"Their comments can change the pull request text, between the banner and the line `"+pushMarker+"`. Edit only that. Change no file in "+r.Worktree+".")
+	// The last merge of the run is the one that finishes the ticket.
+	var also []review.QuestionSet
+	if _, _, ok := d.tracker(r); ok && openPRs(r) == 1 {
+		also = append(also, sendQuestion(r, stepDone, nil, mergeFile))
+	}
+	approvedText, outcome, err := d.reviewWith(ctx, r, file, "the merge", nil,
+		"Their comments can change the pull request text, between the banner and the line `"+pushMarker+"`. Edit only that. Change no file in "+r.Worktree+".", false, also)
 	if outcome == ReviewEndedUnapproved {
 		r.MergeDeclined = r.Pushed
 		fmt.Fprintln(d.Out, "MERGE  not yet; the pull request stays open")
@@ -554,7 +560,32 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 		fmt.Fprintf(d.Out, "MERGE  %s\n", r.PR)
 	}
 	r.Merged = true
+	if also != nil {
+		d.ticketStep(ctx, r, r.ReviewStore, stepDone, allPRs(r))
+	}
 	return StageDone, nil
+}
+
+// openPRs is how many of the run's pull requests are open.
+func openPRs(r *Run) int {
+	n := 0
+	for _, st := range r.Repos() {
+		if st.PR != "" && !st.Merged {
+			n++
+		}
+	}
+	return n
+}
+
+// allPRs is every pull request the run opened, in merge order.
+func allPRs(r *Run) []string {
+	var out []string
+	for _, st := range r.Repos() {
+		if st.PR != "" {
+			out = append(out, st.PR)
+		}
+	}
+	return out
 }
 
 // cleanUp removes what a merged run no longer needs. It deletes nothing that

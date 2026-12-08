@@ -278,6 +278,7 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	deps.Library, deps.AutoAccept = library.Dir(), review.AutoAccept(uiPrefsPath())
 	deps.Check = draftFindings
 	deps.QuizBlock = review.QuizBlock(uiPrefsPath())
+	deps.Trackers = trackers()
 	if d, err := time.ParseDuration(os.Getenv("PREREVIEW_EXEC_POLL")); err == nil && d > 0 {
 		deps.Poll = d
 	}
@@ -388,7 +389,18 @@ func execAbandon(store execrun.Store, args []string, stdout io.Writer) error {
 	if r.Worktree != "" {
 		fmt.Fprintf(stdout, "       Kept for you to look at: worktree %s, branch %s\n", r.Worktree, r.Branch)
 	}
+	// The ticket is left as the run last moved it: abandoning is often the
+	// agent's call, not the reviewer's yes. Say how to put it back.
+	if undo := (execrun.Deps{Trackers: trackers()}).RestoreTicket(r); undo != "" {
+		fmt.Fprintf(stdout, "TICKET left as the run moved it. To put it back:\n         %s\n", undo)
+	}
 	return nil
+}
+
+// trackers are the ticket trackers a run keeps up to date: GitHub issues, and
+// any the user set up by command in their library.
+func trackers() []execrun.Tracker {
+	return []execrun.Tracker{execrun.GitHubIssues{}, execrun.CommandTracker{Library: library.Dir()}}
 }
 
 // stopReviewServer stops the review server running for store, if one is. It

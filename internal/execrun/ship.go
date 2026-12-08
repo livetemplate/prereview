@@ -663,6 +663,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		}
 		r.PR = url
 		d.notify(ctx, r, "The pull request is open.", url, "")
+		d.ticketStep(ctx, r, r.ReviewStore, stepReview, []string{url})
 	} else if err := d.Forge.EditPR(ctx, r.Worktree, url, title, body); err != nil {
 		fmt.Fprintf(d.Out, "NOTE   the pull request's text was not updated: %v\n", err)
 	}

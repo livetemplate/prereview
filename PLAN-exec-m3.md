@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 3
 
-State: `Done: Phases 1 to 4 and the pull request guide of Phase 5, committed locally (the real-run checks are the reviewer's). Next: the ticket, Phase 5b; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 to 5, committed locally; /simplify on Phase 5 and the real-run checks are left. Nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 What the reviewer learned auditing milestone 2 on a real run (client issue 177, 2026-12-07 and 08). Six changes, in the order they would be built:
 
@@ -228,14 +228,16 @@ flowchart LR
 - **Acceptance:**
   - [ ] `/simplify`
   - [x] `TestGuide_AskedOncePerRepository`; `TestGuide_TemplateHeadingsKept`; `TestGuide_Command`; `TestGuide_AskedBesideTheGoalQuestion`; the style question on the page at 390 px in `TestE2E_RunPage`
-  - [ ] `TestTracker_GitHubAndCommand`: each step moves the state and posts one note, only after its approval; a skipped step sends neither
-  - [ ] `TestTracker_ChangesExecDidNotMakeAreShown`
-  - [ ] `TestTracker_MappingAskedOnce`: the first run on a tracker asks; the next does not
-  - [ ] `TestTracker_AbandonRestores`: an abandoned run puts the ticket back as it was
+  - [x] `TestTracker_GitHubAndCommand`; `TestTracker_StepOnlyAfterApproval`; `TestTracker_SkipSendsNothing`
+  - [x] `TestTracker_ChangesExecDidNotMakeAreShown`
+  - [x] The mapping is asked once (in `TestTracker_StepOnlyAfterApproval`); `TestE2E_ExecTicket`: on the page, nothing sent before the approval, then the move and the note through `gh`
+  - [x] An abandoned run sends nothing and prints how to put the ticket back (`RestoreTicket`, in `TestTracker_StepOnlyAfterApproval`)
   - [ ] One real run from an issue to a merge that moves the issue through its states and posts three notes on it
 - **Learn:**
   - 5a, the pull request guide, is built. The style question is a question of its own beside the goal's, not more steps on it: the goal's card stays short on a phone, and a saved run's question keeps its id.
   - exec's `Ask` closed every earlier exec question in the store, since a run asked one at a time. The style question stands beside the others now; asking one kind closes only earlier ones of that kind.
+  - 5b, the ticket, is built as decided: three steps of mapping, each offering the states that fit by name; Send or Skip on the review that leads to the step; abandon sends nothing. The ticket questions stand beside the page's others: a question of that kind closes only earlier ones of its own family.
+  - No test reaches GitHub: the GitHub tracker takes its runner, the unit tests fake it, and the browser test puts a `gh` on the path that records every call.
   - The template and its headings are read as committed in the reviewer's checkout, not from the worktree, so the agent cannot change the template its text is checked against. A guide command runs before the last review is built, so its output is on the page that is approved.
 
 ## Constraints

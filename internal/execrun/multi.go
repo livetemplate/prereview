@@ -410,6 +410,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			return "", err
 		}
 	}
+	d.ticketStep(ctx, r, r.ReviewStore, stepReview, links)
 	// Only what the approved page held is posted, never the file again.
 	for _, i := range at {
 		if texts[i].reply == "" {

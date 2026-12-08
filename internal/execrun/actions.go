@@ -56,6 +56,9 @@ type Deps struct {
 	// "Accept automatically" setting. An empty Library learns nothing.
 	Library    string
 	AutoAccept bool
+	// Trackers are the ticket trackers a run can keep up to date, in order;
+	// nil keeps no ticket.
+	Trackers []Tracker
 	// QuizBlock is the reviewer's setting that a wrong quiz answer holds the
 	// push (quiz: block); false shows the reason and lets it go (quiz: show).
 	QuizBlock bool
@@ -377,6 +380,8 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	if prQ != nil {
 		also = append(also, *prQ)
 	}
+	ticketQs := d.ticketQuestions(ctx, r)
+	also = append(also, ticketQs...)
 	approved, _, err := d.reviewWith(ctx, r, path, "the goal and the plan", ask,
 		"The goal is above the heading `"+planMarker+"` and the plan below it. Keep that heading, and the banner at the top.", false, also)
 	if err != nil {
@@ -419,6 +424,8 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	if err := d.keepPRStyles(ctx, r, planText, r.ReviewStore, prQ); err != nil {
 		fmt.Fprintf(d.Out, "NOTE   the pull request styles were not kept: %v\n", err)
 	}
+	d.keepTicketAnswers(ctx, r, r.ReviewStore, ticketQs)
+	d.ticketStep(ctx, r, r.ReviewStore, stepStarted, nil)
 	for name, text := range map[string]string{goalFile: goal, planFile: strings.TrimSpace(plan) + "\n"} {
 		if err := library.WriteFileAtomic(d.path(r, name), []byte(text), 0o600); err != nil {
 			return "", err
@@ -534,7 +541,11 @@ func (d Deps) reviewOutcome(ctx context.Context, r *Run, file, what string, ask 
 
 // lastReviewStage is reviewStage for a last review: it carries the quiz.
 func (d Deps) lastReviewStage(ctx context.Context, r *Run, file, what, extra string) (string, error) {
-	text, _, err := d.reviewWith(ctx, r, file, what, nil, extra, true, nil)
+	var also []review.QuestionSet
+	if _, _, ok := d.tracker(r); ok {
+		also = append(also, sendQuestion(r, stepReview, nil, filepath.Base(file)))
+	}
+	text, _, err := d.reviewWith(ctx, r, file, what, nil, extra, true, also)
 	return text, err
 }
 

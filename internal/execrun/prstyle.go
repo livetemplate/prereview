@@ -20,7 +20,10 @@ import (
 
 const (
 	repoSettingsFile = "exec-repos.json"
-	prQuestion       = ownQuestion + "pr-style-"
+	// besideQuestion opens the id of a question that stands beside a page's
+	// other questions; it closes only earlier ones of its own family.
+	besideQuestion = ownQuestion + "page-"
+	prQuestion     = besideQuestion + "pr-style-"
 	styleGuide       = "prereview's guide"
 	styleTemplate    = "The repository's template: "
 	styleCommand     = "A command that writes it"

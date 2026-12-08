@@ -198,15 +198,16 @@ func (BinReviews) Ask(store string, set review.QuestionSet) error {
 	}
 	// A run asks one question at a time. Its earlier ones in this store are
 	// settled, whatever their answer: close them, so the page shows only the
-	// question that waits for the reviewer. The question of how a repository's
-	// pull requests are written stands beside the others: asking one kind
-	// closes only earlier questions of the same kind.
+	// question that waits for the reviewer. A question that stands beside the
+	// others (besideQuestion: how pull requests are written, the ticket's)
+	// closes only earlier questions of its own family, and none closes it.
 	statusPath := filepath.Join(store, review.QuestionStatusFileName)
 	closed, _ := os.ReadFile(statusPath)
-	beside := strings.HasPrefix(set.ID, prQuestion)
+	beside := strings.HasPrefix(set.ID, besideQuestion)
+	family := func(id string) string { return id[:max(strings.LastIndex(id, "-"), 0)] }
 	var old []any
 	for _, q := range review.LoadQuestionSets(filepath.Join(store, review.CommentsFileName)) {
-		if strings.HasPrefix(q.ID, prQuestion) != beside {
+		if strings.HasPrefix(q.ID, besideQuestion) != beside || (beside && family(q.ID) != family(set.ID)) {
 			continue
 		}
 		if strings.HasPrefix(q.ID, ownQuestion) && q.ID != set.ID && !bytes.Contains(closed, []byte(`"`+q.ID+`"`)) {

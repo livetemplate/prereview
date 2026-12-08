@@ -168,6 +168,17 @@ type Run struct {
 	// banner; QuizTries counts the times it opened for a quiz never written.
 	QuizNote  string `json:"quiz_note,omitempty"`
 	QuizTries int    `json:"quiz_tries,omitempty"`
+	// The ticket the task came from, as the run has kept it up to date:
+	// how it stood before the run first moved it, the state it last moved it
+	// to, the notes it posted, how many comments it had after the last one,
+	// the account those notes came from, and what changed that exec did not
+	// send (shown on the next review).
+	TicketBefore *Ticket  `json:"ticket_before,omitempty"`
+	TicketMoved  string   `json:"ticket_moved,omitempty"`
+	TicketPosted []string `json:"ticket_posted,omitempty"`
+	TicketSeen   int      `json:"ticket_seen,omitempty"`
+	TicketMe     string   `json:"ticket_me,omitempty"`
+	TicketNote   string   `json:"ticket_note,omitempty"`
 	// SentBack names each draft (goal.md, plan.md, pr.md) already sent back
 	// once for what the reviewer's checks found. Findings holds what they
 	// still find in each, shown on the review.
