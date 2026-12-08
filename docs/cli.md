@@ -577,8 +577,8 @@ one of its headings goes back to the agent once. A command runs after the
 commit, and what it prints is added to the text before the last review.
 
 **The ticket.** A run started from an issue keeps it up to date at three
-steps: started (the goal and plan are approved), in review (the pull requests
-are open) and done (the last one is merged). The first run on a tracker asks
+steps. It is started when the goal and plan are approved, in review when the
+pull requests are open, and done when the last one is merged. The first run on a tracker asks
 which of its states each step moves the ticket to, and keeps the answer in
 your library. Each step's move and its note, a fixed sentence with links, is
 asked as Send or Skip on the review that leads to it. Nothing is sent before
