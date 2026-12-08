@@ -208,7 +208,7 @@ flowchart LR
 - **Audit:** C2.
 - **Implementation:** the quiz task, the answered-before-push rule, reopening.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`
   - [x] `TestQuiz_UnansweredReopens`; `TestQuiz_Setting`: `show` lets a wrong answer through, `block` does not; `TestQuiz_NeverWrittenGoesOn`; `TestQuiz_WorktreeSettingIsNotRead`
   - [x] In `TestE2E_ExecCodeReview`, `TestE2E_ExecTwoRepos`, `TestE2E_ExecWatch` and `TestE2E_ExecHeadless`: the quiz is submitted with `prereview quiz` and answered on the page before the push
 - **Learn:**

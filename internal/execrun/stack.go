@@ -13,7 +13,6 @@ import (
 
 	"github.com/livetemplate/prereview/internal/library"
 	"github.com/livetemplate/prereview/internal/review"
-	"gopkg.in/yaml.v3"
 )
 
 // A dev or test stack is a running copy of the app the change can be tried
@@ -58,12 +57,7 @@ func stackIn(dir string) string {
 	// The live site a review attaches to (siteconfig.go) is the stack: one
 	// command that starts it. Several are left to the reviewer to combine.
 	if data, err := os.ReadFile(filepath.Join(dir, ".prereview.yml")); err == nil {
-		var cfg struct {
-			External struct {
-				Run []string `yaml:"run"`
-			} `yaml:"external"`
-		}
-		if yaml.Unmarshal(data, &cfg) == nil && len(cfg.External.Run) == 1 && strings.TrimSpace(cfg.External.Run[0]) != "" {
+		if cfg, ok := parseRepoConfig(data); ok && len(cfg.External.Run) == 1 && strings.TrimSpace(cfg.External.Run[0]) != "" {
 			return strings.TrimSpace(cfg.External.Run[0])
 		}
 	}

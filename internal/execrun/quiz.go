@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/livetemplate/prereview/internal/library"
 	"github.com/livetemplate/prereview/internal/review"
 	"gopkg.in/yaml.v3"
 )
@@ -38,10 +39,7 @@ func (d Deps) quizBlocks(ctx context.Context, r *Run) bool {
 		if err != nil {
 			continue
 		}
-		var cfg struct {
-			Quiz string `yaml:"quiz"`
-		}
-		if yaml.Unmarshal(data, &cfg) == nil {
+		if cfg, ok := parseRepoConfig(data); ok {
 			switch cfg.Quiz {
 			case "block":
 				return true
@@ -73,7 +71,7 @@ func (d Deps) quizProblem(ctx context.Context, r *Run, store string) string {
 	open, wrong := 0, 0
 	for _, q := range quizzes {
 		for _, qu := range q.Questions {
-			a, ok := answers[q.ID+"\x00"+qu.ID]
+			a, ok := answers[review.AnswerKey(q.ID, qu.ID)]
 			switch {
 			case !ok:
 				open++
@@ -84,10 +82,10 @@ func (d Deps) quizProblem(ctx context.Context, r *Run, store string) string {
 	}
 	var parts []string
 	if open > 0 {
-		parts = append(parts, fmt.Sprintf("%d quiz question%s still to answer", open, plural(open)))
+		parts = append(parts, fmt.Sprintf("%d quiz question%s still to answer", open, library.Plural(open)))
 	}
 	if wrong > 0 {
-		parts = append(parts, fmt.Sprintf("%d answer%s to get right (your setting is quiz: block)", wrong, plural(wrong)))
+		parts = append(parts, fmt.Sprintf("%d answer%s to get right (your setting is quiz: block)", wrong, library.Plural(wrong)))
 	}
 	if parts == nil {
 		return ""
@@ -95,11 +93,17 @@ func (d Deps) quizProblem(ctx context.Context, r *Run, store string) string {
 	return "Nothing was pushed: " + strings.Join(parts, ", and ") + ". Then approve."
 }
 
-func plural(n int) string {
-	if n == 1 {
-		return ""
+// quizHold reports whether the quiz holds the push of an approved last
+// review: it then notes why for the page, which opens again.
+func (d Deps) quizHold(ctx context.Context, r *Run) bool {
+	problem := d.quizProblem(ctx, r, r.ReviewStore)
+	r.QuizNote = problem
+	if problem == "" {
+		return false
 	}
-	return "s"
+	r.PushApproved = ""
+	fmt.Fprintf(d.Out, "QUIZ   %s\n", problem)
+	return true
 }
 
 // quizNote is the last review's banner line about the quiz, when the review
@@ -109,4 +113,18 @@ func (r *Run) quizNote() string {
 		return ""
 	}
 	return " **" + r.QuizNote + "**"
+}
+
+// repoConfig is what exec reads of a repository's .prereview.yml (the file
+// main's siteConfig describes in full).
+type repoConfig struct {
+	External struct {
+		Run []string `yaml:"run"`
+	} `yaml:"external"`
+	Quiz string `yaml:"quiz"`
+}
+
+func parseRepoConfig(data []byte) (repoConfig, bool) {
+	var cfg repoConfig
+	return cfg, yaml.Unmarshal(data, &cfg) == nil
 }

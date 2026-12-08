@@ -327,6 +327,10 @@ func LoadQuizAnswers(csvPath string) map[string]QuizAnswer {
 // field-boundary collisions (same idiom as Suggestion.groupKey).
 func answerKey(quizID, questionID string) string { return quizID + "\x00" + questionID }
 
+// AnswerKey is how LoadQuizAnswers keys the answer to question questionID of
+// quiz quizID.
+func AnswerKey(quizID, questionID string) string { return answerKey(quizID, questionID) }
+
 func loadQuizAnswers(path string) map[string]QuizAnswer {
 	f, err := os.Open(path)
 	if err != nil {

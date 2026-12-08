@@ -416,7 +416,7 @@ func (d Deps) pausedOn(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// The answer decides, not an approval: the stop is over once the reviewer
 	// answers, and they need not end the review as well.
-	if _, err := d.review(ctx, r, d.workReview(r), ask, "paused", map[string]string{"Reason": r.PausedReason, "Cmd": Command, "Run": r.ID}, nil, true); err != nil {
+	if _, err := d.review(ctx, r, d.workReview(r), ask, "paused", map[string]string{"Reason": r.PausedReason, "Cmd": Command, "Run": r.ID}, nil, true, ""); err != nil {
 		return "", err
 	}
 	picked, typed, err := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion)

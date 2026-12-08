@@ -528,12 +528,12 @@ func (d Deps) lastReviewStage(ctx context.Context, r *Run, file, what, extra str
 }
 
 func (d Deps) reviewWith(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet, extra string, quiz bool) (string, ReviewState, error) {
-	vars := map[string]string{"What": what, "Output": file, "Extra": extra}
+	quizPage := ""
 	if quiz {
-		vars["QuizPage"] = filepath.Base(file)
+		quizPage = filepath.Base(file)
 	}
-	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", vars,
-		map[string]string{"Where": file, "Code": ""}, false)
+	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", map[string]string{"What": what, "Output": file, "Extra": extra},
+		map[string]string{"Where": file, "Code": ""}, false, quizPage)
 	if err != nil {
 		return "", ReviewOpen, err
 	}
@@ -594,7 +594,10 @@ func (e *LookAgain) Error() string {
 // answerEnds says the reviewer's answer to ask is the whole decision: the stop
 // is over once they answer, with the review still open. That review stays up
 // to show them what their answer did, until the run's next review opens.
-func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.QuestionSet, promptName string, data, batch map[string]string, answerEnds bool) (ReviewOutcome, error) {
+//
+// quizPage, for a last review, is the page's file name: the agent is first
+// asked to write a quiz on it, when the review has none.
+func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.QuestionSet, promptName string, data, batch map[string]string, answerEnds bool, quizPage string) (ReviewOutcome, error) {
 	if !(r.Handed && d.Next) {
 		o.Host, o.Log = r.Host, d.path(r, string(r.Stage)+".log")
 		if d.Page != nil {
@@ -642,9 +645,8 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 	}
 	// A last review starts with the agent writing its quiz, when it has none.
 	var first string
-	if page := data["QuizPage"]; page != "" {
-		delete(data, "QuizPage")
-		if first = d.quizTask(r, r.ReviewStore, page); first != "" {
+	if quizPage != "" {
+		if first = d.quizTask(r, r.ReviewStore, quizPage); first != "" {
 			data["Extra"] = strings.TrimSpace(first + "\n\n" + data["Extra"])
 		}
 	}

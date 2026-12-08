@@ -370,12 +370,9 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			return next, nil
 		}
 	}
-	if problem := d.quizProblem(ctx, r, r.ReviewStore); problem != "" {
-		r.PushApproved, r.QuizNote = "", problem
-		fmt.Fprintf(d.Out, "QUIZ   %s\n", problem)
+	if d.quizHold(ctx, r) {
 		return StagePushReview, nil
 	}
-	r.QuizNote = ""
 	var links []string
 	for _, i := range at {
 		if err := r.on(i, func() error {

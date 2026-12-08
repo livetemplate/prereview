@@ -50,7 +50,7 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 	}
 	out, err := d.review(ctx, r, d.workReview(r), ask, "code-review",
 		map[string]string{"Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID},
-		map[string]string{"Where": r.Worktree, "Code": d.path(r, goalFile)}, false)
+		map[string]string{"Where": r.Worktree, "Code": d.path(r, goalFile)}, false, "")
 	if err != nil {
 		return "", err
 	}
@@ -631,12 +631,9 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	if title == "" {
 		return "", &StopError{Reason: "The approved pull request text has no title: its first line is the title. `" + r.resume + "` opens the review again."}
 	}
-	if problem := d.quizProblem(ctx, r, r.ReviewStore); problem != "" {
-		r.PushApproved, r.QuizNote = "", problem
-		fmt.Fprintf(d.Out, "QUIZ   %s\n", problem)
+	if d.quizHold(ctx, r) {
 		return StagePushReview, nil
 	}
-	r.QuizNote = ""
 	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.from()+".."+commit)
 	if err != nil {
 		return "", err
