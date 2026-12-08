@@ -107,9 +107,10 @@ flowchart LR
 | started | the goal and plan are approved | label `in progress` |
 | in review | the pull requests are open | label `in review` |
 | done | the last pull request is merged | closed |
-| abandoned | the run is abandoned | back to the state it had before |
+| abandoned | the run is abandoned | nothing is moved; `exec abandon` prints the command that puts it back |
 
 - The question lists the tracker's states, read through the adapter, with **Leave it** for a step that should not move the ticket. Without a list, you type the state's name. A Projects board, a Jira workflow or a custom label set all work the same way.  
+  *Changed while building, to confirm:* a question step holds four options at most, and a repository can have a dozen labels. Each step offers the three states whose names match it best (progress, review, done or closed), **Leave it**, and **Something else** to type any other.
   alternative: fixed states per tracker, written into the adapter.  
   because: decided by the reviewer. Every team names its states differently.
 - The contract, for a team to write another:
@@ -125,7 +126,9 @@ flowchart LR
 - An adapter for any other tracker is commands, set in the user's library per tracker host: `note: "mytracker comment {url} --body-file -"`, `move: "mytracker move {url} {state}"`, and optionally `states: "mytracker states {url}"` (one per line) and `read: "mytracker show {url} --json"`. `exec` runs the note command with the text on standard input.
 - After each step, `exec` reads the ticket and compares it with what it last sent. A comment or state change made with your account during the run that `exec` did not make shows on the run page, and on the next review, for you to look at. In a session the agent has your credentials and could post on its own; this finds it after the fact, and it cannot stop it.  
   alternative: none considered.
-- The notes are fixed sentences `exec` writes, with links, and no agent text: **plan approved**, **pull requests open**, **merged**. Each step's state change and note are approved together before either is sent. They come as one question, showing the new state and the note's exact text, with **Send** or **Skip**. The question is on the review open at that point, or on the run page when none is.  
+- The notes are fixed sentences `exec` writes, with links, and no agent text: **plan approved**, **pull requests open**, **merged**. Each step's state change and note are approved together before either is sent. They come as one question, showing the new state and the note's exact text, with **Send** or **Skip**.  
+  *Changed while building, to confirm:* the question is on the review whose approval leads to the step: **started** on the goal and plan page, **in review** on the last review, **done** on the merge review. The run page has no forms to answer on. Nothing is sent before the review it is on is approved.
+- *Changed while building, to confirm:* an abandoned run sends nothing. `exec abandon` is often run by the agent, so it is not your yes. It prints the state the ticket had before the run first moved it, as the command that puts it back.  
   alternative: one yes per run, then they are sent on their own.  
   because: decided by the reviewer. A note is public text, and a state change is seen by the team.
 
@@ -244,6 +247,7 @@ flowchart LR
 
 - **The decisions brief** (what `exec` finds by itself: weakened tests, new suppressions) is still not here.
 - **A promise outside a plan's `## Guards` section** is found only by the judge, which is a model reading the plan.
+- **An abandoned run leaves the ticket as the run last moved it.** `exec abandon` prints how to put it back; it does not do it.
 - **`exec`'s records are apart, not sealed.** The agent is pointed at `evidence/` only, and the check results are in the run's state. An agent that sets out to edit the run's folder can still change them; a signature would be its own step.
 - **Left to the agent, with you as the check:** whether its lessons are good, whether the quiz asks about what matters and marks the right answers, and what it does with a running stack. `exec` makes sure each happens and shows you the result; it cannot judge it.
 
