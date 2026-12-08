@@ -4723,3 +4723,5 @@ html[data-edit-typing] .ann-nav { display: none; }
 .queue-attention { display: inline-flex; align-items: center; justify-content: center; width: 1.05rem; height: 1.05rem; margin-left: .25rem; border-radius: 50%; background: var(--accent); color: var(--surface); font-size: .75rem; font-weight: 700; line-height: 1; }
 .queue-run-ready { padding: .5rem .7rem; font-weight: 600; border-bottom: 1px solid var(--pico-muted-border-color); }
 .question-noted { display: block; opacity: .8; }
+.queue-end-btn.is-run { margin: 0 0 .5rem; padding: .55rem .6rem; font-size: .9rem; font-weight: 600; border-color: var(--accent); background: var(--accent); color: var(--pico-primary-inverse, var(--surface)); }
+.queue-end-btn.is-run:hover { color: var(--pico-primary-inverse, var(--surface)); border-color: var(--accent); filter: brightness(1.08); }

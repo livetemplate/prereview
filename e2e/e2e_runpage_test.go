@@ -66,6 +66,10 @@ func TestE2E_RunPage(t *testing.T) {
 		t.Errorf("the run header takes %dpx of a phone screen", height)
 	}
 	see("the queue menu", `.queue-run-ready`, "still to answer", "Approve or end session")
+	var order bool
+	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`(() => { const a = document.querySelector('.queue-end-btn.is-run'), b = document.querySelector('.queue-pause-btn'); return !!a && !!b && a.getBoundingClientRect().top < b.getBoundingClientRect().top && getComputedStyle(a).backgroundColor !== 'rgba(0, 0, 0, 0)' })()`, &order)); err != nil || !order {
+		t.Errorf("approve is not first and filled above pause (%v)%s", err, full())
+	}
 	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-end-btn`, chromedp.ByQuery),
 		chromedp.WaitVisible(`#confirm-end-session button[name='approveAndEnd']`, chromedp.ByQuery),
 		chromedp.Click(`#confirm-end-session button[command='close']`, chromedp.ByQuery),

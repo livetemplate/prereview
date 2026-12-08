@@ -1973,12 +1973,17 @@
     <div class="tb-dropdown-panel queue-panel" role="menu" aria-label="Work queue">{{if .RunStep}}
       <div class="queue-run-ready">{{if .AwaitingAnswerCount}}{{.AwaitingAnswerCount}} question{{if ne .AwaitingAnswerCount 1}}s{{end}} still to answer, then approve.{{else}}{{if .QueuedCount}}The agent is working on your {{.QueuedCount}} comment{{if ne .QueuedCount 1}}s{{end}}. Wait, then refresh.{{else}}Nothing is waiting: approve when it reads right.{{end}}{{end}}</div>{{end}}
       
+      
+      {{if .RunStep}}<button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn is-run" role="menuitem">Approve or end session</button>
       <form method="POST" class="queue-pause-form">
         <button type="submit" name="toggleAgentPause" class="queue-pause-btn{{if .AgentPaused}} is-paused{{end}}">{{if .AgentPaused}}▶ Resume — send batch{{if .QueuedCount}} ({{.QueuedCount}}){{end}}{{else}}⏸ Pause — batch comments{{end}}{{with index $.KeyHint "toggleAgentPause"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
       </form>
       <div class="queue-mode{{if .AgentPaused}} is-batching{{end}}">{{if .AgentPaused}}Batching: comments are held, not sent. Resume sends them together.{{else}}Live: each comment is sent to the agent as you save it.{{end}}</div>
-      
-      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">{{if .RunStep}}Approve or end session{{else}}End session{{end}}</button>
+      {{else}}<form method="POST" class="queue-pause-form">
+        <button type="submit" name="toggleAgentPause" class="queue-pause-btn{{if .AgentPaused}} is-paused{{end}}">{{if .AgentPaused}}▶ Resume — send batch{{if .QueuedCount}} ({{.QueuedCount}}){{end}}{{else}}⏸ Pause — batch comments{{end}}{{with index $.KeyHint "toggleAgentPause"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      </form>
+      <div class="queue-mode{{if .AgentPaused}} is-batching{{end}}">{{if .AgentPaused}}Batching: comments are held, not sent. Resume sends them together.{{else}}Live: each comment is sent to the agent as you save it.{{end}}</div>
+      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>{{end}}
       {{with .AgentPhaseLabel}}<div class="queue-agent is-{{$.AgentPhase}}"><span class="agent-dot is-{{$.AgentPhase}}" aria-hidden="true"></span>{{.}}</div>{{end}}
       
       {{if not .SingleFile}}

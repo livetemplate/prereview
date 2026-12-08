@@ -25,14 +25,21 @@
            as you save it. Paused: comments are held and batched; resume sends the
            accumulated batch in one go. The button says what it does; the mode line
            below says which state you're in. */}}
+      {{/* In a run, approving is what the reviewer comes here for, so it leads, in
+           the strong style; pausing is rare and sits below. End session sits
+           with the controls ABOVE the list, never below it: a long queue scrolls,
+           and a button under 60 rows is one nobody can reach. Opens the confirm
+           dialog (endSession / approveAndEnd fire from there). */}}
+      {{if .RunStep}}<button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn is-run" role="menuitem">Approve or end session</button>
       <form method="POST" class="queue-pause-form">
         <button type="submit" name="toggleAgentPause" class="queue-pause-btn{{if .AgentPaused}} is-paused{{end}}">{{if .AgentPaused}}▶ Resume — send batch{{if .QueuedCount}} ({{.QueuedCount}}){{end}}{{else}}⏸ Pause — batch comments{{end}}{{with index $.KeyHint "toggleAgentPause"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
       </form>
       <div class="queue-mode{{if .AgentPaused}} is-batching{{end}}">{{if .AgentPaused}}Batching: comments are held, not sent. Resume sends them together.{{else}}Live: each comment is sent to the agent as you save it.{{end}}</div>
-      {{/* End session sits with the controls ABOVE the list, never below it: a long
-           queue scrolls, and a button under 60 rows is one nobody can reach. Opens
-           the confirm dialog (endSession fires from there). */}}
-      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">{{if .RunStep}}Approve or end session{{else}}End session{{end}}</button>
+      {{else}}<form method="POST" class="queue-pause-form">
+        <button type="submit" name="toggleAgentPause" class="queue-pause-btn{{if .AgentPaused}} is-paused{{end}}">{{if .AgentPaused}}▶ Resume — send batch{{if .QueuedCount}} ({{.QueuedCount}}){{end}}{{else}}⏸ Pause — batch comments{{end}}{{with index $.KeyHint "toggleAgentPause"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+      </form>
+      <div class="queue-mode{{if .AgentPaused}} is-batching{{end}}">{{if .AgentPaused}}Batching: comments are held, not sent. Resume sends them together.{{else}}Live: each comment is sent to the agent as you save it.{{end}}</div>
+      <button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn" role="menuitem">End session</button>{{end}}
       {{- /* #194: who is consuming the queue — observed from agent-cursor.json, so it
            shows even when the agent never writes a status. Its own message wins. */}}
       {{with .AgentPhaseLabel}}<div class="queue-agent is-{{$.AgentPhase}}"><span class="agent-dot is-{{$.AgentPhase}}" aria-hidden="true"></span>{{.}}</div>{{end}}
