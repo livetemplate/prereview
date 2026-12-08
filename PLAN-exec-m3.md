@@ -49,7 +49,7 @@ A plan `exec` drafts often promises safety: "the task is read-only", "nothing is
 | The migration keeps old rows | test `TestMigrate_KeepsRows` |
 | The agent tries the change in the dev stack | the agent |
 
-- `exec` checks the section before the reviewer sees the page. A row that names a test, command or file is looked up, and one that does not exist sends the plan back once. A row enforced by **the agent** is allowed, but it is shown first on the page, under **Up to the agent**, so the reviewer can ask for a mechanism.  
+- `exec` checks the section before the reviewer sees the page. A test or file the row names is looked up in the code, and one that is not there sends the plan back once. A plan is written before the build, so a row marks a test the work adds with "new", as in new `TestMigrate_KeepsRows`. `exec` looks for it when the build is done. A missing one fails the checks like a failing command. A row enforced by **the agent** is allowed, and it is shown at the top of the page, under **Up to the agent**, so the reviewer can ask for a mechanism.  
   alternative: a judge rubric that reads the plan and flags promises.  
   because: a judge is another model reading prose, and the point is not to rest on that. The judge stays as an extra check the reviewer can run.
 - A plan with no promises needs no rows. A plan that makes a promise outside the section is caught by the judge, not by `exec`: that part is a known gap.
@@ -162,10 +162,11 @@ flowchart LR
 - **Implementation:** the learning task after each approval, headless and in a session; the four kinds; the drafts load them.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestLearn_EveryApprovalQueuesAndHandsOut`: after each approval the next task is the learning job, and the run goes on after it
-  - [ ] `TestLearn_HeadlessIsReadOnly`: the learning task's `claude -p` gets only the reading tools and the two `learn` commands
-  - [ ] `TestDraft_ChecksSendBack`: a goal that fails its kind's check goes back once, then shows the findings
-  - [ ] `TestPlan_GuardsNameAMechanism`: a guard naming a test that does not exist sends the plan back; a guard left to the agent shows under **Up to the agent**
+  - [x] `TestLearn_EveryApprovalQueuesAndHandsOut`: after each approval the next task is the learning job, and the run goes on after it
+  - [x] `TestLearn_UnfinishedGoesOn`, `TestLearn_TakesTheReviewsOwnJob`, `TestLearn_SavedRunIsAskedNothingNew`, `TestLearn_DraftsLoadTheirKind`
+  - [x] `TestLearn_HeadlessIsReadOnly`: the learning task's `claude -p` gets only the reading tools and the two `learn` commands
+  - [x] `TestDraft_ChecksSendBack`: a goal that fails its kind's check goes back once, then shows the findings; `TestDraftFindings`: the real checks, by kind
+  - [x] `TestPlan_GuardsNameAMechanism`: a guard naming a test that does not exist sends the plan back; a guard left to the agent shows under **Up to the agent**; a new test is looked for after the build
   - [ ] A real run: after the goal review, a lesson about the goal lands in the goals skill
 - **Learn:**
 

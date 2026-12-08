@@ -170,11 +170,19 @@ func (r *Run) stillFound() string {
 	var lines []string
 	for _, name := range slices.Sorted(maps.Keys(r.Findings)) {
 		for _, f := range r.Findings[name] {
-			lines = append(lines, name+": "+strings.Join(strings.Fields(f), " "))
+			lines = append(lines, inertSpan(f))
 		}
 	}
 	if len(lines) == 0 {
 		return ""
 	}
 	return " Your checks still find: " + strings.Join(lines, "; ") + "."
+}
+
+// inertSpan shows text from the agent's side (a check's finding can quote the
+// draft) in a banner as one code span that cannot be anything else: no HTML,
+// no comment that could end the banner early, no backtick to close the span.
+func inertSpan(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	return "`" + strings.NewReplacer("`", "'", "<", "‹", ">", "›").Replace(s) + "`"
 }

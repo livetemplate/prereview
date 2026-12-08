@@ -320,7 +320,7 @@ func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal) error {
 // approvalBanner opens the page a plan and its goal are approved on.
 func approvalBanner(r *Run, text string) string {
 	return withBanner("Goal and plan",
-		"Run "+r.ID+". Two parts: the **goal** is what must be true at the end, and is locked. The **plan** below it is how the agent means to get there, and may change. Comment on a line to change either."+r.stillFound(), text)
+		"Run "+r.ID+". Two parts: the **goal** is what must be true at the end, and is locked. The **plan** below it is how the agent means to get there, and may change. Comment on a line to change either."+r.upToAgent()+r.stillFound(), text)
 }
 
 // approvePlanAndGoal is the one review of a plan-first run: the goal, then the
@@ -441,6 +441,9 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 		if found := d.checkDraft(r, planFile, text); found != nil {
 			return again(r, found...)
 		}
+		if found := d.checkGuards(ctx, r, text); found != nil {
+			return again(r, found...)
+		}
 		if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text+"\n"), 0o600); err != nil {
 			return "", err
 		}
@@ -449,8 +452,11 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 	if found := d.checkDraft(r, planFile, text); found != nil {
 		return again(r, found...)
 	}
+	if found := d.checkGuards(ctx, r, text); found != nil {
+		return again(r, found...)
+	}
 	text = withBanner("Plan: how the agent will do the work",
-		"You are reviewing the plan of run "+r.ID+". **Approve and end** accepts it, and the agent starts building. Comment on a line to change it."+r.stillFound(), text)
+		"You are reviewing the plan of run "+r.ID+". **Approve and end** accepts it, and the agent starts building. Comment on a line to change it."+r.upToAgent()+r.stillFound(), text)
 	if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text), 0o600); err != nil {
 		return "", err
 	}

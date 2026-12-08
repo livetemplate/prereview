@@ -177,7 +177,7 @@ func TestDraft_ChecksSendBack(t *testing.T) {
 	if !errors.Is(err, ErrHandedOff) || r.Stage != StageGoalReview {
 		t.Fatalf("second draft: stage %q err %v\n%s", r.Stage, err, out)
 	}
-	if goal := s.read(goalFile); !strings.Contains(goal, "Your checks still find: goal.md: goal.md:3:1: warning: Cut 'simply'.") {
+	if goal := s.read(goalFile); !strings.Contains(goal, "Your checks still find: `goal.md:3:1: warning: Cut 'simply'. (No filler)`.") {
 		t.Errorf("the banner does not show what is left:\n%s", goal)
 	}
 	if !slices.Contains(checked, goalFile) {

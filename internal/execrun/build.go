@@ -146,6 +146,9 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 			}
 		}
 	}
+	if missing := missingPlanned(ctx, r); missing != nil {
+		failures = append(failures, "The plan's Guards table says the work adds these, and they are not in the code: `"+strings.Join(missing, "`, `")+"`.")
+	}
 	links, err := d.localLinks(ctx, r)
 	if err != nil {
 		return "", err

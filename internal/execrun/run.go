@@ -160,6 +160,11 @@ type Run struct {
 	// still find in each, shown on the review.
 	SentBack []string            `json:"sent_back,omitempty"`
 	Findings map[string][]string `json:"findings,omitempty"`
+	// AgentGuards are the plan's promises that rest on the agent alone, shown
+	// on its review; PlannedGuards the tests and files the plan says the work
+	// adds, looked for once it is built.
+	AgentGuards   []string `json:"agent_guards,omitempty"`
+	PlannedGuards []string `json:"planned_guards,omitempty"`
 	// ToLearn is each approved review still to be learned from, oldest first.
 	ToLearn []ToLearn `json:"to_learn,omitempty"`
 	// ChangeFrom is the stage a goal change was asked for at.

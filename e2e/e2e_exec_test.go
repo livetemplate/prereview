@@ -36,15 +36,16 @@ const execGoal = "## Done when\n" +
 // execRun is one `prereview exec` run in an agent session, with the test
 // playing the agent (the exec calls) and the reviewer (the browser).
 type execRun struct {
-	t      *testing.T
-	binary string
-	env    []string
-	plan   string // the plan the agent writes; empty for the default
-	repo   string
-	runs   string // the folder the runs are kept in
-	goal   string // what the "agent" writes when asked for the goal
-	id     string
-	ctx    context.Context
+	learned int // learning jobs the test finished, as the agent
+	t       *testing.T
+	binary  string
+	env     []string
+	plan    string // the plan the agent writes; empty for the default
+	repo    string
+	runs    string // the folder the runs are kept in
+	goal    string // what the "agent" writes when asked for the goal
+	id      string
+	ctx     context.Context
 }
 
 func newExecRun(t *testing.T) *execRun {
@@ -70,8 +71,22 @@ func (e *execRun) exec(args ...string) string {
 	if err != nil {
 		e.t.Fatalf("prereview exec %v: %v\n%s", args, err, out)
 	}
+	// After an approval exec hands out learning from that review. The test is
+	// the agent: it finishes the job, as `prereview learn finish` would after
+	// proposing lessons, and says so; what that call prints follows.
+	if m := learnJob.FindStringSubmatch(string(out)); m != nil && strings.Contains(string(out), "DO     learn from the review you approved") {
+		finish := exec.Command(e.binary, "learn", "finish", m[1])
+		finish.Env = e.env
+		if fout, err := finish.CombinedOutput(); err != nil {
+			e.t.Fatalf("prereview learn finish %s: %v\n%s", m[1], err, fout)
+		}
+		e.learned++
+		return string(out) + e.exec("next", e.id)
+	}
 	return string(out)
 }
+
+var learnJob = regexp.MustCompile(`prereview learn finish (j[0-9a-f]+)`)
 
 // field is the first word after key at the start of a line of out.
 func (e *execRun) field(out, key string) string {
@@ -225,6 +240,10 @@ func TestE2E_ExecPlanGoalReview(t *testing.T) {
 	out = e.exec("next", e.id)
 	if !strings.Contains(out, "GOAL   approved; no command will be run") || !strings.Contains(out, "DO     build") {
 		t.Fatalf("after approval:\n%s%s", out, diag())
+	}
+	// The approval was learned from, before the build was handed out.
+	if e.learned != 1 || !strings.Contains(out, "DO     learn from the review you approved") {
+		t.Errorf("learned %d times; the learning task was not handed out first:\n%s", e.learned, out)
 	}
 	if r := e.listed(); r.Stage != execrun.StageBuild || !r.SkipChecks || r.GoalHash == "" {
 		t.Errorf("run = %+v", r)
