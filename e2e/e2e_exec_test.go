@@ -529,6 +529,14 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	if err := chromedp.Run(p.ctx, chromedp.EmulateReset()); err != nil {
 		t.Fatal(err)
 	}
+	// The task asked the agent to write the quiz first. The test is the agent:
+	// it submits one through prereview quiz, and the reviewer answers it on
+	// the page. Approving before that answer would push nothing.
+	if !strings.Contains(out, "write a quiz for the reviewer") {
+		t.Fatalf("the last review does not ask for the quiz:\n%s", out)
+	}
+	e.submitQuiz(p.store)
+	answerQuiz(t, p, diag)
 	// A link out of the review opens in a new tab, so the review stays open.
 	var target string
 	if err := chromedp.Run(p.ctx, chromedp.AttributeValue(`.md-view a[href="https://github.com/acme/app/issues/412"]`, "target", &target, nil, chromedp.ByQuery)); err != nil || target != "_blank" {
@@ -582,6 +590,15 @@ echo "$*" >> '` + calls + `'
 rundir=""; prev=""
 for a in "$@"; do [ "$prev" = "--add-dir" ] && rundir="$a"; prev="$a"; done
 case "$*" in
+*"prereview learn finish"*)
+	job=$(printf '%s' "$*" | grep -o 'prereview learn finish j[0-9a-f]*' | head -1 | sed 's/.* //')
+	'` + e.binary + `' learn finish "$job" > /dev/null
+	` + ok + ` ;;
+*"write a quiz for the reviewer"*)
+	store=$(printf '%s' "$2" | sed -n 's/.*quiz --out "\([^"]*\)" --file.*/\1/p' | head -1)
+	printf '%s' '` + lastQuiz + `' > "$rundir/quiz.json"
+	'` + e.binary + `' quiz --out "$store" --file "$rundir/quiz.json" > /dev/null
+	` + ok + ` ;;
 *"--permission-mode plan"*)
 	printf '%s\n' '{"result":"## Done when\n- ` + "`test -f done.txt`" + ` exits 0.\n\n## Must stay true\n- ` + "`a.txt`" + ` stays as it is.","is_error":false,"num_turns":1,"total_cost_usd":0.01}' ;;
 *"/goal #"*)
@@ -694,6 +711,7 @@ esac
 	}
 	p, diag = e.review(output()[strings.LastIndex(output(), "READY "):], "push-review.log")
 	e.open(p, `.md-view`, diag)
+	answerQuiz(t, p, diag) // the agent wrote it when the review opened
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
 	select {
 	case err := <-exited:
@@ -751,5 +769,38 @@ func answerGoalQuestion(t *testing.T, p *runningPrereview, checks int, diag func
 	defer cancel2()
 	if err := chromedp.Run(ctx2, chromedp.WaitVisible(checksCard+`.is-sent`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("the answer was not sent: %v%s", err, diag())
+	}
+}
+
+// lastQuiz is the quiz the test, as the agent, writes on a last review.
+const lastQuiz = `{"id":"last","file":"push.md","questions":[{"id":"why","kind":"line","probe":"rationale","prompt":"Why does the login retry only once?","options":["A second failure means the token is bad","Retries are slow"],"answer":0,"why":"One retry covers a refresh race; a second failure is real.","from_line":1,"to_line":1,"side":"new"}]}`
+
+// submitQuiz submits lastQuiz to the review at store, as the agent does with
+// prereview quiz.
+func (e *execRun) submitQuiz(store string) {
+	e.t.Helper()
+	file := filepath.Join(e.t.TempDir(), "quiz.json")
+	if err := os.WriteFile(file, []byte(lastQuiz), 0o600); err != nil {
+		e.t.Fatal(err)
+	}
+	cmd := exec.Command(e.binary, "quiz", "--out", store, "--file", file)
+	cmd.Env = e.env
+	if out, err := cmd.CombinedOutput(); err != nil {
+		e.t.Fatalf("prereview quiz: %v\n%s", err, out)
+	}
+}
+
+// answerQuiz is the reviewer answering the last review's quiz on the page.
+func answerQuiz(t *testing.T, p *runningPrereview, diag func() string) {
+	t.Helper()
+	answer := `.quiz-card .quiz-options li:nth-child(1) button[name='answerQuestion']`
+	ctx, cancel := within(p, 30*time.Second)
+	defer cancel()
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(answer, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the quiz is not on the last review: %v%s", err, diag())
+	}
+	tapIn(t, p, answer, "answer the quiz", diag)
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(`.quiz-card.is-answered`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the answer was not taken: %v%s", err, diag())
 	}
 }

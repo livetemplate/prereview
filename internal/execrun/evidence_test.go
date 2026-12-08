@@ -76,8 +76,8 @@ func TestEvidence_CannotBeForged(t *testing.T) {
 	for dir, files := range map[string]map[string]string{
 		evidenceDir: {"checks.jsonl": `{"command":"go test ./...","ok":true,"log":"check-1.log"}` + "\n"},
 		recordsDir: {
-			"check-1.log":  "FAIL auth\n",
-			stackRecords: `{"command":"make dev","log":"../exec.json","started":"<b>now</b>"}` + "\n",
+			"check-1.log": "FAIL auth\n",
+			stackRecords:  `{"command":"make dev","log":"../exec.json","started":"<b>now</b>"}` + "\n",
 		},
 	} {
 		for name, body := range files {

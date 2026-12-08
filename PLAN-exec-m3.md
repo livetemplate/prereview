@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 3
 
-State: `Done: Phases 1 to 3, committed locally (the real-run checks are the reviewer's). Next: Phase 4; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: Phases 1 to 4, committed locally (the real-run checks are the reviewer's). Next: Phase 5; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 What the reviewer learned auditing milestone 2 on a real run (client issue 177, 2026-12-07 and 08). Six changes, in the order they would be built:
 
@@ -209,9 +209,13 @@ flowchart LR
 - **Implementation:** the quiz task, the answered-before-push rule, reopening.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestQuiz_UnansweredReopens`; `TestQuiz_Setting`: `show` lets a wrong answer through, `block` does not
-  - [ ] `TestE2E_LastReviewQuiz`
+  - [x] `TestQuiz_UnansweredReopens`; `TestQuiz_Setting`: `show` lets a wrong answer through, `block` does not; `TestQuiz_NeverWrittenGoesOn`; `TestQuiz_WorktreeSettingIsNotRead`
+  - [x] In `TestE2E_ExecCodeReview`, `TestE2E_ExecTwoRepos`, `TestE2E_ExecWatch` and `TestE2E_ExecHeadless`: the quiz is submitted with `prereview quiz` and answered on the page before the push
 - **Learn:**
+  - C2 holds: a quiz on the last review's store renders on the page, and its answers are in the store's `quiz-answers.jsonl` for exec to read.
+  - A headless review only starts the agent for batches of comments, so a review task gained a first task, run once when it opens. A session agent reads it at the top of its review task.
+  - The repository's `quiz:` setting is read from the reviewer's checkout as committed, not from the run's worktree, where the agent could turn `block` off.
+  - An agent that never writes the quiz gets the review opened twice more for it, then the push goes on, with a note on the timeline. The reviewer is not held by the agent's failure.
 
 ### Phase 5 — the pull request guide and the ticket
 

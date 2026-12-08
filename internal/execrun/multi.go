@@ -223,7 +223,7 @@ func repoHeading(name string) string { return "# Repository: " + name + " (headi
 
 func multiBanner(r *Run, text string) string {
 	return withBanner("Last review: before anything is pushed",
-		"You are reviewing what run "+r.ID+" will push, repository by repository. **Approve and end** pushes all of it and opens a pull request in each, with the others' links added to its text. Nothing is pushed any other way."+r.stillFound(), text)
+		"You are reviewing what run "+r.ID+" will push, repository by repository. **Approve and end** pushes all of it and opens a pull request in each, with the others' links added to its text. Nothing is pushed any other way."+r.quizNote()+r.stillFound(), text)
 }
 
 // shipping is the repositories with a commit waiting to be pushed.
@@ -294,7 +294,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			}
 		}
 		var err error
-		approvedText, err = d.reviewStage(ctx, r, file, "the pull request texts and the commits to be pushed", nil,
+		approvedText, err = d.lastReviewStage(ctx, r, file, "the pull request texts and the commits to be pushed",
 			"Their comments can change a pull request's text: under its repository's heading, above the line `"+pushMarker+"`. Edit only that. Keep every heading and marker line. Change no file in the worktrees and make no commit.")
 		if err != nil {
 			return "", err
@@ -370,6 +370,12 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			return next, nil
 		}
 	}
+	if problem := d.quizProblem(ctx, r, r.ReviewStore); problem != "" {
+		r.PushApproved, r.QuizNote = "", problem
+		fmt.Fprintf(d.Out, "QUIZ   %s\n", problem)
+		return StagePushReview, nil
+	}
+	r.QuizNote = ""
 	var links []string
 	for _, i := range at {
 		if err := r.on(i, func() error {

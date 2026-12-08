@@ -277,6 +277,7 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	deps.StopReview = stopReviewServer
 	deps.Library, deps.AutoAccept = library.Dir(), review.AutoAccept(uiPrefsPath())
 	deps.Check = draftFindings
+	deps.QuizBlock = review.QuizBlock(uiPrefsPath())
 	if d, err := time.ParseDuration(os.Getenv("PREREVIEW_EXEC_POLL")); err == nil && d > 0 {
 		deps.Poll = d
 	}

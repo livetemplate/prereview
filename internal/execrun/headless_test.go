@@ -32,6 +32,11 @@ func (a *scripted) Do(_ context.Context, t Task) error {
 		if a.review != nil {
 			a.review(t)
 		} else {
+			if t.Stage == StagePushReview && t.First != "" {
+				// The agent writes the quiz it was asked for first; the
+				// reviewer answers it, then approves.
+				a.s.answeredQuiz(t.Store, 0)
+			}
 			a.s.approve()
 		}
 	case t.Kind == TaskDraft:

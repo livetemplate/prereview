@@ -461,7 +461,7 @@ func (d Deps) pushDoc(ctx context.Context, r *Run, text string) (string, error) 
 // lastBanner puts the last review's banner above the pull request text.
 func lastBanner(r *Run, text string) string {
 	return withBanner("Last review: before anything is pushed",
-		"You are reviewing what run "+r.ID+" will push. **Approve and end** pushes the commits and opens the pull request with the text below. Nothing is pushed any other way."+r.stillFound(), text)
+		"You are reviewing what run "+r.ID+" will push. **Approve and end** pushes the commits and opens the pull request with the text below. Nothing is pushed any other way."+r.quizNote()+r.stillFound(), text)
 }
 
 // maxPushDiffLines is how much of the change the last review shows. The
@@ -592,7 +592,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 			}
 		}
 		var err error
-		approvedText, err = d.reviewStage(ctx, r, file, "the pull request text and the commits to be pushed", nil,
+		approvedText, err = d.lastReviewStage(ctx, r, file, "the pull request text and the commits to be pushed",
 			"Their comments can change the pull request text: the part of the file between the line `"+bannerEnd+"` and the line `"+pushMarker+"`. Edit only that part, and keep both lines. Change no file in "+r.Worktree+" and make no commit: the commits are the work they approved.")
 		if err != nil {
 			return "", err
@@ -631,6 +631,12 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	if title == "" {
 		return "", &StopError{Reason: "The approved pull request text has no title: its first line is the title. `" + r.resume + "` opens the review again."}
 	}
+	if problem := d.quizProblem(ctx, r, r.ReviewStore); problem != "" {
+		r.PushApproved, r.QuizNote = "", problem
+		fmt.Fprintf(d.Out, "QUIZ   %s\n", problem)
+		return StagePushReview, nil
+	}
+	r.QuizNote = ""
 	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.from()+".."+commit)
 	if err != nil {
 		return "", err

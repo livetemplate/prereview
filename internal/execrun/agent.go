@@ -47,6 +47,9 @@ type Task struct {
 	Until string
 	// TaskLearn: the library folder the learnings go to.
 	Library string
+	// TaskReview: work to do once, when the review opens, before waiting on
+	// it (the last review's quiz). A session agent reads it in Text.
+	First string
 }
 
 // TaskKind is what a task lets the agent do.

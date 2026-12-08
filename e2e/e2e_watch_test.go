@@ -84,6 +84,8 @@ esac
 	out = e.exec("next", e.id)
 	p, diag = e.review(out, "push-review.log")
 	e.open(p, `.md-view`, diag)
+	e.submitQuiz(p.store)
+	answerQuiz(t, p, diag)
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
 	out = e.exec("next", e.id)
 	if !strings.Contains(out, "DO     watch") || !strings.Contains(out, "https://github.com/acme/app/pull/431") {

@@ -164,6 +164,10 @@ type Run struct {
 	// the evidence the last review shows. It is kept in the run's state, not
 	// in the evidence folder the agent writes to.
 	CheckRound []CheckRecord `json:"check_round,omitempty"`
+	// QuizNote is why the last review opened again for its quiz, shown in its
+	// banner; QuizTries counts the times it opened for a quiz never written.
+	QuizNote  string `json:"quiz_note,omitempty"`
+	QuizTries int    `json:"quiz_tries,omitempty"`
 	// SentBack names each draft (goal.md, plan.md, pr.md) already sent back
 	// once for what the reviewer's checks found. Findings holds what they
 	// still find in each, shown on the review.

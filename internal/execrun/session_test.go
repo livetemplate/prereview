@@ -136,16 +136,18 @@ func (f *fakeNotifier) Notify(_ context.Context, n Notice) error {
 
 // session is one run driven the way an agent in a session drives it.
 type session struct {
-	t       *testing.T
-	store   Store
-	reviews *fakeReviews
-	forge   *fakeForge
-	notes   *fakeNotifier
-	id      string
-	out     bytes.Buffer
-	stopped []string // the review stores exec stopped the server of
-	lib     string   // the library learnings go to; empty learns nothing
-	check   func(name, text string) []string
+	t         *testing.T
+	store     Store
+	reviews   *fakeReviews
+	forge     *fakeForge
+	notes     *fakeNotifier
+	id        string
+	out       bytes.Buffer
+	stopped   []string // the review stores exec stopped the server of
+	lib       string   // the library learnings go to; empty learns nothing
+	noQuiz    bool     // the last review is approved with no quiz written or answered
+	quizBlock bool     // the reviewer's quiz: block setting
+	check     func(name, text string) []string
 }
 
 func newSession(t *testing.T, input string, o Options) *session {
@@ -172,7 +174,7 @@ func newSession(t *testing.T, input string, o Options) *session {
 func (s *session) call(next bool) (string, *Run, error) {
 	s.t.Helper()
 	s.out.Reset()
-	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next, Poll: time.Millisecond, Library: s.lib, Check: s.check,
+	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next, Poll: time.Millisecond, Library: s.lib, Check: s.check, QuizBlock: s.quizBlock,
 		StopReview: func(store string) { s.stopped = append(s.stopped, store) }}
 	_, err := Machine{Store: s.store, Out: &s.out, Actions: Actions(d), Resume: d.ResumeCommand}.Drive(context.Background(), s.id)
 	saved, lerr := s.store.Load(s.id)
@@ -212,6 +214,27 @@ func (s *session) approve() {
 		if data, err := os.ReadFile(filepath.Join(s.store.Dir(s.id), name)); err == nil {
 			s.reviews.approved[name] = hashBytes(data)
 		}
+	}
+	// A last review is approved after its quiz: the agent wrote one, and the
+	// reviewer answered it.
+	if r.Stage == StagePushReview && r.ReviewStore != "" && !s.noQuiz {
+		s.answeredQuiz(r.ReviewStore, 0)
+	}
+}
+
+// answeredQuiz writes a one-question quiz into the review at store, answered
+// with choice (the right answer is 0).
+func (s *session) answeredQuiz(store string, choice int) {
+	s.t.Helper()
+	if err := os.MkdirAll(store, 0o700); err != nil {
+		s.t.Fatal(err)
+	}
+	q := review.Quiz{ID: "q1", File: pushFile, Questions: []review.Question{{ID: "a", Kind: "line", Probe: "rationale", Prompt: "Why?", Options: []string{"right", "wrong"}, Answer: 0, Why: "Because.", FromLine: 1, ToLine: 1, Side: "new"}}}
+	if err := review.AppendJSONL(filepath.Join(store, review.QuizFileName), q); err != nil {
+		s.t.Fatal(err)
+	}
+	if err := review.AppendJSONL(filepath.Join(store, review.QuizAnswersFileName), review.QuizAnswer{QuizID: "q1", QuestionID: "a", Choice: choice, At: 1}); err != nil {
+		s.t.Fatal(err)
 	}
 }
 

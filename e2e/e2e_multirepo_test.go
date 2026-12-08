@@ -114,6 +114,8 @@ func TestE2E_ExecTwoRepos(t *testing.T) {
 			t.Errorf("the last review does not show %q%s", want, diag())
 		}
 	}
+	e.submitQuiz(p.store)
+	answerQuiz(t, p, diag)
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
 	out = e.exec("next", e.id)
 	if !strings.Contains(out, "DONE   https://github.com/acme/client/pull/1 https://github.com/acme/app/pull/1") {

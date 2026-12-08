@@ -69,6 +69,14 @@ func (c Claude) Do(ctx context.Context, t Task) error {
 // review waits for the review to end. Each time the reviewer hands over
 // comments, it starts an agent to work that batch, then waits again.
 func (c Claude) review(ctx context.Context, t Task) error {
+	if t.First != "" {
+		first := t
+		first.Kind, first.Text, first.Notes = TaskWork, t.First, nil
+		if _, err := c.run(ctx, first); err != nil {
+			// The quiz is checked at the approval, which asks for it again.
+			fmt.Fprintf(c.Out, "NOTE   the agent did not finish its first task on the review: %v\n", err)
+		}
+	}
 	since, batches := -1, 0
 	for {
 		ev, err := c.Reviews.Watch(ctx, t.Store, since)

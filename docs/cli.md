@@ -607,6 +607,15 @@ code review only after the stack has run on the last change to the code.
    request with the `gh` CLI. Ending the review any other way pushes nothing,
    and `prereview exec resume` opens it again.
 
+   The page also shows the evidence: the end of each check's output, the dev
+   or test stack's last run, and what the agent saved. When the review opens,
+   the agent writes a quiz of three to five questions on the decisions in the
+   change. Nothing is pushed until you have answered every question. A wrong
+   answer shows why and does not hold the push, unless you set
+   `"quiz_block": true` in your view settings or the repository's
+   `.prereview.yml` says `quiz: block` (`quiz: show` turns it off for that
+   repository).
+
    The branch goes to the repository's `remote.pushDefault`, else its only
    remote, else `origin`. `exec` prints a `PUSH` line for each commit, then
    `DONE <address>`. If the push fails after you approved, a resume does not

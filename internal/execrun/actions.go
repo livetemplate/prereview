@@ -56,6 +56,9 @@ type Deps struct {
 	// "Accept automatically" setting. An empty Library learns nothing.
 	Library    string
 	AutoAccept bool
+	// QuizBlock is the reviewer's setting that a wrong quiz answer holds the
+	// push (quiz: block); false shows the reason and lets it go (quiz: show).
+	QuizBlock bool
 }
 
 // session reports whether the calling agent does the work.
@@ -515,7 +518,21 @@ func (d Deps) reviewStage(ctx context.Context, r *Run, file, what string, ask *r
 // reviewOutcome is reviewStage that also says how the review ended. A review
 // ended without approval returns the stop error and that state.
 func (d Deps) reviewOutcome(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet, extra string) (string, ReviewState, error) {
-	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", map[string]string{"What": what, "Output": file, "Extra": extra},
+	return d.reviewWith(ctx, r, file, what, ask, extra, false)
+}
+
+// lastReviewStage is reviewStage for a last review: it carries the quiz.
+func (d Deps) lastReviewStage(ctx context.Context, r *Run, file, what, extra string) (string, error) {
+	text, _, err := d.reviewWith(ctx, r, file, what, nil, extra, true)
+	return text, err
+}
+
+func (d Deps) reviewWith(ctx context.Context, r *Run, file, what string, ask *review.QuestionSet, extra string, quiz bool) (string, ReviewState, error) {
+	vars := map[string]string{"What": what, "Output": file, "Extra": extra}
+	if quiz {
+		vars["QuizPage"] = filepath.Base(file)
+	}
+	out, err := d.review(ctx, r, OpenRequest{Target: file}, ask, "review", vars,
 		map[string]string{"Where": file, "Code": ""}, false)
 	if err != nil {
 		return "", ReviewOpen, err
@@ -623,7 +640,15 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 	if r.ShownLink != "" {
 		data["Link"] = r.ShownLink
 	}
-	t := Task{Kind: TaskReview, Store: r.ReviewStore, Text: prompt(promptName, data)}
+	// A last review starts with the agent writing its quiz, when it has none.
+	var first string
+	if page := data["QuizPage"]; page != "" {
+		delete(data, "QuizPage")
+		if first = d.quizTask(r, r.ReviewStore, page); first != "" {
+			data["Extra"] = strings.TrimSpace(first + "\n\n" + data["Extra"])
+		}
+	}
+	t := Task{Kind: TaskReview, Store: r.ReviewStore, Text: prompt(promptName, data), First: first}
 	if answerEnds {
 		t.Until = r.AskedQuestion
 	}
