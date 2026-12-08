@@ -53,9 +53,9 @@ flowchart LR
 - Each card has a score: **high** for a skipped test, a removed assertion, a lint suppression and a CI or hook change; **low** for a new dependency, a deleted file and the agent's own decisions. The code review's approval waits until every high card is answered, as the last review waits for its quiz. A low card can be left, or all of them skipped with one tap: **Skip the low ones**. **Change it** sends the work back to the build, with the card's line and your comment.  
   alternative: hold for every card, or for none.  
   because: decided by the reviewer. The cards that matter hold; the rest can be skipped.
-- With more than 12 cards, `exec`'s own findings come first; the agent's decisions after the 12th go into one card that lists them.  
-  alternative: no limit.  
-  because: a hundred cards is not a review.
+- With more than 6 cards, high cards come first; the rest after the 6th go into one card that lists them.  
+  alternative: 12, or no limit.  
+  because: decided by the reviewer. A short code review on a phone.
 
 ### A release step
 
@@ -196,7 +196,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 |---|---|---|
 | M4-1 | One review of several repositories: a change to prereview's core, or a built review repository | High |
 | M4-2 | Does an unanswered card hold the code review's approval: high cards hold, low ones can be skipped (decided) | Medium |
-| M4-3 | Is 12 cards the right limit | Low |
+| M4-3 | Is 12 cards the right limit: 6 (decided) | Low |
 
 ## Risks
 
