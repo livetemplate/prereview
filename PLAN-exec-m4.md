@@ -297,7 +297,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 
 ## Known gaps
 
-- **Your own git settings still apply when the change is sent.** The fresh clone carries none of the repository's settings, but your `~/.gitconfig` (identity, credentials, any URL rewrites) applies, and the agent runs as you, so it could write there.
+- **Your own git settings still apply when the change is sent.** The fresh clone carries none of the repository's settings, but your `~/.gitconfig` applies: identity, credentials, any URL rewrites. The agent runs as you, so it could write there.
 
 ## Risks
 
