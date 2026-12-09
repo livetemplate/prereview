@@ -205,3 +205,27 @@ func TestSend_RewrittenRemoteRefused(t *testing.T) {
 		t.Errorf("a pushurl the page did not show: %v", err)
 	}
 }
+
+// The commands see none of the repository's own settings, which the agent can
+// write: only origin, set to the push address the review showed.
+func TestSend_FreshCloneHasNoRepositorySettings(t *testing.T) {
+	s, r, bare := toPR(t)
+	seen := filepath.Join(t.TempDir(), "seen")
+	s.lib = t.TempDir()
+	way := sendCommands + "{ git config --get prereview.planted || echo none; git remote get-url origin; } > " + seen
+	if err := saveLibJSON(s.lib, repoSettingsFile, map[string]RepoSettings{repoKey(context.Background(), r.Repo): {Send: way}}); err != nil {
+		t.Fatal(err)
+	}
+	execruntest.Git(t, r.Repo, "config", "prereview.planted", "by the agent")
+	commit(t, r, "Retry the login once")
+	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
+	s.call(true)
+	s.approve()
+	if _, r, err := s.call(true); err != nil || r.Stage != StageDone {
+		t.Fatalf("stage %q err %v", r.Stage, err)
+	}
+	got, _ := os.ReadFile(seen)
+	if lines := strings.Split(strings.TrimSpace(string(got)), "\n"); len(lines) != 2 || lines[0] != "none" || lines[1] != bare {
+		t.Errorf("the commands saw %q, want no planted setting and origin %s", got, bare)
+	}
+}

@@ -189,7 +189,7 @@ func (d Deps) fixSend(ctx context.Context, r *Run) {
 // safeGit pins, over any repository or user setting, what a send must not
 // run: no hook, no remote naming a program, no ssh command or fsmonitor set
 // by configuration the agent can write.
-var safeGit = []string{"GIT_CONFIG_COUNT=5",
+var safeGit = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_COUNT=5",
 	"GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/dev/null",
 	"GIT_CONFIG_KEY_1=protocol.ext.allow", "GIT_CONFIG_VALUE_1=never",
 	"GIT_CONFIG_KEY_2=protocol.fd.allow", "GIT_CONFIG_VALUE_2=never",
@@ -219,9 +219,10 @@ func unsafeCommands(cmds string) string {
 
 // sendOther sends the approved commit by the way fixed at the last review,
 // when it is not a GitHub pull request: the branch alone, or the confirmed
-// commands. The commands run in a clean checkout of the commit, made for them
-// and removed after, with git hooks and the ext and fd protocols off: never in
-// the agent's worktree. Either refuses if the repository or its origin moved
+// commands. The commands run in a fresh clone of the commit, made for them and
+// removed after, whose only setting is origin: never in the agent's worktree,
+// and never under the repository's settings. The user's own git settings
+// (identity, credentials) still apply. Either refuses if the repository or its origin moved
 // since the review was built.
 func (d Deps) sendOther(ctx context.Context, r *Run, commit, title, body string) (target, shown string, err error) {
 	if repoKey(ctx, r.Repo) != r.SendKey {
@@ -238,12 +239,22 @@ func (d Deps) sendOther(ctx context.Context, r *Run, commit, title, body string)
 	if why := unsafeCommands(cmds); why != "" {
 		return "", "", fmt.Errorf("%s", why)
 	}
-	clean := d.path(r, "send-"+r.Name+"-checkout")
-	_, _ = gitEnv(ctx, r.Repo, safeGit, "worktree", "remove", "--force", clean)
-	if _, err := gitEnv(ctx, r.Repo, safeGit, "worktree", "add", "--detach", clean, commit); err != nil {
-		return "", "", err
+	// A fresh clone, not a worktree: a worktree shares the repository's
+	// configuration, which the agent can write, and a setting there (a filter,
+	// a helper) runs programs. The clone's only setting is origin, the push
+	// address the last review showed.
+	clean := d.path(r, "send-"+r.Name+"-clone")
+	_ = os.RemoveAll(clean)
+	defer os.RemoveAll(clean)
+	for _, step := range [][]string{
+		{"clone", "--quiet", "--no-local", "--no-checkout", "--", r.Repo, clean},
+		{"-C", clean, "remote", "set-url", "origin", r.SendRemote},
+		{"-C", clean, "checkout", "--quiet", "--detach", commit},
+	} {
+		if _, err := gitEnv(ctx, filepath.Dir(clean), safeGit, step...); err != nil {
+			return "", "", err
+		}
 	}
-	defer func() { _, _ = gitEnv(context.Background(), r.Repo, safeGit, "worktree", "remove", "--force", clean) }()
 	bodyFile := d.path(r, "send-body.md")
 	if err := library.WriteFileAtomic(bodyFile, []byte(body+"\n"), 0o600); err != nil {
 		return "", "", err
