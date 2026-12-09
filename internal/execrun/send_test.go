@@ -80,8 +80,10 @@ func TestSend_RunsOnlyTheConfirmedCommands(t *testing.T) {
 	commit(t, r, "Retry the login once")
 	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
 	_, r, _ = s.call(true)
-	if page := s.read(pushFile); !strings.Contains(page, "runs the commands you confirmed to send the change: `printf") {
-		t.Errorf("the banner does not show the commands:\n%s", page[:min(400, len(page))])
+	page := s.read(pushFile)
+	_, generated, _ := strings.Cut(page, pushMarker)
+	if !strings.Contains(page, `runs the commands shown below, under "How it is sent"`) || !strings.Contains(generated, "## How it is sent") || !strings.Contains(generated, "```sh\n"+cmds+"\n```") {
+		t.Errorf("the page does not show the commands exactly:\n%s", page)
 	}
 	if _, err := os.Stat(marker); err == nil {
 		t.Fatal("sent before the last review was approved")
@@ -132,12 +134,61 @@ func TestSend_QuestionIsValid(t *testing.T) {
 	for _, plan := range []string{sendPlan, "# Plan\n"} {
 		s := newSession(t, "x", Options{})
 		r, _ := s.store.Load(s.id)
-		q, _, _ := (Deps{Library: t.TempDir()}).sendQuestion(context.Background(), r, plan)
+		q, _, _ := (Deps{Library: t.TempDir()}).sendWayQuestion(context.Background(), r, plan)
 		if q == nil {
 			t.Fatal("no question")
 		}
 		if err := review.ValidateQuestionSet(*q); err != nil {
 			t.Errorf("plan %q: %v", plan, err)
 		}
+	}
+}
+
+// The commands run in a clean checkout of the commit, never the agent's
+// worktree, and sending refuses when origin moved after the page was built.
+func TestSend_CleanCheckoutAndRemoteFixed(t *testing.T) {
+	setup := func(t *testing.T) (*session, *Run, string) {
+		s, r, _ := toPR(t)
+		where := filepath.Join(t.TempDir(), "where")
+		s.lib = t.TempDir()
+		way := sendCommands + "pwd > " + where
+		if err := saveLibJSON(s.lib, repoSettingsFile, map[string]RepoSettings{repoKey(context.Background(), r.Repo): {Send: way}}); err != nil {
+			t.Fatal(err)
+		}
+		commit(t, r, "Retry the login once")
+		s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
+		s.call(true)
+		return s, r, where
+	}
+	s, r, where := setup(t)
+	s.approve()
+	out, r, err := s.call(true)
+	if err != nil || r.Stage != StageDone {
+		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
+	}
+	got, _ := os.ReadFile(where)
+	ran := strings.TrimSpace(string(got))
+	if ran == "" || ran == r.Worktree || strings.HasPrefix(ran, r.Worktree) {
+		t.Errorf("the commands ran in %q", ran)
+	}
+	if _, err := os.Stat(ran); err == nil {
+		t.Errorf("the clean checkout %s was left behind", ran)
+	}
+
+	// origin moved after the page was built: nothing runs. The page no longer
+	// shows where the commits go, so the review opens again.
+	s, r, where = setup(t)
+	execruntest.Git(t, r.Repo, "remote", "set-url", "origin", filepath.Join(t.TempDir(), "elsewhere.git"))
+	s.approve()
+	if _, r, _ := s.call(true); r.Stage == StageDone {
+		t.Fatalf("sent with a moved origin: stage %q", r.Stage)
+	}
+	if _, err := os.Stat(where); err == nil {
+		t.Fatal("the commands ran with a moved origin")
+	}
+	// And sendOther itself refuses one.
+	r.SendWay, r.SendKey = sendCommands+"true", repoKey(context.Background(), r.Repo)
+	if _, _, err := (Deps{Store: s.store}).sendOther(context.Background(), r, "HEAD", "t", "b"); err == nil || !strings.Contains(err.Error(), "origin is now") {
+		t.Errorf("sendOther with a moved origin: %v", err)
 	}
 }

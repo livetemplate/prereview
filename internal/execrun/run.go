@@ -96,10 +96,16 @@ func (s Stage) known() bool {
 // RepoState is what a run knows of one of its repositories.
 type RepoState struct {
 	// Name is the repository's folder name; empty for a run of one.
-	Name     string `json:"name,omitempty"`
-	Repo     string `json:"repo"`
-	Worktree string `json:"worktree,omitempty"`
-	Branch   string `json:"branch,omitempty"`
+	Name string `json:"name,omitempty"`
+	// SendWay is how this repository's change is sent, fixed when its last
+	// review is built (send.go), with the repository's key and its origin's
+	// address then: sending uses these, and refuses if either moved.
+	SendWay    string `json:"send_way,omitempty"`
+	SendKey    string `json:"send_key,omitempty"`
+	SendRemote string `json:"send_remote,omitempty"`
+	Repo       string `json:"repo"`
+	Worktree   string `json:"worktree,omitempty"`
+	Branch     string `json:"branch,omitempty"`
 	// Base is the commit the worktree was cut from. The code review diffs
 	// against it, so a commit by the agent cannot empty the diff.
 	Base string `json:"base,omitempty"`
@@ -163,8 +169,11 @@ type Run struct {
 	// approval did not count yet, for the review's header.
 	Brief     []BriefCard `json:"brief,omitempty"`
 	BriefNote string      `json:"brief_note,omitempty"`
+	// BriefFrom names the work and decisions the cards were made from: when
+	// the approved work is the same, the cards need no second look.
+	BriefFrom string `json:"brief_from,omitempty"`
 	// SendWords is what the last review's Approve and end does, by the way
-	// the change is sent; "" for a pull request.
+	// each repository's change is sent (sendWords).
 	SendWords string `json:"send_words,omitempty"`
 	// StackFound is the dev or test stack exec found to offer; Stack the one
 	// the reviewer chose, "" for none.

@@ -484,13 +484,9 @@ func execStack(store execrun.Store, args []string, stdout io.Writer) error {
 
 // shellCommand is args as one command a POSIX shell runs as given.
 func shellCommand(args []string) string {
-	var out []string
-	for _, a := range args {
-		if a != "" && strings.Trim(a, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:=@") == "" {
-			out = append(out, a)
-			continue
-		}
-		out = append(out, "'"+strings.ReplaceAll(a, "'", `'\''`)+"'")
+	out := make([]string, len(args))
+	for i, a := range args {
+		out[i] = execrun.ShellQuote(a)
 	}
 	return strings.Join(out, " ")
 }

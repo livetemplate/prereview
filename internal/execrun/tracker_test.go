@@ -160,7 +160,7 @@ func TestTracker_GitHubAndCommand(t *testing.T) {
 			t.Errorf("no %q in %q", want, calls)
 		}
 	}
-	if got := g.Restore(u, Ticket{State: "open"}, "closed"); got != "gh issue reopen '"+u+"'" {
+	if got := g.Restore(u, Ticket{State: "open"}, "closed"); got != "gh issue reopen "+u {
 		t.Errorf("restore = %q", got)
 	}
 

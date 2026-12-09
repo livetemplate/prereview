@@ -35,50 +35,33 @@ const (
 var shFenceRE = regexp.MustCompile("(?s)```(?:sh|bash|shell)?\\n(.*?)\\n```")
 
 // planSendProposals is the commands the plan's "How changes are sent" part
-// proposes, by repository name ("" for a run of one with no name heading).
+// proposes, by repository name ("" for a run of one with no name heading):
+// the first sh block under each.
 func planSendProposals(plan string) map[string]string {
 	out := map[string]string{}
-	in, name := false, ""
+	name := ""
 	var block strings.Builder
 	flush := func() {
-		if m := shFenceRE.FindStringSubmatch(block.String()); m != nil {
-			if _, done := out[name]; !done && strings.TrimSpace(m[1]) != "" {
-				out[name] = strings.TrimSpace(m[1])
-			}
+		if m := shFenceRE.FindStringSubmatch(block.String()); m != nil && out[name] == "" && strings.TrimSpace(m[1]) != "" {
+			out[name] = strings.TrimSpace(m[1])
 		}
 		block.Reset()
 	}
-	for _, line := range strings.Split(plan, "\n") {
+	for _, line := range planSection(plan, sendSection) {
 		if m := headingRE.FindStringSubmatch(line); m != nil {
-			level := len(line) - len(strings.TrimLeft(line, "#"))
-			switch {
-			case level == 2:
-				flush()
-				in, name = strings.EqualFold(strings.TrimSuffix(m[1], ":"), sendSection), ""
-				continue
-			case in && level >= 3:
-				flush()
-				name = strings.Trim(m[1], "` ")
-				continue
-			}
+			flush()
+			name = strings.Trim(m[1], "` ")
+			continue
 		}
-		if in {
-			block.WriteString(line + "\n")
-		}
+		block.WriteString(line + "\n")
 	}
 	flush()
 	return out
 }
 
-// onGitHub reports whether the checkout at dir's origin is on GitHub.
-func onGitHub(ctx context.Context, dir string) bool {
-	u, err := git(ctx, dir, "remote", "get-url", "origin")
-	return err == nil && strings.Contains(u, "github.com")
-}
-
-// sendQuestion asks, for each repository with no way kept yet, how its changes
+// sendWayQuestion asks, for each repository with no way kept yet, how its changes
 // are sent. keys and proposals are by step id.
-func (d Deps) sendQuestion(ctx context.Context, r *Run, plan string) (*review.QuestionSet, map[string]string, map[string]string) {
+func (d Deps) sendWayQuestion(ctx context.Context, r *Run, plan string) (*review.QuestionSet, map[string]string, map[string]string) {
 	if !r.M4 || d.Library == "" {
 		return nil, nil, nil
 	}
@@ -95,11 +78,15 @@ func (d Deps) sendQuestion(ctx context.Context, r *Run, plan string) (*review.Qu
 		step := "send-" + hashBytes([]byte(key))[:12]
 		var opts []review.QuestionOption
 		rec := 0
-		if cmds := firstOf(proposed, ref.Name, ""); cmds != "" {
+		cmds := proposed[ref.Name]
+		if cmds == "" {
+			cmds = proposed[""]
+		}
+		if cmds != "" {
 			opts = append(opts, review.QuestionOption{Label: sendAsPlan, Detail: "Runs exactly: " + strings.ReplaceAll(cmds, "\n", " ; ")})
 			props[step] = cmds
 		}
-		if onGitHub(ctx, ref.Dir) {
+		if strings.Contains(key, "github.com") {
 			opts = append(opts, review.QuestionOption{Label: sendPR, Detail: "prereview opens it, then watches it and offers the merge."})
 		}
 		opts = append(opts, review.QuestionOption{Label: sendBranch, Detail: "The commits go to the run's branch; the review happens in your team's own tool."})
@@ -123,15 +110,6 @@ func (d Deps) sendQuestion(ctx context.Context, r *Run, plan string) (*review.Qu
 // maxSendSteps is a question set's most steps; a run with more repositories
 // asks for the rest on its next run.
 const maxSendSteps = 4
-
-func firstOf(m map[string]string, names ...string) string {
-	for _, n := range names {
-		if v := m[n]; v != "" {
-			return v
-		}
-	}
-	return ""
-}
 
 // keepSend records the answers, each for the repository its step was asked
 // about. An unanswered step keeps nothing.
@@ -187,33 +165,85 @@ func (d Deps) sendWay(ctx context.Context, r *Run) string {
 }
 
 // sendWords is what Approve and end does, by the way the change is sent, for
-// the last review's banner. Commands are shown in full: they are what runs.
+// the last review's banner.
 func sendWords(way string) string {
 	switch {
 	case way == sendPush:
 		return "pushes the commits to the run's branch"
 	case strings.HasPrefix(way, sendCommands):
-		return "runs the commands you confirmed to send the change: " + inertSpan(strings.ReplaceAll(strings.TrimPrefix(way, sendCommands), "\n", " ; "))
+		return "runs the commands shown below, under \"How it is sent\", exactly as they are shown"
 	}
 	return "pushes the commits and opens the pull request"
 }
 
-// sendOther sends the approved commit by a way that is not a GitHub pull
-// request: the branch alone, or the confirmed commands, run from the
-// worktree with the branch, title and description in the environment. It
-// returns where it went and what to show.
-func (d Deps) sendOther(ctx context.Context, r *Run, way, commit, title, body string) (target, shown string, err error) {
-	if way == sendPush {
+// fixSend records, as the last review is built, how the repository r is on
+// sends its change, and the key and origin address it was found by.
+func (d Deps) fixSend(ctx context.Context, r *Run) {
+	r.SendWay, r.SendKey = d.sendWay(ctx, r), repoKey(ctx, r.Repo)
+	r.SendRemote, _ = git(ctx, r.Repo, "remote", "get-url", "origin")
+}
+
+// sendShown is the commands that will send the change, byte for byte, for the
+// part of the last review the approval is checked against; "" for another way.
+func sendShown(r *Run) string {
+	cmds, ok := strings.CutPrefix(r.SendWay, sendCommands)
+	if !ok {
+		return ""
+	}
+	return "## How it is sent\n\nFrom a clean checkout of the commit, with `" + r.SendRemote + "` as origin:\n\n" + fenced("sh", cmds) + "\n"
+}
+
+// unsafeCommands is why commands cannot be shown as they are on a page whose
+// parts are found by marker lines, or "".
+func unsafeCommands(cmds string) string {
+	for _, m := range []string{bannerEnd, pushMarker, "# Repository: "} {
+		if strings.Contains(cmds, m) {
+			return "the commands hold a line the last review uses to find its parts"
+		}
+	}
+	return ""
+}
+
+// sendOther sends the approved commit by the way fixed at the last review,
+// when it is not a GitHub pull request: the branch alone, or the confirmed
+// commands. The commands run in a clean checkout of the commit, made for them
+// and removed after, with git hooks and the ext and fd protocols off: never in
+// the agent's worktree. Either refuses if the repository or its origin moved
+// since the review was built.
+func (d Deps) sendOther(ctx context.Context, r *Run, commit, title, body string) (target, shown string, err error) {
+	if repoKey(ctx, r.Repo) != r.SendKey {
+		return "", "", fmt.Errorf("the repository is not the one the last review was built for")
+	}
+	if r.SendWay == sendPush {
 		target, err = d.push(ctx, r, commit)
 		return target, "pushed " + r.Branch + " to " + target, err
 	}
+	if now, _ := git(ctx, r.Repo, "remote", "get-url", "origin"); now != r.SendRemote {
+		return "", "", fmt.Errorf("origin is now %s, not %s as the last review showed", now, r.SendRemote)
+	}
+	cmds := strings.TrimPrefix(r.SendWay, sendCommands)
+	if why := unsafeCommands(cmds); why != "" {
+		return "", "", fmt.Errorf("%s", why)
+	}
+	clean := d.path(r, "send-"+r.Name+"-checkout")
+	_, _ = git(ctx, r.Repo, "worktree", "remove", "--force", clean)
+	if _, err := git(ctx, r.Repo, "worktree", "add", "--detach", clean, commit); err != nil {
+		return "", "", err
+	}
+	defer func() { _, _ = git(context.Background(), r.Repo, "worktree", "remove", "--force", clean) }()
 	bodyFile := d.path(r, "send-body.md")
 	if err := library.WriteFileAtomic(bodyFile, []byte(body+"\n"), 0o600); err != nil {
 		return "", "", err
 	}
-	cmd := shellCmd(ctx, r.Worktree, strings.TrimPrefix(way, sendCommands))
-	cmd.Env = append(append(os.Environ(), cmd.Env...), "PREREVIEW_BRANCH="+r.Branch, "PREREVIEW_COMMIT="+commit,
-		"PREREVIEW_TITLE="+title, "PREREVIEW_BODY_FILE="+bodyFile)
+	cmd := shellCmd(ctx, clean, cmds)
+	cmd.Env = append(append(os.Environ(), cmd.Env...),
+		"PREREVIEW_BRANCH="+r.Branch, "PREREVIEW_COMMIT="+commit, "PREREVIEW_TITLE="+title, "PREREVIEW_BODY_FILE="+bodyFile,
+		// Pinned over any repository or user setting: no hook runs, and no
+		// remote can name a program to run.
+		"GIT_CONFIG_COUNT=3",
+		"GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/dev/null",
+		"GIT_CONFIG_KEY_1=protocol.ext.allow", "GIT_CONFIG_VALUE_1=never",
+		"GIT_CONFIG_KEY_2=protocol.fd.allow", "GIT_CONFIG_VALUE_2=never")
 	out, err := cmd.CombinedOutput()
 	_ = os.MkdirAll(filepath.Join(d.Store.Dir(r.ID), recordsDir), 0o700)
 	_ = library.WriteFileAtomic(filepath.Join(d.Store.Dir(r.ID), recordsDir, "send-"+r.Name+".log"), out, 0o600)

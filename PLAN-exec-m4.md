@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 3 (/simplify for 2 and 3, and the office run, left). Next: Phase 4; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 3 (the office run left). Next: Phase 4; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -227,7 +227,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Audit:** D1.
 - **Implementation:** the rules, the cards, the hold on approval, Change it.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`
   - [x] `TestBrief_Rules`: one case for each rule in the table
   - [x] `TestBrief_UnansweredHoldsApproval`: an unanswered high card holds; low ones do not, and Skip the low ones answers them all; `TestBrief_ChangeItGoesBack`; `TestBrief_Limit`
   - [x] A browser test at 390 px: a card on its line, answered (`TestE2E_ExecBrief`, 15 runs in a row)
@@ -241,7 +241,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Audit:** D5; every place that says pull request where it means the change sent.
 - **Implementation:** the wording; the no-git task and its check; the research task, its question, the kept way to send, and running it after the last review.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`
   - [x] `TestExec_NoGitAsksForARepository`: the task is handed out, exec goes on once the repository exists, and it runs no `git init` itself
   - [x] `TestSend_ResearchAsked`; `TestSend_RunsOnlyTheConfirmedCommands`; `TestSend_GitHubStaysBuiltIn`; `TestSend_QuestionIsValid`
   - [x] `skill/SKILL.md` and `docs/cli.md` no longer say a run ends at a pull request (`TestSkill_ExecIsNotOnlyPullRequests`)
@@ -251,6 +251,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
   - D5 did not need building: no run is made until the folder is a repository. `exec` prints the task and exits; the agent runs the same command again once the user agreed and the repository exists.
   - The research is part of the plan task, as a "## How changes are sent" part with the commands. It is not a task of its own: the plan task already reads the repository, and the proposal is on the page the reviewer approves.
   - With nothing kept, a run opens a pull request, as before. Defaulting to "push the branch" off GitHub changed what an unanswered run did, and broke four browser tests that fake GitHub with a local remote.
+  - The security review found the confirmed commands ran in the agent's worktree, where the agent controls the files, the hooks and the remote. They now run in a clean checkout of the approved commit, with hooks and the ext and fd protocols off. The way, the repository and origin's address are fixed when the last review is built, and the commands are shown byte for byte in the part the approval checks (`TestSend_CleanCheckoutAndRemoteFixed`).
   - With no proposal and no GitHub remote, the question had one option, which a review refuses; the unit tests' fake did not validate. It now offers "I'll type the commands", and `TestSend_QuestionIsValid` runs the real validator.
 
 ### Phase 4 — the release step

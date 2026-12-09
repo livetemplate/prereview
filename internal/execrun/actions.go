@@ -384,7 +384,7 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	}
 	ticketQs := d.ticketQuestions(ctx, r)
 	also = append(also, ticketQs...)
-	sendQs, sendKeys, sendProps := d.sendQuestion(ctx, r, planText)
+	sendQs, sendKeys, sendProps := d.sendWayQuestion(ctx, r, planText)
 	if sendQs != nil {
 		also = append(also, *sendQs)
 	}

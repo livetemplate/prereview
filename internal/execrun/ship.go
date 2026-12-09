@@ -601,7 +601,10 @@ func hiddenText(body string) string {
 // The commit is pushed by its id, not by the branch's name, so what was
 // checked is what is sent.
 func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
-	r.SendWords = sendWords(d.sendWay(ctx, r)) // the banner says how it will go
+	if !(r.Handed && d.Next) && r.PushApproved == "" {
+		d.fixSend(ctx, r) // fixed as the page is built: the page shows it, and sending uses it
+	}
+	r.SendWords = sendWords(r.SendWay)
 	file := d.path(r, pushFile)
 	var approvedText string
 	if data, err := os.ReadFile(file); err == nil && r.PushApproved != "" && hashBytes(data) == r.PushApproved {
@@ -678,8 +681,8 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	for _, line := range strings.Split(commits, "\n") {
 		fmt.Fprintf(d.Out, "PUSH   %s\n", line)
 	}
-	if way := d.sendWay(ctx, r); way != sendGitHub {
-		target, shown, err := d.sendOther(ctx, r, way, commit, title, body)
+	if r.SendWay != "" && r.SendWay != sendGitHub {
+		target, shown, err := d.sendOther(ctx, r, commit, title, body)
 		if err != nil {
 			return "", &StopError{Reason: fmt.Sprintf("The change could not be sent: %v. It is committed on %s in %s. Once that works, run `%s`.", err, r.Branch, r.Worktree, r.resume)}
 		}

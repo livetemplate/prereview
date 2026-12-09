@@ -139,7 +139,7 @@ func briefDecisions(r *Run, decisions string) []BriefCard {
 		if text == "" || strings.HasPrefix(text, "#") {
 			continue
 		}
-		c := BriefCard{Rule: "the agent's decision", File: "", Text: text, Agent: true}
+		c := BriefCard{Rule: "the agent's decision", Text: text, Agent: true}
 		if m := decisionAtRE.FindStringSubmatch(" " + text); m != nil {
 			file := m[1]
 			if r.Name != "" {
@@ -240,6 +240,7 @@ func (d Deps) briefQuestions(ctx context.Context, r *Run) ([]review.QuestionSet,
 	}
 	decisions, _ := os.ReadFile(d.path(r, decisionsFile))
 	r.Brief = briefCards(found, briefDecisions(r, string(decisions)))
+	r.BriefFrom = tree + ":" + hashBytes(decisions)
 	var out []review.QuestionSet
 	for _, c := range r.Brief {
 		if c.File == "" {
@@ -297,14 +298,14 @@ func diffPath(s, prefix string) string {
 // briefChanged reports whether the work, as approved, needs a card the review
 // did not carry: the agent can change the work while the review is open.
 func (d Deps) briefChanged(ctx context.Context, r *Run, tree string) (bool, error) {
-	if !r.M4 {
-		return false, nil
+	decisions, _ := os.ReadFile(d.path(r, decisionsFile))
+	if !r.M4 || r.BriefFrom == tree+":"+hashBytes(decisions) {
+		return false, nil // the cards were made from this very work
 	}
 	found, err := briefFindings(ctx, r, tree)
 	if err != nil {
 		return false, err
 	}
-	decisions, _ := os.ReadFile(d.path(r, decisionsFile))
 	carried := map[string]bool{}
 	for _, c := range r.Brief {
 		carried[c.ID] = true

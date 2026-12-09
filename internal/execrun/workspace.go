@@ -62,14 +62,9 @@ var repoItemRE = regexp.MustCompile("^\\s*(?:\\d+[.)]|[-*+])\\s+`?([^`\\s]+)`?(?
 // planRepositories is the plan's "Repositories" list, in its order.
 func planRepositories(plan string) []string {
 	var names []string
-	in := false
-	for _, line := range strings.Split(plan, "\n") {
-		if m := headingRE.FindStringSubmatch(line); m != nil {
-			in = strings.EqualFold(strings.TrimSuffix(m[1], ":"), "Repositories")
-			continue
-		}
+	for _, line := range planSection(plan, "Repositories") {
 		m := repoItemRE.FindStringSubmatch(line)
-		if !in || m == nil {
+		if m == nil {
 			continue
 		}
 		if name := strings.TrimSuffix(m[1], "/"); !slices.Contains(names, name) {
@@ -208,4 +203,30 @@ func (e *NoRepository) Unwrap() error { return e.Err }
 // then run again, the command again.
 func NoRepositoryTask(dir, again string) string {
 	return prompt("no-repo", map[string]string{"Dir": dir, "Again": again})
+}
+
+// planSection is the lines of the plan's part headed name (case aside, a
+// trailing colon aside), up to the next heading of its level or above; a
+// heading below its level is one of its lines. nil when there is none.
+func planSection(plan, name string) []string {
+	var out []string
+	level := 0 // of the heading being read, 0 when outside it
+	for _, line := range strings.Split(plan, "\n") {
+		if m := headingRE.FindStringSubmatch(line); m != nil {
+			l := len(line) - len(strings.TrimLeft(line, "#"))
+			if level > 0 && l > level {
+				out = append(out, line)
+				continue
+			}
+			level = 0
+			if strings.EqualFold(strings.TrimSuffix(m[1], ":"), name) {
+				level = l
+			}
+			continue
+		}
+		if level > 0 {
+			out = append(out, line)
+		}
+	}
+	return out
 }

@@ -256,7 +256,13 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 	}
 	var ways []string
 	for i := range r.Repos() {
-		_ = r.on(i, func() error { ways = append(ways, r.Name+": "+sendWords(d.sendWay(ctx, r))); return nil })
+		_ = r.on(i, func() error {
+			if !(r.Handed && d.Next) && r.PushApproved == "" {
+				d.fixSend(ctx, r) // fixed as the page is built
+			}
+			ways = append(ways, r.Name+": "+sendWords(r.SendWay))
+			return nil
+		})
 	}
 	r.SendWords = strings.Join(ways, "; ")
 	file := d.path(r, pushFile)
@@ -396,11 +402,11 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 				links = append(links, r.PR)
 				return nil
 			}
-			if way := d.sendWay(ctx, r); way != sendGitHub {
+			if r.SendWay != "" && r.SendWay != sendGitHub {
 				if r.Pushed == r.Committed {
 					return nil // sent by an earlier attempt
 				}
-				target, shown, err := d.sendOther(ctx, r, way, r.Committed, texts[i].title, texts[i].body)
+				target, shown, err := d.sendOther(ctx, r, r.Committed, texts[i].title, texts[i].body)
 				if err != nil {
 					return &StopError{Reason: fmt.Sprintf("%s could not be sent: %v. The others that were sent stay. Run `%s` once it can.", r.Name, err, r.resume)}
 				}
