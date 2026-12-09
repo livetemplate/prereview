@@ -610,6 +610,13 @@ func (d Deps) cleanUp(ctx context.Context, r *Run) {
 	// them look absent.
 	left, err := git(ctx, r.Worktree, "status", "--porcelain", "--ignored", "--untracked-files=all")
 	if err != nil || left != "" {
+		if ignored := onlyIgnored(left); err == nil && ignored != nil {
+			// Build output, usually; but an ignored file can be a .env, so it is
+			// named and left for the reviewer to remove.
+			fmt.Fprintf(d.Out, "KEPT   the worktree %s: it holds only files git ignores (%s). Check them, then remove it with: git -C %s worktree remove --force %s\n",
+				r.Worktree, strings.Join(ignored, ", "), r.Repo, r.Worktree)
+			return
+		}
 		fmt.Fprintf(d.Out, "KEPT   the worktree %s: it holds files that are in no commit\n", r.Worktree)
 		return
 	}
@@ -624,4 +631,30 @@ func (d Deps) cleanUp(ctx context.Context, r *Run) {
 		return
 	}
 	fmt.Fprintln(d.Out, "CLEAN  removed the worktree and the branch")
+}
+
+// onlyIgnored is the top-level paths of a porcelain status whose every entry
+// is a file git ignores (at most four, then "…"), or nil when any is not.
+func onlyIgnored(status string) []string {
+	var out []string
+	for _, line := range strings.Split(status, "\n") {
+		if line == "" {
+			continue
+		}
+		path, ok := strings.CutPrefix(line, "!! ")
+		if !ok {
+			return nil
+		}
+		top, _, nested := strings.Cut(path, "/")
+		if nested {
+			top += "/"
+		}
+		if !slices.Contains(out, top) {
+			out = append(out, top)
+		}
+	}
+	if len(out) > 4 {
+		out = append(out[:4], "…")
+	}
+	return out
 }

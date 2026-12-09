@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: nothing. Next: the reviewer rules on this plan and its questions.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08), Phase 1. Next: Phase 2; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -175,11 +175,13 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Audit:** where `workTree` can be reached from `exec stack`, which does not lock the run.
 - **Implementation:** the tree hash, the cleanup message, Q5.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestStack_TreeNotTimes`: a check that rewrites a file does not send the work back
-  - [ ] `TestCleanup_NamesIgnoredFiles`
-  - [ ] `TestGoalChange_AtPauseReturnsToTheStage`
+  - [x] `/simplify`
+  - [x] `TestStack_TreeNotTimes`: a check that rewrites a file does not send the work back
+  - [x] `TestCleanup_NamesIgnoredFiles`
+  - [x] `TestGoalChange_AtPauseReturnsToTheStage`
 - **Learn:**
+  - Q5 already held: a goal change from a pause goes back to the build, or to the checks from the code review, with no plan review. The test pins it; no code changed.
+  - The tree is computed with a scratch index of its own in the run's folder: a stack started in the background can run while the run checks an approval, which uses another.
 
 ### Phase 2 — the decisions brief
 
