@@ -33,33 +33,7 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 	if d.pendingChange(r) {
 		return d.changeGoalFrom(r, StageCodeReview), nil
 	}
-	var ask *review.QuestionSet
-	if !(r.Handed && d.Next) {
-		anchor, err := anchorFile(ctx, r)
-		if err != nil {
-			return "", err
-		}
-		// A new id for each review: an answer given for earlier work must not
-		// send this work.
-		id, err := randomID()
-		if err != nil {
-			return "", err
-		}
-		q := shipQuestionFor(shipQuestion+id, anchor)
-		ask = &q
-	}
-	o := d.workReview(r)
-	if !(r.Handed && d.Next) {
-		cards, err := d.briefQuestions(ctx, r)
-		if err != nil {
-			return "", err
-		}
-		o.Also = cards
-	}
-	out, err := d.review(ctx, r, o, ask, "code-review",
-		map[string]string{"Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID,
-			"HouseChecks": d.houseChecks(r)},
-		map[string]string{"Where": r.Worktree, "Code": d.path(r, goalFile)}, false, "")
+	out, err := d.openWorkReview(ctx, r, nil, r.Worktree)
 	if err != nil {
 		return "", err
 	}
@@ -67,46 +41,16 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 	if err != nil {
 		return "", err
 	}
-	// Every path the tree changes, and every path the reviewer was shown: a
-	// file made and approved, then removed, is among the second but not the first.
-	paths, err := treeChanges(ctx, r, tree)
-	if err != nil {
-		return "", err
-	}
-	for path := range out.Files {
-		if !slices.Contains(paths, path) {
-			paths = append(paths, path)
-		}
-	}
 	work := map[string]string{}
-	for _, path := range paths {
-		if work[path], err = treeState(ctx, r, tree, path); err != nil {
-			return "", err
-		}
+	if err := approvalStates(ctx, r, tree, out.Files, "", work); err != nil {
+		return "", err
 	}
 	if err := approved(r, out, "the work", work); err != nil {
 		return "", err
 	}
-	// The cards were made when the review opened; the work may have changed
-	// since. A card the approved work needs and the review did not carry
-	// opens the review again, with it.
-	if changed, err := d.briefChanged(ctx, r, tree); err != nil {
-		return "", err
-	} else if changed {
-		r.BriefNote = "The work changed during the review, and it has new lines for you to judge."
-		fmt.Fprintf(d.Out, "BRIEF  %s\n", r.BriefNote)
-		return StageCodeReview, nil
+	if next, err := d.briefVerdict(ctx, r, tree); err != nil || next != "" {
+		return next, err
 	}
-	if back, hold := d.briefAfterApproval(r); back != nil {
-		r.Notes, r.BriefNote = append([]string{"The reviewer asked for changes on the decisions brief:"}, back...), ""
-		fmt.Fprintf(d.Out, "BRIEF  %d change(s) asked; back to the build\n", len(back))
-		return StageBuild, nil
-	} else if hold != "" {
-		r.BriefNote = hold
-		fmt.Fprintf(d.Out, "BRIEF  %s\n", hold)
-		return StageCodeReview, nil
-	}
-	r.BriefNote = ""
 	if unasked, err := unaskedCommit(ctx, r); err != nil {
 		return "", err
 	} else if unasked != "" {
@@ -128,6 +72,65 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 	return StageCheck, nil
 }
 
+// openWorkReview opens the code review of r's work, or reads how the open one
+// ended. names, for a review of several repositories, asks the commit question
+// once for each; dir is where the agent makes the changes comments ask for.
+func (d Deps) openWorkReview(ctx context.Context, r *Run, names []string, dir string) (ReviewOutcome, error) {
+	var ask *review.QuestionSet
+	o := d.workReview(r)
+	if !(r.Handed && d.Next) {
+		anchor, err := anchorFile(ctx, r)
+		if err != nil {
+			return ReviewOutcome{}, err
+		}
+		// A new id for each review: an answer given for earlier work must not
+		// send this work.
+		id, err := randomID()
+		if err != nil {
+			return ReviewOutcome{}, err
+		}
+		q := shipQuestionFor(shipQuestion+id, anchor, names...)
+		ask = &q
+		if o.Also, err = d.briefQuestions(ctx, r); err != nil {
+			return ReviewOutcome{}, err
+		}
+	}
+	copied := ""
+	if dir != r.Worktree {
+		copied = r.Worktree
+	}
+	return d.review(ctx, r, o, ask, "code-review",
+		map[string]string{"Dir": dir, "Copy": copied, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID,
+			"HouseChecks": d.houseChecks(r)},
+		map[string]string{"Where": dir, "Copy": copied, "Code": d.path(r, goalFile)}, false, "")
+}
+
+// briefVerdict is where the run goes when the brief holds the approval back,
+// or "" when it does not.
+func (d Deps) briefVerdict(ctx context.Context, r *Run, tree string) (Stage, error) {
+	// The cards were made when the review opened; the work may have changed
+	// since. A card the approved work needs and the review did not carry
+	// opens the review again, with it.
+	if changed, err := d.briefChanged(ctx, r, tree); err != nil {
+		return "", err
+	} else if changed {
+		r.BriefNote = "The work changed during the review, and it has new lines for you to judge."
+		fmt.Fprintf(d.Out, "BRIEF  %s\n", r.BriefNote)
+		return StageCodeReview, nil
+	}
+	if back, hold := d.briefAfterApproval(r); back != nil {
+		r.Notes, r.BriefNote = append([]string{"The reviewer asked for changes on the decisions brief:"}, back...), ""
+		fmt.Fprintf(d.Out, "BRIEF  %d change(s) asked; back to the build\n", len(back))
+		return StageBuild, nil
+	} else if hold != "" {
+		r.BriefNote = hold
+		fmt.Fprintf(d.Out, "BRIEF  %s\n", hold)
+		return StageCodeReview, nil
+	}
+	r.BriefNote = ""
+	return "", nil
+}
+
 // What the reviewer may allow at the code review. The push is not among
 // them: it is decided at the last review, on the commits themselves.
 const (
@@ -140,18 +143,22 @@ const (
 // shipQuestionFor asks the reviewer, on the work itself, whether it may be
 // committed once they approve. No option is recommended and none is the
 // default: a commit needs the reviewer to choose it.
-func shipQuestionFor(id, file string) review.QuestionSet {
-	return review.QuestionSet{
-		ID: id, File: file, Kind: review.QuestionKindFile, Side: "new", NoWork: true,
-		Steps: []review.QuestionStep{{
-			ID: "ship", Header: "Commit",
-			Prompt: "When you approve this work, may the agent commit it? Nothing is committed unless you choose it here. Nothing is pushed before you have seen the commits and the pull request text in a last review. Your pick takes effect when you choose Approve and end.",
-			Options: []review.QuestionOption{
-				{Label: shipCommit, Detail: "The agent commits the work as you approved it, in the run's worktree, and writes the pull request text. You review both before anything is pushed."},
-				{Label: shipNothing, Detail: "The work stays as it is, uncommitted, and the run stops."},
-			},
-		}},
+func shipQuestionFor(id, file string, names ...string) review.QuestionSet {
+	options := []review.QuestionOption{
+		{Label: shipCommit, Detail: "The agent commits the work as you approved it, in the run's worktree, and writes the pull request text. You review both before anything is pushed."},
+		{Label: shipNothing, Detail: "The work stays as it is, uncommitted, and the run stops."},
 	}
+	prompt := "When you approve this work, may the agent commit it? Nothing is committed unless you choose it here. Nothing is pushed before you have seen the commits and the pull request text in a last review. Your pick takes effect when you choose Approve and end."
+	steps := []review.QuestionStep{{ID: "ship", Header: "Commit", Prompt: prompt, Options: options}}
+	if len(names) > 0 {
+		steps = nil
+		for _, n := range names {
+			steps = append(steps, review.QuestionStep{ID: "ship-" + n, Header: "Commit · " + n,
+				Prompt:  "When you approve this work, may the agent commit the changes to " + n + "? Nothing is committed unless you choose it here. Nothing is pushed before you have seen the commits and the pull request text in a last review. Your pick takes effect when you choose Approve and end.",
+				Options: options})
+		}
+	}
+	return review.QuestionSet{ID: id, File: file, Kind: review.QuestionKindFile, Side: "new", NoWork: true, Steps: steps}
 }
 
 // unaskedCommit is what to tell the agent when the branch holds a commit the
@@ -173,11 +180,11 @@ func unaskedCommit(ctx context.Context, r *Run) (string, error) {
 // from is the commit the work now under review starts at: the last one pushed,
 // or the one the run was cut from. A round on the pull request shows only what
 // is new.
-func (r *Run) from() string {
-	if r.Pushed != "" {
-		return r.Pushed
+func (st *RepoState) from() string {
+	if st.Pushed != "" {
+		return st.Pushed
 	}
-	return r.Base
+	return st.Base
 }
 
 // workReview is a review of the run's work: its worktree against the commit it
@@ -223,21 +230,29 @@ func changedFiles(ctx context.Context, r *Run) ([]string, error) {
 func workTree(ctx context.Context, index string, r *Run) (string, error) {
 	_ = os.Remove(index)
 	defer os.Remove(index)
+	return treeIn(ctx, r.Worktree, index)
+}
+
+// treeIn is workTree for the folder dir, in index. An index that already
+// exists is brought up to date, which reads only the files that changed.
+func treeIn(ctx context.Context, dir, index string) (string, error) {
 	env := []string{"GIT_INDEX_FILE=" + index}
 	// The index starts as the commit the worktree is on. From empty, `git add`
 	// would leave out a file the repository tracks while its .gitignore also
 	// matches the name, and the file would look deleted.
-	if _, err := gitEnv(ctx, r.Worktree, env, "read-tree", "HEAD"); err != nil {
-		return "", err
+	if _, err := os.Stat(index); err != nil {
+		if _, err := gitEnv(ctx, dir, env, "read-tree", "HEAD"); err != nil {
+			return "", err
+		}
 	}
 	// A review's store is never the work, committed or not.
-	if _, err := gitEnv(ctx, r.Worktree, env, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", library.StoreDir); err != nil {
+	if _, err := gitEnv(ctx, dir, env, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", library.StoreDir); err != nil {
 		return "", err
 	}
-	if _, err := gitEnv(ctx, r.Worktree, env, "add", "-A", "--", ".", ":(exclude)"+library.StoreDir); err != nil {
+	if _, err := gitEnv(ctx, dir, env, "add", "-A", "--", ".", ":(exclude)"+library.StoreDir); err != nil {
 		return "", err
 	}
-	return gitEnv(ctx, r.Worktree, env, "write-tree")
+	return gitEnv(ctx, dir, env, "write-tree")
 }
 
 // treeChanges lists the paths that differ between the commit the run started

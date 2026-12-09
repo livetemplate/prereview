@@ -582,7 +582,7 @@ func (d Deps) reviewWith(ctx context.Context, r *Run, file, what string, ask *re
 		quizPage = filepath.Base(file)
 	}
 	out, err := d.review(ctx, r, OpenRequest{Target: file, Also: also}, ask, "review", map[string]string{"What": what, "Output": file, "Extra": extra},
-		map[string]string{"Where": file, "Code": ""}, false, quizPage)
+		map[string]string{"Where": file, "Copy": "", "Code": ""}, false, quizPage)
 	if err != nil {
 		return "", ReviewOpen, err
 	}

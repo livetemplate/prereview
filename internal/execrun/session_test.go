@@ -29,6 +29,7 @@ type fakeReviews struct {
 	steps   map[string][]string
 	bases   []string // the git base each review was opened with
 	outs    []string // where each review was told to keep its store
+	targets []string // what each review showed
 	events  []ReviewEvents
 	watches int
 	acks    []string // what exec told the reviewer on a question's card
@@ -38,6 +39,7 @@ func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {
 	f.opens++
 	f.bases = append(f.bases, o.Base)
 	f.outs = append(f.outs, o.Out)
+	f.targets = append(f.targets, o.Target)
 	f.state, f.picked, f.typed = ReviewOpen, nil, "" // a review that is opened again is open and unanswered
 	return Review{Ready: "http://127.0.0.1:1/?token=t", Store: filepath.Join(filepath.Dir(o.Target), ".prereview")}, nil
 }
@@ -210,15 +212,26 @@ func (s *session) approve() {
 		s.t.Fatal(err)
 	}
 	if r.Stage == StageCodeReview {
-		var work map[string]string
-		err := r.on(r.At, func() (werr error) {
-			work, werr = workState(context.Background(), r)
-			return werr
-		})
-		if err != nil {
-			s.t.Fatal(err)
+		// One review of several repositories shows each under its name.
+		at, prefix := []int{r.At}, func(*Run) string { return "" }
+		if r.oneReview() {
+			at, prefix = nil, func(r *Run) string { return r.Name + "/" }
+			for i := range r.Repos() {
+				at = append(at, i)
+			}
 		}
-		s.reviews.approved = work
+		for _, i := range at {
+			err := r.on(i, func() error {
+				work, werr := workState(context.Background(), r)
+				for path, hash := range work {
+					s.reviews.approved[prefix(r)+path] = hash
+				}
+				return werr
+			})
+			if err != nil {
+				s.t.Fatal(err)
+			}
+		}
 		// They also allow the commit and the push, unless the test says otherwise.
 		if s.reviews.picked == nil {
 			s.reviews.picked = []string{shipCommit}
@@ -550,7 +563,7 @@ func TestBinReviews_StateAndAsk(t *testing.T) {
 // Every prompt renders: they are parsed on first use, so a bad one would
 // otherwise surface only when its stage runs.
 func TestPromptsRender(t *testing.T) {
-	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s", "Extra": "", "PlanPath": "", "Repos": "", "Skills": "learned-writing, learned-plans", "SendResearch": "yes", "HouseRules": "yes", "KnownRules": "| CLAUDE.md | repo | build |", "SendRules": ""}
+	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s", "Extra": "", "PlanPath": "", "Repos": "", "Skills": "learned-writing, learned-plans", "SendResearch": "yes", "HouseRules": "yes", "KnownRules": "| CLAUDE.md | repo | build |", "SendRules": "", "Copy": "c", "Where": "w"}
 	for _, name := range []string{"goal-draft", "plan-draft", "review"} {
 		if prompt(name, data) == "" {
 			t.Errorf("%s rendered empty", name)

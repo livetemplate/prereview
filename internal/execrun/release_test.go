@@ -40,8 +40,6 @@ func toMergeWithReleaseRemotes(t *testing.T) (*session, *Run, string, []string) 
 		t.Fatal(err)
 	}
 	s.approve()
-	s.call(true)
-	s.approve()
 	_, r, _ = s.call(true)
 	for _, st := range r.Repos() {
 		commit(t, &Run{RepoState: *st}, "x")

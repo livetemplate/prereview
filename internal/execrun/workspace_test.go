@@ -197,22 +197,17 @@ func (s *session) nothingPushed(r *Run, remotes []string, when string) {
 	}
 }
 
-// Each repository has its own code review and commit answer; nothing is pushed
-// until the one last review is approved, which then pushes both, opens both
-// pull requests and links them.
+// One code review shows both repositories, with a commit answer for each;
+// nothing is pushed until the one last review is approved, which then pushes
+// both, opens both pull requests and links them.
 func TestMultiRepo_NothingPushedUntilAllApproved(t *testing.T) {
 	s, r, remotes := toTwoCodeReviews(t)
-	if got := s.reviews.outs[len(s.reviews.outs)-1]; !strings.HasSuffix(got, "work-client") {
-		t.Fatalf("first review: %s", got)
+	if got := s.reviews.targets[len(s.reviews.targets)-1]; got != filepath.Join(s.store.Dir(s.id), reviewDir) {
+		t.Fatalf("the review shows %s", got)
 	}
+	s.nothingPushed(r, remotes, "at the code review")
 	s.approve()
-	out, r, err := s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || r.At != 1 || !strings.HasSuffix(s.reviews.outs[len(s.reviews.outs)-1], "work-app") {
-		t.Fatalf("second review: stage %q at %d err %v\n%s", r.Stage, r.At, err, out)
-	}
-	s.nothingPushed(r, remotes, "after one approval")
-	s.approve()
-	out, r, _ = s.call(true)
+	out, r, _ := s.call(true)
 	if r.Stage != StageCommit || !strings.Contains(out, "client") || !strings.Contains(out, "pr-app.md") {
 		t.Fatalf("commit: stage %q\n%s", r.Stage, out)
 	}
@@ -232,7 +227,7 @@ func TestMultiRepo_NothingPushedUntilAllApproved(t *testing.T) {
 	}
 	s.nothingPushed(r, remotes, "while the last review is open")
 	s.approve()
-	out, r, err = s.call(true)
+	out, r, err := s.call(true)
 	if err != nil || r.Stage != StageDone || len(s.forge.prs) != 2 || len(s.forge.edits) != 2 {
 		t.Fatalf("stage %q err %v prs %d\n%s", r.Stage, err, len(s.forge.prs), out)
 	}
@@ -250,8 +245,6 @@ func TestMultiRepo_NothingPushedUntilAllApproved(t *testing.T) {
 // is missing and does not ask again.
 func TestMultiRepo_PartialPushResumes(t *testing.T) {
 	s, r, remotes := toTwoCodeReviews(t)
-	s.approve()
-	s.call(true)
 	s.approve()
 	_, r, _ = s.call(true)
 	for _, st := range r.Repos() {
@@ -342,8 +335,6 @@ func TestMultiRepo_MergeOrderAndBotFix(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.approve()
-	s.call(true)
-	s.approve()
 	_, r, _ = s.call(true)
 	for _, st := range r.Repos() {
 		commit(t, &Run{RepoState: *st}, "x")
@@ -408,8 +399,6 @@ func TestMultiRepo_ReplyIsOnThePage(t *testing.T) {
 	if err := s.store.Save(r); err != nil {
 		t.Fatal(err)
 	}
-	s.approve()
-	s.call(true)
 	s.approve()
 	_, r, _ = s.call(true)
 	for _, st := range r.Repos() {

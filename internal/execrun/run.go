@@ -261,6 +261,9 @@ type Run struct {
 	Redos int `json:"redos,omitempty"`
 	// swapped is the repositories exchanged into the embedded one just now.
 	swapped []int
+	// held is the run's own repository while a view of the review repository
+	// stands in its place (viewing).
+	held *RepoState
 	// resume is the command that continues the run the way this call runs it.
 	resume string
 	// NoWatch ends the run at the open pull request.

@@ -39,7 +39,7 @@ func (r *Run) exchange(i int) {
 // swapped: what is written to disk must never depend on where in the code the
 // write happens.
 func (r *Run) inOrder() *Run {
-	if len(r.swapped) == 0 {
+	if len(r.swapped) == 0 && r.held == nil {
 		return r
 	}
 	c := *r
@@ -52,6 +52,9 @@ func (r *Run) inOrder() *Run {
 		c.exchange(r.swapped[i])
 	}
 	c.swapped = nil
+	if r.held != nil {
+		c.RepoState, c.held = *r.held, nil
+	}
 	return &c
 }
 
@@ -81,6 +84,9 @@ func (d Deps) changed(ctx context.Context, r *Run) (bool, error) {
 func (d Deps) codeReviews(ctx context.Context, r *Run) (Stage, error) {
 	if !r.multi() {
 		return d.codeReview(ctx, r)
+	}
+	if r.oneReview() {
+		return d.codeReviewAll(ctx, r)
 	}
 	if d.pendingChange(r) {
 		r.At = 0

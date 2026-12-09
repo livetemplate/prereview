@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -63,6 +64,17 @@ func execServe(store execrun.Store, id string) error {
 	mux.Handle("/", runpage.Server{Store: store, ID: r.ID, Token: state.Token, Files: files,
 		Theme: func() (string, string) { return review.Theme(prefs) }})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	// The one code review of several repositories shows a copy of their
+	// worktrees, where the agent edits: it is brought in step every second.
+	go func() {
+		for range time.Tick(time.Second) {
+			if now, err := store.Load(r.ID); err == nil && now.Stage == execrun.StageCodeReview {
+				if err := execrun.SyncReview(context.Background(), store, now); err != nil {
+					fmt.Fprintln(os.Stderr, "prereview: the review's copy:", err)
+				}
+			}
+		}
+	}()
 	go func() {
 		for range time.Tick(time.Minute) {
 			now, err := store.Load(r.ID)

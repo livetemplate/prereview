@@ -30,10 +30,14 @@ until its end event. Make the changes their comments ask for in {{.Dir}},
 mark each comment done, and keep the goal in {{.GoalPath}} true: do not break
 a "Must stay true" line to satisfy a comment. Say so in a reply instead.
 Do not commit or push.
-
-The review asks them one question: may you commit the work once they approve.
-Nothing is committed unless they choose it there, so point them to it before
-they approve. Nothing is pushed there: a last review comes after your commit.
+{{with .Copy}}
+The review shows a read-only copy of every repository, in {{.}}. A comment's
+path, such as client/x.go, names the file under {{$.Dir}}: edit that file,
+never the copy. prereview brings the copy in step within a second.
+{{end}}
+The review asks them{{if .Copy}}, for each repository,{{end}} one question: may you commit the work once
+they approve. Nothing is committed unless they choose it there, so point them
+to it before they approve. Nothing is pushed there: a last review comes after your commit.
 
 Their approval counts only for what their page shows. After your last edit,
 tell them to refresh before they approve.
