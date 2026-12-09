@@ -8,7 +8,7 @@ What is left after milestone 3, from the plans' known gaps and the real run on c
 2. **The decisions brief** (open since milestone 1, Q8). `exec` does not report what it can find by itself, such as a skipped test or a new lint suppression. Headless, nobody asks you about the agent's own decisions.
 3. **One review of several repositories.** A multi-repository run now shows one code review per repository.
 4. **Three small fixes:** the stack gate that can loop, the cleanup message, and Q5.
-5. **Any folder, any way to send** (found 2026-12-09, at the reviewer's office): `exec` stops in a folder that is not a git repository, and its skill tells the agent a run ends at a GitHub pull request, so the agent refused there. Companies send changes in other ways.
+5. **Any folder, any way to send** (found 2026-12-09, at the reviewer's office). `exec` stops in a folder that is not a git repository. Its skill tells the agent a run ends at a GitHub pull request, so the agent refused there. Companies send changes in other ways.
 
 Two gaps are decided against below: sealing `exec`'s records, and a check for promises outside a plan's Guards table.
 
