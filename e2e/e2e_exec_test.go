@@ -77,7 +77,13 @@ func (e *execRun) exec(args ...string) string {
 	cmd.Env = e.env
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		e.t.Fatalf("prereview exec %v: %v\n%s", args, err, out)
+		// A review that failed to start names its log: show it.
+		var logs string
+		if m := regexp.MustCompile(`see (\S+\.log)`).FindStringSubmatch(string(out)); m != nil {
+			b, _ := os.ReadFile(m[1])
+			logs = "\n--- " + m[1] + " ---\n" + string(b)
+		}
+		e.t.Fatalf("prereview exec %v: %v\n%s%s", args, err, out, logs)
 	}
 	// After an approval exec hands out learning from that review. The test is
 	// the agent: it finishes the job, as `prereview learn finish` would after

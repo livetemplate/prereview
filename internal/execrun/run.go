@@ -156,6 +156,13 @@ type Run struct {
 	// learns at each approval, and is asked about a dev or test stack. A run
 	// saved before has none, and is asked nothing new.
 	M3 bool `json:"m3,omitempty"`
+	// M4 is set when a run is created on a version with milestone 4: its code
+	// review carries the decisions brief.
+	M4 bool `json:"m4,omitempty"`
+	// Brief is the cards the open code review carries; BriefNote why its
+	// approval did not count yet, for the review's header.
+	Brief     []BriefCard `json:"brief,omitempty"`
+	BriefNote string      `json:"brief_note,omitempty"`
 	// StackFound is the dev or test stack exec found to offer; Stack the one
 	// the reviewer chose, "" for none.
 	StackFound string `json:"stack_found,omitempty"`
@@ -311,7 +318,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, M4: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")

@@ -48,7 +48,15 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 		q := shipQuestionFor(shipQuestion+id, anchor)
 		ask = &q
 	}
-	out, err := d.review(ctx, r, d.workReview(r), ask, "code-review",
+	o := d.workReview(r)
+	if !(r.Handed && d.Next) {
+		cards, err := d.briefQuestions(ctx, r)
+		if err != nil {
+			return "", err
+		}
+		o.Also = cards
+	}
+	out, err := d.review(ctx, r, o, ask, "code-review",
 		map[string]string{"Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID},
 		map[string]string{"Where": r.Worktree, "Code": d.path(r, goalFile)}, false, "")
 	if err != nil {
@@ -78,6 +86,16 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 	if err := approved(r, out, "the work", work); err != nil {
 		return "", err
 	}
+	if back, hold := d.briefAfterApproval(r); back != nil {
+		r.Notes, r.BriefNote = append([]string{"The reviewer asked for changes on the decisions brief:"}, back...), ""
+		fmt.Fprintf(d.Out, "BRIEF  %d change(s) asked; back to the build\n", len(back))
+		return StageBuild, nil
+	} else if hold != "" {
+		r.BriefNote = hold
+		fmt.Fprintf(d.Out, "BRIEF  %s\n", hold)
+		return StageCodeReview, nil
+	}
+	r.BriefNote = ""
 	if unasked, err := unaskedCommit(ctx, r); err != nil {
 		return "", err
 	} else if unasked != "" {

@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08), Phase 1. Next: Phase 2; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08), Phases 1 and 2 (its /simplify left). Next: Phase 3; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -189,10 +189,13 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Implementation:** the rules, the cards, the hold on approval, Change it.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestBrief_Rules`: one case for each rule in the table
-  - [ ] `TestBrief_UnansweredHoldsApproval`: an unanswered high card holds; low ones do not, and Skip the low ones answers them all; `TestBrief_ChangeItGoesBack`; `TestBrief_Limit`
-  - [ ] A browser test at 390 px: a card on its line, answered
+  - [x] `TestBrief_Rules`: one case for each rule in the table
+  - [x] `TestBrief_UnansweredHoldsApproval`: an unanswered high card holds; low ones do not, and Skip the low ones answers them all; `TestBrief_ChangeItGoesBack`; `TestBrief_Limit`
+  - [x] A browser test at 390 px: a card on its line, answered (`TestE2E_ExecBrief`, 15 runs in a row)
 - **Learn:**
+  - D1 holds: a line question sits on its diff line in a review of a worktree, on either side.
+  - No **Skip the low ones** button: low cards never hold the approval, so leaving them is skipping them. A button would need exec to act while the review is open, which it does not.
+  - Reopening a review just after it ended failed about one time in nine: the old server, shutting down, no longer answered `--replace`'s check, so `--replace` refused. It now waits for such a server to exit by itself, and signals nothing it cannot confirm (`TestClaimServerLock_ReplaceWaitsForAnExitingServer`). The browser test's `exec` helper now shows a failed review's log.
 
 ### Phase 3 — the release step
 

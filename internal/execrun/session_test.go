@@ -55,6 +55,9 @@ func (f *fakeReviews) StepAnswer(_, _, step string) ([]string, string, error) {
 	if picked, ok := f.steps[step]; ok {
 		return picked, "", nil
 	}
+	if step == "judge" {
+		return nil, "", nil // a brief card is answered only when the test says so
+	}
 	if step == stackStep {
 		return f.picked, f.stackTyped, nil
 	}
