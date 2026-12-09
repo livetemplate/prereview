@@ -56,7 +56,7 @@ var (
 // briefFindings is what exec's rules find in the diff between the run's base
 // and the work's tree in the repository r is on.
 func briefFindings(ctx context.Context, r *Run, tree string) ([]BriefCard, error) {
-	out, err := git(ctx, r.Worktree, "diff", "-U0", "--no-color", "--no-renames", r.from(), tree)
+	out, err := git(ctx, r.Worktree, "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-renames", r.from(), tree)
 	if err != nil {
 		return nil, err
 	}
@@ -80,11 +80,14 @@ func briefFindings(ctx context.Context, r *Run, tree string) ([]BriefCard, error
 			file, deleted = "", false
 		case strings.HasPrefix(l, "deleted file mode"):
 			deleted = true // the path follows on the "--- a/" line
-		case strings.HasPrefix(l, "--- a/") && deleted:
-			file = strings.TrimPrefix(l, "--- a/")
+		case deleted && (strings.HasPrefix(l, "--- a/") || strings.HasPrefix(l, `--- "a/`)):
+			file = diffPath(strings.TrimPrefix(l, "--- "), "a/")
 			add("deleted file", false, file, 0, "", "The work deletes this file.")
-		case strings.HasPrefix(l, "+++ b/"):
-			file = strings.TrimPrefix(l, "+++ b/")
+			if ciFileRE.MatchString(file) {
+				add("CI or hook change", true, file, 0, "", "The work deletes a CI or hook file.")
+			}
+		case strings.HasPrefix(l, "+++ b/") || strings.HasPrefix(l, `+++ "b/`):
+			file = diffPath(strings.TrimPrefix(l, "+++ "), "b/")
 			if ciFileRE.MatchString(file) && !seen[file] {
 				seen[file] = true
 				add("CI or hook change", true, file, 0, "", "The work changes a CI or hook file.")
@@ -270,4 +273,39 @@ func (d Deps) briefAfterApproval(r *Run) (back []string, hold string) {
 		return back, ""
 	}
 	return nil, fmt.Sprintf("%d marked card%s still to answer before the code can be approved.", open, library.Plural(open))
+}
+
+// diffPath is a path from a diff header (a/x or b/x), unquoted: git quotes a
+// path that holds a quote, a backslash or a control character, and a rule
+// matched against the quoted form would miss it.
+func diffPath(s, prefix string) string {
+	if strings.HasPrefix(s, `"`) {
+		if u, err := strconv.Unquote(s); err == nil {
+			s = u
+		}
+	}
+	return strings.TrimPrefix(s, prefix)
+}
+
+// briefChanged reports whether the work, as approved, needs a card the review
+// did not carry: the agent can change the work while the review is open.
+func (d Deps) briefChanged(ctx context.Context, r *Run, tree string) (bool, error) {
+	if !r.M4 {
+		return false, nil
+	}
+	found, err := briefFindings(ctx, r, tree)
+	if err != nil {
+		return false, err
+	}
+	decisions, _ := os.ReadFile(d.path(r, decisionsFile))
+	carried := map[string]bool{}
+	for _, c := range r.Brief {
+		carried[c.ID] = true
+	}
+	for _, c := range briefCards(found, briefDecisions(r, string(decisions))) {
+		if c.File != "" && !carried[c.ID] {
+			return true, nil
+		}
+	}
+	return false, nil
 }

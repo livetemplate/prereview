@@ -86,6 +86,16 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 	if err := approved(r, out, "the work", work); err != nil {
 		return "", err
 	}
+	// The cards were made when the review opened; the work may have changed
+	// since. A card the approved work needs and the review did not carry
+	// opens the review again, with it.
+	if changed, err := d.briefChanged(ctx, r, tree); err != nil {
+		return "", err
+	} else if changed {
+		r.BriefNote = "The work changed during the review, and it has new lines for you to judge."
+		fmt.Fprintf(d.Out, "BRIEF  %s\n", r.BriefNote)
+		return StageCodeReview, nil
+	}
 	if back, hold := d.briefAfterApproval(r); back != nil {
 		r.Notes, r.BriefNote = append([]string{"The reviewer asked for changes on the decisions brief:"}, back...), ""
 		fmt.Fprintf(d.Out, "BRIEF  %d change(s) asked; back to the build\n", len(back))

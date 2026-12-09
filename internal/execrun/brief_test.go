@@ -135,3 +135,30 @@ func TestBrief_ChangeItGoesBack(t *testing.T) {
 		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
 	}
 }
+
+// A line that needs a card, added while the review was open, opens the review
+// again with the new card; the approval does not count.
+func TestBrief_ChangedDuringReview(t *testing.T) {
+	s, r := toBuild(t, buildGoal)
+	work(t, r, "done.txt", "ok\n")
+	work(t, r, "login.go", "package login\n")
+	if _, r, _ = s.call(true); r.Stage != StageCodeReview || len(r.Brief) != 0 {
+		t.Fatalf("stage %q brief %+v", r.Stage, r.Brief)
+	}
+	work(t, r, "login.go", "package login\n\nfunc f() { //nolint\n}\n")
+	s.approve()
+	out, r, _ := s.call(true)
+	if r.Stage != StageCodeReview || !strings.Contains(out, "BRIEF  The work changed during the review") || len(r.Brief) != 1 {
+		t.Fatalf("stage %q brief %+v\n%s", r.Stage, r.Brief, out)
+	}
+}
+
+// A path git quotes is matched as the path it is.
+func TestBrief_QuotedPath(t *testing.T) {
+	if got := diffPath(`"b/.github/wf \"x\".yml"`, "b/"); got != `.github/wf "x".yml` {
+		t.Errorf("diffPath = %q", got)
+	}
+	if !ciFileRE.MatchString(diffPath(`"b/.github/wf \"x\".yml"`, "b/")) {
+		t.Error("a quoted CI path was not matched")
+	}
+}
