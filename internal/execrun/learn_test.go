@@ -204,7 +204,7 @@ func TestLearn_ProgressNamesIt(t *testing.T) {
 	if err := c.Do(context.Background(), Task{Kind: TaskLearn, Stage: StageBuild, Text: "x", Store: store, Dir: store, RunDir: t.TempDir()}); err != nil {
 		t.Fatal(err)
 	}
-	if s := out.String(); !strings.Contains(s, "AGENT  learn   started (the review's comments,") || !strings.Contains(s, "AGENT  learn   finished") || strings.Contains(s, "build") {
+	if s := out.String(); !strings.Contains(s, "AGENT  learn   started (the review's comments)") || !strings.Contains(s, "AGENT  learn   finished") || strings.Contains(s, "build") {
 		t.Errorf("progress:\n%s", s)
 	}
 }

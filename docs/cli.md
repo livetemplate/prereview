@@ -707,8 +707,8 @@ and stops only where you are needed, so start it somewhere it can keep running:
 ```console
 $ prereview exec --notify https://ntfy.sh/my-topic "sign the user out when a token refresh fails"
 RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a
-AGENT  goal-draft   started (read-only, at most 45m0s and $5.00)
-AGENT  goal-draft   finished in 41s: 6 turn(s), $0.52
+AGENT  goal-draft   started (read-only)
+AGENT  goal-draft   finished in 41s: 6 turn(s), $0.52 at API prices
 READY  http://100.64.0.7:41873/?token=…
 ```
 
@@ -724,9 +724,11 @@ The stages and the reviews are the same as in a session. What differs:
 - **The build is a Claude Code goal run**: `/goal` with your approved goal as
   its condition. `exec` still decides whether the work is done by running the
   goal's commands itself.
-- **Each run of the agent has two limits**: 45 minutes and 5 USD
-  (`--max-budget-usd`). The goal carries the third, a turn limit. A build that
-  fails or reaches a limit pauses the run, and you rule on the work so far.
+- **The agent has no time or spend limit.** It uses the account Claude Code is
+  signed in with, so on a subscription a build costs no money. The dollar
+  figure is Claude Code's estimate at API prices. The goal carries a turn
+  limit. A build that fails or reaches that limit pauses the run, and you rule
+  on the work so far.
 - **`exec` waits at each review** and shows as connected on the review page.
   When you hand over comments, it starts an agent for that batch. While a run
   is paused your comments are kept as instructions for the next build.

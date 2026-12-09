@@ -16,6 +16,9 @@ Two gaps are decided against below: sealing `exec`'s records, and a check for pr
 
 ### Small fixes
 
+- A headless agent has no time or spend limit: no `--max-budget-usd` and no wall clock. The goal's turn limit stays. Decided by the reviewer on 2026-12-09.  
+  alternative: 45 minutes and 5 USD per run of the agent, as since milestone 1.  
+  because: `claude -p` uses the subscription Claude Code is signed in with, and a large build ran 17 minutes for $4.49 of a $5 cap.
 - The stack gate compares the work's tree, not file times. `exec stack` records the hash of the work's tree (`workTree`) when the stack starts. The gate passes when that hash is the tree the checks just passed.  
   alternative: the newest file time, as now.  
   because: a check that rewrites a file made the stack's run look old every round.

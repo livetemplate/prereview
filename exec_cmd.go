@@ -41,9 +41,9 @@ one task (a DO line) and the agent runs "prereview exec next <run-id>" when it
 is done.
 
 Without it, exec starts Claude Code itself for each task ("claude -p") and
-keeps running until the change is sent or the run needs you. Each run of
-the agent is limited to 45 minutes and 5 USD. PREREVIEW_EXEC_CLAUDE names
-another claude binary.
+keeps running until the change is sent or the run needs you. It uses the
+account Claude Code is signed in with, and has no time or spend limit.
+PREREVIEW_EXEC_CLAUDE names another claude binary.
 
 One of the goal's check commands may run for an hour; --check-timeout changes
 that, also on next and resume.

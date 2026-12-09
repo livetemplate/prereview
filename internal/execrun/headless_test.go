@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/livetemplate/prereview/internal/execrun/execruntest"
 )
@@ -152,7 +151,7 @@ func TestHeadless_NothingAllowedStopsAndTells(t *testing.T) {
 // reviewer rules on the work so far. During a draft it stops the run.
 func TestBuild_ExitErrorPauses(t *testing.T) {
 	s := newSession(t, "fix the login", Options{NoPlan: true})
-	a := &scripted{t: t, s: s, buildErr: &AgentError{Reason: "claude ended with an error after 3 turn(s): error_max_budget_usd."}}
+	a := &scripted{t: t, s: s, buildErr: &AgentError{Reason: "claude ended with an error after 3 turn(s): error_max_turns."}}
 	a.review = func(task Task) {
 		if task.Stage == StagePaused {
 			if task.Batch != "" {
@@ -168,7 +167,7 @@ func TestBuild_ExitErrorPauses(t *testing.T) {
 		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
 	}
 	q := s.reviews.asked[len(s.reviews.asked)-1]
-	if !strings.HasPrefix(q.ID, pausedQuestion) || !strings.Contains(q.Steps[0].Prompt, "error_max_budget_usd") {
+	if !strings.HasPrefix(q.ID, pausedQuestion) || !strings.Contains(q.Steps[0].Prompt, "error_max_turns") {
 		t.Errorf("the pause question = %+v", q)
 	}
 }
@@ -256,7 +255,7 @@ func TestAgentClaude_Args(t *testing.T) {
 	bin, calls := fakeClaude(t, claudeOK)
 	run, dir := t.TempDir(), t.TempDir()
 	var out strings.Builder
-	c := Claude{Bin: bin, Out: &out, BudgetUSD: 3}
+	c := Claude{Bin: bin, Out: &out}
 	draft := Task{Kind: TaskDraft, Stage: StageGoalDraft, Text: "Draft the goal.", Notes: []string{"last time it had no parts"}, Dir: dir, RunDir: run, Output: filepath.Join(run, "goal.md")}
 	build := Task{Kind: TaskGoal, Stage: StageBuild, Text: "Do the work. Do not commit.", Goal: "## Done when\n- `true` exits 0.\n", Dir: dir, RunDir: run}
 	prTask := Task{Kind: TaskWork, Stage: StageCommit, Text: "Commit the work.", Dir: dir, RunDir: run}
@@ -271,8 +270,8 @@ func TestAgentClaude_Args(t *testing.T) {
 		t.Fatalf("claude was called %d times:\n%s", len(got), data)
 	}
 	want := [][]string{
-		{"--permission-mode\nplan\n", "Read this first:\n- last time it had no parts", "Draft the goal.", "Reply with the file's full text", "--max-budget-usd\n3.00\n", "--add-dir\n" + run + "\n"},
-		{"-p\n/goal ## Done when\n- `true` exits 0.\n", "--permission-mode\nauto\n", "--max-budget-usd\n3.00\n", "--append-system-prompt-file\n" + filepath.Join(run, "build-task.md") + "\n"},
+		{"--permission-mode\nplan\n", "Read this first:\n- last time it had no parts", "Draft the goal.", "Reply with the file's full text", "--add-dir\n" + run + "\n"},
+		{"-p\n/goal ## Done when\n- `true` exits 0.\n", "--permission-mode\nauto\n", "--append-system-prompt-file\n" + filepath.Join(run, "build-task.md") + "\n"},
 		{"-p\nCommit the work.\n", "--permission-mode\nauto\n"},
 	}
 	for i, call := range got {
@@ -303,33 +302,6 @@ func TestAgentClaude_Args(t *testing.T) {
 	}
 }
 
-// TestBuild_TimeLimitPauses: an agent still running at the time limit is
-// stopped, and the run pauses.
-func TestBuild_TimeLimitPauses(t *testing.T) {
-	bin, _ := fakeClaude(t, "case \"$*\" in *'/goal #'*) exec sleep 30;; esac\n"+strings.Replace(claudeOK, `## Done when\n- it works`, strings.ReplaceAll(strings.TrimSpace(buildGoal), "\n", `\n`), 1))
-	s := newSession(t, "fix the login", Options{NoPlan: true})
-	c := Claude{Bin: bin, Out: &s.out, Reviews: s.reviews, TimeLimit: 300 * time.Millisecond}
-	reviews := 0
-	agent := agentFunc(func(ctx context.Context, task Task) error {
-		if task.Kind == TaskReview {
-			if reviews++; task.Stage == StagePaused {
-				s.reviews.state, s.reviews.picked = ReviewEndedUnapproved, []string{abandonRun}
-			} else {
-				s.approve()
-			}
-			return nil
-		}
-		return c.Do(ctx, task)
-	})
-	out, r, err, _ := s.headless(agent)
-	if err != nil || r.Stage != StageAbandoned {
-		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
-	}
-	if q := s.reviews.asked[len(s.reviews.asked)-1]; !strings.Contains(q.Steps[0].Prompt, "time limit of 300ms") {
-		t.Errorf("the pause does not name the time limit: %q", q.Steps[0].Prompt)
-	}
-}
-
 // An agent that exits with an error, or is not installed, is a failure with a
 // reason a person can act on.
 func TestAgentClaude_Failures(t *testing.T) {
@@ -337,8 +309,8 @@ func TestAgentClaude_Failures(t *testing.T) {
 	task := Task{Kind: TaskWork, Stage: StageCommit, Text: "x", Dir: t.TempDir(), RunDir: t.TempDir()}
 	var failed *AgentError
 
-	bin, _ := fakeClaude(t, `printf '%s\n' '{"is_error":true,"subtype":"error_max_budget_usd","num_turns":7}'; exit 1`)
-	if err := (Claude{Bin: bin, Out: &out}).Do(context.Background(), task); !errors.As(err, &failed) || !strings.Contains(failed.Reason, "error_max_budget_usd") || !strings.Contains(failed.Reason, "7 turn(s)") {
+	bin, _ := fakeClaude(t, `printf '%s\n' '{"is_error":true,"subtype":"error_max_turns","num_turns":7}'; exit 1`)
+	if err := (Claude{Bin: bin, Out: &out}).Do(context.Background(), task); !errors.As(err, &failed) || !strings.Contains(failed.Reason, "error_max_turns") || !strings.Contains(failed.Reason, "7 turn(s)") {
 		t.Errorf("a failed run: %v", err)
 	}
 	bin, _ = fakeClaude(t, `echo "not logged in" >&2; exit 1`)
@@ -405,7 +377,7 @@ func TestHeadless_RealClaude(t *testing.T) {
 	s := newSession(t, "Add a file named hello.txt at the top of the repository whose only content is the line: hello", Options{NoPlan: true})
 	r0, _ := s.store.Load(s.id)
 	bare := origin(t, r0)
-	c := Claude{Out: os.Stderr, Reviews: s.reviews, BudgetUSD: 3, TimeLimit: 10 * time.Minute}
+	c := Claude{Out: os.Stderr, Reviews: s.reviews}
 	agent := agentFunc(func(ctx context.Context, task Task) error {
 		if task.Kind == TaskReview {
 			if goal, err := os.ReadFile(filepath.Join(task.RunDir, goalFile)); err == nil && task.Stage == StageGoalReview {

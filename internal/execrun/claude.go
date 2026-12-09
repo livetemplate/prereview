@@ -10,21 +10,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/livetemplate/prereview/internal/library"
 )
 
-// Defaults for one run of an agent prereview starts.
-const (
-	DefaultBudgetUSD = 5.0
-	DefaultTimeLimit = 45 * time.Minute
-	// maxBatches is how many batches of comments one review may hand an agent
-	// before the run stops for a person.
-	maxBatches = 20
-)
+// maxBatches is how many batches of comments one review may hand an agent
+// before the run stops for a person.
+const maxBatches = 20
 
 // Claude does each task by starting Claude Code (`claude -p`) and waiting for
 // it. It is the agent of a headless run: no session is open, so every task is
@@ -33,13 +27,14 @@ const (
 // A draft runs read-only (`--permission-mode plan`), because it is where the
 // agent reads a task someone else may have written. Work runs in `auto`.
 // `bypassPermissions` is never used.
+//
+// A run has no time or spend limit: `claude -p` uses the account Claude Code
+// is signed in with, and a build takes as long as its work. A goal run stops
+// at its goal's turn limit.
 type Claude struct {
 	Bin     string    // the claude binary; "claude" when empty
 	Out     io.Writer // progress lines
 	Reviews Reviews   // to wait on a review and learn of its comments
-	// BudgetUSD and TimeLimit bound each run of the agent; zero means the default.
-	BudgetUSD float64
-	TimeLimit time.Duration
 }
 
 // claudeResult is what `claude -p --output-format json` prints.
@@ -122,12 +117,10 @@ func (c Claude) Args(t Task, taskFile string) []string {
 	case TaskLearn:
 		// Reading, and the learn commands: enforced here, not asked for.
 		args := []string{"-p", text, "--permission-mode", "dontAsk", "--output-format", "json",
-			"--max-budget-usd", strconv.FormatFloat(c.budget(), 'f', 2, 64),
 			"--tools", "Bash,Read,Grep,Glob", "--add-dir", t.Library, "--add-dir", t.Store, "--allowedTools"}
 		return append(args, learnTools(t.Store, t.Library)...)
 	}
-	args := []string{"-p", text, "--permission-mode", mode, "--output-format", "json",
-		"--max-budget-usd", strconv.FormatFloat(c.budget(), 'f', 2, 64), "--add-dir", t.RunDir}
+	args := []string{"-p", text, "--permission-mode", mode, "--output-format", "json", "--add-dir", t.RunDir}
 	if t.Kind == TaskGoal {
 		args = append(args, "--append-system-prompt-file", taskFile)
 	}
@@ -155,19 +148,13 @@ func (c Claude) run(ctx context.Context, t Task) (claudeResult, error) {
 	if bin == "" {
 		bin = "claude"
 	}
-	limit := c.TimeLimit
-	if limit <= 0 {
-		limit = DefaultTimeLimit
-	}
 	taskFile := filepath.Join(t.RunDir, string(t.Stage)+"-task.md")
 	if t.Kind == TaskGoal {
 		if err := library.WriteFileAtomic(taskFile, []byte(taskText(t)+"\n"), 0o600); err != nil {
 			return claudeResult{}, err
 		}
 	}
-	runCtx, cancel := context.WithTimeout(ctx, limit)
-	defer cancel()
-	cmd := exec.CommandContext(runCtx, bin, c.Args(t, taskFile)...)
+	cmd := exec.CommandContext(ctx, bin, c.Args(t, taskFile)...)
 	cmd.Dir = t.Dir
 	if t.Kind == TaskLearn {
 		cmd.Dir = t.Store // not the code: the store is all it reads
@@ -188,7 +175,7 @@ func (c Claude) run(ctx context.Context, t Task) (claudeResult, error) {
 		// Run between stages: the stage it is named for is not its own.
 		what, kind = "learn", "the review's comments"
 	}
-	fmt.Fprintf(c.Out, "AGENT  %s   started (%s, at most %s and $%.2f)\n", what, kind, limit, c.budget())
+	fmt.Fprintf(c.Out, "AGENT  %s   started (%s)\n", what, kind)
 	start := time.Now()
 	err := cmd.Run()
 	_ = library.WriteFileAtomic(filepath.Join(t.RunDir, string(t.Stage)+"-agent.json"), stdout.Bytes(), 0o600)
@@ -196,8 +183,6 @@ func (c Claude) run(ctx context.Context, t Task) (claudeResult, error) {
 	switch {
 	case ctx.Err() != nil:
 		return claudeResult{}, ctx.Err() // interrupted, not a failure of the agent
-	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
-		return claudeResult{}, &AgentError{Reason: fmt.Sprintf("it reached the time limit of %s.", limit)}
 	case errors.Is(err, exec.ErrNotFound), errors.Is(err, os.ErrNotExist):
 		return claudeResult{}, &AgentError{Reason: fmt.Sprintf("Claude Code (%s) was not found. Install it, or run in an agent session with --agent.", bin)}
 	}
@@ -216,15 +201,8 @@ func (c Claude) run(ctx context.Context, t Task) (claudeResult, error) {
 		}
 		return res, &AgentError{Reason: fmt.Sprintf("%s ended with an error after %d turn(s): %s.", bin, res.Turns, why)}
 	}
-	fmt.Fprintf(c.Out, "AGENT  %s   finished in %s: %d turn(s), $%.2f\n", what, time.Since(start).Round(time.Second), res.Turns, res.Cost)
+	fmt.Fprintf(c.Out, "AGENT  %s   finished in %s: %d turn(s), $%.2f at API prices\n", what, time.Since(start).Round(time.Second), res.Turns, res.Cost)
 	return res, nil
-}
-
-func (c Claude) budget() float64 {
-	if c.BudgetUSD > 0 {
-		return c.BudgetUSD
-	}
-	return DefaultBudgetUSD
 }
 
 // unfence is s without a code fence around the whole of it, which an agent
