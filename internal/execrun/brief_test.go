@@ -30,6 +30,7 @@ func TestBrief_Rules(t *testing.T) {
 	write("old_test.go", "package x\n\nfunc TestOld(t *testing.T) { assert.True(t, ok) }\n")
 	write(".github/workflows/ci.yml", "on: push\n")
 	write("go.mod", "module x\n\ngo 1.22\n")
+	write(".githooks/pre-commit", "#!/bin/sh\n")
 	execruntest.Git(t, repo, "add", ".")
 	execruntest.Git(t, repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "base")
 	base := execruntest.Git(t, repo, "rev-parse", "HEAD")
@@ -39,6 +40,10 @@ func TestBrief_Rules(t *testing.T) {
 	write(".github/workflows/ci.yml", "on: [push, pull_request]\n")
 	write("go.mod", "module x\n\ngo 1.22\n\nrequire github.com/acme/retry v1.2.0\n")
 	if err := os.Remove(filepath.Join(repo, "old_test.go")); err != nil {
+		t.Fatal(err)
+	}
+	// A hook made executable: a mode change, with no line in the diff.
+	if err := os.Chmod(filepath.Join(repo, ".githooks", "pre-commit"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	r := &Run{RepoState: RepoState{Repo: repo, Worktree: repo, Base: base}}
@@ -51,8 +56,16 @@ func TestBrief_Rules(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := map[string]BriefCard{}
+	hook := false
 	for _, c := range cards {
+		if c.File == ".githooks/pre-commit" {
+			hook = c.Rule == "CI or hook change"
+			continue
+		}
 		got[c.Rule] = c
+	}
+	if !hook {
+		t.Error("a hook made executable got no card")
 	}
 	for rule, want := range map[string]BriefCard{
 		"skipped test":      {High: true, File: "auth/login_test.go", Line: 4, Side: "new"},
@@ -67,7 +80,7 @@ func TestBrief_Rules(t *testing.T) {
 			t.Errorf("%s: got %+v (found %v)", rule, c, ok)
 		}
 	}
-	if len(cards) != 6 {
+	if len(cards) != 7 {
 		t.Errorf("%d cards: %+v", len(cards), cards)
 	}
 }

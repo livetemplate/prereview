@@ -64,6 +64,22 @@ func briefFindings(ctx context.Context, r *Run, tree string) ([]BriefCard, error
 	add := func(rule string, high bool, file string, line int, side, text string) {
 		cards = append(cards, BriefCard{Rule: rule, High: high, File: file, Line: line, Side: side, Text: text})
 	}
+	// Every changed path, a mode or binary change included, from git's own
+	// list: the line diff below has no header for those.
+	names, err := gitRaw(ctx, r.Worktree, nil, "diff", "--name-status", "-z", "--no-renames", r.from(), tree)
+	if err != nil {
+		return nil, err
+	}
+	fields := strings.Split(string(names), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		status, path := fields[i], fields[i+1]
+		if status == "D" {
+			add("deleted file", false, path, 0, "", "The work deletes this file.")
+		}
+		if ciFileRE.MatchString(path) {
+			add("CI or hook change", true, path, 0, "", "The work changes a CI or hook file.")
+		}
+	}
 	var file string
 	var deleted bool // a deleted file is one card, not one per line
 	var oldLn, newLn int
@@ -72,7 +88,6 @@ func briefFindings(ctx context.Context, r *Run, tree string) ([]BriefCard, error
 		cards = append(cards, removedAsserts...)
 		removedAsserts = nil
 	}
-	seen := map[string]bool{}
 	for _, l := range strings.Split(out, "\n") {
 		switch {
 		case strings.HasPrefix(l, "diff --git "):
@@ -82,16 +97,8 @@ func briefFindings(ctx context.Context, r *Run, tree string) ([]BriefCard, error
 			deleted = true // the path follows on the "--- a/" line
 		case deleted && (strings.HasPrefix(l, "--- a/") || strings.HasPrefix(l, `--- "a/`)):
 			file = diffPath(strings.TrimPrefix(l, "--- "), "a/")
-			add("deleted file", false, file, 0, "", "The work deletes this file.")
-			if ciFileRE.MatchString(file) {
-				add("CI or hook change", true, file, 0, "", "The work deletes a CI or hook file.")
-			}
 		case strings.HasPrefix(l, "+++ b/") || strings.HasPrefix(l, `+++ "b/`):
 			file = diffPath(strings.TrimPrefix(l, "+++ "), "b/")
-			if ciFileRE.MatchString(file) && !seen[file] {
-				seen[file] = true
-				add("CI or hook change", true, file, 0, "", "The work changes a CI or hook file.")
-			}
 		case hunkRE.MatchString(l):
 			flush()
 			m := hunkRE.FindStringSubmatch(l)
