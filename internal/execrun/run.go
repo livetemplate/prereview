@@ -163,6 +163,9 @@ type Run struct {
 	// approval did not count yet, for the review's header.
 	Brief     []BriefCard `json:"brief,omitempty"`
 	BriefNote string      `json:"brief_note,omitempty"`
+	// SendWords is what the last review's Approve and end does, by the way
+	// the change is sent; "" for a pull request.
+	SendWords string `json:"send_words,omitempty"`
 	// StackFound is the dev or test stack exec found to offer; Stack the one
 	// the reviewer chose, "" for none.
 	StackFound string `json:"stack_found,omitempty"`

@@ -33,6 +33,9 @@ const (
 type RepoSettings struct {
 	// PR is "guide", "template:<path>" or "command:<command>".
 	PR string `json:"pr,omitempty"`
+	// Send is how its changes are sent: "github", "push" or
+	// "commands:<the commands>" (send.go).
+	Send string `json:"send,omitempty"`
 }
 
 // repoRef is a repository a run's plan names, by its checkout.
@@ -171,7 +174,9 @@ func (d Deps) keepPRStyles(store string, q *review.QuestionSet, keys map[string]
 			style = "template:" + strings.TrimPrefix(picked[0], styleTemplate)
 		}
 		if key := keys[st.ID]; style != "" && key != "" {
-			kept[key] = RepoSettings{PR: style}
+			s := kept[key] // its way to send, if kept, stays
+			s.PR = style
+			kept[key] = s
 			changed = true
 		}
 	}

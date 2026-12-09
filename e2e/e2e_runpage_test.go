@@ -85,6 +85,11 @@ func TestE2E_RunPage(t *testing.T) {
 	const styleCard = `[id^="qs-exec-page-pr-style-"]`
 	see("the pull request style question", styleCard, "How are pull requests written in", "prereview's guide", "Asked once")
 	tapIn(t, p, styleCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "pick prereview's guide", full)
+	// And how changes are sent from it, asked once: this repository has no
+	// GitHub remote and the plan proposed nothing, so the branch alone is offered.
+	const sendCard = `[id^="qs-exec-page-send-"]`
+	see("the way to send", sendCard, "How are changes sent for review from", "Push the branch only", "Asked once")
+	tapIn(t, p, sendCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "pick Push the branch only", full)
 	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-trigger`, chromedp.ByQuery)); err != nil {
 		t.Fatal(err)
 	}

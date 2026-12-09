@@ -234,7 +234,7 @@ func repoHeading(name string) string { return "# Repository: " + name + " (headi
 
 func multiBanner(r *Run, text string) string {
 	return withBanner("Last review: before anything is pushed",
-		"You are reviewing what run "+r.ID+" will push, repository by repository. **Approve and end** pushes all of it and opens a pull request in each, with the others' links added to its text. Nothing is pushed any other way."+r.quizNote()+r.ticketNoteLine()+r.stillFound(), text)
+		"You are reviewing what run "+r.ID+" will send, repository by repository. **Approve and end** sends each the way you confirmed ("+r.SendWords+"); a pull request carries the others' links added to its text. Nothing is pushed any other way."+r.quizNote()+r.ticketNoteLine()+r.stillFound(), text)
 }
 
 // shipping is the repositories with a commit waiting to be pushed.
@@ -254,6 +254,11 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 	if !r.multi() {
 		return d.pushReview(ctx, r)
 	}
+	var ways []string
+	for i := range r.Repos() {
+		_ = r.on(i, func() error { ways = append(ways, r.Name+": "+sendWords(d.sendWay(ctx, r))); return nil })
+	}
+	r.SendWords = strings.Join(ways, "; ")
 	file := d.path(r, pushFile)
 	data, _ := os.ReadFile(file)
 	at := shipping(r)
@@ -391,6 +396,18 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 				links = append(links, r.PR)
 				return nil
 			}
+			if way := d.sendWay(ctx, r); way != sendGitHub {
+				if r.Pushed == r.Committed {
+					return nil // sent by an earlier attempt
+				}
+				target, shown, err := d.sendOther(ctx, r, way, r.Committed, texts[i].title, texts[i].body)
+				if err != nil {
+					return &StopError{Reason: fmt.Sprintf("%s could not be sent: %v. The others that were sent stay. Run `%s` once it can.", r.Name, err, r.resume)}
+				}
+				r.Pushed, r.PushURL, r.Reviewed = r.Committed, target, r.Committed
+				fmt.Fprintf(d.Out, "SENT   %s %s\n", r.Name, shown)
+				return nil
+			}
 			target, err := d.push(ctx, r, r.Committed)
 			if err != nil {
 				return &StopError{Reason: fmt.Sprintf("%s could not be pushed: %v. The others that were pushed stay. Run `%s` once it can.", r.Name, err, r.resume)}
@@ -417,6 +434,9 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			continue
 		}
 		st := r.Repos()[i]
+		if st.PR == "" {
+			continue // sent another way: there is no pull request to reply on
+		}
 		key, err := d.Forge.Comment(ctx, st.Worktree, st.PR, texts[i].reply)
 		if err != nil {
 			return "", &StopError{Reason: fmt.Sprintf("The reply could not be posted: %v. Run `%s` once it can.", err, r.resume)}
@@ -436,6 +456,10 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			if err := library.WriteFileAtomic(d.path(r, d.prName(r)), []byte(texts[i].title+"\n\n"+body+"\n"), 0o600); err != nil {
 				return err
 			}
+			if r.PR == "" {
+				r.CodeApproved, r.Ship = "", ""
+				return nil
+			}
 			if err := d.Forge.EditPR(ctx, r.Worktree, r.PR, texts[i].title, body); err != nil {
 				fmt.Fprintf(d.Out, "NOTE   %s: the pull request's text was not updated: %v\n", r.Name, err)
 			}
@@ -447,6 +471,11 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 	}
 	_ = os.Remove(file)
 	r.PushApproved = ""
+	if len(links) == 0 {
+		fmt.Fprintln(d.Out, "DONE   every repository's change is sent")
+		d.notify(ctx, r, "The changes are sent.", "", "")
+		return StageDone, nil
+	}
 	d.notify(ctx, r, "The pull requests are open.", links[0], "")
 	if r.NoWatch {
 		fmt.Fprintf(d.Out, "DONE   %s\n", strings.Join(links, " "))

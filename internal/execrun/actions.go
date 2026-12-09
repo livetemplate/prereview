@@ -213,6 +213,8 @@ func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind T
 		"Skills": d.skillsFor(name),
 		// How this repository's pull requests are written (the commit task).
 		"Guide": d.guideFor(ctx, r),
+		// Whether the plan must find out how changes are sent here.
+		"SendResearch": d.sendResearch(ctx, r),
 	}
 	if r.PlanFirst {
 		fill["PlanPath"] = d.path(r, planFile)
@@ -382,6 +384,10 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	}
 	ticketQs := d.ticketQuestions(ctx, r)
 	also = append(also, ticketQs...)
+	sendQs, sendKeys, sendProps := d.sendQuestion(ctx, r, planText)
+	if sendQs != nil {
+		also = append(also, *sendQs)
+	}
 	approved, _, err := d.reviewWith(ctx, r, path, "the goal and the plan", ask,
 		"The goal is above the heading `"+planMarker+"` and the plan below it. Keep that heading, and the banner at the top.", false, also)
 	if err != nil {
@@ -425,6 +431,9 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 		fmt.Fprintf(d.Out, "NOTE   the pull request styles were not kept: %v\n", err)
 	}
 	d.keepTicketAnswers(ctx, r, r.ReviewStore, ticketQs)
+	if err := d.keepSend(r.ReviewStore, sendQs, sendKeys, sendProps); err != nil {
+		fmt.Fprintf(d.Out, "NOTE   how the changes are sent was not kept: %v\n", err)
+	}
 	d.ticketStep(ctx, r, r.ReviewStore, stepStarted, nil)
 	for name, text := range map[string]string{goalFile: goal, planFile: strings.TrimSpace(plan) + "\n"} {
 		if err := library.WriteFileAtomic(d.path(r, name), []byte(text), 0o600); err != nil {

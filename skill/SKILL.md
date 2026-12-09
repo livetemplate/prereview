@@ -885,14 +885,20 @@ about a reviewed file: then give that file and no quote.
 
 ## Drive a change from a prompt (`prereview exec`)
 
-When the user asks you to take a task or an issue link through to a pull request
-with prereview ("exec this", "prereview exec …"), start a run:
+When the user asks you to take a task or an issue link through to a reviewed
+change with prereview ("exec this", "prereview exec …"), start a run. It ends
+with the change sent for review the way the team sends changes: a GitHub pull
+request, a pushed branch, or commands the user confirms. Start it in any
+folder:
 
 ```bash
 prereview exec --agent "<the task in the user's words, or the issue URL>"
 ```
 
-`exec` makes a git worktree for the run and prints one task for you:
+If the folder is not a git repository, `exec` prints a `make-repository` task
+instead: ask the user first, as it says, and make the repository only if they
+agree. Otherwise `exec` makes a git worktree for the run and prints one task for
+you:
 
 ```
 RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a

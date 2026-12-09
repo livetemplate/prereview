@@ -29,7 +29,7 @@ func FindWorkspace(ctx context.Context, dir string) (workspace, repo string, err
 			return "", "", err
 		}
 		if len(Repositories(abs)) == 0 {
-			return "", "", rerr
+			return "", "", &NoRepository{Dir: abs, Err: rerr}
 		}
 		return abs, "", nil
 	}
@@ -191,4 +191,21 @@ func goEnv(dir string) []string {
 			return nil
 		}
 	}
+}
+
+// NoRepository is a folder that is in no git repository and holds none. A run
+// needs one, and prereview never makes it: the agent asks the user first.
+type NoRepository struct {
+	Dir string
+	Err error
+}
+
+func (e *NoRepository) Error() string { return e.Err.Error() }
+func (e *NoRepository) Unwrap() error { return e.Err }
+
+// NoRepositoryTask is the task a session agent is handed for such a folder:
+// ask the user whether to make it a git repository, make it if they agree,
+// then run again, the command again.
+func NoRepositoryTask(dir, again string) string {
+	return prompt("no-repo", map[string]string{"Dir": dir, "Again": again})
 }

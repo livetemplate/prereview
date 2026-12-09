@@ -497,7 +497,7 @@ func (d Deps) pushDoc(ctx context.Context, r *Run, text string) (string, error) 
 // lastBanner puts the last review's banner above the pull request text.
 func lastBanner(r *Run, text string) string {
 	return withBanner("Last review: before anything is pushed",
-		"You are reviewing what run "+r.ID+" will push. **Approve and end** pushes the commits and opens the pull request with the text below. Nothing is pushed any other way."+r.quizNote()+r.ticketNoteLine()+r.stillFound(), text)
+		"You are reviewing what run "+r.ID+" will send. **Approve and end** "+r.sendWordsOr()+", with the text below. Nothing is sent any other way."+r.quizNote()+r.ticketNoteLine()+r.stillFound(), text)
 }
 
 // maxPushDiffLines is how much of the change the last review shows. The
@@ -601,6 +601,7 @@ func hiddenText(body string) string {
 // The commit is pushed by its id, not by the branch's name, so what was
 // checked is what is sent.
 func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
+	r.SendWords = sendWords(d.sendWay(ctx, r)) // the banner says how it will go
 	file := d.path(r, pushFile)
 	var approvedText string
 	if data, err := os.ReadFile(file); err == nil && r.PushApproved != "" && hashBytes(data) == r.PushApproved {
@@ -676,6 +677,18 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	}
 	for _, line := range strings.Split(commits, "\n") {
 		fmt.Fprintf(d.Out, "PUSH   %s\n", line)
+	}
+	if way := d.sendWay(ctx, r); way != sendGitHub {
+		target, shown, err := d.sendOther(ctx, r, way, commit, title, body)
+		if err != nil {
+			return "", &StopError{Reason: fmt.Sprintf("The change could not be sent: %v. It is committed on %s in %s. Once that works, run `%s`.", err, r.Branch, r.Worktree, r.resume)}
+		}
+		r.Pushed, r.PushURL, r.Reviewed = commit, target, commit
+		_ = os.Remove(d.path(r, pushFile))
+		r.PushApproved, r.CodeApproved, r.Ship = "", "", ""
+		fmt.Fprintf(d.Out, "SENT   %s\n", shown)
+		d.notify(ctx, r, "The change is sent.", "", "")
+		return StageDone, nil
 	}
 	// Sent to the address the review showed, not to the remote's name: the
 	// name's other settings are configuration the agent can write.
@@ -819,4 +832,12 @@ func gitRaw(ctx context.Context, dir string, env []string, args ...string) ([]by
 		return nil, fmt.Errorf("git %s: %w", args[0], err)
 	}
 	return out, nil
+}
+
+// sendWordsOr is SendWords, or the pull request's words for a run that has none.
+func (r *Run) sendWordsOr() string {
+	if r.SendWords == "" {
+		return sendWords(sendGitHub)
+	}
+	return r.SendWords
 }

@@ -30,15 +30,18 @@ const execUsage = `Usage:
   prereview exec list [--json]
   prereview exec abandon <run-id>
 
-Drives an agent from a prompt or an issue link towards a pull request, in a
-worktree of its own, and stops where your judgment is needed.
+Takes a task, a prompt or an issue link, to a change sent for review the way
+your team sends changes: a GitHub pull request, a pushed branch, or commands
+you confirm. The agent works in a worktree of its own, and the run stops where
+your judgment is needed. In a folder that is not a git repository, the agent
+first asks you whether to make it one.
 
 With --agent the agent that runs the command does the work: each call prints
 one task (a DO line) and the agent runs "prereview exec next <run-id>" when it
 is done.
 
 Without it, exec starts Claude Code itself for each task ("claude -p") and
-keeps running until the pull request is open or the run needs you. Each run of
+keeps running until the change is sent or the run needs you. Each run of
 the agent is limited to 45 minutes and 5 USD. PREREVIEW_EXEC_CLAUDE names
 another claude binary.
 
@@ -151,8 +154,27 @@ func runExec(args []string, stdout io.Writer) error {
 	// A task can span the repositories beside this one. Which of them it needs
 	// is the plan's to say, so a run without a plan stays in one.
 	workspace, root, err := execrun.FindWorkspace(context.Background(), dir)
+	var none *execrun.NoRepository
+	if errors.As(err, &none) {
+		// Not a stop: the user decides whether the folder becomes a repository.
+		// In a session the agent asks them; headless, nobody can.
+		again := shellCommand(append([]string{execrun.Command, "exec"}, args...))
+		if !*agent {
+			return fmt.Errorf("%s is not a git repository, and a run needs one. Make it one (git init, a .gitignore, a first commit), then run %s. From an agent session, exec asks you first", none.Dir, again)
+		}
+		fmt.Fprintf(stdout, "NOREPO %s is not a git repository\nDO     make-repository\n", none.Dir)
+		for _, line := range strings.Split(execrun.NoRepositoryTask(none.Dir, again), "\n") {
+			fmt.Fprintln(stdout, strings.TrimRight("       "+line, " "))
+		}
+		return nil
+	}
 	if err != nil {
 		return err
+	}
+	if root != "" {
+		if _, herr := exec.Command("git", "-C", root, "rev-parse", "--verify", "-q", "HEAD").Output(); herr != nil {
+			return fmt.Errorf("%s has no commit yet; a run starts from one. Commit the files, then run exec again", root)
+		}
 	}
 	if *noPlan || (root != "" && len(execrun.Repositories(workspace)) < 2) {
 		if root == "" {
@@ -458,4 +480,17 @@ func execStack(store execrun.Store, args []string, stdout io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return execrun.RunStack(ctx, store, args[0], stdout, *limit)
+}
+
+// shellCommand is args as one command a POSIX shell runs as given.
+func shellCommand(args []string) string {
+	var out []string
+	for _, a := range args {
+		if a != "" && strings.Trim(a, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:=@") == "" {
+			out = append(out, a)
+			continue
+		}
+		out = append(out, "'"+strings.ReplaceAll(a, "'", `'\''`)+"'")
+	}
+	return strings.Join(out, " ")
 }

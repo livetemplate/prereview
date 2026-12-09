@@ -126,7 +126,7 @@ func TestExecCmd_Errors(t *testing.T) {
 		"abandon unknown":    {[]string{"abandon", "r-0000"}, "no such run"},
 		"abandon without id": {[]string{"abandon"}, "exactly one run id"},
 		"resume without id":  {[]string{"resume"}, "exactly one run id"},
-		"not a repository":   {[]string{"--repo", notRepo, "fix it"}, "not in a git repository"},
+		"not a repository":   {[]string{"--repo", notRepo, "fix it"}, "is not a git repository, and a run needs one"},
 		"mistyped flag":      {[]string{"--repo", repo, "--no-pln", "fix it"}, "not defined"},
 		"dash prompt":        {[]string{"-x"}, "cannot start with a dash"},
 	} {

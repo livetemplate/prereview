@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08), Phases 1 and 2 (its /simplify left). Phase 3 added 2026-12-09, for review. Next: Phase 3; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 3 (/simplify for 2 and 3, and the office run, left). Next: Phase 4; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -70,7 +70,7 @@ flowchart LR
   alternative: adapters built in for GitLab, Gerrit and patch files.  
   because: decided by the reviewer. Each company does it its own way, and research finds theirs.
 - After the last review is approved, `exec` runs the confirmed commands exactly as you saw them, from the run's worktree. With no way to see the review's state, the run ends at **sent**, showing what the commands printed.
-- A GitHub pull request stays built in, with the watch and merge stages of milestone 2.
+- A GitHub pull request stays built in, with the watch and merge stages of milestone 2. With no way kept, because the question went unanswered, a run opens a pull request, as runs always did.
 
 ```mermaid
 flowchart LR
@@ -242,12 +242,16 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Implementation:** the wording; the no-git task and its check; the research task, its question, the kept way to send, and running it after the last review.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestExec_NoGitAsksForARepository`: the task is handed out, exec goes on once the repository exists, and it runs no `git init` itself
-  - [ ] `TestSend_ResearchAsked`; `TestSend_RunsOnlyTheConfirmedCommands`; `TestSend_GitHubStaysBuiltIn`
-  - [ ] `skill/SKILL.md` and `docs/cli.md` no longer say a run ends at a pull request
-  - [ ] A browser test: the way to send, asked on the goal and plan page
+  - [x] `TestExec_NoGitAsksForARepository`: the task is handed out, exec goes on once the repository exists, and it runs no `git init` itself
+  - [x] `TestSend_ResearchAsked`; `TestSend_RunsOnlyTheConfirmedCommands`; `TestSend_GitHubStaysBuiltIn`; `TestSend_QuestionIsValid`
+  - [x] `skill/SKILL.md` and `docs/cli.md` no longer say a run ends at a pull request (`TestSkill_ExecIsNotOnlyPullRequests`)
+  - [x] A browser test: the way to send, asked on the goal and plan page (`TestE2E_RunPage`, at 390 px)
   - [ ] A real run in a folder with no git repository, at the office
 - **Learn:**
+  - D5 did not need building: no run is made until the folder is a repository. `exec` prints the task and exits; the agent runs the same command again once the user agreed and the repository exists.
+  - The research is part of the plan task, a "## How changes are sent" part with the commands, not a task of its own: the plan task already reads the repository, and the proposal is on the page the reviewer approves.
+  - With nothing kept, a run opens a pull request, as before. Defaulting to "push the branch" off GitHub changed what an unanswered run did, and broke four browser tests that fake GitHub with a local remote.
+  - With no proposal and no GitHub remote, the question had one option, which a review refuses; the unit tests' fake did not validate. It now offers "I'll type the commands", and `TestSend_QuestionIsValid` runs the real validator.
 
 ### Phase 4 — the release step
 

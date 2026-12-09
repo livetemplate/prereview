@@ -395,7 +395,20 @@ prereview check     [--json] <file>...
 `prereview exec` takes a prompt or an issue link and starts a **run**: work on
 one change, in a git worktree of its own, on its own branch. Your checkout is
 left alone: no branch switch and no file write. The run stops where your
-judgment is needed, starting with the goal.
+judgment is needed, starting with the goal. It ends with the change sent for
+review the way your team sends changes.
+
+**A folder with no git repository.** A run needs one. From an agent session,
+`exec` hands the agent a task instead of stopping: ask you whether to make the
+folder a git repository, and make it only if you agree. `exec` never makes one
+itself.
+
+**How the change is sent.** The first time a run uses a repository, the plan
+says how this team sends a change for review, found by reading its
+contributing guide, remotes, CI files and tools. The goal's page asks you to
+confirm it: the plan's commands, a GitHub pull request, or the branch pushed on
+its own. The answer is kept. After the last review, `exec` sends the change
+exactly that way. Only a GitHub pull request is watched and merged by the run.
 
 ```
 prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <duration>] <prompt or issue URL>

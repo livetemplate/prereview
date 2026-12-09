@@ -339,3 +339,21 @@ func TestSkill_LearnFromEdits(t *testing.T) {
 		}
 	}
 }
+
+// The skill describes exec as taking a task to a change sent the team's way,
+// never as ending at a pull request: an agent told that refused in a folder
+// with no git repository.
+func TestSkill_ExecIsNotOnlyPullRequests(t *testing.T) {
+	data, err := os.ReadFile("skill/SKILL.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"through to a pull request", "towards a pull request"} {
+		if strings.Contains(string(data), bad) {
+			t.Errorf("the skill still says %q", bad)
+		}
+	}
+	if !strings.Contains(string(data), "make-repository") {
+		t.Error("the skill does not say what to do in a folder with no git repository")
+	}
+}
