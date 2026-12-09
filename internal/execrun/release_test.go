@@ -133,7 +133,7 @@ func TestRelease_ChangeNotOnMainStops(t *testing.T) {
 	s.reviews.steps = map[string][]string{"now": {releaseIt}}
 	s.approvePage(mergeFile)
 	var stop *StopError
-	if _, _, err := s.call(true); !errors.As(err, &stop) || !strings.Contains(stop.Reason, "does not hold the approved change") {
+	if _, _, err := s.call(true); !errors.As(err, &stop) || !strings.Contains(stop.Reason, "is not the approved change") {
 		t.Fatalf("err %v", err)
 	}
 	if _, err := os.Stat(mark); err == nil || len(s.forge.reruns) != 0 {

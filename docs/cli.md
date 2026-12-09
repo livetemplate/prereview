@@ -407,8 +407,20 @@ itself.
 says how this team sends a change for review, found by reading its
 contributing guide, remotes, CI files and tools. The goal's page asks you to
 confirm it: the plan's commands, a GitHub pull request, or the branch pushed on
-its own. The answer is kept. After the last review, `exec` sends the change
-exactly that way. Only a GitHub pull request is watched and merged by the run.
+its own. The research also reads any skill or script that makes a change
+request, and the agent asks you what it cannot find out, such as a project key.
+The answer is kept. After the last review, `exec` sends the change exactly that
+way, from a fresh clone of the approved commit. Only a GitHub pull request is
+watched and merged by the run.
+
+**House rules.** Every plan lists the rules and skills the team works by, in a
+"House rules" table. They are found by reading CLAUDE.md and AGENTS.md files,
+contributing and style guides, review checklists, and the agent's skills. Each row says when it
+applies: while building, before the code review, or before sending. You confirm
+the list when you approve the plan, and it is kept for the next plan in that
+repository. A check skill, such as a team's code checks, runs before the code
+review: the agent records what each found and fixed, and `exec` takes the work
+to you only once that record names every one.
 
 ```
 prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <duration>] <prompt or issue URL>
@@ -448,8 +460,13 @@ checkouts while planning and changes nothing in them.
 - A line that links one repository to another by a folder on your machine, such
   as a `replace ../client` in `go.mod`, goes back to the agent before review.
 
-`exec` releases nothing and raises no version. So a later repository's checks
-can fail until the earlier one is released; the run waits, then asks you.
+A later repository's checks can fail until an earlier one is released. The
+goal's page asks once how each earlier repository is released, and the answer
+is kept. Its merge review then asks **Release it** or **Not now**, with the
+exact command. On **Release it**, `exec` runs the command in a fresh clone of
+the remote's default branch, only if that branch's last commit is the approved
+change. Your checkout is never used. Then it waits until a check you give says
+the release is out, and reruns the later pull requests' failed checks.
 `--no-plan` works on the current repository alone.
 
 ### After the pull request

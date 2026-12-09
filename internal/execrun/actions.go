@@ -215,6 +215,13 @@ func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind T
 		"Guide": d.guideFor(ctx, r),
 		// Whether the plan must find out how changes are sent here.
 		"SendResearch": d.sendResearch(ctx, r),
+		// Whether the plan lists the house rules, and those kept from earlier runs.
+		"HouseRules": "", "KnownRules": d.knownRules(ctx, r),
+		// The approved rules for writing the change request (the commit task).
+		"SendRules": r.rulesFor(whenSend),
+	}
+	if r.M4 {
+		fill["HouseRules"] = "yes"
 	}
 	if r.PlanFirst {
 		fill["PlanPath"] = d.path(r, planFile)
@@ -440,6 +447,12 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 		fmt.Fprintf(d.Out, "NOTE   how the repositories are released was not kept: %v\n", err)
 	}
 	d.ticketStep(ctx, r, r.ReviewStore, stepStarted, nil)
+	if r.M4 {
+		r.Rules = planRules(plan)
+		if err := d.keepRules(ctx, r); err != nil {
+			fmt.Fprintf(d.Out, "NOTE   the house rules were not kept: %v\n", err)
+		}
+	}
 	for name, text := range map[string]string{goalFile: goal, planFile: strings.TrimSpace(plan) + "\n"} {
 		if err := library.WriteFileAtomic(d.path(r, name), []byte(text), 0o600); err != nil {
 			return "", err

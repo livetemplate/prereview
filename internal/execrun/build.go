@@ -59,7 +59,8 @@ func (d Deps) build(ctx context.Context, r *Run) (Stage, error) {
 		}
 	}
 	data := map[string]any{"Run": r.ID, "Cmd": Command, "Repos": strings.Join(repos, ", "), "Dir": r.Dir(), "GoalPath": d.path(r, goalFile), "PlanPath": "", "Checks": []string(nil), "DecisionsPath": d.path(r, decisionsFile), "PlanFirst": r.PlanFirst,
-		"Stack": r.Stack, "Evidence": d.path(r, evidenceDir)}
+		"Stack": r.Stack, "Evidence": d.path(r, evidenceDir),
+		"BuildRules": r.rulesFor(whenBuild), "ReviewRules": r.rulesFor(whenReview), "HouseChecks": d.path(r, houseChecksFile)}
 	if !r.NoPlan {
 		data["PlanPath"] = d.path(r, planFile)
 	}
@@ -163,6 +164,9 @@ func (d Deps) check(ctx context.Context, r *Run) (Stage, error) {
 		}
 	}
 	if problem := d.stackProblem(ctx, r); problem != "" {
+		failures = append(failures, problem)
+	}
+	if problem := d.houseChecksProblem(r); problem != "" {
 		failures = append(failures, problem)
 	}
 	if missing := missingPlanned(ctx, r); missing != nil {

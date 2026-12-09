@@ -57,7 +57,8 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 		o.Also = cards
 	}
 	out, err := d.review(ctx, r, o, ask, "code-review",
-		map[string]string{"Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID},
+		map[string]string{"Dir": r.Worktree, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID,
+			"HouseChecks": houseChecksFor(d, r)},
 		map[string]string{"Where": r.Worktree, "Code": d.path(r, goalFile)}, false, "")
 	if err != nil {
 		return "", err

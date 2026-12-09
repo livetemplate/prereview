@@ -21,7 +21,16 @@ When you say you are done, prereview runs these commands in the worktree, and
 the work goes on to the reviewer only if they pass:
 {{range .Checks}}  {{.}}
 {{end}}{{end}}
-{{if .Stack}}
+{{if .BuildRules}}
+The reviewer approved these house rules for this work. Follow them while you work:
+{{.BuildRules}}
+{{end}}{{if .ReviewRules}}
+Before you say you are done, run each of these on your change, fix what it
+reports, and write {{.HouseChecks}}: a part headed "## <its name>" for each,
+with what it found and what you changed. prereview takes the work to the
+reviewer only once that file has a part for every one:
+{{.ReviewRules}}
+{{end}}{{if .Stack}}
 The reviewer wants the change tried in a running dev or test stack before the
 code review. When the code is ready, start it as a background command:
   {{.Cmd}} exec stack {{.Run}}

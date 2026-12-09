@@ -172,6 +172,9 @@ type Run struct {
 	// BriefFrom names the work and decisions the cards were made from: when
 	// the approved work is the same, the cards need no second look.
 	BriefFrom string `json:"brief_from,omitempty"`
+	// Rules are the house rules of the approved plan, fixed at its approval
+	// (houserules.go).
+	Rules []HouseRule `json:"rules,omitempty"`
 	// SendWords is what the last review's Approve and end does, by the way
 	// each repository's change is sent (sendWords).
 	SendWords string `json:"send_words,omitempty"`

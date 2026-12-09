@@ -895,6 +895,11 @@ folder:
 prereview exec --agent "<the task in the user's words, or the issue URL>"
 ```
 
+When you draft the plan, the task asks for a "House rules" table: the rules and
+skills this team works by, found by reading, each with when it applies. Find
+them honestly, for any user and folder; do not guess where you are. Follow the
+approved ones the later tasks hand you.
+
 If the folder is not a git repository, `exec` prints a `make-repository` task
 instead: ask the user first, as it says, and make the repository only if they
 agree. Otherwise `exec` makes a git worktree for the run and prints one task for

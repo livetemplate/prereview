@@ -40,6 +40,8 @@ type RepoSettings struct {
 	// Published a check that succeeds once a release is out.
 	Release   string `json:"release,omitempty"`
 	Published string `json:"published,omitempty"`
+	// Rules are the house rules the last approved plan here listed.
+	Rules []HouseRule `json:"rules,omitempty"`
 }
 
 // repoRef is a repository a run's plan names, by its checkout.

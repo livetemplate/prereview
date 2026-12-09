@@ -128,8 +128,10 @@ func (d Deps) releaseAsk(ctx context.Context, r *Run) *review.QuestionSet {
 			Options: []review.QuestionOption{{Label: releaseIt}, {Label: releaseNotNow, Detail: "The run goes on to the next pull request without a release."}}}}}
 }
 
-// releaseClone clones remote into dir, at its default branch, and checks the
-// change r.Base..r.Pushed is in its last commits (as a squash, by patch id).
+// releaseClone clones remote into dir, at its default branch, and checks that
+// branch's last commit is the approved change r.Base..r.Pushed, squashed (by
+// patch id). A later commit on it stops the release: it would ship work the
+// reviewer did not approve for it.
 func releaseClone(ctx context.Context, r *Run, remote, dir string) error {
 	if remote == "" {
 		return fmt.Errorf("the remote's address was not fixed at the last review")
@@ -137,29 +139,27 @@ func releaseClone(ctx context.Context, r *Run, remote, dir string) error {
 	if _, err := gitEnv(ctx, filepath.Dir(dir), safeGit, "clone", "--quiet", "--", remote, dir); err != nil {
 		return err
 	}
-	want, err := patchID(ctx, r.Repo, "diff", r.Base, r.Pushed)
+	// Plumbing, with no external diff or text conversion: the repository's
+	// settings, which the agent can write, could name a program for either.
+	want, err := patchID(ctx, r.Repo, dir, r.Base, r.Pushed)
 	if err != nil || want == "" {
 		return fmt.Errorf("the approved change could not be read: %v", err)
 	}
-	commits, err := gitEnv(ctx, dir, safeGit, "rev-list", "--max-count=20", "HEAD")
-	if err != nil {
-		return err
+	if got, err := patchID(ctx, dir, dir, "HEAD^", "HEAD"); err != nil || got != want {
+		return fmt.Errorf("the last commit on the default branch of %s is not the approved change (a later commit, or a merge that changed it)", remote)
 	}
-	for _, c := range strings.Fields(commits) {
-		if got, _ := patchID(ctx, dir, "show", "--format=", c); got == want {
-			return nil
-		}
-	}
-	return fmt.Errorf("the default branch of %s does not hold the approved change in its last 20 commits", remote)
+	return nil
 }
 
-// patchID is the stable patch id of what git args prints in dir.
-func patchID(ctx context.Context, dir string, args ...string) (string, error) {
-	diff, err := gitRaw(ctx, dir, safeGit, args...)
+// patchID is the stable patch id of the change from to in repo. git patch-id
+// runs in neutral, a folder whose settings exec made.
+func patchID(ctx context.Context, repo, neutral, from, to string) (string, error) {
+	diff, err := gitRaw(ctx, repo, safeGit, "diff-tree", "-p", "--no-ext-diff", "--no-textconv", from, to)
 	if err != nil {
 		return "", err
 	}
 	cmd := exec.CommandContext(ctx, "git", "patch-id", "--stable")
+	cmd.Dir, cmd.Env = neutral, append(os.Environ(), safeGit...)
 	cmd.Stdin = strings.NewReader(string(diff))
 	out, err := cmd.Output()
 	id, _, _ := strings.Cut(strings.TrimSpace(string(out)), " ")

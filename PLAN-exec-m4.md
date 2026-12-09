@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 4 (the office run, a real release run and Phase 4's browser check left). Next: Phase 5; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 4 (the office run, a real release run and Phase 4's browser check left). Phase 3b (house rules) built. Next: Phase 5; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -145,6 +145,22 @@ flowchart LR
   class W1,W2,S,R tool
 ```
 
+### House rules
+
+Added 2026-12-09 at the reviewer's request: a run should use the team's own rules, house style and skills, found for everyone, with no guess at where it runs.
+
+- Every plan draft finds the team's rules and the agent's skills, and lists them in a "## House rules" table: Rule or skill, Where found, When. When is build, before the code review, or before sending.  
+  alternative: a question card per found rule.  
+  because: reviewer decided, 2026-12-09. One table, confirmed by approving the plan, keeps the goal page short.
+- The approved rows are fixed at the plan's approval (`Run.Rules`) and kept per repository (`RepoSettings.Rules`). The next plan there is handed them to check.  
+  alternative: none considered
+- A check skill runs before the code review, inside the build task. The agent records each in `house-checks.md` under a heading with its name; the check stage sends the work back until every check row has one.  
+  alternative: after the code approval, shown in the last review.  
+  because: reviewer decided, 2026-12-09. Findings are fixed before the reviewer spends time on the code.
+- Sending adapts to the team's own tools. The send research also reads any skill or script that makes a change request, asks the user what it cannot find out, and writes commands; those are confirmed and kept as before. The before-sending rows go to the task that writes the description.  
+  alternative: the agent runs the sending skill itself after approval.  
+  because: reviewer decided, 2026-12-09: prereview adapts its sending, then records it for later.
+
 ### Decided against
 
 - `exec`'s records stay apart from the agent's folder, and unsigned. The agent runs as the same user, so it can read any key that would sign them.  
@@ -158,6 +174,7 @@ flowchart LR
 |---|---|
 | Nothing is released before the merge review is approved | `exec`: it reads that review's answer before it runs the command |
 | A release never runs in your checkout, and only on a default branch that holds the approved change | `exec`: a fresh clone and a patch-id check; new `TestRelease_OnlyAfterApproval`, `TestRelease_ChangeNotOnMainStops` |
+| The work reaches the code review only with a record for every approved check rule | `exec`: `houseChecksProblem` in the check stage; new `TestHouseRules_ThroughARun`. That each skill ran is up to the agent |
 | The code review is not approved with a high card unanswered | new `TestBrief_UnansweredHoldsApproval` |
 | The stack gate does not loop on a rewritten file | new `TestStack_TreeNotTimes` |
 | You are asked before a folder is made a git repository | the agent |
@@ -253,6 +270,17 @@ Each rule finds lines in the diff. A rule names the files it reads.
   - With nothing kept, a run opens a pull request, as before. Defaulting to "push the branch" off GitHub changed what an unanswered run did, and broke four browser tests that fake GitHub with a local remote.
   - The security review found the confirmed commands ran in the agent's worktree, where the agent controls the files, the hooks and the remote. They now run in a clean checkout of the approved commit, with hooks and the ext and fd protocols off. The way, the repository and origin's address are fixed when the last review is built, and the commands are shown byte for byte in the part the approval checks (`TestSend_CleanCheckoutAndRemoteFixed`).
   - With no proposal and no GitHub remote, the question had one option, which a review refuses; the unit tests' fake did not validate. It now offers "I'll type the commands", and `TestSend_QuestionIsValid` runs the real validator.
+
+### Phase 3b — house rules
+
+- **Audit:** the plan-draft prompt's parts; how build, the code review and the commit task get their data.
+- **Implementation:** `houserules.go` (`planRules`, `missingChecks`, `keepRules`, `knownRules`); `planTable` shared with Guards; the prompts.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [x] `TestHouseRules_FromThePlan`; `TestHouseRules_ChecksRecordRequired`; `TestHouseRules_KeptForTheNextPlan`; `TestHouseRules_ThroughARun`
+  - [ ] A real run at the office finds the code-check skill and the change-request skill, and asks what it cannot find out
+- **Learn:**
+  - The record check reads headings only. It proves the agent wrote about each rule, not that the skill ran; the Guards row says so.
 
 ### Phase 4 — the release step
 

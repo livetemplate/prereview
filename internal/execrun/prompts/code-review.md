@@ -14,7 +14,10 @@ first option, and what you did not build as the next. Add any decision you
 made and did not note. These are theirs to rule on, so do not leave one out
 because you think it is fine to merge.
 
-A comment, or a finding from a check or a review tool, can raise a new choice
+{{with .HouseChecks}}{{.}} holds what the house checks found. Ask each finding you left
+unfixed as a question on its line, the same way.
+
+{{end}}A comment, or a finding from a check or a review tool, can raise a new choice
 later. Ask it the same way. Do not settle it yourself.
 
 A comment can ask for a different goal, and the work can show the goal is
