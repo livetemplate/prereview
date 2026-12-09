@@ -249,7 +249,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
   - [ ] A real run in a folder with no git repository, at the office
 - **Learn:**
   - D5 did not need building: no run is made until the folder is a repository. `exec` prints the task and exits; the agent runs the same command again once the user agreed and the repository exists.
-  - The research is part of the plan task, a "## How changes are sent" part with the commands, not a task of its own: the plan task already reads the repository, and the proposal is on the page the reviewer approves.
+  - The research is part of the plan task, as a "## How changes are sent" part with the commands. It is not a task of its own: the plan task already reads the repository, and the proposal is on the page the reviewer approves.
   - With nothing kept, a run opens a pull request, as before. Defaulting to "push the branch" off GitHub changed what an unanswered run did, and broke four browser tests that fake GitHub with a local remote.
   - With no proposal and no GitHub remote, the question had one option, which a review refuses; the unit tests' fake did not validate. It now offers "I'll type the commands", and `TestSend_QuestionIsValid` runs the real validator.
 
