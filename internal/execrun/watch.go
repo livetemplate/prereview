@@ -518,6 +518,10 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 	if _, _, ok := d.tracker(r); ok && openPRs(r) == 1 {
 		also = append(also, sendQuestion(r, stepDone, nil, mergeFile))
 	}
+	relQ := d.releaseAsk(ctx, r)
+	if relQ != nil {
+		also = append(also, *relQ)
+	}
 	approvedText, outcome, err := d.reviewWith(ctx, r, file, "the merge", nil,
 		"Their comments can change the pull request text, between the banner and the line `"+pushMarker+"`. Edit only that. Change no file in "+r.Worktree+".", false, also)
 	if outcome == ReviewEndedUnapproved {
@@ -562,6 +566,13 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 	r.Merged = true
 	if also != nil {
 		d.ticketStep(ctx, r, r.ReviewStore, stepDone, allPRs(r))
+	}
+	if relQ != nil {
+		if picked, _, err := d.Reviews.StepAnswer(r.ReviewStore, relQ.ID, "now"); err == nil && slices.Contains(picked, releaseIt) {
+			if err := d.release(ctx, r); err != nil {
+				return "", err
+			}
+		}
 	}
 	return StageDone, nil
 }

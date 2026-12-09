@@ -388,6 +388,8 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	if sendQs != nil {
 		also = append(also, *sendQs)
 	}
+	releaseQs, releaseKeys := d.releaseQuestions(ctx, r, planText)
+	also = append(also, releaseQs...)
 	approved, _, err := d.reviewWith(ctx, r, path, "the goal and the plan", ask,
 		"The goal is above the heading `"+planMarker+"` and the plan below it. Keep that heading, and the banner at the top.", false, also)
 	if err != nil {
@@ -433,6 +435,9 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	d.keepTicketAnswers(ctx, r, r.ReviewStore, ticketQs)
 	if err := d.keepSend(r.ReviewStore, sendQs, sendKeys, sendProps); err != nil {
 		fmt.Fprintf(d.Out, "NOTE   how the changes are sent was not kept: %v\n", err)
+	}
+	if err := d.keepRelease(r.ReviewStore, releaseQs, releaseKeys); err != nil {
+		fmt.Fprintf(d.Out, "NOTE   how the repositories are released was not kept: %v\n", err)
 	}
 	d.ticketStep(ctx, r, r.ReviewStore, stepStarted, nil)
 	for name, text := range map[string]string{goalFile: goal, planFile: strings.TrimSpace(plan) + "\n"} {

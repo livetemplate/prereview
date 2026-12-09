@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 3 (the office run left). Next: Phase 4; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 4 (the office run, a real release run and Phase 4's browser check left). Next: Phase 5; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -260,10 +260,16 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Implementation:** the question, the merge review's Release it, the worktree, the published check, the reruns and the bump.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestRelease_OnlyAfterApproval`; `TestRelease_GuardedCheckout`; `TestRelease_RerunsLaterChecks`
-  - [ ] A browser test: the merge review shows the command; nothing runs before the approval
+  - [x] `TestRelease_OnlyAfterApproval` (Release it runs it in the checkout and reruns the next pull request's checks); `TestRelease_NotNowRunsNothing`; `TestRelease_GuardedCheckout`; `TestRelease_DirtyCheckoutStops`; `TestRelease_ChangedHooksStop`; `TestRelease_WaitsUntilPublished`; `TestRelease_AskedForEarlierRepositories`
+  - [ ] A browser test: the merge review shows the command; nothing runs before the approval. Open: no browser test drives two pull requests through the watch to their merges yet; Phase 5 builds that fixture, and this check goes with it
   - [ ] A real two-repository run whose second pull request merges after the run releases the first
 - **Learn:**
+  - D2 failed: client's `release.sh` refuses a detached HEAD and releases from `main`, which a second worktree cannot check out. The reviewer decided the release runs in their checkout, guarded.
+  - Found while building: the checkout shares its git settings and hooks with the run's worktree, where the agent works, so a hook planted there would run in the release. `exec` takes a fingerprint of them when it makes the worktree, and refuses the release if they changed (`TestRelease_ChangedHooksStop`).
+  - "Published" is a check command that succeeds once the release is out, not a match on its output: simpler to write, and any check can say it.
+  - A repository that pins the version it uses gets no bump step of its own: after the rerun, its failing check goes to the watch's fix round, which the reviewer reviews like any other.
+  - D3 is not checked against GitHub: `gh run rerun --failed` on the pull request branch's latest run is untested outside the fake.
+  - The send path drew four rounds of security findings. It ends at a fresh clone of the commit whose only setting is origin, set to the push address the last review showed; the user's own git settings still apply.
 
 ### Phase 5 — one review of several repositories
 
@@ -288,6 +294,10 @@ Each rule finds lines in the diff. A rule names the files it reads.
 | M4-1 | One review of several repositories: a built review repository (decided) | High |
 | M4-2 | Does an unanswered card hold the code review's approval: high cards hold, low ones can be skipped (decided) | Medium |
 | M4-3 | Is 12 cards the right limit: 6 (decided) | Low |
+
+## Known gaps
+
+- **Your own git settings still apply when the change is sent.** The fresh clone carries none of the repository's settings, but your `~/.gitconfig` (identity, credentials, any URL rewrites) applies, and the agent runs as you, so it could write there.
 
 ## Risks
 

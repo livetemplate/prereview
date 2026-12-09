@@ -36,6 +36,10 @@ type RepoSettings struct {
 	// Send is how its changes are sent: "github", "push" or
 	// "commands:<the commands>" (send.go).
 	Send string `json:"send,omitempty"`
+	// Release is the command that releases it, or "none" (release.go), and
+	// Published a check that succeeds once a release is out.
+	Release   string `json:"release,omitempty"`
+	Published string `json:"published,omitempty"`
 }
 
 // repoRef is a repository a run's plan names, by its checkout.

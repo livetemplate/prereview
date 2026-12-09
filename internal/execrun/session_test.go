@@ -94,6 +94,7 @@ type fakeForge struct {
 	byDir           map[string]PRInfo // per worktree, for a run of several
 	comments, edits []string
 	merged          []string
+	reruns          []string
 }
 
 func (f *fakeForge) PR(_ context.Context, dir, _ string) (PRInfo, error) {
@@ -112,6 +113,11 @@ func (f *fakeForge) Comment(_ context.Context, _, _, body string) (string, error
 
 func (f *fakeForge) EditPR(_ context.Context, _, _, title, body string) error {
 	f.edits = append(f.edits, title+"\x00"+body)
+	return nil
+}
+
+func (f *fakeForge) RerunFailed(_ context.Context, dir, url string) error {
+	f.reruns = append(f.reruns, url)
 	return nil
 }
 
