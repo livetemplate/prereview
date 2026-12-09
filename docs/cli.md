@@ -453,9 +453,14 @@ checkouts while planning and changes nothing in them.
   `<workspace>/exec-<run-id>/`, under its own name. A relative path such as
   `../client` then reaches the run's copy. Go modules there get a `go.work`.
 - The goal's commands run from that folder: `cd client && npm test`.
-- Each changed repository has its own code review. One last review shows all
-  the commits and texts, and its approval pushes them and opens the pull
-  requests, which link to each other.
+- One code review shows every changed repository, each under its name
+  (`client/x.go`). It shows a copy that `exec` keeps in step with the worktrees
+  within a second. The copy is read-only, so Edit is off there; **Edit in IDE**
+  opens the file in the worktree. Your approval counts for each repository's
+  work as it is in its worktree, and the review asks for each whether its
+  changes may be committed.
+- One last review shows all the commits and texts, and its approval pushes
+  them and opens the pull requests, which link to each other.
 - Merges come one at a time, in the plan's order.
 - A line that links one repository to another by a folder on your machine, such
   as a `replace ../client` in `go.mod`, goes back to the agent before review.

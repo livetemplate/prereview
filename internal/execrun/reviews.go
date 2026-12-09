@@ -79,6 +79,9 @@ type OpenRequest struct {
 	Out  string
 	Host string // address to bind on; empty lets prereview choose
 	Log  string // file the review's output goes to
+	// CopyOf is the folder Target is a copy of, kept in step by exec: edits
+	// go there. Empty for a review of the files themselves.
+	CopyOf string
 	// Also is more questions exec puts on the review when it opens, beside
 	// the one its stage asks. Open itself does not read it.
 	Also []review.QuestionSet
@@ -118,6 +121,9 @@ func (b BinReviews) Open(ctx context.Context, o OpenRequest) (Review, error) {
 	}
 	if o.Host != "" {
 		args = append(args, "--host", o.Host)
+	}
+	if o.CopyOf != "" {
+		args = append(args, "--copy-of", o.CopyOf)
 	}
 	if o.Header != nil {
 		h, err := json.Marshal(o.Header)

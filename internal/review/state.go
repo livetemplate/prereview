@@ -429,6 +429,10 @@ type PrereviewState struct {
 	RunStep  string `json:"run_step,omitempty" lvt:"persist"`
 	RunTitle string `json:"run_title,omitempty" lvt:"persist"`
 	RunNote  string `json:"run_note,omitempty" lvt:"persist"`
+	// CopyOf is the folder the reviewed files are a copy of, kept in step by
+	// `prereview exec` (--copy-of); empty otherwise. The files are edited
+	// there, never here.
+	CopyOf string `json:"copy_of,omitempty" lvt:"persist"`
 
 	// SkillNotice is the launch's skill sync results (#208), mirrored from the
 	// controller at Mount: the banner that says which agents' prereview skill was

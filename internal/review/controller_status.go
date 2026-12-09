@@ -439,7 +439,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 			case statusWritten && cur.State == LLMStateDone && (editsPending || prevState == LLMStateWorking):
 				c.checkpointVersions(VersionTriggerLLMDone, cur.Message, false)
 				editsPending = false
-			case editsPending && cur.State != LLMStateWorking && now.Sub(lastEditAt) >= EditSettle:
+			case editsPending && cur.State != LLMStateWorking && now.Sub(lastEditAt) >= c.editSettle(cur.State):
 				c.checkpointVersions(VersionTriggerFileEdit, "", watchingAll)
 				c.closeEditWindows() // the reviewer's rewrites in this window, if any
 				editsPending = false

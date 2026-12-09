@@ -122,7 +122,7 @@ func (d Deps) releaseAsk(ctx context.Context, r *Run) *review.QuestionSet {
 	if cmd == "" || openPRs(r) < 2 {
 		return nil
 	}
-	return &review.QuestionSet{ID: releaseQ + "now-" + hashBytes([]byte(r.ID + r.Name))[:8], File: mergeFile, NoWork: true, Kind: review.QuestionKindFile,
+	return &review.QuestionSet{ID: releaseQ + "now-" + hashBytes([]byte(r.ID + r.Name))[:8], File: r.mergeName(), NoWork: true, Kind: review.QuestionKindFile,
 		Steps: []review.QuestionStep{{ID: "now", Header: "Release",
 			Prompt:  "After the merge, release " + r.Name + " so the next pull request can use it? prereview runs this in a fresh clone of " + r.SendRemote + " at its default branch, once that holds this change: " + cmd,
 			Options: []review.QuestionOption{{Label: releaseIt}, {Label: releaseNotNow, Detail: "The run goes on to the next pull request without a release."}}}}}

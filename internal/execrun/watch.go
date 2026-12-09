@@ -496,9 +496,18 @@ func (d Deps) cleanUpAll(ctx context.Context, r *Run) {
 	_ = os.Remove(r.Root)
 }
 
+// mergeName is the embedded repository's merge page: a page, and so a review,
+// of its own for each repository, as each has its own pull request text.
+func (r *Run) mergeName() string {
+	if r.Name == "" {
+		return mergeFile
+	}
+	return "merge-" + r.Name + ".md"
+}
+
 // mergeOne is the merge of the embedded repository's pull request.
 func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
-	file := d.path(r, mergeFile)
+	file := d.path(r, r.mergeName())
 	if !(r.Handed && d.Next) {
 		text, err := os.ReadFile(d.path(r, d.prName(r)))
 		if err != nil {
@@ -516,7 +525,7 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 	// The last merge of the run is the one that finishes the ticket.
 	var also []review.QuestionSet
 	if _, _, ok := d.tracker(r); ok && openPRs(r) == 1 {
-		also = append(also, sendQuestion(r, stepDone, nil, mergeFile))
+		also = append(also, sendQuestion(r, stepDone, nil, r.mergeName()))
 	}
 	relQ := d.releaseAsk(ctx, r)
 	if relQ != nil {

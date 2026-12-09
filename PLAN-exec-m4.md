@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 4 (the office run, a real release run and Phase 4's browser check left). Phase 3b (house rules) built. Next: Phase 5; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 5 and 3b (the office run and a real release run left). Next: the full browser suite, then the reviewer's word on push and PR; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -127,6 +127,9 @@ flowchart LR
   because: that would rest on the agent remembering; the server does it.
 - What is copied is what git would commit: tracked and new files, nothing git ignores.
 - The approval is checked per repository: each worktree's tree must match its part of the review repository as approved. The commit question has one step per repository.
+- The review is told the folder is a copy, by a flag exec passes (`--copy-of <run folder>`). A change on disk is then never the reviewer's own edit, a change that lands after the agent's "done" settles in 3 seconds, Edit is off, and Edit in IDE opens the worktree's file.  
+  alternative: the agent runs a sync command before it says done.  
+  because: decided by the reviewer (2026-12-09). Without it, a copy that lands after "done" read as the reviewer's edit, and no refresh was offered.
 
 ```mermaid
 flowchart LR
@@ -198,7 +201,8 @@ Added 2026-12-09 at the reviewer's request: a run should use the team's own rule
 | `internal/execrun/prstyle.go` | The release command kept beside the pull request style |
 | `internal/execrun/forge.go` | Rerun a pull request's failed checks |
 | `internal/execrun/reviewrepo.go` (new?) | Build the review repository; check an approval per repository |
-| `internal/runpage/runpage.go`, `exec_serve.go` | Keep the review repository in step with the worktrees |
+| `exec_serve.go` | Keep the review repository in step with the worktrees, every second |
+| `main.go`, `server.go`, `internal/review/hold.go`, `state_edit.go`, `agentcursor.go` | `--copy-of`: no reviewer edits on a copy, a short settle after "done", Edit off, Edit in IDE on the worktree |
 | `internal/execrun/multi.go` | One code review instead of one per repository |
 | `docs/cli.md` | Each of these |
 
@@ -289,7 +293,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Acceptance:**
   - [x] `/simplify`
   - [x] `TestRelease_OnlyAfterApproval` (Release it runs it in a fresh clone, leaves the checkout as it was, and reruns the next pull request's checks); `TestRelease_NotNowRunsNothing`; `TestRelease_ChangeNotOnMainStops`; `TestRelease_WaitsUntilPublished`; `TestRelease_AskedForEarlierRepositories`
-  - [ ] A browser test: the merge review shows the command; nothing runs before the approval. Open: no browser test drives two pull requests through the watch to their merges yet; Phase 5 builds that fixture, and this check goes with it
+  - [x] A browser test: the merge review shows the command; nothing runs before the approval (`TestE2E_ExecTwoRepos`, after both pull requests are open)
   - [ ] A real two-repository run whose second pull request merges after the run releases the first
 - **Learn:**
   - D2 failed: client's `release.sh` refuses a detached HEAD and releases from `main`, which a second worktree cannot check out. The reviewer first chose their checkout, guarded. The security review then found the checkout shares more git files with the agent's worktree than a fingerprint covers. The release moved to a fresh clone of the remote.
@@ -301,13 +305,15 @@ Each rule finds lines in the diff. A rule names the files it reads.
 ### Phase 5 — one review of several repositories
 
 - **Audit:** D4; how `workTree` and the approval check take a path prefix.
-- **Implementation:** the review repository, the copy in the run page server, one code review, the per-repository approval and commit question.
+- **Implementation:** `reviewrepo.go` (the review repository, its sync, `codeReviewAll`); `codeReview` split into `openWorkReview` and `briefVerdict`, which both use; the copy in the run page server; `--copy-of`.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestReviewRepo_FollowsTheWorktrees`; `TestReviewRepo_ApprovalPerRepository`; `TestReviewRepo_IgnoredFilesLeftOut`
-  - [ ] A browser test: one review shows both repositories' changes, a comment on each reaches the right worktree, and an edit shows after a refresh
+  - [x] `TestReviewRepo_FollowsTheWorktrees`; `TestReviewRepo_ApprovalPerRepository`; `TestReviewRepo_IgnoredFilesLeftOut`; `TestEditSettle_CopyAfterDone`
+  - [x] A browser test: one review shows both repositories' changes, a comment on each reaches the right worktree, and an edit shows after a refresh (`TestE2E_ExecTwoRepos`, 5 runs in a row)
 - **Learn:**
-
+  - D4 held for a copy that lands while the agent works. One that lands after its "done" read as the reviewer's edit in another editor: no refresh, and then a 45-second wait. That needed the flag.
+  - The review repository poses as a run of one's worktree, so the review, the brief and the anchor run on it unchanged. It takes its objects from the repositories (alternates) and is updated with `read-tree --reset -u`, which rewrites only changed files.
+  - Each repository now has its own merge page (`merge-<name>.md`). With one `merge.md`, the first repository's answered release question showed on the second one's merge review.
 ## Constraints
 
 - No commit, push, release or post without the reviewer's yes, except the bot rule of milestone 2.
@@ -324,10 +330,10 @@ Each rule finds lines in the diff. A rule names the files it reads.
 
 ## Known gaps
 
+- **The reviewer cannot edit in the one review of several repositories.** The review shows a copy, so Edit in prereview is off there; Edit in IDE opens the worktree's file.
 - **Your own git settings still apply when the change is sent.** The fresh clone carries none of the repository's settings, but your `~/.gitconfig` applies: identity, credentials, any URL rewrites. The agent runs as you, so it could write there.
 
 ## Risks
 
 - **A release cannot be undone.** It is asked on the merge review with the exact command, runs once, and a failure stops the run with its output.
-- **Phase 5 is the largest.** If its audit finds the copy cannot keep up, or the refresh does not fire, it moves to a milestone of its own and this plan ends at Phase 4.
 - **A wrong way to send can publish in the wrong place.** The commands are shown in full on the goal and plan page, and run only after the last review.

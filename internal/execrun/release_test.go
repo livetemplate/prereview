@@ -98,7 +98,7 @@ func TestRelease_OnlyAfterApproval(t *testing.T) {
 	}
 	squashOnRemote(t, remotes[0], r.Branch)
 	s.reviews.steps = map[string][]string{"now": {releaseIt}}
-	s.approvePage(mergeFile)
+	s.approvePage("merge-client.md")
 	out, r, err := s.call(true)
 	if err != nil && !errors.Is(err, ErrHandedOff) {
 		t.Fatalf("err %v\n%s", err, out)
@@ -118,7 +118,7 @@ func TestRelease_OnlyAfterApproval(t *testing.T) {
 func TestRelease_NotNowRunsNothing(t *testing.T) {
 	s, _, mark := toMergeWithRelease(t)
 	s.reviews.steps = map[string][]string{"now": {releaseNotNow}}
-	s.approvePage(mergeFile)
+	s.approvePage("merge-client.md")
 	s.call(true)
 	if _, err := os.Stat(mark); err == nil || len(s.forge.reruns) != 0 {
 		t.Fatalf("Not now released: %v reruns %q", err, s.forge.reruns)
@@ -129,7 +129,7 @@ func TestRelease_NotNowRunsNothing(t *testing.T) {
 func TestRelease_ChangeNotOnMainStops(t *testing.T) {
 	s, _, mark := toMergeWithRelease(t)
 	s.reviews.steps = map[string][]string{"now": {releaseIt}}
-	s.approvePage(mergeFile)
+	s.approvePage("merge-client.md")
 	var stop *StopError
 	if _, _, err := s.call(true); !errors.As(err, &stop) || !strings.Contains(stop.Reason, "is not the approved change") {
 		t.Fatalf("err %v", err)
@@ -151,7 +151,7 @@ func TestRelease_WaitsUntilPublished(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.reviews.steps = map[string][]string{"now": {releaseIt}}
-	s.approvePage(mergeFile)
+	s.approvePage("merge-client.md")
 	var stop *StopError
 	if _, _, err := s.call(true); !errors.As(err, &stop) || !strings.Contains(stop.Reason, "did not succeed within") || len(s.forge.reruns) != 0 {
 		t.Fatalf("err %v reruns %q", err, s.forge.reruns)

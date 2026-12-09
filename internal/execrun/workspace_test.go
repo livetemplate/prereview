@@ -374,10 +374,10 @@ func TestMultiRepo_MergeOrderAndBotFix(t *testing.T) {
 		if r.Stage != StageMerge {
 			t.Fatalf("merge %d: stage %q", n, r.Stage)
 		}
-		if page := s.read(mergeFile); !strings.Contains(page, "T "+name) {
+		if page := s.read("merge-" + name + ".md"); !strings.Contains(page, "T "+name) {
 			t.Fatalf("merge %d is not %s:\n%s", n, name, page)
 		}
-		s.approvePage(mergeFile)
+		s.approvePage("merge-" + name + ".md")
 		_, r, _ = s.call(true)
 		if n == 0 && (r.Stage != StageWatch || !r.Repos()[0].Merged || r.Repos()[1].Merged) {
 			t.Fatalf("after the first merge: stage %q", r.Stage)

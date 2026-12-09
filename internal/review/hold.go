@@ -168,7 +168,7 @@ const (
 // files too, and its edits must not show as the reviewer's. Files this server
 // wrote itself in the same poll are left out.
 func (c *PrereviewController) noteOutsideEdit(prev, cur map[string]string, attached bool, now time.Time) bool {
-	if !attached || len(prev) != len(cur) || c.agentHasTurn() {
+	if !attached || len(prev) != len(cur) || c.agentHasTurn() || c.CopyOf != "" {
 		return false
 	}
 	var changed []string

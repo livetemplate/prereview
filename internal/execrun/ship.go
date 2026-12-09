@@ -97,7 +97,7 @@ func (d Deps) openWorkReview(ctx context.Context, r *Run, names []string, dir st
 	}
 	copied := ""
 	if dir != r.Worktree {
-		copied = r.Worktree
+		copied, o.CopyOf = r.Worktree, dir
 	}
 	return d.review(ctx, r, o, ask, "code-review",
 		map[string]string{"Dir": dir, "Copy": copied, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID,
