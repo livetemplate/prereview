@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -158,10 +157,7 @@ func patchID(ctx context.Context, repo, neutral, from, to string) (string, error
 	if err != nil {
 		return "", err
 	}
-	cmd := exec.CommandContext(ctx, "git", "patch-id", "--stable")
-	cmd.Dir, cmd.Env = neutral, append(os.Environ(), safeGit...)
-	cmd.Stdin = strings.NewReader(string(diff))
-	out, err := cmd.Output()
+	out, err := gitIn(ctx, neutral, safeGit, string(diff), "patch-id", "--stable")
 	id, _, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
 	return id, err
 }

@@ -127,7 +127,7 @@ flowchart LR
   because: that would rest on the agent remembering; the server does it.
 - What is copied is what git would commit: tracked and new files, nothing git ignores.
 - The approval is checked per repository: each worktree's tree must match its part of the review repository as approved. The commit question has one step per repository.
-- The review is told the folder is a copy, by a flag exec passes (`--copy-of <run folder>`). A change on disk is then never the reviewer's own edit, a change that lands after the agent's "done" settles in 3 seconds, Edit is off, and Edit in IDE opens the worktree's file.  
+- The review is told the folder is a copy, by a flag exec passes (`--copy-of <run folder>`). A change on disk is then never the reviewer's own edit. The agent's "done" waits until the copy has been quiet for 3 seconds, and only then offers the refresh. Edit is off, and Edit in IDE opens the worktree's file.  
   alternative: the agent runs a sync command before it says done.  
   because: decided by the reviewer (2026-12-09). Without it, a copy that lands after "done" read as the reviewer's edit, and no refresh was offered.
 
@@ -307,11 +307,12 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Audit:** D4; how `workTree` and the approval check take a path prefix.
 - **Implementation:** `reviewrepo.go` (the review repository, its sync, `codeReviewAll`); `codeReview` split into `openWorkReview` and `briefVerdict`, which both use; the copy in the run page server; `--copy-of`.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`: one loop over the changed repositories (`onNamed`), `changedRepos` reused, git input through `gitIn`
   - [x] `TestReviewRepo_FollowsTheWorktrees`; `TestReviewRepo_ApprovalPerRepository`; `TestReviewRepo_IgnoredFilesLeftOut`; `TestEditSettle_CopyAfterDone`
   - [x] A browser test: one review shows both repositories' changes, a comment on each reaches the right worktree, and an edit shows after a refresh (`TestE2E_ExecTwoRepos`, 5 runs in a row)
 - **Learn:**
   - D4 held for a copy that lands while the agent works. One that lands after its "done" read as the reviewer's edit in another editor: no refresh, and then a 45-second wait. That needed the flag.
+  - The "done" itself offered a refresh before the copy landed, so the reviewer could refresh into the old text. On a copy, the done now waits for the copy to settle (`TestE2E_ExecTwoRepos` timed this: 3 failures in 8 runs before, none in 6 after).
   - The review repository poses as a run of one's worktree, so the review, the brief and the anchor run on it unchanged. It takes its objects from the repositories (alternates) and is updated with `read-tree --reset -u`, which rewrites only changed files.
   - Each repository now has its own merge page (`merge-<name>.md`). With one `merge.md`, the first repository's answered release question showed on the second one's merge review.
 ## Constraints

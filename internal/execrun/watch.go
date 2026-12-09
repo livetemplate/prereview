@@ -498,12 +498,7 @@ func (d Deps) cleanUpAll(ctx context.Context, r *Run) {
 
 // mergeName is the embedded repository's merge page: a page, and so a review,
 // of its own for each repository, as each has its own pull request text.
-func (r *Run) mergeName() string {
-	if r.Name == "" {
-		return mergeFile
-	}
-	return "merge-" + r.Name + ".md"
-}
+func (r *Run) mergeName() string { return "merge" + r.suffix("-") + ".md" }
 
 // mergeOne is the merge of the embedded repository's pull request.
 func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {

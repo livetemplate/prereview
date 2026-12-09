@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/livetemplate/prereview/internal/library"
@@ -27,6 +28,19 @@ func (r *Run) on(i int, f func() error) error {
 		r.exchange(i)
 	}()
 	return f()
+}
+
+// onNamed runs f with each repository named in names as the embedded one.
+func (r *Run) onNamed(names []string, f func() error) error {
+	for i, st := range r.Repos() {
+		if !slices.Contains(names, st.Name) {
+			continue
+		}
+		if err := r.on(i, f); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // exchange swaps repository i with the embedded one.

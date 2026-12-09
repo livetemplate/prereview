@@ -95,6 +95,8 @@ func (d Deps) openWorkReview(ctx context.Context, r *Run, names []string, dir st
 			return ReviewOutcome{}, err
 		}
 	}
+	// When the agent edits elsewhere, what the review shows (r.Worktree) is a
+	// copy of dir.
 	copied := ""
 	if dir != r.Worktree {
 		copied, o.CopyOf = r.Worktree, dir
@@ -148,14 +150,13 @@ func shipQuestionFor(id, file string, names ...string) review.QuestionSet {
 		{Label: shipCommit, Detail: "The agent commits the work as you approved it, in the run's worktree, and writes the pull request text. You review both before anything is pushed."},
 		{Label: shipNothing, Detail: "The work stays as it is, uncommitted, and the run stops."},
 	}
-	prompt := "When you approve this work, may the agent commit it? Nothing is committed unless you choose it here. Nothing is pushed before you have seen the commits and the pull request text in a last review. Your pick takes effect when you choose Approve and end."
-	steps := []review.QuestionStep{{ID: "ship", Header: "Commit", Prompt: prompt, Options: options}}
+	const rest = "Nothing is committed unless you choose it here. Nothing is pushed before you have seen the commits and the pull request text in a last review. Your pick takes effect when you choose Approve and end."
+	steps := []review.QuestionStep{{ID: "ship", Header: "Commit", Prompt: "When you approve this work, may the agent commit it? " + rest, Options: options}}
 	if len(names) > 0 {
-		steps = nil
+		steps = steps[:0]
 		for _, n := range names {
-			steps = append(steps, review.QuestionStep{ID: "ship-" + n, Header: "Commit · " + n,
-				Prompt:  "When you approve this work, may the agent commit the changes to " + n + "? Nothing is committed unless you choose it here. Nothing is pushed before you have seen the commits and the pull request text in a last review. Your pick takes effect when you choose Approve and end.",
-				Options: options})
+			steps = append(steps, review.QuestionStep{ID: "ship-" + n, Header: "Commit · " + n, Options: options,
+				Prompt: "When you approve this work, may the agent commit the changes to " + n + "? " + rest})
 		}
 	}
 	return review.QuestionSet{ID: id, File: file, Kind: review.QuestionKindFile, Side: "new", NoWork: true, Steps: steps}
@@ -244,10 +245,11 @@ func treeIn(ctx context.Context, dir, index string) (string, error) {
 		if _, err := gitEnv(ctx, dir, env, "read-tree", "HEAD"); err != nil {
 			return "", err
 		}
-	}
-	// A review's store is never the work, committed or not.
-	if _, err := gitEnv(ctx, dir, env, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", library.StoreDir); err != nil {
-		return "", err
+		// A review's store is never the work, committed or not. A kept index
+		// never takes it back: the add below leaves it out.
+		if _, err := gitEnv(ctx, dir, env, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", library.StoreDir); err != nil {
+			return "", err
+		}
 	}
 	if _, err := gitEnv(ctx, dir, env, "add", "-A", "--", ".", ":(exclude)"+library.StoreDir); err != nil {
 		return "", err
@@ -839,9 +841,17 @@ func rawChanges(ctx context.Context, r *Run, from, to string) (map[string]string
 // gitRaw is git's output as bytes, untrimmed: a file's content, or a list
 // separated by NUL.
 func gitRaw(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
+	return gitIn(ctx, dir, env, "", args...)
+}
+
+// gitIn is gitRaw with stdin as git's input.
+func gitIn(ctx context.Context, dir string, env []string, stdin string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
+	}
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
 	}
 	out, err := cmd.Output()
 	if err != nil {

@@ -6,11 +6,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/livetemplate/prereview/internal/library"
 )
 
 // A run of several repositories has one code review, of a review repository
@@ -85,13 +86,8 @@ func treeEntry(name, tree string) string { return "040000 tree " + tree + "\t" +
 
 // mkTree is the tree of entries, in dir's repository.
 func mkTree(ctx context.Context, dir string, entries []string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "mktree")
-	cmd.Stdin = strings.NewReader(strings.Join(entries, "\n") + "\n")
-	out, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("git mktree: %w", err)
-	}
-	return strings.TrimSpace(string(out)), nil
+	out, err := gitIn(ctx, dir, nil, strings.Join(entries, "\n")+"\n", "mktree")
+	return strings.TrimSpace(string(out)), err
 }
 
 // SyncReview brings run r's review repository in step with its worktrees, when
@@ -165,26 +161,7 @@ func (d Deps) syncOnce(ctx context.Context, r *Run) error {
 			return err
 		}
 	}
-	return os.WriteFile(treeFile, []byte(tree), 0o644)
-}
-
-// changedNames is the run's repositories whose work differs from where each
-// stands.
-func (d Deps) changedNames(ctx context.Context, r *Run) ([]string, error) {
-	var names []string
-	for i := range r.Repos() {
-		err := r.on(i, func() error {
-			changed, err := d.changed(ctx, r)
-			if changed {
-				names = append(names, r.Name)
-			}
-			return err
-		})
-		if err != nil {
-			return nil, err
-		}
-	}
-	return names, nil
+	return library.WriteFileAtomic(treeFile, []byte(tree), 0o600)
 }
 
 // codeReviewAll is the one code review of all of r's repositories. The review
@@ -194,7 +171,7 @@ func (d Deps) codeReviewAll(ctx context.Context, r *Run) (Stage, error) {
 	if d.pendingChange(r) {
 		return d.changeGoalFrom(r, StageCodeReview), nil
 	}
-	names, err := d.changedNames(ctx, r)
+	names, err := d.changedRepos(ctx, r, "")
 	if err != nil || len(names) == 0 {
 		return StageCheck, err
 	}
@@ -213,20 +190,15 @@ func (d Deps) codeReviewAll(ctx context.Context, r *Run) (Stage, error) {
 	// under its name.
 	trees := map[string]string{}
 	work := map[string]string{}
-	for i := range r.Repos() {
-		if err := r.on(i, func() error {
-			if !slices.Contains(names, r.Name) {
-				return nil
-			}
-			tree, err := workTree(ctx, d.path(r, "approval.index"), r)
-			if err != nil {
-				return err
-			}
-			trees[r.Name] = tree
-			return approvalStates(ctx, r, tree, out.Files, r.Name+"/", work)
-		}); err != nil {
-			return "", err
+	if err := r.onNamed(names, func() error {
+		tree, err := workTree(ctx, d.path(r, "approval.index"), r)
+		if err != nil {
+			return err
 		}
+		trees[r.Name] = tree
+		return approvalStates(ctx, r, tree, out.Files, r.Name+"/", work)
+	}); err != nil {
+		return "", err
 	}
 	if err := approved(r, out, "the work", work); err != nil {
 		return "", err
@@ -245,43 +217,30 @@ func (d Deps) codeReviewAll(ctx context.Context, r *Run) (Stage, error) {
 		return next, err
 	}
 	var notes, refused []string
-	for i := range r.Repos() {
-		if err := r.on(i, func() error {
-			if !slices.Contains(names, r.Name) {
-				return nil
-			}
-			unasked, err := unaskedCommit(ctx, r)
-			if unasked != "" {
-				notes = append(notes, unasked)
-			}
-			return err
-		}); err != nil {
-			return "", err
+	if err := r.onNamed(names, func() error {
+		unasked, err := unaskedCommit(ctx, r)
+		if unasked != "" {
+			notes = append(notes, unasked)
 		}
+		return err
+	}); err != nil {
+		return "", err
 	}
 	if notes != nil {
 		r.Notes = notes
 		return StageBuild, nil
 	}
-	allowed := map[string]bool{}
-	for _, n := range names {
-		picked, _, err := d.Reviews.StepAnswer(r.ReviewStore, r.AskedQuestion, "ship-"+n)
-		if err != nil {
-			return "", err
+	if err := r.onNamed(names, func() error {
+		picked, _, err := d.Reviews.StepAnswer(r.ReviewStore, r.AskedQuestion, "ship-"+r.Name)
+		r.Ship, r.CodeApproved = "", ""
+		if slices.Contains(picked, shipCommit) {
+			r.Ship, r.CodeApproved = ShipCommit, trees[r.Name]
+		} else {
+			refused = append(refused, r.Name)
 		}
-		if allowed[n] = slices.Contains(picked, shipCommit); !allowed[n] {
-			refused = append(refused, n)
-		}
-	}
-	for i := range r.Repos() {
-		_ = r.on(i, func() error {
-			if allowed[r.Name] {
-				r.Ship, r.CodeApproved = ShipCommit, trees[r.Name]
-			} else {
-				r.Ship = ""
-			}
-			return nil
-		})
+		return err
+	}); err != nil {
+		return "", err
 	}
 	if refused != nil {
 		return "", &StopError{Reason: "The reviewer approved the work but did not say the changes to " + strings.Join(refused, ", ") + " may be committed, so nothing was. The work is as it was in " + r.Root + ". `" + r.resume + "` opens the review again to ask."}

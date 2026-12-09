@@ -266,10 +266,11 @@ func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livete
 	state.closeNewSuggestions(prevSuggestionIDs)
 	state.closeNewQuestions(prevQuestionIDs)
 	switch {
-	case prev == LLMStateWorking && state.LLMState == LLMStateDone:
+	case prev == LLMStateWorking && state.LLMState == LLMStateDone && c.CopyOf == "":
 		// The agent just finished a batch and edited files, so this tab's diff is
 		// now stale. Offer a non-intrusive refresh (per-tab; cleared by RefreshDiff)
-		// rather than auto-reloading, so the user keeps scroll + any draft.
+		// rather than auto-reloading, so the user keeps scroll + any draft. A copy
+		// (--copy-of) is not stale yet: its refresh comes when the copy settles.
 		state.PendingRefresh = true
 	case state.LLMState == LLMStateWorking:
 		// A new batch started (e.g. the user handed off again while the agent was
@@ -370,6 +371,9 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 	// settle into a reviewer-edit version and raise no refresh notice.
 	var ownPending bool
 	var lastOwnAt time.Time
+	// --copy-of: the agent's "done" message, held until the copy of its last
+	// edits has landed and settled (CopySettle); nil when none waits.
+	var copyDone *string
 	lastStatusFP := statusFingerprint(c.statusPath())
 	lastImports := statusFingerprint(ImportsPath(c.CSVPath)) // drained at launch
 	wasIdle := false
@@ -436,11 +440,21 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 			// per-server goroutine, BEFORE the session guard below, so a version is
 			// recorded exactly once even with no tab open.
 			switch {
+			case statusWritten && cur.State == LLMStateDone && (editsPending || prevState == LLMStateWorking) && c.CopyOf != "":
+				// The copy lands up to a second after the agent's edit: its "done"
+				// waits for it, and closes the window once the copy is quiet.
+				msg := cur.Message
+				copyDone, editsPending, lastEditAt = &msg, true, now
 			case statusWritten && cur.State == LLMStateDone && (editsPending || prevState == LLMStateWorking):
 				c.checkpointVersions(VersionTriggerLLMDone, cur.Message, false)
 				editsPending = false
 			case editsPending && cur.State != LLMStateWorking && now.Sub(lastEditAt) >= c.editSettle(cur.State):
-				c.checkpointVersions(VersionTriggerFileEdit, "", watchingAll)
+				if copyDone != nil {
+					c.checkpointVersions(VersionTriggerLLMDone, *copyDone, false)
+					copyDone = nil
+				} else {
+					c.checkpointVersions(VersionTriggerFileEdit, "", watchingAll)
+				}
 				c.closeEditWindows() // the reviewer's rewrites in this window, if any
 				editsPending = false
 			}
