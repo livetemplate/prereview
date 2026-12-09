@@ -103,6 +103,12 @@ type RepoState struct {
 	SendWay    string `json:"send_way,omitempty"`
 	SendKey    string `json:"send_key,omitempty"`
 	SendRemote string `json:"send_remote,omitempty"`
+	// ReleaseCmd and ReleaseCheck are the release and its published check as
+	// the merge review showed them, and ReleaseKey the repository's key then:
+	// a release runs only these, and refuses if the key moved (release.go).
+	ReleaseCmd   string `json:"release_cmd,omitempty"`
+	ReleaseCheck string `json:"release_check,omitempty"`
+	ReleaseKey   string `json:"release_key,omitempty"`
 	Repo       string `json:"repo"`
 	Worktree   string `json:"worktree,omitempty"`
 	Branch     string `json:"branch,omitempty"`

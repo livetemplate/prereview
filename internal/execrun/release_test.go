@@ -33,6 +33,12 @@ func squashOnRemote(t *testing.T, bare, branch string) {
 }
 
 func toMergeWithReleaseRemotes(t *testing.T) (*session, *Run, string, []string) {
+	return toMergeWithKept(t, func(mark string) RepoSettings { return RepoSettings{Release: "pwd > " + mark} })
+}
+
+// toMergeWithKept is toMergeWithReleaseRemotes with client's kept settings
+// made by kept, from the mark's path.
+func toMergeWithKept(t *testing.T, kept func(mark string) RepoSettings) (*session, *Run, string, []string) {
 	t.Helper()
 	s, r, remotes := toTwoCodeReviews(t)
 	r.NoWatch = false
@@ -60,7 +66,7 @@ func toMergeWithReleaseRemotes(t *testing.T) (*session, *Run, string, []string) 
 	mark := filepath.Join(t.TempDir(), "released")
 	s.lib = t.TempDir()
 	client := r.Repos()[0]
-	if err := saveLibJSON(s.lib, repoSettingsFile, map[string]RepoSettings{repoKey(context.Background(), client.Repo): {Release: "pwd > " + mark}}); err != nil {
+	if err := saveLibJSON(s.lib, repoSettingsFile, map[string]RepoSettings{repoKey(context.Background(), client.Repo): kept(mark)}); err != nil {
 		t.Fatal(err)
 	}
 	if _, r, _ = s.call(true); r.Stage != StageMerge {
@@ -144,12 +150,8 @@ func TestRelease_ChangeNotOnMainStops(t *testing.T) {
 func TestRelease_WaitsUntilPublished(t *testing.T) {
 	defer func(p, w time.Duration) { releasePoll, releaseWait = p, w }(releasePoll, releaseWait)
 	releasePoll, releaseWait = 10*time.Millisecond, 50*time.Millisecond
-	s, r, _, remotes := toMergeWithReleaseRemotes(t)
-	client := r.Repos()[0]
+	s, r, _, remotes := toMergeWithKept(t, func(string) RepoSettings { return RepoSettings{Release: "true", Published: "false"} })
 	squashOnRemote(t, remotes[0], r.Branch)
-	if err := saveLibJSON(s.lib, repoSettingsFile, map[string]RepoSettings{repoKey(context.Background(), client.Repo): {Release: "true", Published: "false"}}); err != nil {
-		t.Fatal(err)
-	}
 	s.reviews.steps = map[string][]string{"now": {releaseIt}}
 	s.approvePage("merge-client.md")
 	var stop *StopError
@@ -166,5 +168,43 @@ func TestRelease_AskedForEarlierRepositories(t *testing.T) {
 	qs, keys := (Deps{Library: t.TempDir()}).releaseQuestions(context.Background(), r, twoRepoPlan)
 	if len(qs) != 1 || qs[0].Steps[0].Header != "Release · client" || keys[qs[0].ID] == "" {
 		t.Errorf("asked %+v", qs)
+	}
+}
+
+// The release that runs is the one the merge review showed: a kept command
+// changed while the review is open is not run, and a repository whose address
+// moved since is not released.
+func TestRelease_RunsWhatTheReviewShowed(t *testing.T) {
+	s, r, mark, remotes := toMergeWithReleaseRemotes(t)
+	client := r.Repos()[0]
+	other := filepath.Join(t.TempDir(), "other")
+	if err := saveLibJSON(s.lib, repoSettingsFile, map[string]RepoSettings{repoKey(context.Background(), client.Repo): {Release: "touch " + other}}); err != nil {
+		t.Fatal(err)
+	}
+	squashOnRemote(t, remotes[0], r.Branch)
+	s.reviews.steps = map[string][]string{"now": {releaseIt}}
+	s.approvePage("merge-client.md")
+	s.call(true)
+	if _, err := os.Stat(mark); err != nil {
+		t.Errorf("the command the review showed did not run: %v", err)
+	}
+	if _, err := os.Stat(other); err == nil {
+		t.Error("a command the review did not show ran")
+	}
+}
+
+func TestRelease_AddressMovedStops(t *testing.T) {
+	s, r, mark, remotes := toMergeWithReleaseRemotes(t)
+	client := r.Repos()[0]
+	squashOnRemote(t, remotes[0], r.Branch)
+	execruntest.Git(t, client.Repo, "remote", "set-url", "origin", remotes[1])
+	s.reviews.steps = map[string][]string{"now": {releaseIt}}
+	s.approvePage("merge-client.md")
+	var stop *StopError
+	if _, _, err := s.call(true); !errors.As(err, &stop) || !strings.Contains(stop.Reason, "address changed") {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := os.Stat(mark); err == nil {
+		t.Error("released after the address moved")
 	}
 }

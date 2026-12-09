@@ -522,7 +522,7 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 	if _, _, ok := d.tracker(r); ok && openPRs(r) == 1 {
 		also = append(also, sendQuestion(r, stepDone, nil, r.mergeName()))
 	}
-	relQ := d.releaseAsk(ctx, r)
+	relQ := d.releaseAsk(ctx, r, !(r.Handed && d.Next))
 	if relQ != nil {
 		also = append(also, *relQ)
 	}

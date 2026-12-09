@@ -300,6 +300,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
   - "Published" is a check command that succeeds once the release is out, not a match on its output: simpler to write, and any check can say it.
   - A repository that pins the version it uses gets no bump step of its own: after the rerun, its failing check goes to the watch's fix round, which the reviewer reviews like any other.
   - D3 is not checked against GitHub: `gh run list --commit <head> --status failure` then `gh run rerun --failed` on each is untested outside the fake.
+  - The security review found the release looked its command up again when it ran, so a kept command changed while the merge review was open would run unseen. The command, its published check and the repository's key are now fixed when the review opens, and the question's id names them (`TestRelease_RunsWhatTheReviewShowed`, `TestRelease_AddressMovedStops`).
   - The send path drew four rounds of security findings. It ends at a fresh clone of the commit whose only setting is origin, set to the push address the last review showed; the user's own git settings still apply.
 
 ### Phase 5 — one review of several repositories

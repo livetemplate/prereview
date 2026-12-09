@@ -115,15 +115,26 @@ func (d Deps) releaseCommand(ctx context.Context, r *Run) (cmd, published string
 
 // releaseAsk is the merge review's question, when this repository is merged
 // before another and has a release kept: release it after the merge? It shows
-// the exact command and where it runs.
-func (d Deps) releaseAsk(ctx context.Context, r *Run) *review.QuestionSet {
-	cmd, _ := d.releaseCommand(ctx, r)
-	if cmd == "" || openPRs(r) < 2 {
+// the exact command, its published check and where it runs. They are fixed on
+// the run when the review opens (open), and the question's id names them: the
+// release runs what this review showed, not what the library says later.
+func (d Deps) releaseAsk(ctx context.Context, r *Run, open bool) *review.QuestionSet {
+	if open {
+		r.ReleaseCmd, r.ReleaseCheck, r.ReleaseKey = "", "", ""
+		if cmd, check := d.releaseCommand(ctx, r); cmd != "" && openPRs(r) >= 2 {
+			r.ReleaseCmd, r.ReleaseCheck, r.ReleaseKey = cmd, check, repoKey(ctx, r.Repo)
+		}
+	}
+	if r.ReleaseCmd == "" {
 		return nil
 	}
-	return &review.QuestionSet{ID: releaseQ + "now-" + hashBytes([]byte(r.ID + r.Name))[:8], File: r.mergeName(), NoWork: true, Kind: review.QuestionKindFile,
-		Steps: []review.QuestionStep{{ID: "now", Header: "Release",
-			Prompt:  "After the merge, release " + r.Name + " so the next pull request can use it? prereview runs this in a fresh clone of " + r.SendRemote + " at its default branch, once that holds this change: " + cmd,
+	prompt := "After the merge, release " + r.Name + " so the next pull request can use it? prereview runs this in a fresh clone of " + r.SendRemote + " at its default branch, once that holds this change: " + r.ReleaseCmd
+	if r.ReleaseCheck != "" {
+		prompt += ". Then it waits until this succeeds: " + r.ReleaseCheck
+	}
+	id := releaseQ + "now-" + hashBytes([]byte(r.ID+"\x00"+r.Name+"\x00"+r.ReleaseCmd+"\x00"+r.ReleaseCheck))[:12]
+	return &review.QuestionSet{ID: id, File: r.mergeName(), NoWork: true, Kind: review.QuestionKindFile,
+		Steps: []review.QuestionStep{{ID: "now", Header: "Release", Prompt: prompt,
 			Options: []review.QuestionOption{{Label: releaseIt}, {Label: releaseNotNow, Detail: "The run goes on to the next pull request without a release."}}}}}
 }
 
@@ -167,9 +178,12 @@ func patchID(ctx context.Context, repo, neutral, from, to string) (string, error
 // pull requests. A failure stops the run with what happened; nothing is
 // retried.
 func (d Deps) release(ctx context.Context, r *Run) error {
-	cmd, published := d.releaseCommand(ctx, r)
+	cmd, published := r.ReleaseCmd, r.ReleaseCheck
 	if cmd == "" {
 		return nil
+	}
+	if key := repoKey(ctx, r.Repo); key != r.ReleaseKey {
+		return &StopError{Reason: "The release of " + r.Name + " did not run: the repository's address changed since the merge review showed it. Release it yourself, then run `" + r.resume + "`."}
 	}
 	clone := d.path(r, "release-"+r.Name+"-clone")
 	_ = os.RemoveAll(clone)
