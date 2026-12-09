@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08), Phases 1 and 2 (its /simplify left). Next: Phase 3; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08), Phases 1 and 2 (its /simplify left). Phase 3 added 2026-12-09, for review. Next: Phase 3; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -8,6 +8,7 @@ What is left after milestone 3, from the plans' known gaps and the real run on c
 2. **The decisions brief** (open since milestone 1, Q8). `exec` does not report what it can find by itself, such as a skipped test or a new lint suppression. Headless, nobody asks you about the agent's own decisions.
 3. **One review of several repositories.** A multi-repository run now shows one code review per repository.
 4. **Three small fixes:** the stack gate that can loop, the cleanup message, and Q5.
+5. **Any folder, any way to send** (found 2026-12-09, at the reviewer's office): `exec` stops in a folder that is not a git repository, and its skill tells the agent a run ends at a GitHub pull request, so the agent refused there. Companies send changes in other ways.
 
 Two gaps are decided against below: sealing `exec`'s records, and a check for promises outside a plan's Guards table.
 
@@ -56,6 +57,37 @@ flowchart LR
 - With more than 6 cards, high cards come first; the rest after the 6th go into one card that lists them.  
   alternative: 12, or no limit.  
   because: decided by the reviewer. A short code review on a phone.
+
+### Any folder, any way to send
+
+- The skill, `exec`'s usage text and the docs describe a run as taking a task to a change, sent for review the way the team sends changes. They no longer say a run ends at a pull request, or that the folder must already be a git repository.  
+  alternative: none considered.
+- In a folder that is in no git repository and holds none, `exec` does not stop. It hands the agent a task: ask the user, with its options UI, whether to make the folder a git repository. The agent says why: the run needs it for its own copy, its reviews and its checks. If they agree, the agent runs `git init`, adds a `.gitignore` for build output, and commits the folder as it is. `exec` then goes on with that repository. Headless, there is nobody to ask: the run stops with the same question.  
+  alternative: `exec` copies the folder into a private repository and writes the result back.  
+  because: decided by the reviewer.
+- `exec` never makes the repository itself. After the task it checks that the folder is a git repository with a commit, and asks again if it is not.
+- How a repository's changes are sent is found by research, the first time a run uses it. The agent reads what it can reach: the repository's contributing guide and docs, its remotes, its CI files, the tools installed (`gh`, `glab`, `git-review`, and others), and internal docs. It writes a proposal: the way changes are sent, the exact commands that send one, and how to see the review's state, if the team has one. The goal and plan page asks: the proposal, as the recommended answer; a GitHub pull request, when the remote is on GitHub; or typed. The answer is kept per repository, beside the pull request style.  
+  alternative: adapters built in for GitLab, Gerrit and patch files.  
+  because: decided by the reviewer. Each company does it its own way, and research finds theirs.
+- After the last review is approved, `exec` runs the confirmed commands exactly as you saw them, from the run's worktree. With no way to see the review's state, the run ends at **sent**, showing what the commands printed.
+- A GitHub pull request stays built in, with the watch and merge stages of milestone 2.
+
+```mermaid
+flowchart LR
+  F[Folder] -->|not a git repository| A[Agent asks you, then makes one]
+  A --> X[exec checks it is a repository]
+  F -->|a git repository| R[Research: how changes are sent here]
+  X --> R
+  R --> Q{Goal and plan page: confirm the way to send}
+  Q --> L{Last review}
+  L -->|approved| S[exec runs the confirmed commands]
+  classDef agent fill:#268bd2,stroke:#268bd2,color:#fff
+  classDef reviewer fill:#cb4b16,stroke:#cb4b16,color:#fff
+  classDef tool fill:#586e75,stroke:#586e75,color:#fff
+  class A,R agent
+  class Q,L reviewer
+  class F,X,S tool
+```
 
 ### A release step
 
@@ -128,6 +160,9 @@ flowchart LR
 | A release never runs in your checkout | `exec`: the release worktree is made from the merged commit |
 | The code review is not approved with a high card unanswered | new `TestBrief_UnansweredHoldsApproval` |
 | The stack gate does not loop on a rewritten file | new `TestStack_TreeNotTimes` |
+| You are asked before a folder is made a git repository | the agent |
+| `exec` never makes a repository itself; it checks one was made | new `TestExec_NoGitAsksForARepository` |
+| Only the commands you confirmed send the change, and only after the last review | `exec`: it runs the kept commands; new `TestSend_RunsOnlyTheConfirmedCommands` |
 | The combined review shows the work as it is | the run page server's copy, new `TestReviewRepo_FollowsTheWorktrees` |
 | A combined approval covers each repository's work | `exec`: each worktree's tree against its approved part, new `TestReviewRepo_ApprovalPerRepository` |
 
@@ -139,6 +174,9 @@ flowchart LR
 | `internal/execrun/watch.go` | The cleanup message; the release question and step after a merge |
 | `internal/execrun/goalchange.go` | Q5: back to the stage it paused at |
 | `internal/execrun/brief.go` (new?) | The rules, the cards, and holding the approval |
+| `exec_cmd.go`, `internal/execrun/run.go` | A run in a folder with no git repository: the task, then the check |
+| `internal/execrun/send.go` (new?), `prompts/send-research.md` (new?) | The research task, the question, the kept way to send, running it |
+| `skill/SKILL.md`, `docs/cli.md` | A run takes a task to a change, sent the team's way |
 | `internal/execrun/release.go` (new?) | The release question, its worktree, the published check, the reruns |
 | `internal/execrun/prstyle.go` | The release command kept beside the pull request style |
 | `internal/execrun/forge.go` | Rerun a pull request's failed checks |
@@ -164,9 +202,10 @@ Each rule finds lines in the diff. A rule names the files it reads.
 ## Assumptions to verify
 
 - D1: a line-anchored question can sit on a diff line of a review of a git worktree, on either side (Phase 2).
-- D2: client's `release.sh` runs in a worktree that is not the main checkout (Phase 3).
-- D3: `gh run rerun --failed` reruns the checks of a pull request's latest run (Phase 3).
-- D4: a review's refresh notice fires when a file in its repository changes by copy, as when an agent edits it (Phase 4).
+- D2: client's `release.sh` runs in a worktree that is not the main checkout (Phase 4).
+- D3: `gh run rerun --failed` reruns the checks of a pull request's latest run (Phase 4).
+- D4: a review's refresh notice fires when a file in its repository changes by copy, as when an agent edits it (Phase 5).
+- D5: a run can start before its repository exists, and take the repository once the agent makes it (Phase 3).
 
 ## Phases
 
@@ -197,7 +236,20 @@ Each rule finds lines in the diff. A rule names the files it reads.
   - No **Skip the low ones** button: low cards never hold the approval, so leaving them is skipping them. A button would need exec to act while the review is open, which it does not.
   - Reopening a review just after it ended failed about one time in nine: the old server, shutting down, no longer answered `--replace`'s check, so `--replace` refused. It now waits for such a server to exit by itself, and signals nothing it cannot confirm (`TestClaimServerLock_ReplaceWaitsForAnExitingServer`). The browser test's `exec` helper now shows a failed review's log.
 
-### Phase 3 — the release step
+### Phase 3 — any folder, any way to send
+
+- **Audit:** D5; every place that says pull request where it means the change sent.
+- **Implementation:** the wording; the no-git task and its check; the research task, its question, the kept way to send, and running it after the last review.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestExec_NoGitAsksForARepository`: the task is handed out, exec goes on once the repository exists, and it runs no `git init` itself
+  - [ ] `TestSend_ResearchAsked`; `TestSend_RunsOnlyTheConfirmedCommands`; `TestSend_GitHubStaysBuiltIn`
+  - [ ] `skill/SKILL.md` and `docs/cli.md` no longer say a run ends at a pull request
+  - [ ] A browser test: the way to send, asked on the goal and plan page
+  - [ ] A real run in a folder with no git repository, at the office
+- **Learn:**
+
+### Phase 4 — the release step
 
 - **Audit:** D2, D3.
 - **Implementation:** the question, the merge review's Release it, the worktree, the published check, the reruns and the bump.
@@ -208,7 +260,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
   - [ ] A real two-repository run whose second pull request merges after the run releases the first
 - **Learn:**
 
-### Phase 4 — one review of several repositories
+### Phase 5 — one review of several repositories
 
 - **Audit:** D4; how `workTree` and the approval check take a path prefix.
 - **Implementation:** the review repository, the copy in the run page server, one code review, the per-repository approval and commit question.
@@ -235,4 +287,5 @@ Each rule finds lines in the diff. A rule names the files it reads.
 ## Risks
 
 - **A release cannot be undone.** It is asked on the merge review with the exact command, runs once, and a failure stops the run with its output.
-- **Phase 4 is the largest.** If its audit finds the copy cannot keep up, or the refresh does not fire, it moves to a milestone of its own and this plan ends at Phase 3.
+- **Phase 5 is the largest.** If its audit finds the copy cannot keep up, or the refresh does not fire, it moves to a milestone of its own and this plan ends at Phase 4.
+- **A wrong way to send can publish in the wrong place.** The commands are shown in full on the goal and plan page, and run only after the last review.
