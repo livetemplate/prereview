@@ -93,9 +93,9 @@ flowchart LR
 
 - Each repository a multi-repository run merges before another can be released by the run. The goal and plan page asks once per repository how it is released: a command, or **The run does not release it**. The answer is kept in the library, like the pull request style.
 - After such a repository's merge, its merge review asks **Release it** or **Not now**, and shows the exact command. Nothing is released before that review is approved.
-- The release runs in a new worktree of the merged default branch, made for it and removed afterwards. Your checkout is not touched.  
-  alternative: run it in your checkout.  
-  because: a run never touches your checkouts.
+- The release runs in your checkout, guarded, only after you approve **Release it**. `exec` first checks that the checkout is clean and on its default branch, then fast-forwards it to the merged commit, then runs the release command there. Any check that fails stops the run, with nothing run.  
+  alternative: a new worktree of the merged branch.  
+  because: decided by the reviewer, 2026-12-09. The audit found client's `release.sh` refuses a detached HEAD and must release from `main`, which a second worktree cannot check out while your checkout has it.
 - After the release, `exec` reruns the failed checks on the later pull requests. A repository that pins the version it uses gets the bump as a fix round, which you review like any other.  
   alternative: always bump.  
   because: lvt loads the client as `@latest`, and needed only a rerun.
@@ -157,7 +157,7 @@ flowchart LR
 | Guard | Enforced by |
 |---|---|
 | Nothing is released before the merge review is approved | `exec`: it reads that review's answer before it runs the command |
-| A release never runs in your checkout | `exec`: the release worktree is made from the merged commit |
+| A release runs only in a clean checkout on its default branch, at the merged commit | `exec`: it checks all three before it runs the command; new `TestRelease_GuardedCheckout` |
 | The code review is not approved with a high card unanswered | new `TestBrief_UnansweredHoldsApproval` |
 | The stack gate does not loop on a rewritten file | new `TestStack_TreeNotTimes` |
 | You are asked before a folder is made a git repository | the agent |
@@ -260,7 +260,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Implementation:** the question, the merge review's Release it, the worktree, the published check, the reruns and the bump.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestRelease_OnlyAfterApproval`; `TestRelease_NeverInTheCheckout`; `TestRelease_RerunsLaterChecks`
+  - [ ] `TestRelease_OnlyAfterApproval`; `TestRelease_GuardedCheckout`; `TestRelease_RerunsLaterChecks`
   - [ ] A browser test: the merge review shows the command; nothing runs before the approval
   - [ ] A real two-repository run whose second pull request merges after the run releases the first
 - **Learn:**
