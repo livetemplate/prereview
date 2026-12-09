@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 5 and 3b (the office run and a real release run left). Next: the full browser suite, then the reviewer's word on push and PR; nothing is pushed.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 5 and 3b; the full browser suite passes. PR #321 open. Next: the reviewer's office run and a real release run; no merge or release without their word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
