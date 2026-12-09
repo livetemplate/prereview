@@ -1,6 +1,7 @@
 package execrun
 
 import (
+	"context"
 	"errors"
 	"path/filepath"
 	"slices"
@@ -190,5 +191,20 @@ func TestDraft_ChecksSendBack(t *testing.T) {
 	clean.write(goalFile, sampleGoal)
 	if _, r, _ := clean.call(true); r.Stage != StageGoalReview || strings.Contains(clean.read(goalFile), "still find") || len(r.SentBack) != 0 {
 		t.Fatalf("clean: stage %q sent back %v", r.Stage, r.SentBack)
+	}
+}
+
+// A learn task runs between stages; its progress names it, not the stage the
+// run is at.
+func TestLearn_ProgressNamesIt(t *testing.T) {
+	bin, _ := fakeClaude(t, claudeOK)
+	var out strings.Builder
+	c := Claude{Bin: bin, Out: &out}
+	store := t.TempDir()
+	if err := c.Do(context.Background(), Task{Kind: TaskLearn, Stage: StageBuild, Text: "x", Store: store, Dir: store, RunDir: t.TempDir()}); err != nil {
+		t.Fatal(err)
+	}
+	if s := out.String(); !strings.Contains(s, "AGENT  learn   started (the review's comments,") || !strings.Contains(s, "AGENT  learn   finished") || strings.Contains(s, "build") {
+		t.Errorf("progress:\n%s", s)
 	}
 }

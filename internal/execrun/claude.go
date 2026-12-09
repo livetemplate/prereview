@@ -183,8 +183,12 @@ func (c Claude) run(ctx context.Context, t Task) (claudeResult, error) {
 	cmd.Stdout, cmd.Stderr = &stdout, stderr
 	cmd.WaitDelay = 10 * time.Second
 
-	kind := map[TaskKind]string{TaskDraft: "read-only", TaskGoal: "goal run", TaskWork: "work"}[t.Kind]
-	fmt.Fprintf(c.Out, "AGENT  %s   started (%s, at most %s and $%.2f)\n", t.Stage, kind, limit, c.budget())
+	what, kind := string(t.Stage), map[TaskKind]string{TaskDraft: "read-only", TaskGoal: "goal run", TaskWork: "work"}[t.Kind]
+	if t.Kind == TaskLearn {
+		// Run between stages: the stage it is named for is not its own.
+		what, kind = "learn", "the review's comments"
+	}
+	fmt.Fprintf(c.Out, "AGENT  %s   started (%s, at most %s and $%.2f)\n", what, kind, limit, c.budget())
 	start := time.Now()
 	err := cmd.Run()
 	_ = library.WriteFileAtomic(filepath.Join(t.RunDir, string(t.Stage)+"-agent.json"), stdout.Bytes(), 0o600)
@@ -212,7 +216,7 @@ func (c Claude) run(ctx context.Context, t Task) (claudeResult, error) {
 		}
 		return res, &AgentError{Reason: fmt.Sprintf("%s ended with an error after %d turn(s): %s.", bin, res.Turns, why)}
 	}
-	fmt.Fprintf(c.Out, "AGENT  %s   finished in %s: %d turn(s), $%.2f\n", t.Stage, time.Since(start).Round(time.Second), res.Turns, res.Cost)
+	fmt.Fprintf(c.Out, "AGENT  %s   finished in %s: %d turn(s), $%.2f\n", what, time.Since(start).Round(time.Second), res.Turns, res.Cost)
 	return res, nil
 }
 

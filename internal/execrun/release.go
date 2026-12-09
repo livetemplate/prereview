@@ -132,7 +132,7 @@ func (d Deps) releaseAsk(ctx context.Context, r *Run, open bool) *review.Questio
 	if r.ReleaseCheck != "" {
 		prompt += ". Then it waits until this succeeds: " + r.ReleaseCheck
 	}
-	id := releaseQ + "now-" + hashBytes([]byte(r.ID+"\x00"+r.Name+"\x00"+r.ReleaseCmd+"\x00"+r.ReleaseCheck))[:12]
+	id := releaseQ + "now-" + hashBytes([]byte(r.ID + "\x00" + r.Name + "\x00" + r.ReleaseCmd + "\x00" + r.ReleaseCheck))[:12]
 	return &review.QuestionSet{ID: id, File: r.mergeName(), NoWork: true, Kind: review.QuestionKindFile,
 		Steps: []review.QuestionStep{{ID: "now", Header: "Release", Prompt: prompt,
 			Options: []review.QuestionOption{{Label: releaseIt}, {Label: releaseNotNow, Detail: "The run goes on to the next pull request without a release."}}}}}

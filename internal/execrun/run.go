@@ -109,9 +109,9 @@ type RepoState struct {
 	ReleaseCmd   string `json:"release_cmd,omitempty"`
 	ReleaseCheck string `json:"release_check,omitempty"`
 	ReleaseKey   string `json:"release_key,omitempty"`
-	Repo       string `json:"repo"`
-	Worktree   string `json:"worktree,omitempty"`
-	Branch     string `json:"branch,omitempty"`
+	Repo         string `json:"repo"`
+	Worktree     string `json:"worktree,omitempty"`
+	Branch       string `json:"branch,omitempty"`
 	// Base is the commit the worktree was cut from. The code review diffs
 	// against it, so a commit by the agent cannot empty the diff.
 	Base string `json:"base,omitempty"`
