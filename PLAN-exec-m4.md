@@ -16,6 +16,8 @@ Two gaps are decided against below: sealing `exec`'s records, and a check for pr
 
 ### Small fixes
 
+- With several repositories, the plan and goal drafts say a later repository is checked against the earlier ones' worktrees before any release, through the run's `go.work`. A release is asked at the merge review, never a stop condition, and a goal's commands take the timeouts the repository's CI or hooks use. Found on the reviewer's first two-repository run (livetemplate#584): the goal stopped for "the maintainer runs the release", ran docs with `GOWORK=off`, and gave a 150s package `-timeout=120s`.  
+  alternative: none considered.
 - A headless agent has no time or spend limit: no `--max-budget-usd` and no wall clock. The goal's turn limit stays. Decided by the reviewer on 2026-12-09.  
   alternative: 45 minutes and 5 USD per run of the agent, as since milestone 1.  
   because: `claude -p` uses the subscription Claude Code is signed in with, and a large build ran 17 minutes for $4.49 of a $5 cap.

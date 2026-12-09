@@ -31,9 +31,9 @@ commands. If you cannot ask, list each under "Unknown:" in that part.
 
 {{end}}{{if .HouseRules}}Before you plan, find the rules this team works by and the skills you can use.
 Read the CLAUDE.md and AGENTS.md files in the repository, in the folders above
-it and in your home folder, the contributing and style guides, any review
-checklist, the CI files, and the skills available to you (in ~/.claude/skills,
-in .claude/skills and from plugins). Add a part headed "## House rules": a
+it and in your home folder. Read the contributing and style guides, any review
+checklist and the CI files. Look at the skills available to you, in
+~/.claude/skills, in .claude/skills and from plugins. Add a part headed "## House rules": a
 table with the columns Rule or skill, Where found, and When. When is one of:
 build, before the code review, before sending. A skill that looks over a
 change and reports findings, such as /simplify or a team's code checks, is
@@ -55,5 +55,8 @@ those rows first.
 task touches. Add a part to the plan headed "## Repositories": a numbered list
 of every repository the work changes or tests against, by its folder name, in
 the order their pull requests are to be merged. Only these get a worktree.
+Plan to change them all in this run, a later one built against the earlier
+ones' worktrees: no step waits for a release. prereview asks about each
+release at its merge review.
 
 {{end}}{{template "writing.md" .}}

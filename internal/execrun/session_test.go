@@ -683,3 +683,26 @@ func TestReviewsBin_AskClosesTheRunsEarlierQuestions(t *testing.T) {
 		t.Fatalf("closed: %q, want only the first pause question", got)
 	}
 }
+
+// With several repositories the drafts say a later one is checked against the
+// earlier ones before a release, and that the release is asked at the merge
+// review: a goal must not stop for one, nor turn the shared go.work off.
+func TestPromptsRender_ReleaseIsNotAStop(t *testing.T) {
+	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "PlanPath": "p", "Repos": "client, app", "Skills": "", "SendResearch": "", "HouseRules": "", "KnownRules": "", "SendRules": ""}
+	goal := prompt("goal-draft", data)
+	for _, want := range []string{"pass before a release", "no `GOWORK=off`", "never a line in\n\"Stop and ask when\"", "timeouts and\nflags its CI or hooks"} {
+		if !strings.Contains(goal, want) {
+			t.Errorf("the goal draft has no %q", want)
+		}
+	}
+	if plan := prompt("plan-draft", data); !strings.Contains(plan, "no step waits for a release") {
+		t.Error("the plan draft lets a step wait for a release")
+	}
+	data["PlanPath"], data["Repos"] = "", ""
+	if goal := prompt("goal-draft", data); strings.Contains(goal, "GOWORK") {
+		t.Error("one repository's goal draft talks about go.work")
+	}
+	if plan := prompt("plan-draft", data); strings.Contains(plan, "waits for a release") {
+		t.Error("one repository's plan draft talks about releases")
+	}
+}

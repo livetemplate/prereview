@@ -10,6 +10,13 @@ if a different approach is taken.
 Look at the plan's "Repositories" list. If it names more than one, the goal's
 commands run from a folder that holds all of them side by side. Start each
 command with the repository it belongs to, as in `cd client && npm test`.
+
+With several, a later repository is checked against the earlier ones as they are in this
+run, before any of them is released: Go modules there share the folder's
+`go.work`. So write commands that pass before a release, and never turn that
+off (no `GOWORK=off`). prereview asks the reviewer about each release at its
+merge review, after the pull requests are open. A release is never a line in
+"Stop and ask when".
 {{end}}
 Read the task and the code in {{.Dir}}, then write {{.Output}} as Markdown with
 these parts:
@@ -19,7 +26,8 @@ Two to five lines, each one true or false when the work is finished. Say what
 the person who uses the code can then do or rely on. Open a line with a
 command in backticks when a command can check it, for example
 `go test ./auth/...` exits 0. prereview runs those commands itself. Use the
-repository's own commands for its tests and its build.
+repository's own commands for its tests and its build, with the timeouts and
+flags its CI or hooks give them.
 
 ## Must stay true
 At most four lines. The behaviour that must still hold when the work is done:
