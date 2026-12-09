@@ -93,9 +93,9 @@ flowchart LR
 
 - Each repository a multi-repository run merges before another can be released by the run. The goal and plan page asks once per repository how it is released: a command, or **The run does not release it**. The answer is kept in the library, like the pull request style.
 - After such a repository's merge, its merge review asks **Release it** or **Not now**, and shows the exact command. Nothing is released before that review is approved.
-- The release runs in your checkout, guarded, only after you approve **Release it**. `exec` first checks that the checkout is clean and on its default branch, then fast-forwards it to the merged commit, then runs the release command there. Any check that fails stops the run, with nothing run.  
-  alternative: a new worktree of the merged branch.  
-  because: decided by the reviewer, 2026-12-09. The audit found client's `release.sh` refuses a detached HEAD and must release from `main`, which a second worktree cannot check out while your checkout has it.
+- The release runs in a fresh clone of the remote at its default branch, made for it and deleted after, with repository settings and hooks off. It runs only when that branch holds the approved change, found by patch id in its last 20 commits. Your checkout is never touched.  
+  alternative: your checkout, guarded (decided first, 2026-12-09); a second worktree.  
+  because: client's `release.sh` refuses a detached HEAD and must release from `main`, which a worktree cannot check out while your checkout has it, but a clone can. Your checkout shares its git files (hooks, alternates, replace refs, includes) with the agent's worktree, so a release there could be steered. Reviewer decided, 2026-12-09.
 - After the release, `exec` reruns the failed checks on the later pull requests. A repository that pins the version it uses gets the bump as a fix round, which you review like any other.  
   alternative: always bump.  
   because: lvt loads the client as `@latest`, and needed only a rerun.
@@ -157,7 +157,7 @@ flowchart LR
 | Guard | Enforced by |
 |---|---|
 | Nothing is released before the merge review is approved | `exec`: it reads that review's answer before it runs the command |
-| A release runs only in a clean checkout on its default branch, at the merged commit | `exec`: it checks all three before it runs the command; new `TestRelease_GuardedCheckout` |
+| A release never runs in your checkout, and only on a default branch that holds the approved change | `exec`: a fresh clone and a patch-id check; new `TestRelease_OnlyAfterApproval`, `TestRelease_ChangeNotOnMainStops` |
 | The code review is not approved with a high card unanswered | new `TestBrief_UnansweredHoldsApproval` |
 | The stack gate does not loop on a rewritten file | new `TestStack_TreeNotTimes` |
 | You are asked before a folder is made a git repository | the agent |
@@ -260,15 +260,14 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Implementation:** the question, the merge review's Release it, the worktree, the published check, the reruns and the bump.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [x] `TestRelease_OnlyAfterApproval` (Release it runs it in the checkout and reruns the next pull request's checks); `TestRelease_NotNowRunsNothing`; `TestRelease_GuardedCheckout`; `TestRelease_DirtyCheckoutStops`; `TestRelease_ChangedHooksStop`; `TestRelease_WaitsUntilPublished`; `TestRelease_AskedForEarlierRepositories`
+  - [x] `TestRelease_OnlyAfterApproval` (Release it runs it in a fresh clone, leaves the checkout as it was, and reruns the next pull request's checks); `TestRelease_NotNowRunsNothing`; `TestRelease_ChangeNotOnMainStops`; `TestRelease_WaitsUntilPublished`; `TestRelease_AskedForEarlierRepositories`
   - [ ] A browser test: the merge review shows the command; nothing runs before the approval. Open: no browser test drives two pull requests through the watch to their merges yet; Phase 5 builds that fixture, and this check goes with it
   - [ ] A real two-repository run whose second pull request merges after the run releases the first
 - **Learn:**
-  - D2 failed: client's `release.sh` refuses a detached HEAD and releases from `main`, which a second worktree cannot check out. The reviewer decided the release runs in their checkout, guarded.
-  - Found while building: the checkout shares its git settings and hooks with the run's worktree, where the agent works, so a hook planted there would run in the release. `exec` takes a fingerprint of them when it makes the worktree, and refuses the release if they changed (`TestRelease_ChangedHooksStop`).
+  - D2 failed: client's `release.sh` refuses a detached HEAD and releases from `main`, which a second worktree cannot check out. The reviewer first chose their checkout, guarded. The security review then found the checkout shares more git files with the agent's worktree than a fingerprint covers. The release moved to a fresh clone of the remote.
   - "Published" is a check command that succeeds once the release is out, not a match on its output: simpler to write, and any check can say it.
   - A repository that pins the version it uses gets no bump step of its own: after the rerun, its failing check goes to the watch's fix round, which the reviewer reviews like any other.
-  - D3 is not checked against GitHub: `gh run rerun --failed` on the pull request branch's latest run is untested outside the fake.
+  - D3 is not checked against GitHub: `gh run list --commit <head> --status failure` then `gh run rerun --failed` on each is untested outside the fake.
   - The send path drew four rounds of security findings. It ends at a fresh clone of the commit whose only setting is origin, set to the push address the last review showed; the user's own git settings still apply.
 
 ### Phase 5 — one review of several repositories

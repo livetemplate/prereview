@@ -253,3 +253,16 @@ func (d Deps) prTextProblem(ctx context.Context, r *Run, name, text string) (str
 	}
 	return text, nil
 }
+
+// updateRepoSettings loads the kept settings, lets change edit them, and saves
+// them when change reports it changed something.
+func updateRepoSettings(lib string, change func(map[string]RepoSettings) (bool, error)) error {
+	kept := loadRepoSettings(lib)
+	if kept == nil {
+		kept = map[string]RepoSettings{}
+	}
+	if changed, err := change(kept); err != nil || !changed {
+		return err
+	}
+	return saveLibJSON(lib, repoSettingsFile, kept)
+}

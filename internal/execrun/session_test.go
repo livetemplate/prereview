@@ -116,8 +116,8 @@ func (f *fakeForge) EditPR(_ context.Context, _, _, title, body string) error {
 	return nil
 }
 
-func (f *fakeForge) RerunFailed(_ context.Context, dir, url string) error {
-	f.reruns = append(f.reruns, url)
+func (f *fakeForge) RerunFailed(_ context.Context, dir, head string) error {
+	f.reruns = append(f.reruns, head)
 	return nil
 }
 

@@ -100,9 +100,6 @@ type RepoState struct {
 	// SendWay is how this repository's change is sent, fixed when its last
 	// review is built (send.go), with the repository's key and its origin's
 	// address then: sending uses these, and refuses if either moved.
-	// SettingsAt names the repository's shared git settings and hooks when
-	// the run's worktree was made (repoSettingsHash).
-	SettingsAt string `json:"settings_at,omitempty"`
 	SendWay    string `json:"send_way,omitempty"`
 	SendKey    string `json:"send_key,omitempty"`
 	SendRemote string `json:"send_remote,omitempty"`

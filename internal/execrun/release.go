@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
 	"github.com/livetemplate/prereview/internal/review"
 )
 
@@ -16,10 +16,11 @@ import (
 // an earlier one released first (lvt#378 waited on a client release made by
 // hand). The run can release a merged repository: how is asked once per
 // repository and kept; each release is asked again, Release it or Not now, on
-// that repository's merge review, with the exact command. It runs in the
-// reviewer's checkout, only when that is clean, on its default branch, and
-// fast-forwards to the merged commit. Then exec waits until it is published
-// and reruns the later pull requests' failed checks.
+// that repository's merge review, with the exact command. It runs in a fresh
+// clone of the remote's default branch, once that holds the approved change,
+// never in the reviewer's checkout: the checkout shares its git files with the
+// agent's worktree. Then exec waits until it is published and reruns the later
+// pull requests' failed checks.
 
 const (
 	releaseQ       = besideQuestion + "release-"
@@ -60,7 +61,7 @@ func (d Deps) releaseQuestions(ctx context.Context, r *Run, plan string) ([]revi
 		keys[id] = key
 		out = append(out, review.QuestionSet{ID: id, File: approvalFile, NoWork: true, Kind: review.QuestionKindFile, Steps: []review.QuestionStep{
 			{ID: "release", Header: "Release · " + ref.Name, Prompt: "Another repository is merged after " + ref.Name + ", and may need it released first. How is " + ref.Name + " released? Asked once; the answer is kept, and each release is asked again before it runs.",
-				Options: []review.QuestionOption{{Label: releaseNot}, {Label: releaseTyped, Detail: "Pick Something else below and type the command, run in your checkout. It must not wait for input."}}},
+				Options: []review.QuestionOption{{Label: releaseNot}, {Label: releaseTyped, Detail: "Pick Something else below and type the command. It runs in a fresh clone of the default branch and must not wait for input."}}},
 			{ID: "published", Header: "Published", Prompt: "After a release, how does prereview know it is published, before it reruns the later pull requests' checks?",
 				Options: []review.QuestionOption{{Label: releaseNoWait}, {Label: releaseWaitCmd, Detail: "Pick Something else below and type a command that succeeds once it is published, for example: npm view @scope/pkg@latest version | grep -q 1.2.3"}}},
 		}})
@@ -73,38 +74,32 @@ func (d Deps) keepRelease(store string, qs []review.QuestionSet, keys map[string
 	if len(qs) == 0 {
 		return nil
 	}
-	kept := loadRepoSettings(d.Library)
-	if kept == nil {
-		kept = map[string]RepoSettings{}
-	}
-	changed := false
-	for _, q := range qs {
-		key := keys[q.ID]
-		picked, typed, err := d.Reviews.StepAnswer(store, q.ID, "release")
-		if err != nil {
-			return err
+	return updateRepoSettings(d.Library, func(kept map[string]RepoSettings) (changed bool, err error) {
+		for _, q := range qs {
+			key := keys[q.ID]
+			picked, typed, err := d.Reviews.StepAnswer(store, q.ID, "release")
+			if err != nil {
+				return false, err
+			}
+			s := kept[key]
+			switch {
+			case key == "":
+				continue
+			case strings.TrimSpace(typed) != "":
+				s.Release = strings.TrimSpace(typed)
+			case len(picked) > 0 && picked[0] == releaseNot:
+				s.Release = releaseNone
+			default:
+				continue
+			}
+			if _, ptyped, err := d.Reviews.StepAnswer(store, q.ID, "published"); err == nil {
+				s.Published = strings.TrimSpace(ptyped)
+			}
+			kept[key] = s
+			changed = true
 		}
-		s := kept[key]
-		switch {
-		case key == "":
-			continue
-		case strings.TrimSpace(typed) != "":
-			s.Release = strings.TrimSpace(typed)
-		case len(picked) > 0 && picked[0] == releaseNot:
-			s.Release = releaseNone
-		default:
-			continue
-		}
-		if _, ptyped, err := d.Reviews.StepAnswer(store, q.ID, "published"); err == nil {
-			s.Published = strings.TrimSpace(ptyped)
-		}
-		kept[key] = s
-		changed = true
-	}
-	if !changed {
-		return nil
-	}
-	return saveLibJSON(d.Library, repoSettingsFile, kept)
+		return changed, nil
+	})
 }
 
 // releaseCommand is the kept release of the repository r is on; "" for none.
@@ -129,35 +124,46 @@ func (d Deps) releaseAsk(ctx context.Context, r *Run) *review.QuestionSet {
 	}
 	return &review.QuestionSet{ID: releaseQ + "now-" + hashBytes([]byte(r.ID + r.Name))[:8], File: mergeFile, NoWork: true, Kind: review.QuestionKindFile,
 		Steps: []review.QuestionStep{{ID: "now", Header: "Release",
-			Prompt:  "After the merge, release " + r.Name + " so the next pull request can use it? prereview runs, in your checkout " + r.Repo + ", once it is clean and on its default branch at the merged commit: " + cmd,
+			Prompt:  "After the merge, release " + r.Name + " so the next pull request can use it? prereview runs this in a fresh clone of " + r.SendRemote + " at its default branch, once that holds this change: " + cmd,
 			Options: []review.QuestionOption{{Label: releaseIt}, {Label: releaseNotNow, Detail: "The run goes on to the next pull request without a release."}}}}}
 }
 
-// releaseGuard checks the reviewer's checkout before a release: no change in
-// it, on its default branch, and that branch fast-forwards to the merged
-// commit. It returns the branch, or why the release cannot run.
-func releaseGuard(ctx context.Context, dir string) (string, error) {
-	if left, err := git(ctx, dir, "status", "--porcelain", "--untracked-files=all"); err != nil || left != "" {
-		return "", fmt.Errorf("your checkout %s has changes that are in no commit", dir)
+// releaseClone clones remote into dir, at its default branch, and checks the
+// change r.Base..r.Pushed is in its last commits (as a squash, by patch id).
+func releaseClone(ctx context.Context, r *Run, remote, dir string) error {
+	if remote == "" {
+		return fmt.Errorf("the remote's address was not fixed at the last review")
 	}
-	branch, err := git(ctx, dir, "symbolic-ref", "--short", "-q", "HEAD")
+	if _, err := gitEnv(ctx, filepath.Dir(dir), safeGit, "clone", "--quiet", "--", remote, dir); err != nil {
+		return err
+	}
+	want, err := patchID(ctx, r.Repo, "diff", r.Base, r.Pushed)
+	if err != nil || want == "" {
+		return fmt.Errorf("the approved change could not be read: %v", err)
+	}
+	commits, err := gitEnv(ctx, dir, safeGit, "rev-list", "--max-count=20", "HEAD")
 	if err != nil {
-		return "", fmt.Errorf("your checkout %s is not on a branch", dir)
+		return err
 	}
-	def := "main"
-	if head, err := git(ctx, dir, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"); err == nil {
-		def = strings.TrimPrefix(head, "origin/")
+	for _, c := range strings.Fields(commits) {
+		if got, _ := patchID(ctx, dir, "show", "--format=", c); got == want {
+			return nil
+		}
 	}
-	if branch != def {
-		return "", fmt.Errorf("your checkout %s is on %s, not its default branch %s", dir, branch, def)
+	return fmt.Errorf("the default branch of %s does not hold the approved change in its last 20 commits", remote)
+}
+
+// patchID is the stable patch id of what git args prints in dir.
+func patchID(ctx context.Context, dir string, args ...string) (string, error) {
+	diff, err := gitRaw(ctx, dir, safeGit, args...)
+	if err != nil {
+		return "", err
 	}
-	if _, err := git(ctx, dir, "fetch", "--quiet", "origin", def); err != nil {
-		return "", fmt.Errorf("fetching %s in %s: %v", def, dir, err)
-	}
-	if _, err := git(ctx, dir, "merge", "--ff-only", "--quiet", "origin/"+def); err != nil {
-		return "", fmt.Errorf("your checkout's %s does not fast-forward to the merged commit: %v", def, err)
-	}
-	return def, nil
+	cmd := exec.CommandContext(ctx, "git", "patch-id", "--stable")
+	cmd.Stdin = strings.NewReader(string(diff))
+	out, err := cmd.Output()
+	id, _, _ := strings.Cut(strings.TrimSpace(string(out)), " ")
+	return id, err
 }
 
 // release runs the kept release of the repository r is on, guarded, waits
@@ -169,20 +175,18 @@ func (d Deps) release(ctx context.Context, r *Run) error {
 	if cmd == "" {
 		return nil
 	}
-	// The checkout shares its git settings and hooks with the run's worktree,
-	// where the agent works: a hook it put there would run in the release.
-	if r.SettingsAt == "" || repoSettingsHash(ctx, r.Repo) != r.SettingsAt {
-		return &StopError{Reason: "The release of " + r.Name + " did not run: the repository's git settings or hooks changed during the run, and the release would run them. Look at them, release it yourself, then run `" + r.resume + "`."}
-	}
-	if _, err := releaseGuard(ctx, r.Repo); err != nil {
+	clone := d.path(r, "release-"+r.Name+"-clone")
+	_ = os.RemoveAll(clone)
+	defer os.RemoveAll(clone)
+	if err := releaseClone(ctx, r, r.SendRemote, clone); err != nil {
 		return &StopError{Reason: "The release of " + r.Name + " did not run: " + err.Error() + ". Release it yourself, then run `" + r.resume + "`."}
 	}
 	fmt.Fprintf(d.Out, "RELEASE %s: %s\n", r.Name, cmd)
-	c := shellCmd(ctx, r.Repo, cmd)
+	c := shellCmd(ctx, clone, cmd)
 	c.Stdin = nil
+	c.Env = append(append(os.Environ(), c.Env...), safeGit...)
 	out, err := c.CombinedOutput()
-	_ = os.MkdirAll(filepath.Join(d.Store.Dir(r.ID), recordsDir), 0o700)
-	_ = library.WriteFileAtomic(filepath.Join(d.Store.Dir(r.ID), recordsDir, "release-"+r.Name+".log"), out, 0o600)
+	d.writeRecord(r, "release-"+r.Name+".log", out)
 	if err != nil {
 		return &StopError{Reason: fmt.Sprintf("The release of %s failed (%v): %s. Nothing else ran. Fix it, release it yourself, then run `%s`.", r.Name, err, tailText(string(out), 10), r.resume)}
 	}
@@ -190,7 +194,7 @@ func (d Deps) release(ctx context.Context, r *Run) error {
 	if published != "" {
 		deadline := time.Now().Add(releaseWait)
 		for {
-			if shellCmd(ctx, r.Repo, published).Run() == nil {
+			if shellCmd(ctx, clone, published).Run() == nil {
 				break
 			}
 			if time.Now().After(deadline) {
@@ -207,7 +211,7 @@ func (d Deps) release(ctx context.Context, r *Run) error {
 		if st.PR == "" || st.Merged || st.Name == r.Name {
 			continue
 		}
-		if err := d.Forge.RerunFailed(ctx, st.Worktree, st.PR); err != nil {
+		if err := d.Forge.RerunFailed(ctx, st.Worktree, st.Pushed); err != nil {
 			fmt.Fprintf(d.Out, "NOTE   %s: its failed checks were not rerun: %v\n", st.Name, err)
 			continue
 		}

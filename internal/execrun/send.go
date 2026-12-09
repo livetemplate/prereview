@@ -117,39 +117,33 @@ func (d Deps) keepSend(store string, q *review.QuestionSet, keys, props map[stri
 	if q == nil {
 		return nil
 	}
-	kept := loadRepoSettings(d.Library)
-	if kept == nil {
-		kept = map[string]RepoSettings{}
-	}
-	changed := false
-	for _, st := range q.Steps {
-		picked, typed, err := d.Reviews.StepAnswer(store, q.ID, st.ID)
-		if err != nil {
-			return err
+	return updateRepoSettings(d.Library, func(kept map[string]RepoSettings) (changed bool, err error) {
+		for _, st := range q.Steps {
+			picked, typed, err := d.Reviews.StepAnswer(store, q.ID, st.ID)
+			if err != nil {
+				return false, err
+			}
+			way := ""
+			switch {
+			case strings.TrimSpace(typed) != "":
+				way = sendCommands + strings.TrimSpace(typed)
+			case len(picked) == 0:
+			case picked[0] == sendAsPlan:
+				way = sendCommands + props[st.ID]
+			case picked[0] == sendPR:
+				way = sendGitHub
+			case picked[0] == sendBranch:
+				way = sendPush
+			}
+			if key := keys[st.ID]; way != "" && key != "" {
+				s := kept[key]
+				s.Send = way
+				kept[key] = s
+				changed = true
+			}
 		}
-		way := ""
-		switch {
-		case strings.TrimSpace(typed) != "":
-			way = sendCommands + strings.TrimSpace(typed)
-		case len(picked) == 0:
-		case picked[0] == sendAsPlan:
-			way = sendCommands + props[st.ID]
-		case picked[0] == sendPR:
-			way = sendGitHub
-		case picked[0] == sendBranch:
-			way = sendPush
-		}
-		if key := keys[st.ID]; way != "" && key != "" {
-			s := kept[key]
-			s.Send = way
-			kept[key] = s
-			changed = true
-		}
-	}
-	if !changed {
-		return nil
-	}
-	return saveLibJSON(d.Library, repoSettingsFile, kept)
+		return changed, nil
+	})
 }
 
 // sendWay is the kept way for the repository r is on. With none kept (the
@@ -189,12 +183,30 @@ func (d Deps) fixSend(ctx context.Context, r *Run) {
 // safeGit pins, over any repository or user setting, what a send must not
 // run: no hook, no remote naming a program, no ssh command or fsmonitor set
 // by configuration the agent can write.
-var safeGit = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_COUNT=5",
-	"GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/dev/null",
-	"GIT_CONFIG_KEY_1=protocol.ext.allow", "GIT_CONFIG_VALUE_1=never",
-	"GIT_CONFIG_KEY_2=protocol.fd.allow", "GIT_CONFIG_VALUE_2=never",
-	"GIT_CONFIG_KEY_3=core.sshCommand", "GIT_CONFIG_VALUE_3=ssh",
-	"GIT_CONFIG_KEY_4=core.fsmonitor", "GIT_CONFIG_VALUE_4=false"}
+var safeGit = gitConfigEnv([][2]string{
+	{"core.hooksPath", "/dev/null"},
+	{"protocol.ext.allow", "never"},
+	{"protocol.fd.allow", "never"},
+	{"core.sshCommand", "ssh"},
+	{"core.fsmonitor", "false"},
+}, "GIT_CONFIG_NOSYSTEM=1", "GIT_NO_REPLACE_OBJECTS=1")
+
+// gitConfigEnv is the environment that sets each key to its value over any
+// configuration, then extra.
+func gitConfigEnv(pairs [][2]string, extra ...string) []string {
+	env := []string{fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(pairs))}
+	for i, p := range pairs {
+		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, p[0]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, p[1]))
+	}
+	return append(env, extra...)
+}
+
+// writeRecord keeps data as the run's record named name.
+func (d Deps) writeRecord(r *Run, name string, data []byte) {
+	dir := filepath.Join(d.Store.Dir(r.ID), recordsDir)
+	_ = os.MkdirAll(dir, 0o700)
+	_ = library.WriteFileAtomic(filepath.Join(dir, name), data, 0o600)
+}
 
 // sendShown is the commands that will send the change, byte for byte, for the
 // part of the last review the approval is checked against; "" for another way.
@@ -263,8 +275,7 @@ func (d Deps) sendOther(ctx context.Context, r *Run, commit, title, body string)
 	cmd.Env = append(append(append(os.Environ(), cmd.Env...),
 		"PREREVIEW_BRANCH="+r.Branch, "PREREVIEW_COMMIT="+commit, "PREREVIEW_TITLE="+title, "PREREVIEW_BODY_FILE="+bodyFile), safeGit...)
 	out, err := cmd.CombinedOutput()
-	_ = os.MkdirAll(filepath.Join(d.Store.Dir(r.ID), recordsDir), 0o700)
-	_ = library.WriteFileAtomic(filepath.Join(d.Store.Dir(r.ID), recordsDir, "send-"+r.Name+".log"), out, 0o600)
+	d.writeRecord(r, "send-"+r.Name+".log", out)
 	if err != nil {
 		return "", "", fmt.Errorf("the commands that send the change failed (%v): %s", err, tailText(string(out), 10))
 	}

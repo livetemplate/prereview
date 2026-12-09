@@ -32,8 +32,8 @@ type Forge interface {
 	// Merge squashes the pull request into its base, only if it still holds
 	// head. It overrides no protection of the repository.
 	Merge(ctx context.Context, dir, url, head, subject string) error
-	// RerunFailed reruns the failed checks of the pull request's latest run.
-	RerunFailed(ctx context.Context, dir, url string) error
+	// RerunFailed reruns every failed run of checks on the commit head.
+	RerunFailed(ctx context.Context, dir, head string) error
 }
 
 // PRInfo is a pull request as it stands.
@@ -251,18 +251,15 @@ func (GH) Merge(ctx context.Context, dir, url, head, subject string) error {
 	return err
 }
 
-func (GH) RerunFailed(ctx context.Context, dir, url string) error {
-	branch, err := ghRun(ctx, dir, "", "pr", "view", url, "--json", "headRefName", "--jq", ".headRefName")
+func (GH) RerunFailed(ctx context.Context, dir, head string) error {
+	ids, err := ghRun(ctx, dir, "", "run", "list", "--commit", head, "--status", "failure", "--json", "databaseId", "--jq", ".[].databaseId")
 	if err != nil {
 		return err
 	}
-	id, err := ghRun(ctx, dir, "", "run", "list", "--branch", strings.TrimSpace(string(branch)), "--limit", "1", "--json", "databaseId", "--jq", ".[0].databaseId")
-	if err != nil {
-		return err
+	for _, id := range strings.Fields(string(ids)) {
+		if _, err := ghRun(ctx, dir, "", "run", "rerun", id, "--failed"); err != nil {
+			return err
+		}
 	}
-	if strings.TrimSpace(string(id)) == "" {
-		return fmt.Errorf("no run of its checks was found")
-	}
-	_, err = ghRun(ctx, dir, "", "run", "rerun", strings.TrimSpace(string(id)), "--failed")
-	return err
+	return nil
 }

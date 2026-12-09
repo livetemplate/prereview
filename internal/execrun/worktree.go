@@ -56,10 +56,6 @@ func addWorktree(ctx context.Context, st *RepoState, path, branch string) error 
 			}
 			st.Base = base
 		}
-		if st.SettingsAt == "" {
-			// A retry before the agent's first task: nothing of its yet.
-			st.SettingsAt = repoSettingsHash(ctx, st.Repo)
-		}
 		st.Worktree, st.Branch = path, branch
 		return nil
 	}
@@ -72,39 +68,11 @@ func addWorktree(ctx context.Context, st *RepoState, path, branch string) error 
 	if err != nil {
 		return fmt.Errorf("the repository has no commit to start from: %w", err)
 	}
-	// Taken before the agent has a worktree that shares them.
-	st.SettingsAt = repoSettingsHash(ctx, st.Repo)
 	if _, err := git(ctx, st.Repo, "worktree", "add", "-b", branch, path, base); err != nil {
 		return err
 	}
 	st.Worktree, st.Branch, st.Base = path, branch, base
 	return nil
-}
-
-// repoSettingsHash names the repository's shared git settings and hooks: the
-// files a worktree of it shares with the reviewer's checkout, so the agent can
-// write them. A release in that checkout is refused when they changed.
-func repoSettingsHash(ctx context.Context, repo string) string {
-	common, err := git(ctx, repo, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if err != nil {
-		return ""
-	}
-	var b strings.Builder
-	for _, name := range []string{"config", "info/attributes"} {
-		data, _ := os.ReadFile(filepath.Join(common, name))
-		b.WriteString(name + "\x00" + string(data) + "\x00")
-	}
-	hooks, _ := os.ReadDir(filepath.Join(common, "hooks"))
-	for _, h := range hooks {
-		data, _ := os.ReadFile(filepath.Join(common, "hooks", h.Name()))
-		info, _ := h.Info()
-		mode := ""
-		if info != nil {
-			mode = info.Mode().String()
-		}
-		b.WriteString("hooks/" + h.Name() + "\x00" + mode + "\x00" + string(data) + "\x00")
-	}
-	return hashBytes([]byte(b.String()))
 }
 
 func git(ctx context.Context, dir string, args ...string) (string, error) {
