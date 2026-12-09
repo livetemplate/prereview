@@ -180,8 +180,21 @@ func sendWords(way string) string {
 // sends its change, and the key and origin address it was found by.
 func (d Deps) fixSend(ctx context.Context, r *Run) {
 	r.SendWay, r.SendKey = d.sendWay(ctx, r), repoKey(ctx, r.Repo)
-	r.SendRemote, _ = git(ctx, r.Repo, "remote", "get-url", "origin")
+	// Where a push from here goes, as the push itself would check it: no
+	// helper program, no address git would rewrite. "" when it cannot be told,
+	// and then commands do not run.
+	_, r.SendRemote, _ = pushTarget(ctx, r)
 }
+
+// safeGit pins, over any repository or user setting, what a send must not
+// run: no hook, no remote naming a program, no ssh command or fsmonitor set
+// by configuration the agent can write.
+var safeGit = []string{"GIT_CONFIG_COUNT=5",
+	"GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/dev/null",
+	"GIT_CONFIG_KEY_1=protocol.ext.allow", "GIT_CONFIG_VALUE_1=never",
+	"GIT_CONFIG_KEY_2=protocol.fd.allow", "GIT_CONFIG_VALUE_2=never",
+	"GIT_CONFIG_KEY_3=core.sshCommand", "GIT_CONFIG_VALUE_3=ssh",
+	"GIT_CONFIG_KEY_4=core.fsmonitor", "GIT_CONFIG_VALUE_4=false"}
 
 // sendShown is the commands that will send the change, byte for byte, for the
 // part of the last review the approval is checked against; "" for another way.
@@ -190,7 +203,7 @@ func sendShown(r *Run) string {
 	if !ok {
 		return ""
 	}
-	return "## How it is sent\n\nFrom a clean checkout of the commit, with `" + r.SendRemote + "` as origin:\n\n" + fenced("sh", cmds) + "\n"
+	return "## How it is sent\n\nFrom a clean checkout of the commit. A push from it goes to:\n\n" + fenced("", r.SendRemote) + "\nThe commands:\n\n" + fenced("sh", cmds) + "\n"
 }
 
 // unsafeCommands is why commands cannot be shown as they are on a page whose
@@ -218,32 +231,26 @@ func (d Deps) sendOther(ctx context.Context, r *Run, commit, title, body string)
 		target, err = d.push(ctx, r, commit)
 		return target, "pushed " + r.Branch + " to " + target, err
 	}
-	if now, _ := git(ctx, r.Repo, "remote", "get-url", "origin"); now != r.SendRemote {
-		return "", "", fmt.Errorf("origin is now %s, not %s as the last review showed", now, r.SendRemote)
+	if _, now, err := pushTarget(ctx, r); err != nil || r.SendRemote == "" || now != r.SendRemote {
+		return "", "", fmt.Errorf("origin is now %q, not %q as the last review showed (%v)", now, r.SendRemote, err)
 	}
 	cmds := strings.TrimPrefix(r.SendWay, sendCommands)
 	if why := unsafeCommands(cmds); why != "" {
 		return "", "", fmt.Errorf("%s", why)
 	}
 	clean := d.path(r, "send-"+r.Name+"-checkout")
-	_, _ = git(ctx, r.Repo, "worktree", "remove", "--force", clean)
-	if _, err := git(ctx, r.Repo, "worktree", "add", "--detach", clean, commit); err != nil {
+	_, _ = gitEnv(ctx, r.Repo, safeGit, "worktree", "remove", "--force", clean)
+	if _, err := gitEnv(ctx, r.Repo, safeGit, "worktree", "add", "--detach", clean, commit); err != nil {
 		return "", "", err
 	}
-	defer func() { _, _ = git(context.Background(), r.Repo, "worktree", "remove", "--force", clean) }()
+	defer func() { _, _ = gitEnv(context.Background(), r.Repo, safeGit, "worktree", "remove", "--force", clean) }()
 	bodyFile := d.path(r, "send-body.md")
 	if err := library.WriteFileAtomic(bodyFile, []byte(body+"\n"), 0o600); err != nil {
 		return "", "", err
 	}
 	cmd := shellCmd(ctx, clean, cmds)
-	cmd.Env = append(append(os.Environ(), cmd.Env...),
-		"PREREVIEW_BRANCH="+r.Branch, "PREREVIEW_COMMIT="+commit, "PREREVIEW_TITLE="+title, "PREREVIEW_BODY_FILE="+bodyFile,
-		// Pinned over any repository or user setting: no hook runs, and no
-		// remote can name a program to run.
-		"GIT_CONFIG_COUNT=3",
-		"GIT_CONFIG_KEY_0=core.hooksPath", "GIT_CONFIG_VALUE_0=/dev/null",
-		"GIT_CONFIG_KEY_1=protocol.ext.allow", "GIT_CONFIG_VALUE_1=never",
-		"GIT_CONFIG_KEY_2=protocol.fd.allow", "GIT_CONFIG_VALUE_2=never")
+	cmd.Env = append(append(append(os.Environ(), cmd.Env...),
+		"PREREVIEW_BRANCH="+r.Branch, "PREREVIEW_COMMIT="+commit, "PREREVIEW_TITLE="+title, "PREREVIEW_BODY_FILE="+bodyFile), safeGit...)
 	out, err := cmd.CombinedOutput()
 	_ = os.MkdirAll(filepath.Join(d.Store.Dir(r.ID), recordsDir), 0o700)
 	_ = library.WriteFileAtomic(filepath.Join(d.Store.Dir(r.ID), recordsDir, "send-"+r.Name+".log"), out, 0o600)

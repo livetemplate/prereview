@@ -192,3 +192,16 @@ func TestSend_CleanCheckoutAndRemoteFixed(t *testing.T) {
 		t.Errorf("sendOther with a moved origin: %v", err)
 	}
 }
+
+// A push address git would rewrite, or a separate push URL the page did not
+// show, stops the commands.
+func TestSend_RewrittenRemoteRefused(t *testing.T) {
+	s, r, _ := toPR(t)
+	r.SendKey = repoKey(context.Background(), r.Repo)
+	r.SendWay = sendCommands + "true"
+	_, r.SendRemote, _ = pushTarget(context.Background(), r)
+	execruntest.Git(t, r.Repo, "config", "remote.origin.pushurl", filepath.Join(t.TempDir(), "other.git"))
+	if _, _, err := (Deps{Store: s.store}).sendOther(context.Background(), r, "HEAD", "t", "b"); err == nil || !strings.Contains(err.Error(), "origin is now") {
+		t.Errorf("a pushurl the page did not show: %v", err)
+	}
+}
