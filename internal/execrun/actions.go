@@ -216,12 +216,12 @@ func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind T
 		// Whether the plan must find out how changes are sent here.
 		"SendResearch": d.sendResearch(ctx, r),
 		// Whether the plan lists the house rules, and those kept from earlier runs.
-		"HouseRules": "", "KnownRules": d.knownRules(ctx, r),
+		"HouseRules": "", "KnownRules": "",
 		// The approved rules for writing the change request (the commit task).
 		"SendRules": r.rulesFor(whenSend),
 	}
-	if r.M4 {
-		fill["HouseRules"] = "yes"
+	if r.M4 && promptName == "plan-draft" {
+		fill["HouseRules"], fill["KnownRules"] = "yes", d.knownRules(ctx, r)
 	}
 	if r.PlanFirst {
 		fill["PlanPath"] = d.path(r, planFile)

@@ -276,7 +276,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Audit:** the plan-draft prompt's parts; how build, the code review and the commit task get their data.
 - **Implementation:** `houserules.go` (`planRules`, `missingChecks`, `keepRules`, `knownRules`); `planTable` shared with Guards; the prompts.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`: one heading reader, the check record gated in one place, the kept rules read only for the plan
   - [x] `TestHouseRules_FromThePlan`; `TestHouseRules_ChecksRecordRequired`; `TestHouseRules_KeptForTheNextPlan`; `TestHouseRules_ThroughARun`
   - [ ] A real run at the office finds the code-check skill and the change-request skill, and asks what it cannot find out
 - **Learn:**
@@ -287,7 +287,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Audit:** D2, D3.
 - **Implementation:** the question, the merge review's Release it, the worktree, the published check, the reruns and the bump.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`
   - [x] `TestRelease_OnlyAfterApproval` (Release it runs it in a fresh clone, leaves the checkout as it was, and reruns the next pull request's checks); `TestRelease_NotNowRunsNothing`; `TestRelease_ChangeNotOnMainStops`; `TestRelease_WaitsUntilPublished`; `TestRelease_AskedForEarlierRepositories`
   - [ ] A browser test: the merge review shows the command; nothing runs before the approval. Open: no browser test drives two pull requests through the watch to their merges yet; Phase 5 builds that fixture, and this check goes with it
   - [ ] A real two-repository run whose second pull request merges after the run releases the first

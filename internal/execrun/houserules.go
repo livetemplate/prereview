@@ -4,7 +4,8 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"regexp"
+	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -33,32 +34,6 @@ const (
 	// houseChecksFile is where the agent records what each check rule found.
 	houseChecksFile = "house-checks.md"
 )
-
-// planTable is the rows of the first Markdown table in the plan's part headed
-// name, without its header, each as its trimmed cells.
-func planTable(plan, name string) [][]string {
-	var out [][]string
-	header := true
-	for _, line := range planSection(plan, name) {
-		t := strings.TrimSpace(line)
-		if !strings.HasPrefix(t, "|") {
-			continue
-		}
-		cells := strings.Split(strings.Trim(t, "|"), "|")
-		if strings.Trim(cells[0], " -:") == "" {
-			continue // the rule under the header
-		}
-		if header {
-			header = false
-			continue
-		}
-		for i := range cells {
-			cells[i] = strings.TrimSpace(cells[i])
-		}
-		out = append(out, cells)
-	}
-	return out
-}
 
 // planRules is the plan's "House rules" table. A row's When is read loosely:
 // one that speaks of review is whenReview, of sending whenSend, else whenBuild.
@@ -97,13 +72,20 @@ func (r *Run) rulesFor(when string) string {
 	return strings.Join(lines, "\n")
 }
 
-var recordHeadingRE = regexp.MustCompile(`(?m)^##\s+(.+?)\s*$`)
+// hasRules says whether any approved rule applies when.
+func (r *Run) hasRules(when string) bool {
+	return slices.ContainsFunc(r.Rules, func(h HouseRule) bool { return h.When == when })
+}
 
-// missingChecks is the check rules the record has no "## <rule>" part for.
+// missingChecks is the check rules the record has no heading for.
 func missingChecks(record string, rules []HouseRule) []string {
 	var headings []string
-	for _, m := range recordHeadingRE.FindAllStringSubmatch(record, -1) {
-		headings = append(headings, strings.ToLower(strings.Trim(m[1], "` ")))
+	for _, line := range strings.Split(record, "\n") {
+		if m := headingRE.FindStringSubmatch(line); m != nil {
+			if h := strings.ToLower(strings.Trim(m[1], "` ")); h != "" {
+				headings = append(headings, h)
+			}
+		}
 	}
 	var missing []string
 	for _, h := range rules {
@@ -111,32 +93,36 @@ func missingChecks(record string, rules []HouseRule) []string {
 			continue
 		}
 		name := strings.ToLower(strings.Trim(h.Rule, "` "))
-		found := false
-		for _, got := range headings {
-			if strings.Contains(got, name) || strings.Contains(name, got) && got != "" {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if !slices.ContainsFunc(headings, func(got string) bool {
+			return strings.Contains(got, name) || strings.Contains(name, got)
+		}) {
 			missing = append(missing, h.Rule)
 		}
 	}
 	return missing
 }
 
+// houseChecks is the record's path when the run has check rules; "" if not.
+func (d Deps) houseChecks(r *Run) string {
+	if !r.hasRules(whenReview) {
+		return ""
+	}
+	return d.path(r, houseChecksFile)
+}
+
 // houseChecksProblem is why the work cannot go to the code review yet: a check
 // rule the record does not answer. "" when every one is.
 func (d Deps) houseChecksProblem(r *Run) string {
-	if r.rulesFor(whenReview) == "" {
+	file := d.houseChecks(r)
+	if file == "" {
 		return ""
 	}
-	data, _ := os.ReadFile(d.path(r, houseChecksFile))
+	data, _ := os.ReadFile(file)
 	missing := missingChecks(string(data), r.Rules)
 	if missing == nil {
 		return ""
 	}
-	return fmt.Sprintf("The approved house rules say these run before the code review, and %s has no part headed with their name: %s. Run each on your change, fix what it reports, and record what it found and what you changed.", d.path(r, houseChecksFile), strings.Join(missing, ", "))
+	return fmt.Sprintf("The approved house rules say these run before the code review, and %s has no part headed with their name: %s. Run each on your change, fix what it reports, and record what it found and what you changed.", file, strings.Join(missing, ", "))
 }
 
 // keepRules keeps the approved rules for each repository of the run, for the
@@ -145,9 +131,12 @@ func (d Deps) keepRules(ctx context.Context, r *Run) error {
 	if len(r.Rules) == 0 || d.Library == "" {
 		return nil
 	}
+	var keys []string
+	for _, st := range r.Repos() {
+		keys = append(keys, repoKey(ctx, st.Repo))
+	}
 	return updateRepoSettings(d.Library, func(kept map[string]RepoSettings) (bool, error) {
-		for _, st := range r.Repos() {
-			key := repoKey(ctx, st.Repo)
+		for _, key := range keys {
 			s := kept[key]
 			s.Rules = r.Rules
 			kept[key] = s
@@ -165,17 +154,18 @@ func (d Deps) knownRules(ctx context.Context, r *Run) string {
 	kept := loadRepoSettings(d.Library)
 	seen := map[string]bool{}
 	var lines []string
-	dirs := []string{r.Repo}
-	if r.Workspace != "" && r.Repo == "" {
-		dirs = nil
+	// Before the plan names its repositories, any in the workspace may be one.
+	var dirs []string
+	if r.Workspace != "" && r.Dir() == "" {
 		for _, name := range Repositories(r.Workspace) {
-			dirs = append(dirs, r.Workspace+"/"+name)
+			dirs = append(dirs, filepath.Join(r.Workspace, name))
+		}
+	} else {
+		for _, st := range r.Repos() {
+			dirs = append(dirs, st.Repo)
 		}
 	}
 	for _, dir := range dirs {
-		if dir == "" {
-			continue
-		}
 		for _, h := range kept[repoKey(ctx, dir)].Rules {
 			line := "| " + h.Rule + " | " + h.Where + " | " + h.When + " |"
 			if !seen[line] {
@@ -185,12 +175,4 @@ func (d Deps) knownRules(ctx context.Context, r *Run) string {
 		}
 	}
 	return strings.Join(lines, "\n")
-}
-
-// houseChecksFor is the record's path when the run has check rules; "" if not.
-func houseChecksFor(d Deps, r *Run) string {
-	if r.rulesFor(whenReview) == "" {
-		return ""
-	}
-	return d.path(r, houseChecksFile)
 }

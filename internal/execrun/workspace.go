@@ -230,3 +230,29 @@ func planSection(plan, name string) []string {
 	}
 	return out
 }
+
+// planTable is the rows of the first Markdown table in the plan's part headed
+// name, without its header, each as its trimmed cells.
+func planTable(plan, name string) [][]string {
+	var out [][]string
+	header := true
+	for _, line := range planSection(plan, name) {
+		t := strings.TrimSpace(line)
+		if !strings.HasPrefix(t, "|") {
+			continue
+		}
+		cells := strings.Split(strings.Trim(t, "|"), "|")
+		if strings.Trim(cells[0], " -:") == "" {
+			continue // the rule under the header
+		}
+		if header {
+			header = false
+			continue
+		}
+		for i := range cells {
+			cells[i] = strings.TrimSpace(cells[i])
+		}
+		out = append(out, cells)
+	}
+	return out
+}
