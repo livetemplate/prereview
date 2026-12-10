@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 5 and 3b; the full browser suite passes. PR #321 open. Phase 6 added and approved 2026-12-10. Next: Phase 6, then the reviewer's office run and a real release run; no merge or release without their word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 6 and 3b. PR #321 open. Next: the full browser suite on the final code, a real release run, and a real run on a repository with house rules and one with no git; no merge or release without the reviewer's word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -8,7 +8,7 @@ What is left after milestone 3, from the plans' known gaps and the real run on c
 2. **The decisions brief** (open since milestone 1, Q8). `exec` does not report what it can find by itself, such as a skipped test or a new lint suppression. Headless, nobody asks you about the agent's own decisions.
 3. **One review of several repositories.** A multi-repository run now shows one code review per repository.
 4. **Three small fixes:** the stack gate that can loop, the cleanup message, and Q5.
-5. **Any folder, any way to send** (found 2026-12-09, at the reviewer's office). `exec` stops in a folder that is not a git repository. Its skill tells the agent a run ends at a GitHub pull request, so the agent refused there. Companies send changes in other ways.
+5. **Any folder, any way to send** (found 2026-12-09, in a real run). `exec` stops in a folder that is not a git repository. Its skill tells the agent a run ends at a GitHub pull request, so the agent refused there. Companies send changes in other ways.
 6. **A question the page can't see** (found 2026-12-10). An agent that asks with its options UI asks in its terminal, so the review or run page shows it still working. Headless, it has no such tool: it writes the question as its last reply, and exec takes that for finished work.
 
 Two gaps are decided against below: sealing `exec`'s records, and a check for promises outside a plan's Guards table.
@@ -304,7 +304,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
   - [x] `TestSend_ResearchAsked`; `TestSend_RunsOnlyTheConfirmedCommands`; `TestSend_GitHubStaysBuiltIn`; `TestSend_QuestionIsValid`
   - [x] `skill/SKILL.md` and `docs/cli.md` no longer say a run ends at a pull request (`TestSkill_ExecIsNotOnlyPullRequests`)
   - [x] A browser test: the way to send, asked on the goal and plan page (`TestE2E_RunPage`, at 390 px)
-  - [ ] A real run in a folder with no git repository, at the office
+  - [ ] A real run in a folder with no git repository
 - **Learn:**
   - D5 did not need building: no run is made until the folder is a repository. `exec` prints the task and exits; the agent runs the same command again once the user agreed and the repository exists.
   - The research is part of the plan task, as a "## How changes are sent" part with the commands. It is not a task of its own: the plan task already reads the repository, and the proposal is on the page the reviewer approves.
@@ -319,7 +319,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Acceptance:**
   - [x] `/simplify`: one heading reader, the check record gated in one place, the kept rules read only for the plan
   - [x] `TestHouseRules_FromThePlan`; `TestHouseRules_ChecksRecordRequired`; `TestHouseRules_KeptForTheNextPlan`; `TestHouseRules_ThroughARun`
-  - [ ] A real run at the office finds the code-check skill and the change-request skill, and asks what it cannot find out
+  - [ ] A real run finds the code-check skill and the change-request skill, and asks what it cannot find out
 - **Learn:**
   - The record check reads headings only. It proves the agent wrote about each rule, not that the skill ran; the Guards row says so.
 
