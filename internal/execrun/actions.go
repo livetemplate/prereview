@@ -97,6 +97,7 @@ const (
 	ownQuestion    = "exec-"
 	checksQuestion = ownQuestion + "checks-"
 	runNothing     = "Run nothing"
+	runThem        = "Run them"
 )
 
 // Actions is what each stage does. A stage with no action here stops the run.
@@ -470,7 +471,8 @@ func (d Deps) checksAnswer(r *Run, q *review.QuestionSet) (skip bool, stack stri
 		}
 		switch step.ID {
 		case "run":
-			skip = slices.Contains(picked, runNothing)
+			// Only "Run them" runs commands: typed words alone are not consent.
+			skip = !slices.Contains(picked, runThem)
 		case stackStep:
 			stack = stackFrom(picked, typed)
 		}
@@ -493,7 +495,7 @@ func goalQuestion(r *Run, g Goal) *review.QuestionSet {
 			Prompt: "After each round of work, prereview will run these commands on this machine to check the goal: `" +
 				strings.Join(checks, "`, `") + "`. Run them?",
 			Options: []review.QuestionOption{
-				{Label: "Run them", Detail: "The work reaches you only when they pass."},
+				{Label: runThem, Detail: "The work reaches you only when they pass."},
 				{Label: runNothing, Detail: "No command is run. You judge the work at the code review."},
 			},
 			Recommended: &rec,

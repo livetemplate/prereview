@@ -170,3 +170,19 @@ func TestGoalChange_UnansweredKeepsRunNothing(t *testing.T) {
 		t.Fatalf("stage %q skip %v\n%s", r.Stage, r.SkipChecks, out)
 	}
 }
+
+// Commands run only on "Run them": an answer of typed words alone runs none.
+func TestChecksAnswer_TypedWordsRunNothing(t *testing.T) {
+	s := toApproval(t)
+	r, _ := s.store.Load(s.id)
+	q := checksQuestionFor(ParseGoal(buildGoal))
+	d := Deps{Reviews: s.reviews}
+	s.reviews.picked, s.reviews.typed = nil, "no, do not run anything"
+	if skip, _, err := d.checksAnswer(r, q); err != nil || !skip {
+		t.Errorf("typed words ran the commands: skip %v err %v", skip, err)
+	}
+	s.reviews.picked, s.reviews.typed = []string{runThem}, ""
+	if skip, _, err := d.checksAnswer(r, q); err != nil || skip {
+		t.Errorf("Run them ran nothing: skip %v err %v", skip, err)
+	}
+}
