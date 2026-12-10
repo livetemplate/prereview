@@ -585,8 +585,9 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 		if !next.known() {
 			return r, fmt.Errorf("%s: action named an unknown next stage %q", r.Stage, next)
 		}
-		if r.Stage == StagePaused {
-			// The reviewer has ruled; the pause is over.
+		if r.Stage == StagePaused && next != StageGoalChange {
+			// The reviewer has ruled; the pause is over. A goal change keeps it
+			// until the new goal is approved: approved unchanged, it asks again.
 			r.PausedAt, r.PausedReason, r.PausedFiles = "", "", nil
 		}
 		if next == r.Stage {

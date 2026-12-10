@@ -139,7 +139,7 @@ func changeSummary(r *Run, now, proposed, reason string) string {
 		}
 	}
 	if diff == nil {
-		b.WriteString("Nothing yet. Comment on the goal below to change it.\n\n")
+		b.WriteString("Nothing yet. Comment on the goal below to change it. Approved as it is, the goal stays and the run goes back to where it was.\n\n")
 	} else {
 		b.WriteString(fenced("diff", strings.Join(diff, "\n")) + "\n")
 	}
@@ -242,6 +242,17 @@ func (d Deps) goalChange(ctx context.Context, r *Run) (Stage, error) {
 		fmt.Fprintln(d.Out, "GOAL   the page no longer matched its new goal; it is shown again")
 		return StageGoalChange, nil
 	}
+	// Approved with no change, nothing is ruled on: the run goes back to where
+	// it was, and a pause asks its question again.
+	if slices.Equal(goalLines(withoutBanner(string(now))), goalLines(next)) {
+		finish()
+		fmt.Fprintln(d.Out, "GOAL   approved with no change; the goal stands")
+		if fromPause {
+			return StagePaused, nil
+		}
+		r.Notes = []string{"The goal change was approved with no change. The goal stands as it was: work to it, or stop with exec pause and say why you cannot."}
+		return StageBuild, nil
+	}
 	// A file the old goal protected and the new one still names keeps the
 	// content it had at approval: a change made since is not accepted unseen.
 	was := r.Locked
@@ -266,6 +277,7 @@ func (d Deps) goalChange(ctx context.Context, r *Run) (Stage, error) {
 		st.CodeApproved, st.Ship = "", ""
 	}
 	r.PushApproved, r.SendBacks, r.At = "", 0, 0
+	r.PausedAt, r.PausedReason, r.PausedFiles = "", "", nil // the new goal answers the pause
 	r.Notes = []string{"The goal changed, with the reviewer's approval. Read " + d.path(r, goalFile) + " again."}
 	if back == StageCodeReview {
 		return StageCheck, nil

@@ -80,3 +80,37 @@ func TestGoalChange_AtPauseReturnsToTheStage(t *testing.T) {
 		t.Fatalf("after the change: stage %q err %v\n%s", r.Stage, err, out)
 	}
 }
+
+// A goal change approved with no change rules on nothing: from a pause, the
+// run pauses again and asks its question afresh, and no work starts.
+func TestGoalChange_UnchangedGoesBackToThePause(t *testing.T) {
+	s := toApproval(t)
+	r := s.toBuildFromApproval()
+	if err := s.store.RequestPause(s.id, "the goal waits for a release"); err != nil {
+		t.Fatal(err)
+	}
+	if _, r, _ = s.call(true); r.Stage != StagePaused {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	first := r.AskedQuestion
+	s.reviews.state, s.reviews.picked = ReviewEndedUnapproved, []string{changeGoal}
+	if _, r, _ = s.call(true); r.Stage != StageGoalChange {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	if page := s.read(changeFile); !strings.Contains(page, "Approved as it is, the goal stays") {
+		t.Errorf("the page does not say what an unchanged approval does:\n%s", page)
+	}
+	goal := s.read(goalFile)
+	s.approvePage(changeFile)
+	s.reviews.picked = nil
+	out, r, _ := s.call(true)
+	if r.Stage != StagePaused || !strings.Contains(out, "approved with no change") || strings.Contains(out, "DO     build") {
+		t.Fatalf("stage %q\n%s", r.Stage, out)
+	}
+	if r.AskedQuestion == first || !strings.Contains(r.PausedReason, "waits for a release") {
+		t.Errorf("the pause was not asked again: question %q reason %q", r.AskedQuestion, r.PausedReason)
+	}
+	if s.read(goalFile) != goal {
+		t.Error("the goal file changed")
+	}
+}
