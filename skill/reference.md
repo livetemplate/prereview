@@ -214,6 +214,13 @@ Four event types:
   build nothing new for it, and `done` it. `answers` is `[]` when
   the reviewer replied without sending. Done marks reset on a fresh launch, so a set you
   closed comes back once after a relaunch, like a done comment.
+  `earlier` (omitted unless `comments[]` holds a finding, a comment with `check` set)
+  maps each such finding's file to the reviewer's own comments on that file that are
+  no longer in `comments[]`: the ones you already addressed or they resolved. Each
+  has the comment shape and its `thread`, oldest first. They say what the reviewer
+  asked for in the text the finding is about; see SKILL.md → *Findings the reviewer
+  queued*. `prereview comments --json` has no `earlier`: read
+  `prereview comments --all --json` for the same comments.
   `comments[]` is in **queue order, oldest first** (an edited comment keeps its place):
   to tell which of two comments is later, use array position, not the
   second-resolution `created_at`, which ties.
@@ -289,7 +296,9 @@ Each comment carries: `id`, `kind`, `file`, `from_line`, `to_line`, `from_col`,
 `to_col`, `side`, `body`, `url`, `area`, `created_at`, `anchor_status`, `text` (the
 exact selected substring, for `kind=text`), `thread` (the conversation, present
 only when non-empty — see [Threads](#threads)), and `request` (present only on a row
-prereview queued as a request to you — see the `request` column below). A comment
+prereview queued as a request to you — see the `request` column below). A finding
+the reviewer queued also carries `check`: the ID of the check or judge whose words
+the `body` is. A comment
 imported from a remote copy also carries `source`: `{name, url, author, quote}`, where
 `quote` is the text it was on there. See [Comment data](#comment-data) for how to
 interpret them.

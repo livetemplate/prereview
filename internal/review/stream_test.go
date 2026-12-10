@@ -388,3 +388,61 @@ func TestWriteWith_External(t *testing.T) {
 		t.Fatalf("write_with.reply = %v, want learned-agent-replies", got)
 	}
 }
+
+// TestEarlierComments: a queued finding brings the reviewer's settled comments
+// on its file along, and nothing else does.
+func TestEarlierComments(t *testing.T) {
+	comments := []Comment{
+		{ID: "r1", File: "a.md", Body: "keep the cache caveat", Processed: true},
+		{ID: "r2", File: "a.md", Body: "shorter intro", Resolved: true},
+		{ID: "r3", File: "a.md", Body: "still open"},
+		{ID: "d1", File: "a.md", Body: "a draft", Draft: true},
+		{ID: "q1", File: "a.md", Body: "judge this", Request: "judge", Processed: true},
+		{ID: "f0", File: "a.md", Body: "old finding (check: x)", Check: "x", Processed: true},
+		{ID: "o1", File: "b.md", Body: "other file", Processed: true},
+		{ID: "f1", File: "a.md", Body: "Buries the point. (judge: reader-first)", Check: "reader-first"},
+	}
+	threads := map[string][]ThreadEntry{"r1": {{Author: "agent", Body: "Kept it, moved up."}}}
+
+	act := actionableComments(comments, threads)
+	got := earlierComments(comments, act, threads)
+	if len(got) != 1 || len(got["a.md"]) != 2 {
+		t.Fatalf("earlier = %+v, want a.md: r1, r2", got)
+	}
+	if got["a.md"][0].ID != "r1" || got["a.md"][1].ID != "r2" {
+		t.Errorf("earlier order = %s, %s; want r1, r2", got["a.md"][0].ID, got["a.md"][1].ID)
+	}
+	if len(got["a.md"][0].Thread) != 1 {
+		t.Errorf("r1 lost its thread: %+v", got["a.md"][0])
+	}
+	var f1 StreamComment
+	for _, sc := range act {
+		if sc.ID == "f1" {
+			f1 = sc
+		}
+	}
+	if f1.Check != "reader-first" {
+		t.Errorf("finding's check = %q, want reader-first", f1.Check)
+	}
+
+	// No finding in the queue: the snapshot keeps the shape it had.
+	plain := actionableComments(comments[:7], threads)
+	if e := earlierComments(comments[:7], plain, threads); e != nil {
+		t.Errorf("earlier without a finding = %+v, want nil", e)
+	}
+	var buf bytes.Buffer
+	es := NewEventStream(&buf, "")
+	if err := es.EmitSnapshot(comments[:7], nil, nil, threads, nil, nil, nil, nil, false, fixedTS); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), `"earlier"`) || strings.Contains(buf.String(), `"check"`) {
+		t.Errorf("snapshot without a finding carries earlier/check: %s", buf.String())
+	}
+	buf.Reset()
+	if err := es.EmitSnapshot(comments, nil, nil, threads, nil, nil, nil, nil, false, fixedTS); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(buf.String(), `"earlier":{"a.md":[{"id":"r1"`) {
+		t.Errorf("snapshot with a finding lacks earlier: %s", buf.String())
+	}
+}

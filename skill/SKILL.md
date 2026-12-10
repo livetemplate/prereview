@@ -268,6 +268,8 @@ then look across it for:
    `reply` on the earlier one naming the comment it was folded into. "Later" means
    further down `comments[]`, not a newer `created_at` (see
    [reference.md → snapshot](./reference.md#agent-mode)).
+   A finding (`"check"` set) never wins an overlap, however late it was queued: see
+   *Findings the reviewer queued* below.
 3. **One pass per file**: `kind=file` comments first (see *Relationships* above), then
    line/text comments by ascending `from_line`. Across files, start with the one whose
    change constrains the others; otherwise keep the review's file order.
@@ -285,6 +287,47 @@ read in the context of the full set. Comment kinds (`line`/`text`/`file`/`area`/
 `region`), resolved handling, and re-anchoring are detailed in
 [reference.md → Comment data](./reference.md#comment-data).
 
+### Findings the reviewer queued (`"check"`)
+
+A comment with `"check"` set is a check's or a judge's finding that the reviewer
+queued. Its `body` is the check's message or the judge's critique, not the reviewer's
+own words, and `check` is the ID of the check or judge.
+
+The reviewer's own comments outrank a finding. The text a finding points at is often
+text their earlier comments shaped, and those comments are settled, so they are no
+longer in `comments[]`. The snapshot carries them in `earlier`, per file:
+
+```jsonc
+{"event":"snapshot","comments":[
+  {"id":"01K…","kind":"text","file":"docs/x.md","from_line":12,"to_line":12,
+   "body":"Explains storage before saying what to do. (judge: reader-first)",
+   "check":"reader-first","text":"comments are kept in a CSV file"}
+],"earlier":{"docs/x.md":[
+  {"id":"01J…","kind":"line","file":"docs/x.md","from_line":12,"to_line":14,
+   "body":"say where comments are stored, people ask about this",
+   "thread":[{"author":"agent","body":"Added the storage sentence.","at":"…"}]}
+]}}
+```
+
+Before you edit for a finding:
+
+1. **Read `earlier` for its file**, and any reviewer comment on that file still in
+   `comments[]`. Each one, with your reply in its `thread`, says what the reviewer
+   asked for and what you changed for it.
+2. **Make the smallest edit that answers the finding.** Change the quoted passage
+   (`text`), not the section around it. Keep every wording, order, caveat and example
+   an earlier comment asked for. A finding with no passage (`kind=file`) is not a
+   licence to rewrite the file: change only the sentences the critique is about.
+3. **If you can't answer the finding and keep what a comment asked for, don't edit.**
+   Ask the reviewer with options in the finding's thread (`prereview ask` with
+   `"for": "<finding id>"`, see *Ask with options*). Name the earlier comment, and
+   offer at least: keep the text as it is, and change it as the finding says.
+4. **Reply on the finding** with what you changed, and which earlier comments you
+   kept the text of when it touched them.
+
+Several findings on one file are still separate, narrow edits. Don't fold them into
+one rewrite of the file.
+
 ### Self-check prose (optional)
 
 After editing a prose file (`.md`, `.txt`, …), you can run the same checks the
@@ -295,7 +338,8 @@ prereview check <file>...      # exit 1 = a check failed; findings print as path
 ```
 
 Fix what applies without a judgment call; leave judgment calls to the reviewer. A finding the
-reviewer wants fixed reaches you as an ordinary comment.
+reviewer wants fixed reaches you as a comment with `"check"` set (*Findings the reviewer
+queued* above).
 
 ## Echo your status (optional — the reviewer already sees your edits)
 
