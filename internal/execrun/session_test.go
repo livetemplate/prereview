@@ -711,6 +711,9 @@ func TestPromptsRender_ReleaseIsNotAStop(t *testing.T) {
 // options UI, and a question left in its reply reads as finished work.
 func TestPromptsRender_BuildAsksWithExecAsk(t *testing.T) {
 	data := map[string]any{"Run": "r-1", "Cmd": "prereview", "Repos": "", "Dir": "d", "GoalPath": "g", "PlanPath": "", "Checks": []string(nil), "DecisionsPath": "x", "PlanFirst": false, "Stack": "", "Evidence": "e", "BuildRules": "", "ReviewRules": "", "HouseChecks": "h"}
+	if p := prompt("build", data); !strings.Contains(p, "come after the plan: where they conflict with it, follow them") {
+		t.Errorf("the build task does not put the reviewer's instructions over the plan:\n%s", p)
+	}
 	if p := prompt("build", data); !strings.Contains(p, "prereview exec ask r-1 --file <questions.json>") || !strings.Contains(p, "not in\nyour reply") {
 		t.Errorf("the build task does not say how to ask:\n%s", p)
 	}

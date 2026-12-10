@@ -45,10 +45,14 @@ If you cannot go on without the reviewer's choice, ask with options, not in
 your reply: nobody reads it before the work is checked. Write the questions to
 a file and run:
   {{.Cmd}} exec ask {{.Run}} --file <questions.json>
-The file is {"steps": [{"prompt": "...", "header": "...", "options":
-[{"label": "...", "detail": "..."}], "recommended": 0}]}, with one to three
-questions of two to four options each. Then stop: the run pauses, and the
-answer comes with your next task.
+
+The file holds one to three questions, each with two to four options:
+  {"steps": [{"prompt": "...", "header": "...", "options": [{"label": "...", "detail": "..."}], "recommended": 0}]}
+Then stop. The run pauses, and the answer comes with your next task.
+
+The reviewer's own instructions in "Read this first" (from a pause or a
+review) come after the plan: where they conflict with it, follow them, and note
+the change in the decisions file below. They do not change the goal.
 
 If the goal or the plan keeps you from building this the way you judge best,
 for example by a file you may not edit, do not design around it. Stop the
