@@ -4,8 +4,11 @@ package e2e
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -599,7 +602,9 @@ func TestE2E_QuestionReplaced(t *testing.T) {
 		runAgentVerb(t, p, "ask", `{"id":"`+id+`","for":"z1:zq1","file":"edited.go","from_line":4,"to_line":4,
 		 "steps":[{"id":"pick","prompt":"ASK-`+id+` Which way?","options":[{"label":"One"},{"label":"Two"}],"recommended":0}]}`)
 	}
-	card := func(id string) string { return `.quiz-card[data-key='quiz-zq1'] .question-card[data-key='question-` + id + `']` }
+	card := func(id string) string {
+		return `.quiz-card[data-key='quiz-zq1'] .question-card[data-key='question-` + id + `']`
+	}
 	ask("q-old")
 	waitJSDiag(t, p, `!!document.querySelector("`+card("q-old")+` button[name='pickQuestionOption']")`, "the first card with its options", diag)
 	label := `(document.querySelector('.ann-nav-label') || {}).textContent || ''`
@@ -611,4 +616,46 @@ func TestE2E_QuestionReplaced(t *testing.T) {
 	if got := evalStr(t, p, label); got != before {
 		t.Errorf("the bar reads %q after the replacement, want %q as before%s", got, before, diag())
 	}
+}
+
+// TestE2E_QuestionFromTheHook: an agent that asks with its options UI
+// (AskUserQuestion) in the reviewed folder is stopped by the PreToolUse hook,
+// and its question shows as a card on the review instead. The recommended
+// option comes from the label's "(Recommended)", and the reviewer's tap
+// reaches the agent's snapshot.
+func TestE2E_QuestionFromTheHook(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 1200, 800, "--agent")
+	p.waitReady()
+	diag := captureDiag(t, p)
+	p.clickFile("edited.go")
+
+	in := `{"cwd":` + jsQuote(p.repo) + `,"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion",
+ "tool_input":{"questions":[{"question":"HOOK-ASK Which way?","header":"Way","multiSelect":false,
+  "options":[{"label":"Left","description":"Go left."},{"label":"Right (Recommended)","description":"Go right."}]}]}}`
+	cmd := exec.Command(p.binary, "check", "--ask-hook")
+	cmd.Env = append(prefsIsolatedEnv(p.repo), "PREREVIEW_ASK=")
+	cmd.Stdin = strings.NewReader(in)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 2 {
+		t.Fatalf("the hook did not block the question (exit 2): %v\n%s%s", err, stderr.String(), diag())
+	}
+	m := regexp.MustCompile(`as question (\S+) on (\S+)\.\n`).FindStringSubmatch(stderr.String())
+	if m != nil && !strings.Contains(stderr.String(), "2. Right (recommended): Go right.") {
+		t.Errorf("the terminal does not show the options: %s", stderr.String())
+	}
+	if m == nil {
+		t.Fatalf("the hook did not name the card: %s", stderr.String())
+	}
+	card := `.question-card[data-key='question-` + m[1] + `']`
+	waitJSDiag(t, p, `(() => { const c = document.querySelector("`+card+`"); return !!c && c.innerText.includes('HOOK-ASK Which way?'); })()`, "the hook's question shows as a card", diag)
+	if got := evalStr(t, p, `document.querySelector("`+card+` .question-option.is-recommended")?.innerText || ""`); !strings.Contains(got, "Right") || strings.Contains(got, "(Recommended)") {
+		t.Errorf("the recommended option reads %q%s", got, diag())
+	}
+	tapIn(t, p, card+` button[name='pickQuestionOption']`, "tap Left", diag)
+	waitQuestions(t, p, "after the tap", func(qs []review.StreamQuestion) bool {
+		return len(qs) == 1 && qs[0].ID == m[1] && len(qs[0].Answers) == 1 && len(qs[0].Answers[0].Picked) == 1 && qs[0].Answers[0].Picked[0] == "Left"
+	}, diag)
 }

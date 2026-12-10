@@ -264,9 +264,9 @@ func (d Deps) fixOne(ctx context.Context, r *Run) (Stage, error) {
 		r.BotRound = false
 		return d.changeGoalFrom(r, StageBuild), nil
 	}
-	if reason := d.Store.takePauseRequest(r.ID); reason != "" {
+	if reason, asked := d.Store.takePauseRequest(r.ID); reason != "" {
 		r.BotRound = false
-		return r.Pause("The agent stopped: " + reason), nil
+		return r.pauseAsking("The agent stopped: "+reason, asked), nil
 	}
 	tree, err := workTree(ctx, d.path(r, "approval.index"), r)
 	if err != nil {
@@ -496,9 +496,13 @@ func (d Deps) cleanUpAll(ctx context.Context, r *Run) {
 	_ = os.Remove(r.Root)
 }
 
+// mergeName is the embedded repository's merge page: a page, and so a review,
+// of its own for each repository, as each has its own pull request text.
+func (r *Run) mergeName() string { return "merge" + r.suffix("-") + ".md" }
+
 // mergeOne is the merge of the embedded repository's pull request.
 func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
-	file := d.path(r, mergeFile)
+	file := d.path(r, r.mergeName())
 	if !(r.Handed && d.Next) {
 		text, err := os.ReadFile(d.path(r, d.prName(r)))
 		if err != nil {
@@ -516,7 +520,11 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 	// The last merge of the run is the one that finishes the ticket.
 	var also []review.QuestionSet
 	if _, _, ok := d.tracker(r); ok && openPRs(r) == 1 {
-		also = append(also, sendQuestion(r, stepDone, nil, mergeFile))
+		also = append(also, sendQuestion(r, stepDone, nil, r.mergeName()))
+	}
+	relQ := d.releaseAsk(ctx, r, !(r.Handed && d.Next))
+	if relQ != nil {
+		also = append(also, *relQ)
 	}
 	approvedText, outcome, err := d.reviewWith(ctx, r, file, "the merge", nil,
 		"Their comments can change the pull request text, between the banner and the line `"+pushMarker+"`. Edit only that. Change no file in "+r.Worktree+".", false, also)
@@ -562,6 +570,13 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 	r.Merged = true
 	if also != nil {
 		d.ticketStep(ctx, r, r.ReviewStore, stepDone, allPRs(r))
+	}
+	if relQ != nil {
+		if picked, _, err := d.Reviews.StepAnswer(r.ReviewStore, relQ.ID, "now"); err == nil && slices.Contains(picked, releaseIt) {
+			if err := d.release(ctx, r); err != nil {
+				return "", err
+			}
+		}
 	}
 	return StageDone, nil
 }
@@ -610,6 +625,13 @@ func (d Deps) cleanUp(ctx context.Context, r *Run) {
 	// them look absent.
 	left, err := git(ctx, r.Worktree, "status", "--porcelain", "--ignored", "--untracked-files=all")
 	if err != nil || left != "" {
+		if ignored := onlyIgnored(left); err == nil && ignored != nil {
+			// Build output, usually; but an ignored file can be a .env, so it is
+			// named and left for the reviewer to remove.
+			fmt.Fprintf(d.Out, "KEPT   the worktree %s: it holds only files git ignores (%s). Check them, then remove it with: git -C %s worktree remove --force %s\n",
+				r.Worktree, strings.Join(ignored, ", "), r.Repo, r.Worktree)
+			return
+		}
 		fmt.Fprintf(d.Out, "KEPT   the worktree %s: it holds files that are in no commit\n", r.Worktree)
 		return
 	}
@@ -624,4 +646,30 @@ func (d Deps) cleanUp(ctx context.Context, r *Run) {
 		return
 	}
 	fmt.Fprintln(d.Out, "CLEAN  removed the worktree and the branch")
+}
+
+// onlyIgnored is the top-level paths of a porcelain status whose every entry
+// is a file git ignores (at most four, then "…"), or nil when any is not.
+func onlyIgnored(status string) []string {
+	var out []string
+	for _, line := range strings.Split(status, "\n") {
+		if line == "" {
+			continue
+		}
+		path, ok := strings.CutPrefix(line, "!! ")
+		if !ok {
+			return nil
+		}
+		top, _, nested := strings.Cut(path, "/")
+		if nested {
+			top += "/"
+		}
+		if !slices.Contains(out, top) {
+			out = append(out, top)
+		}
+	}
+	if len(out) > 4 {
+		out = append(out[:4], "…")
+	}
+	return out
 }

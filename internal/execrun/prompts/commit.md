@@ -16,6 +16,10 @@ a code block is not taken. A page can hide those from the reviewer.
 The goal is in {{.GoalPath}} and the task in {{.InputPath}}.
 {{with .Guide}}
 {{.}}
+{{end}}{{with .SendRules}}
+The reviewer approved these house rules for the change request. Follow them in
+the title and the description:
+{{.}}
 {{end}}
 {{template "writing.md" .}}
 prereview makes no commit itself. It checks that the last commit holds exactly

@@ -14,7 +14,10 @@ first option, and what you did not build as the next. Add any decision you
 made and did not note. These are theirs to rule on, so do not leave one out
 because you think it is fine to merge.
 
-A comment, or a finding from a check or a review tool, can raise a new choice
+{{with .HouseChecks}}{{.}} holds what the house checks found. Ask each finding you left
+unfixed as a question on its line, the same way.
+
+{{end}}A comment, or a finding from a check or a review tool, can raise a new choice
 later. Ask it the same way. Do not settle it yourself.
 
 A comment can ask for a different goal, and the work can show the goal is
@@ -27,10 +30,14 @@ until its end event. Make the changes their comments ask for in {{.Dir}},
 mark each comment done, and keep the goal in {{.GoalPath}} true: do not break
 a "Must stay true" line to satisfy a comment. Say so in a reply instead.
 Do not commit or push.
-
-The review asks them one question: may you commit the work once they approve.
-Nothing is committed unless they choose it there, so point them to it before
-they approve. Nothing is pushed there: a last review comes after your commit.
+{{with .Copy}}
+The review shows a read-only copy of every repository, in {{.}}. A comment's
+path, such as client/x.go, names the file under {{$.Dir}}: edit that file,
+never the copy. prereview brings the copy in step within a second.
+{{end}}
+The review asks them{{if .Copy}}, for each repository,{{end}} one question: may you commit the work once
+they approve. Nothing is committed unless they choose it there, so point them
+to it before they approve. Nothing is pushed there: a last review comes after your commit.
 
 Their approval counts only for what their page shows. After your last edit,
 tell them to refresh before they approve.

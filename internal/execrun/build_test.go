@@ -339,8 +339,9 @@ func TestBuild_ProtectedFileChange(t *testing.T) {
 	}
 
 	// A pause for another reason has no such option, and picking its label
-	// by hand allows nothing.
-	if q := pausedQuestionFor("q", "f", "the checks still fail", nil).Steps[0]; len(q.Options) != 3 || q.Options[0].Label != giveInstructions || q.Recommended == nil {
+	// by hand allows nothing. No pause recommends an answer: carrying on after
+	// an agent stopped on its goal stops it again.
+	if q := pausedQuestionFor("q", "f", "the checks still fail", nil, nil).Steps[0]; len(q.Options) != 3 || q.Options[0].Label != giveInstructions || q.Recommended != nil {
 		t.Errorf("a pause with no protected file: %+v", q)
 	}
 }

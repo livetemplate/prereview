@@ -32,6 +32,8 @@ type Forge interface {
 	// Merge squashes the pull request into its base, only if it still holds
 	// head. It overrides no protection of the repository.
 	Merge(ctx context.Context, dir, url, head, subject string) error
+	// RerunFailed reruns every failed run of checks on the commit head.
+	RerunFailed(ctx context.Context, dir, head string) error
 }
 
 // PRInfo is a pull request as it stands.
@@ -247,4 +249,17 @@ func (GH) EditPR(ctx context.Context, dir, url, title, body string) error {
 func (GH) Merge(ctx context.Context, dir, url, head, subject string) error {
 	_, err := ghRun(ctx, dir, "", "pr", "merge", url, "--squash", "--match-head-commit", head, "--subject", subject)
 	return err
+}
+
+func (GH) RerunFailed(ctx context.Context, dir, head string) error {
+	ids, err := ghRun(ctx, dir, "", "run", "list", "--commit", head, "--status", "failure", "--json", "databaseId", "--jq", ".[].databaseId")
+	if err != nil {
+		return err
+	}
+	for _, id := range strings.Fields(string(ids)) {
+		if _, err := ghRun(ctx, dir, "", "run", "rerun", id, "--failed"); err != nil {
+			return err
+		}
+	}
+	return nil
 }

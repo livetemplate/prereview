@@ -33,6 +33,15 @@ const (
 type RepoSettings struct {
 	// PR is "guide", "template:<path>" or "command:<command>".
 	PR string `json:"pr,omitempty"`
+	// Send is how its changes are sent: "github", "push" or
+	// "commands:<the commands>" (send.go).
+	Send string `json:"send,omitempty"`
+	// Release is the command that releases it, or "none" (release.go), and
+	// Published a check that succeeds once a release is out.
+	Release   string `json:"release,omitempty"`
+	Published string `json:"published,omitempty"`
+	// Rules are the house rules the last approved plan here listed.
+	Rules []HouseRule `json:"rules,omitempty"`
 }
 
 // repoRef is a repository a run's plan names, by its checkout.
@@ -171,7 +180,9 @@ func (d Deps) keepPRStyles(store string, q *review.QuestionSet, keys map[string]
 			style = "template:" + strings.TrimPrefix(picked[0], styleTemplate)
 		}
 		if key := keys[st.ID]; style != "" && key != "" {
-			kept[key] = RepoSettings{PR: style}
+			s := kept[key] // its way to send, if kept, stays
+			s.PR = style
+			kept[key] = s
 			changed = true
 		}
 	}
@@ -243,4 +254,17 @@ func (d Deps) prTextProblem(ctx context.Context, r *Run, name, text string) (str
 		return strings.TrimSpace(text) + "\n\n" + out + "\n", nil
 	}
 	return text, nil
+}
+
+// updateRepoSettings loads the kept settings, lets change edit them, and saves
+// them when change reports it changed something.
+func updateRepoSettings(lib string, change func(map[string]RepoSettings) (bool, error)) error {
+	kept := loadRepoSettings(lib)
+	if kept == nil {
+		kept = map[string]RepoSettings{}
+	}
+	if changed, err := change(kept); err != nil || !changed {
+		return err
+	}
+	return saveLibJSON(lib, repoSettingsFile, kept)
 }

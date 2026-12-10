@@ -188,8 +188,12 @@ func readJSONLines[T any](path string) []T {
 // change. The page is built from it, and the approval compared with it.
 func (d Deps) shownSummary(ctx context.Context, r *Run, withEvidence bool) (string, error) {
 	summary, err := pushSummary(ctx, r)
-	if err != nil || !withEvidence {
-		return summary, err
+	if err != nil {
+		return "", err
+	}
+	summary = sendShown(r) + summary // what will run, exactly, is on the page approved
+	if !withEvidence {
+		return summary, nil
 	}
 	return d.evidence(r) + "\n" + summary, nil
 }

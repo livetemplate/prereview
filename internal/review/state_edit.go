@@ -117,7 +117,11 @@ func (s PrereviewState) FileEditorURL() template.URL {
 	if line <= 0 && s.ViewMid.File == s.SelectedFile {
 		line = s.ViewMid.Line
 	}
-	abs := filepath.Join(s.RepoPath, filepath.FromSlash(s.SelectedFile))
+	root := s.RepoPath
+	if s.CopyOf != "" {
+		root = s.CopyOf // the file itself, not the copy shown here
+	}
+	abs := filepath.Join(root, filepath.FromSlash(s.SelectedFile))
 	return editorURL(s.Editor, s.EditorTemplate, s.EditorSSHHost, abs, line)
 }
 
@@ -230,6 +234,8 @@ func (s PrereviewState) editOffByKind() string {
 	switch {
 	case s.ExternalMode:
 		return "Editing is off for a live site"
+	case s.CopyOf != "":
+		return "Editing is off here: this review shows a copy. The files are in " + s.CopyOf
 	case s.CurrentDiff == nil:
 		return "Open a file to edit it"
 	case s.ViewingVersion:

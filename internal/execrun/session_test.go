@@ -29,6 +29,7 @@ type fakeReviews struct {
 	steps   map[string][]string
 	bases   []string // the git base each review was opened with
 	outs    []string // where each review was told to keep its store
+	targets []string // what each review showed
 	events  []ReviewEvents
 	watches int
 	acks    []string // what exec told the reviewer on a question's card
@@ -38,6 +39,7 @@ func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {
 	f.opens++
 	f.bases = append(f.bases, o.Base)
 	f.outs = append(f.outs, o.Out)
+	f.targets = append(f.targets, o.Target)
 	f.state, f.picked, f.typed = ReviewOpen, nil, "" // a review that is opened again is open and unanswered
 	return Review{Ready: "http://127.0.0.1:1/?token=t", Store: filepath.Join(filepath.Dir(o.Target), ".prereview")}, nil
 }
@@ -54,6 +56,9 @@ func (f *fakeReviews) Answer(string, string) ([]string, string, error) {
 func (f *fakeReviews) StepAnswer(_, _, step string) ([]string, string, error) {
 	if picked, ok := f.steps[step]; ok {
 		return picked, "", nil
+	}
+	if step == "judge" {
+		return nil, "", nil // a brief card is answered only when the test says so
 	}
 	if step == stackStep {
 		return f.picked, f.stackTyped, nil
@@ -91,6 +96,7 @@ type fakeForge struct {
 	byDir           map[string]PRInfo // per worktree, for a run of several
 	comments, edits []string
 	merged          []string
+	reruns          []string
 }
 
 func (f *fakeForge) PR(_ context.Context, dir, _ string) (PRInfo, error) {
@@ -109,6 +115,11 @@ func (f *fakeForge) Comment(_ context.Context, _, _, body string) (string, error
 
 func (f *fakeForge) EditPR(_ context.Context, _, _, title, body string) error {
 	f.edits = append(f.edits, title+"\x00"+body)
+	return nil
+}
+
+func (f *fakeForge) RerunFailed(_ context.Context, dir, head string) error {
+	f.reruns = append(f.reruns, head)
 	return nil
 }
 
@@ -201,15 +212,26 @@ func (s *session) approve() {
 		s.t.Fatal(err)
 	}
 	if r.Stage == StageCodeReview {
-		var work map[string]string
-		err := r.on(r.At, func() (werr error) {
-			work, werr = workState(context.Background(), r)
-			return werr
-		})
-		if err != nil {
-			s.t.Fatal(err)
+		// One review of several repositories shows each under its name.
+		at, prefix := []int{r.At}, func(*Run) string { return "" }
+		if r.oneReview() {
+			at, prefix = nil, func(r *Run) string { return r.Name + "/" }
+			for i := range r.Repos() {
+				at = append(at, i)
+			}
 		}
-		s.reviews.approved = work
+		for _, i := range at {
+			err := r.on(i, func() error {
+				work, werr := workState(context.Background(), r)
+				for path, hash := range work {
+					s.reviews.approved[prefix(r)+path] = hash
+				}
+				return werr
+			})
+			if err != nil {
+				s.t.Fatal(err)
+			}
+		}
 		// They also allow the commit and the push, unless the test says otherwise.
 		if s.reviews.picked == nil {
 			s.reviews.picked = []string{shipCommit}
@@ -541,7 +563,7 @@ func TestBinReviews_StateAndAsk(t *testing.T) {
 // Every prompt renders: they are parsed on first use, so a bad one would
 // otherwise surface only when its stage runs.
 func TestPromptsRender(t *testing.T) {
-	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s", "Extra": "", "PlanPath": "", "Repos": "", "Skills": "learned-writing, learned-plans"}
+	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s", "Extra": "", "PlanPath": "", "Repos": "", "Skills": "learned-writing, learned-plans", "SendResearch": "yes", "HouseRules": "yes", "KnownRules": "| CLAUDE.md | repo | build |", "SendRules": "", "Copy": "c", "Where": "w"}
 	for _, name := range []string{"goal-draft", "plan-draft", "review"} {
 		if prompt(name, data) == "" {
 			t.Errorf("%s rendered empty", name)
@@ -650,8 +672,8 @@ func workState(ctx context.Context, r *Run) (map[string]string, error) {
 func TestReviewsBin_AskClosesTheRunsEarlierQuestions(t *testing.T) {
 	store := t.TempDir()
 	b := BinReviews{}
-	agents := pausedQuestionFor("an-agents-question", "a.txt", "why", nil)
-	for _, q := range []review.QuestionSet{pausedQuestionFor(pausedQuestion+"one", "a.txt", "first", nil), agents, pausedQuestionFor(pausedQuestion+"two", "a.txt", "second", nil)} {
+	agents := pausedQuestionFor("an-agents-question", "a.txt", "why", nil, nil)
+	for _, q := range []review.QuestionSet{pausedQuestionFor(pausedQuestion+"one", "a.txt", "first", nil, nil), agents, pausedQuestionFor(pausedQuestion+"two", "a.txt", "second", nil, nil)} {
 		if err := b.Ask(store, q); err != nil {
 			t.Fatal(err)
 		}
@@ -659,5 +681,40 @@ func TestReviewsBin_AskClosesTheRunsEarlierQuestions(t *testing.T) {
 	data, _ := os.ReadFile(filepath.Join(store, review.QuestionStatusFileName))
 	if got := string(data); strings.Count(got, `"resolved":true`) != 1 || !strings.Contains(got, pausedQuestion+"one") {
 		t.Fatalf("closed: %q, want only the first pause question", got)
+	}
+}
+
+// With several repositories the drafts say a later one is checked against the
+// earlier ones before a release, and that the release is asked at the merge
+// review: a goal must not stop for one, nor turn the shared go.work off.
+func TestPromptsRender_ReleaseIsNotAStop(t *testing.T) {
+	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "PlanPath": "p", "Repos": "client, app", "Skills": "", "SendResearch": "", "HouseRules": "", "KnownRules": "", "SendRules": ""}
+	goal := prompt("goal-draft", data)
+	for _, want := range []string{"pass before a release", "no `GOWORK=off`", "never a line in\n\"Stop and ask when\"", "timeouts and\nflags its CI or hooks"} {
+		if !strings.Contains(goal, want) {
+			t.Errorf("the goal draft has no %q", want)
+		}
+	}
+	if plan := prompt("plan-draft", data); !strings.Contains(plan, "no step waits for a release") {
+		t.Error("the plan draft lets a step wait for a release")
+	}
+	data["PlanPath"], data["Repos"] = "", ""
+	if goal := prompt("goal-draft", data); strings.Contains(goal, "GOWORK") {
+		t.Error("one repository's goal draft talks about go.work")
+	}
+	if plan := prompt("plan-draft", data); strings.Contains(plan, "waits for a release") {
+		t.Error("one repository's plan draft talks about releases")
+	}
+}
+
+// The build task tells the agent to ask with exec ask: headless it has no
+// options UI, and a question left in its reply reads as finished work.
+func TestPromptsRender_BuildAsksWithExecAsk(t *testing.T) {
+	data := map[string]any{"Run": "r-1", "Cmd": "prereview", "Repos": "", "Dir": "d", "GoalPath": "g", "PlanPath": "", "Checks": []string(nil), "DecisionsPath": "x", "PlanFirst": false, "Stack": "", "Evidence": "e", "BuildRules": "", "ReviewRules": "", "HouseChecks": "h"}
+	if p := prompt("build", data); !strings.Contains(p, "come after the plan: where they conflict with it, follow them") {
+		t.Errorf("the build task does not put the reviewer's instructions over the plan:\n%s", p)
+	}
+	if p := prompt("build", data); !strings.Contains(p, "prereview exec ask r-1 --file <questions.json>") || !strings.Contains(p, "not in\nyour reply") {
+		t.Errorf("the build task does not say how to ask:\n%s", p)
 	}
 }

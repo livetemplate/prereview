@@ -14,7 +14,36 @@ pauses and its reviews: the reviewer knows how those go. If the approved goal
 is in the way of the work, say which line of the goal and why, in one
 sentence at the top.
 
-If the plan promises anything about safety, such as "nothing is deleted" or
+{{if .SendResearch}}Find out how this team sends a change for review, for each repository the plan
+changes whose way prereview does not know yet. Read what you can reach: the
+contributing guide and docs, the git remotes, the CI files, the tools that are
+installed (gh, glab, git-review, arc and others) and any internal docs. Add a
+part headed "## How changes are sent": a line on how it is done, then the exact
+shell commands that send the committed branch, in a ```sh block. With several
+repositories, give each its own "### <folder>" heading. The commands can use
+$PREREVIEW_BRANCH, $PREREVIEW_COMMIT, $PREREVIEW_TITLE and $PREREVIEW_BODY_FILE
+(the description). Do not run them: the reviewer confirms them first. If the
+team opens GitHub pull requests, say so and give no commands. Read also any
+skill or script that makes or describes a change request here, and send the
+way it does. If something stays unknown, such as a project key, the reviewers
+or the target branch, ask the user with your options tool before you write the
+commands. If you cannot ask, list each under "Unknown:" in that part.
+
+{{end}}{{if .HouseRules}}Before you plan, find the rules this team works by and the skills you can use.
+Read the CLAUDE.md and AGENTS.md files in the repository, in the folders above
+it and in your home folder. Read the contributing and style guides, any review
+checklist and the CI files. Look at the skills available to you, in
+~/.claude/skills, in .claude/skills and from plugins. Add a part headed "## House rules": a
+table with the columns Rule or skill, Where found, and When. When is one of:
+build, before the code review, before sending. A skill that looks over a
+change and reports findings, such as /simplify or a team's code checks, is
+"before the code review". A rule or skill about how a change request is made
+or described is "before sending". List only what applies to this work; the
+reviewer confirms the list when they approve the plan.
+{{with .KnownRules}}Earlier runs here used these. Check each still holds, and look for new ones:
+{{.}}
+{{end}}
+{{end}}If the plan promises anything about safety, such as "nothing is deleted" or
 "the old rows are kept", add a part headed "## Guards": a table with the
 columns Guard and Enforced by, one row per promise. In Enforced by, name what
 enforces it: a test or a file in backticks, with "new" before one the work
@@ -26,5 +55,8 @@ those rows first.
 task touches. Add a part to the plan headed "## Repositories": a numbered list
 of every repository the work changes or tests against, by its folder name, in
 the order their pull requests are to be merged. Only these get a worktree.
+Plan to change them all in this run, a later one built against the earlier
+ones' worktrees: no step waits for a release. prereview asks about each
+release at its merge review.
 
 {{end}}{{template "writing.md" .}}

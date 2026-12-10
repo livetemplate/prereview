@@ -124,5 +124,8 @@ func HeaderFor(r *Run) RunHeader {
 	if r.Name != "" && (r.Stage == StageCodeReview || r.Stage == StageMerge) {
 		h.Title += " · " + r.Name
 	}
+	if r.Stage == StageCodeReview && r.BriefNote != "" {
+		h.Note = r.BriefNote + " " + h.Note
+	}
 	return h
 }

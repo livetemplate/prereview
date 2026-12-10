@@ -194,6 +194,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		NoGit:        tgt.NoGit,
 		SingleFile:   tgt.SingleFile,
 		CSVPath:      csvPath,
+		CopyOf:       copyOf,
 		UIPrefsPath:  uiPrefsPath(),
 		PromptsDir:   userPromptsDir(),
 		QuizzesDir:   userQuizzesDir(),
@@ -245,6 +246,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		CSVPath:   csvPath,
 		Comments:  initialComments,
 		AgentMode: agentMode,
+		CopyOf:    copyOf,
 	}
 	if runHeaderJSON != "" {
 		var h execrun.RunHeader

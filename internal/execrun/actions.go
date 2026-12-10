@@ -97,6 +97,7 @@ const (
 	ownQuestion    = "exec-"
 	checksQuestion = ownQuestion + "checks-"
 	runNothing     = "Run nothing"
+	runThem        = "Run them"
 )
 
 // Actions is what each stage does. A stage with no action here stops the run.
@@ -213,6 +214,15 @@ func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind T
 		"Skills": d.skillsFor(name),
 		// How this repository's pull requests are written (the commit task).
 		"Guide": d.guideFor(ctx, r),
+		// Whether the plan must find out how changes are sent here.
+		"SendResearch": d.sendResearch(ctx, r),
+		// Whether the plan lists the house rules, and those kept from earlier runs.
+		"HouseRules": "", "KnownRules": "",
+		// The approved rules for writing the change request (the commit task).
+		"SendRules": r.rulesFor(whenSend),
+	}
+	if r.M4 && promptName == "plan-draft" {
+		fill["HouseRules"], fill["KnownRules"] = "yes", d.knownRules(ctx, r)
 	}
 	if r.PlanFirst {
 		fill["PlanPath"] = d.path(r, planFile)
@@ -304,24 +314,18 @@ func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal, asked *review.Ques
 	// they approved names different ones (it was edited during the review),
 	// they have not been shown that list: open the review again, which asks
 	// about the new one. Its id differs, so the old answer does not carry over.
-	r.SkipChecks = false
+	// A step left unanswered keeps what the run has: an earlier "Run nothing"
+	// is not overturned by a later review nobody answered.
 	if q := asked; q != nil {
 		if q.ID != r.AskedQuestion {
 			return &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `" + r.resume + "` opens the review again with the new list."}
 		}
-		picked, _, err := d.Reviews.Answer(r.ReviewStore, q.ID)
+		skip, stack, err := d.checksAnswer(r, q)
 		if err != nil {
 			// Not knowing the answer must not turn into running the commands.
 			return err
 		}
-		r.SkipChecks = slices.Contains(picked, runNothing)
-		if slices.ContainsFunc(q.Steps, func(s review.QuestionStep) bool { return s.ID == stackStep }) {
-			picked, typed, err := d.Reviews.StepAnswer(r.ReviewStore, q.ID, stackStep)
-			if err != nil {
-				return err
-			}
-			r.Stack = stackFrom(picked, typed)
-		}
+		r.SkipChecks, r.Stack = skip, stack
 	}
 	if r.Stack != "" {
 		fmt.Fprintf(d.Out, "STACK  the change is tried in `%s` before the code review\n", r.Stack)
@@ -382,6 +386,12 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	}
 	ticketQs := d.ticketQuestions(ctx, r)
 	also = append(also, ticketQs...)
+	sendQs, sendKeys, sendProps := d.sendWayQuestion(ctx, r, planText)
+	if sendQs != nil {
+		also = append(also, *sendQs)
+	}
+	releaseQs, releaseKeys := d.releaseQuestions(ctx, r, planText)
+	also = append(also, releaseQs...)
 	approved, _, err := d.reviewWith(ctx, r, path, "the goal and the plan", ask,
 		"The goal is above the heading `"+planMarker+"` and the plan below it. Keep that heading, and the banner at the top.", false, also)
 	if err != nil {
@@ -425,7 +435,19 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 		fmt.Fprintf(d.Out, "NOTE   the pull request styles were not kept: %v\n", err)
 	}
 	d.keepTicketAnswers(ctx, r, r.ReviewStore, ticketQs)
+	if err := d.keepSend(r.ReviewStore, sendQs, sendKeys, sendProps); err != nil {
+		fmt.Fprintf(d.Out, "NOTE   how the changes are sent was not kept: %v\n", err)
+	}
+	if err := d.keepRelease(r.ReviewStore, releaseQs, releaseKeys); err != nil {
+		fmt.Fprintf(d.Out, "NOTE   how the repositories are released was not kept: %v\n", err)
+	}
 	d.ticketStep(ctx, r, r.ReviewStore, stepStarted, nil)
+	if r.M4 {
+		r.Rules = planRules(plan)
+		if err := d.keepRules(ctx, r); err != nil {
+			fmt.Fprintf(d.Out, "NOTE   the house rules were not kept: %v\n", err)
+		}
+	}
 	for name, text := range map[string]string{goalFile: goal, planFile: strings.TrimSpace(plan) + "\n"} {
 		if err := library.WriteFileAtomic(d.path(r, name), []byte(text), 0o600); err != nil {
 			return "", err
@@ -435,6 +457,29 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 }
 
 // checksQuestionFor is the commands part alone: a goal change asks only that.
+// checksAnswer is what the reviewer's answer to the goal's question q makes of
+// the run's commands and stack. A step they left unanswered keeps the run's.
+func (d Deps) checksAnswer(r *Run, q *review.QuestionSet) (skip bool, stack string, err error) {
+	skip, stack = r.SkipChecks, r.Stack
+	for _, step := range q.Steps {
+		picked, typed, err := d.Reviews.StepAnswer(r.ReviewStore, q.ID, step.ID)
+		if err != nil {
+			return false, "", err
+		}
+		if len(picked) == 0 && typed == "" {
+			continue
+		}
+		switch step.ID {
+		case "run":
+			// Only "Run them" runs commands: typed words alone are not consent.
+			skip = !slices.Contains(picked, runThem)
+		case stackStep:
+			stack = stackFrom(picked, typed)
+		}
+	}
+	return skip, stack, nil
+}
+
 func checksQuestionFor(g Goal) *review.QuestionSet { return goalQuestion(&Run{}, g) }
 
 // goalQuestion is the question on the goal's "Done when" line: which commands
@@ -450,7 +495,7 @@ func goalQuestion(r *Run, g Goal) *review.QuestionSet {
 			Prompt: "After each round of work, prereview will run these commands on this machine to check the goal: `" +
 				strings.Join(checks, "`, `") + "`. Run them?",
 			Options: []review.QuestionOption{
-				{Label: "Run them", Detail: "The work reaches you only when they pass."},
+				{Label: runThem, Detail: "The work reaches you only when they pass."},
 				{Label: runNothing, Detail: "No command is run. You judge the work at the code review."},
 			},
 			Recommended: &rec,
@@ -555,7 +600,7 @@ func (d Deps) reviewWith(ctx context.Context, r *Run, file, what string, ask *re
 		quizPage = filepath.Base(file)
 	}
 	out, err := d.review(ctx, r, OpenRequest{Target: file, Also: also}, ask, "review", map[string]string{"What": what, "Output": file, "Extra": extra},
-		map[string]string{"Where": file, "Code": ""}, false, quizPage)
+		map[string]string{"Where": file, "Copy": "", "Code": ""}, false, quizPage)
 	if err != nil {
 		return "", ReviewOpen, err
 	}

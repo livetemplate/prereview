@@ -510,6 +510,13 @@ just do it. At most one fork per comment, and about two per batch.
 - **Submit them as one group** (see
   [reference.md → Proposing alternatives](./reference.md#suggested-edits)), with ids
   `<comment-id>-a` and `-b`, each `note` opening with the same one-line question.
+- **Not your options tool.** Your own options UI (in Claude Code, AskUserQuestion)
+  asks in your terminal, which the reviewer on the page does not see. While a
+  review shows your folder, a hook prereview adds asks it in both places instead:
+  a card on the review, and the question as text in the terminal. Take the first
+  answer: the user's reply in the terminal, or the card's answers in a snapshot.
+  If they answer in the terminal, close the card with `prereview done`, as the
+  hook's message says.
 - **Park the comment** with `reply --answered` (see *Answered with no edit?*): "Two ways:
   <question>. Pick a card." Leave those lines alone while the fork is open. A later
   comment on them folds in: re-submit the alternatives under the same ids to reflect it,
@@ -885,14 +892,25 @@ about a reviewed file: then give that file and no quote.
 
 ## Drive a change from a prompt (`prereview exec`)
 
-When the user asks you to take a task or an issue link through to a pull request
-with prereview ("exec this", "prereview exec …"), start a run:
+When the user asks you to take a task or an issue link through to a reviewed
+change with prereview ("exec this", "prereview exec …"), start a run. It ends
+with the change sent for review the way the team sends changes: a GitHub pull
+request, a pushed branch, or commands the user confirms. Start it in any
+folder:
 
 ```bash
 prereview exec --agent "<the task in the user's words, or the issue URL>"
 ```
 
-`exec` makes a git worktree for the run and prints one task for you:
+When you draft the plan, the task asks for a "House rules" table: the rules and
+skills this team works by, found by reading, each with when it applies. Find
+them honestly, for any user and folder; do not guess where you are. Follow the
+approved ones the later tasks hand you.
+
+If the folder is not a git repository, `exec` prints a `make-repository` task
+instead: ask the user first, as it says, and make the repository only if they
+agree. Otherwise `exec` makes a git worktree for the run and prints one task for
+you:
 
 ```
 RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a

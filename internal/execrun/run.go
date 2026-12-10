@@ -25,6 +25,7 @@ import (
 
 	"github.com/livetemplate/prereview/internal/flock"
 	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/prereview/internal/review"
 )
 
 // Stage is where a run stands. A run's stage names the action that runs next.
@@ -96,10 +97,22 @@ func (s Stage) known() bool {
 // RepoState is what a run knows of one of its repositories.
 type RepoState struct {
 	// Name is the repository's folder name; empty for a run of one.
-	Name     string `json:"name,omitempty"`
-	Repo     string `json:"repo"`
-	Worktree string `json:"worktree,omitempty"`
-	Branch   string `json:"branch,omitempty"`
+	Name string `json:"name,omitempty"`
+	// SendWay is how this repository's change is sent, fixed when its last
+	// review is built (send.go), with the repository's key and its origin's
+	// address then: sending uses these, and refuses if either moved.
+	SendWay    string `json:"send_way,omitempty"`
+	SendKey    string `json:"send_key,omitempty"`
+	SendRemote string `json:"send_remote,omitempty"`
+	// ReleaseCmd and ReleaseCheck are the release and its published check as
+	// the merge review showed them, and ReleaseKey the repository's key then:
+	// a release runs only these, and refuses if the key moved (release.go).
+	ReleaseCmd   string `json:"release_cmd,omitempty"`
+	ReleaseCheck string `json:"release_check,omitempty"`
+	ReleaseKey   string `json:"release_key,omitempty"`
+	Repo         string `json:"repo"`
+	Worktree     string `json:"worktree,omitempty"`
+	Branch       string `json:"branch,omitempty"`
 	// Base is the commit the worktree was cut from. The code review diffs
 	// against it, so a commit by the agent cannot empty the diff.
 	Base string `json:"base,omitempty"`
@@ -156,6 +169,22 @@ type Run struct {
 	// learns at each approval, and is asked about a dev or test stack. A run
 	// saved before has none, and is asked nothing new.
 	M3 bool `json:"m3,omitempty"`
+	// M4 is set when a run is created on a version with milestone 4: its code
+	// review carries the decisions brief.
+	M4 bool `json:"m4,omitempty"`
+	// Brief is the cards the open code review carries; BriefNote why its
+	// approval did not count yet, for the review's header.
+	Brief     []BriefCard `json:"brief,omitempty"`
+	BriefNote string      `json:"brief_note,omitempty"`
+	// BriefFrom names the work and decisions the cards were made from: when
+	// the approved work is the same, the cards need no second look.
+	BriefFrom string `json:"brief_from,omitempty"`
+	// Rules are the house rules of the approved plan, fixed at its approval
+	// (houserules.go).
+	Rules []HouseRule `json:"rules,omitempty"`
+	// SendWords is what the last review's Approve and end does, by the way
+	// each repository's change is sent (sendWords).
+	SendWords string `json:"send_words,omitempty"`
 	// StackFound is the dev or test stack exec found to offer; Stack the one
 	// the reviewer chose, "" for none.
 	StackFound string `json:"stack_found,omitempty"`
@@ -207,7 +236,10 @@ type Run struct {
 	// PausedFiles is the files the goal protects that had changed when the
 	// pause was put to the reviewer, who can allow those changes.
 	PausedFiles []string `json:"paused_files,omitempty"`
-	GoalRuns    int      `json:"goal_runs,omitempty"`
+	// AgentAsk is the questions the agent asked when it paused the run (exec
+	// ask). The paused question puts them to the reviewer before its own.
+	AgentAsk []review.QuestionStep `json:"agent_ask,omitempty"`
+	GoalRuns int                   `json:"goal_runs,omitempty"`
 	// Handed is true while a session agent holds the stage's task; `exec next`
 	// says it is done. Drive sets it when a task is handed out and clears it
 	// when the stage is settled.
@@ -239,6 +271,9 @@ type Run struct {
 	Redos int `json:"redos,omitempty"`
 	// swapped is the repositories exchanged into the embedded one just now.
 	swapped []int
+	// held is the run's own repository while a view of the review repository
+	// stands in its place (viewing).
+	held *RepoState
 	// resume is the command that continues the run the way this call runs it.
 	resume string
 	// NoWatch ends the run at the open pull request.
@@ -268,7 +303,12 @@ const (
 	stateFile        = "exec.json"
 	lockFile         = "exec.lock"
 	pauseRequestFile = "pause-request"
+	askRequestFile   = "ask-request.json"
 )
+
+// maxAskSteps is how many questions an agent may ask at once: the paused
+// question adds its own step, and a set holds four.
+const maxAskSteps = 3
 
 // Dir is run id's folder. It also holds the run's goal.md and plan.md.
 func (s Store) Dir(id string) string { return filepath.Join(s.Root, id) }
@@ -311,7 +351,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, M4: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")
@@ -403,7 +443,8 @@ func (s Store) Abandon(id string) (*Run, error) {
 	if r.Stage.Closed() {
 		return r, nil
 	}
-	r.Stage, r.PausedAt, r.PausedReason, r.PausedFiles = StageAbandoned, "", "", nil
+	r.Stage = StageAbandoned
+	r.clearPause()
 	return r, s.Save(r)
 }
 
@@ -414,6 +455,18 @@ func (s Store) Abandon(id string) (*Run, error) {
 // headless exec holds that lock for as long as its agent works, and the agent
 // must still be able to ask.
 func (s Store) RequestPause(id, reason string) error {
+	if err := s.pausable(id); err != nil {
+		return err
+	}
+	return s.requestPause(id, reason)
+}
+
+func (s Store) requestPause(id, reason string) error {
+	return library.WriteFileAtomic(filepath.Join(s.Dir(id), pauseRequestFile), []byte(reason), 0o600)
+}
+
+// pausable says why run id cannot be paused by its agent now, if it cannot.
+func (s Store) pausable(id string) error {
 	r, err := s.Load(id)
 	if err != nil {
 		return err
@@ -421,18 +474,55 @@ func (s Store) RequestPause(id, reason string) error {
 	if r.Stage != StageBuild && r.Stage != StageFix {
 		return fmt.Errorf("run %s is at %s; only the build can be paused this way, or a fix on its pull request", id, r.Stage)
 	}
-	return library.WriteFileAtomic(filepath.Join(s.Dir(id), pauseRequestFile), []byte(reason), 0o600)
+	return nil
 }
 
-// takePauseRequest returns the reason of a pending pause request and clears it.
-func (s Store) takePauseRequest(id string) string {
+// RequestAsk records that the agent doing run id's build cannot go on without
+// the reviewer's answer to steps: the run pauses when the agent stops, and the
+// paused question asks them. Like a pause request, it is written without the
+// run's lock.
+func (s Store) RequestAsk(id string, steps []review.QuestionStep) error {
+	if len(steps) == 0 || len(steps) > maxAskSteps {
+		return fmt.Errorf("ask one to %d questions; got %d", maxAskSteps, len(steps))
+	}
+	for i := range steps {
+		steps[i].ID = fmt.Sprintf("agent-%d", i+1)
+	}
+	// The same rules as any question the reviewer is asked.
+	if err := review.ValidateQuestionSet(review.QuestionSet{ID: "agent-ask", File: "goal.md", Kind: review.QuestionKindFile, Steps: steps}); err != nil {
+		return err
+	}
+	data, err := json.Marshal(steps)
+	if err != nil {
+		return err
+	}
+	if err := s.pausable(id); err != nil {
+		return err
+	}
+	// The questions first: the pause request is what the build reads, and it
+	// must find them beside it.
+	if err := library.WriteFileAtomic(filepath.Join(s.Dir(id), askRequestFile), data, 0o600); err != nil {
+		return err
+	}
+	return s.requestPause(id, "The agent asks: "+steps[0].Prompt)
+}
+
+// takePauseRequest returns the reason of a pending pause request, and the
+// questions the agent asked with it (exec ask), and clears both.
+func (s Store) takePauseRequest(id string) (string, []review.QuestionStep) {
+	var steps []review.QuestionStep
+	askPath := filepath.Join(s.Dir(id), askRequestFile)
+	if data, err := os.ReadFile(askPath); err == nil {
+		_ = json.Unmarshal(data, &steps)
+		_ = os.Remove(askPath)
+	}
 	path := filepath.Join(s.Dir(id), pauseRequestFile)
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return ""
+		return "", nil
 	}
 	_ = os.Remove(path)
-	return strings.TrimSpace(string(data))
+	return strings.TrimSpace(string(data)), steps
 }
 
 // ErrActive is returned when another process is driving the run.
@@ -461,11 +551,25 @@ func (s Store) lockAndLoad(id string) (*Run, func(), error) {
 	return r, unlock, nil
 }
 
+// clearPause forgets the run's pause: why, where, and what it asked.
+func (r *Run) clearPause() {
+	r.PausedAt, r.PausedReason, r.PausedFiles, r.AgentAsk = "", "", nil, nil
+}
+
+// pauseAsking pauses the run, which puts the agent's questions to the reviewer.
+func (r *Run) pauseAsking(reason string, asked []review.QuestionStep) Stage {
+	next := r.Pause(reason)
+	r.AgentAsk = asked
+	return next
+}
+
 // Pause stops the run for the reviewer and returns the stage to move to. An
 // action calls it as `return r.Pause("why"), nil`. The paused stage's own
 // action then asks the reviewer what to do and names the stage that follows.
 func (r *Run) Pause(reason string) Stage {
-	r.PausedAt, r.PausedReason, r.PausedFiles = r.Stage, reason, nil
+	from := r.Stage
+	r.clearPause()
+	r.PausedAt, r.PausedReason = from, reason
 	return StagePaused
 }
 
@@ -554,9 +658,10 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 		if !next.known() {
 			return r, fmt.Errorf("%s: action named an unknown next stage %q", r.Stage, next)
 		}
-		if r.Stage == StagePaused {
-			// The reviewer has ruled; the pause is over.
-			r.PausedAt, r.PausedReason, r.PausedFiles = "", "", nil
+		if r.Stage == StagePaused && next != StageGoalChange {
+			// The reviewer has ruled; the pause is over. A goal change keeps it
+			// until the new goal is approved: approved unchanged, it asks again.
+			r.clearPause()
 		}
 		if next == r.Stage {
 			r.Redos++

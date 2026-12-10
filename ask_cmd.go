@@ -69,17 +69,9 @@ func runAsk(args []string) error {
 	if err != nil {
 		return err
 	}
-	csvPath := filepath.Join(dir, review.CommentsFileName)
-	revised := map[string]bool{}
-	for _, s := range sets {
-		kind, _ := review.ResolveTarget(csvPath, s.ID)
-		if kind != "" && kind != review.TargetQuestionSet {
-			return fmt.Errorf("id %q is already a %s in this review; pick another", s.ID, kind)
-		}
-		revised[s.ID] = kind == review.TargetQuestionSet
-		if err := checkAskFor(csvPath, s.For); err != nil {
-			return err
-		}
+	revised, err := checkAsk(dir, sets)
+	if err != nil {
+		return err
 	}
 	verb := "asked"
 	if *check {
@@ -98,6 +90,30 @@ func runAsk(args []string) error {
 	if *check {
 		return nil
 	}
+	return appendAsk(dir, sets, revised)
+}
+
+// checkAsk checks sets against the review whose store is dir: an id that is
+// another kind of item, or a thread a set cannot reply in, is refused. It
+// returns which sets revise one already asked.
+func checkAsk(dir string, sets []review.QuestionSet) (map[string]bool, error) {
+	csvPath := filepath.Join(dir, review.CommentsFileName)
+	revised := map[string]bool{}
+	for _, s := range sets {
+		kind, _ := review.ResolveTarget(csvPath, s.ID)
+		if kind != "" && kind != review.TargetQuestionSet {
+			return nil, fmt.Errorf("id %q is already a %s in this review; pick another", s.ID, kind)
+		}
+		revised[s.ID] = kind == review.TargetQuestionSet
+		if err := checkAskFor(csvPath, s.For); err != nil {
+			return nil, err
+		}
+	}
+	return revised, nil
+}
+
+// appendAsk asks sets on the review whose store is dir.
+func appendAsk(dir string, sets []review.QuestionSet, revised map[string]bool) error {
 	vs := make([]any, len(sets))
 	var replies []any
 	for i, s := range sets {
@@ -125,16 +141,23 @@ func parseAskInput(raw []byte) ([]review.QuestionSet, error) {
 	}
 	out := make([]review.QuestionSet, 0, len(parsed))
 	for i := range parsed {
-		s := review.NormalizeQuestionSet(parsed[i])
-		if s.CreatedAt == "" {
-			s.CreatedAt = time.Now().UTC().Format(time.RFC3339Nano)
-		}
-		if err := review.ValidateQuestionSet(s); err != nil {
+		s, err := normalizeAsk(parsed[i])
+		if err != nil {
 			return nil, fmt.Errorf("question set %d (%s): %w", i+1, s.ID, err)
 		}
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// normalizeAsk fills a set's defaults (ids, side, when it was asked) and
+// checks it.
+func normalizeAsk(s review.QuestionSet) (review.QuestionSet, error) {
+	s = review.NormalizeQuestionSet(s)
+	if s.CreatedAt == "" {
+		s.CreatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	}
+	return s, review.ValidateQuestionSet(s)
 }
 
 // checkAskFor checks a set's `for`: a thread the set can reply in, which is
