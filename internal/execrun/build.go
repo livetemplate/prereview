@@ -483,18 +483,16 @@ func randomID() (string, error) {
 // pausedQuestionFor is the question a paused run asks. protected is the files
 // the goal protects that the work has changed: the
 // reviewer can then allow the change, and carrying on means undoing it.
+//
+// No option is recommended. A run pauses where only the reviewer can judge,
+// and carrying on is wrong whenever the goal is: an agent that stopped on a
+// line of its goal stops there again.
 func pausedQuestionFor(id, file, reason string, protected []string) review.QuestionSet {
 	carryOn := "The agent carries on from where it stopped, as soon as you pick this. To tell it what to do, comment on the work first, or type it here instead."
 	var options []review.QuestionOption
-	var recommended *int
 	if len(protected) > 0 {
-		// No option is recommended: whether a protected file may change is the
-		// reviewer's call, made on the diff this review shows.
 		options = append(options, review.QuestionOption{Label: allowChange, Detail: "The change stays, and the goal no longer protects " + strings.Join(protected, ", ") + ". The rest of the goal is as you approved it."})
 		carryOn = "The agent puts " + strings.Join(protected, ", ") + " back as it was and carries on. To tell it more, comment on the work first, or type it here instead."
-	} else {
-		rec := 0
-		recommended = &rec
 	}
 	options = append(options,
 		review.QuestionOption{Label: giveInstructions, Detail: carryOn},
@@ -504,9 +502,8 @@ func pausedQuestionFor(id, file, reason string, protected []string) review.Quest
 		ID: id, File: file, Kind: review.QuestionKindFile, Side: "new", NoWork: true,
 		Steps: []review.QuestionStep{{
 			ID: "next", Header: "Paused",
-			Prompt:      "The run is paused. " + reason + " What should happen?",
-			Options:     options,
-			Recommended: recommended,
+			Prompt:  "The run is paused. " + reason + " What should happen?",
+			Options: options,
 		}},
 	}
 }
