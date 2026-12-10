@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 5 and 3b; the full browser suite passes. PR #321 open. Next: the reviewer's office run and a real release run; no merge or release without their word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 5 and 3b; the full browser suite passes. PR #321 open. Phase 6 added 2026-12-10, awaiting approval. Next: Phase 6, then the reviewer's office run and a real release run; no merge or release without their word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -9,6 +9,7 @@ What is left after milestone 3, from the plans' known gaps and the real run on c
 3. **One review of several repositories.** A multi-repository run now shows one code review per repository.
 4. **Three small fixes:** the stack gate that can loop, the cleanup message, and Q5.
 5. **Any folder, any way to send** (found 2026-12-09, at the reviewer's office). `exec` stops in a folder that is not a git repository. Its skill tells the agent a run ends at a GitHub pull request, so the agent refused there. Companies send changes in other ways.
+6. **A question the page can't see** (found 2026-12-10). An agent that asks with its options UI asks in its terminal, so the review or run page shows it still working. Headless, it has no such tool: it writes the question as its last reply, and exec takes that for finished work.
 
 Two gaps are decided against below: sealing `exec`'s records, and a check for promises outside a plan's Guards table.
 
@@ -176,6 +177,31 @@ Added 2026-12-09 at the reviewer's request: a run should use the team's own rule
 - A promise outside a plan's `## Guards` table stays the judge's to find. prereview calls no model.  
   alternative: have the agent check its own plan.
 
+### Questions on the page (Phase 6)
+
+- A PreToolUse hook on `AskUserQuestion` puts the agent's question on the page you review from. In a folder under a running review (the running-reviews record), the question becomes a card there (`prereview ask`). The tool is blocked with exit 2, and its message tells the agent the card's id and to wait in its watch loop for the answer.  
+  alternative: show the question on the page and answer it in the terminal.  
+  because: the reviewer chose to answer on the page, from the phone.
+- In an exec run's worktree, between reviews, the hook runs a new `exec ask <run> --file <question>`. It pauses the run with the agent's question as a step of the paused question. The answer goes into the next build's notes. Headless, the build prompt tells the agent to ask with `exec ask` and stop, since `claude -p` has no `AskUserQuestion`.  
+  alternative: a question card on the run page with no pause.  
+  because: a pause already stops the work, waits on the reviewer and hands the answer back.
+- A card asked through the hook sits on the first file the review lists, as a file question.  
+  alternative: a card at the top of the review, which needs a new template.
+- No review and no run for the folder: the hook exits 0, and the question opens in the terminal as today. `PREREVIEW_ASK=terminal` keeps every question in the terminal.  
+  alternative: none considered.
+- The hook is a flag on `check` (`prereview check --ask-hook`), installed beside the existing hook entry, for the same reason as that one: an older prereview on PATH rejects an unknown flag at once.  
+  alternative: none considered.
+
+```mermaid
+flowchart LR
+  A[Agent calls AskUserQuestion] --> H{Hook: what runs in this folder}
+  H -->|a review| C[Card on the review page]
+  H -->|an exec run| P[exec ask: the run pauses with the question]
+  H -->|nothing| T[Terminal, as today]
+  C --> W[Answer reaches the agent in a snapshot]
+  P --> N[Answer goes into the next build notes]
+```
+
 ## Guards
 
 | Guard | Enforced by |
@@ -209,6 +235,10 @@ Added 2026-12-09 at the reviewer's request: a run should use the team's own rule
 | `exec_serve.go` | Keep the review repository in step with the worktrees, every second |
 | `main.go`, `server.go`, `internal/review/hold.go`, `state_edit.go`, `agentcursor.go` | `--copy-of`: no reviewer edits on a copy, a short settle after "done", Edit off, Edit in IDE on the worktree |
 | `internal/execrun/multi.go` | One code review instead of one per repository |
+| `hook_cmd.go`, `check_cmd.go`, `internal/skills/claudehook.go` | `check --ask-hook` and its PreToolUse entry |
+| `ask_cmd.go`, `links.go` | A card from the hook's input; the review whose folder holds the agent's |
+| `exec_cmd.go`, `internal/execrun/build.go`, `prompts/build.md` | `exec ask`: the pause with the agent's question; the headless prompt |
+| `skill/SKILL.md` | Ask with `prereview ask`; the hook covers an agent that forgets |
 | `docs/cli.md` | Each of these |
 
 ## Contract: the brief's rules
@@ -232,6 +262,8 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - D3: `gh run rerun --failed` reruns the checks of a pull request's latest run (Phase 4).
 - D4: a review's refresh notice fires when a file in its repository changes by copy, as when an agent edits it (Phase 5).
 - D5: a run can start before its repository exists, and take the repository once the agent makes it (Phase 3).
+- D6: a PreToolUse hook that exits 2 stops `AskUserQuestion`, and the agent reads its stderr (Phase 6). Checked in a real Claude Code session, since `claude -p` has no such tool.
+- D7: `AskUserQuestion`'s input is `questions`, each with `question`, `header`, `options` (`label`, `description`) and `multiSelect` (Phase 6).
 
 ## Phases
 
@@ -321,6 +353,19 @@ Each rule finds lines in the diff. A rule names the files it reads.
   - The "done" itself offered a refresh before the copy landed, so the reviewer could refresh into the old text. On a copy, the done now waits for the copy to settle (`TestE2E_ExecTwoRepos` timed this: 3 failures in 8 runs before, none in 6 after).
   - The review repository poses as a run of one's worktree, so the review, the brief and the anchor run on it unchanged. It takes its objects from the repositories (alternates) and is updated with `read-tree --reset -u`, which rewrites only changed files.
   - Each repository now has its own merge page (`merge-<name>.md`). With one `merge.md`, the first repository's answered release question showed on the second one's merge review.
+### Phase 6 — questions on the page
+
+- **Audit:** D6, D7; how the running-reviews record maps a folder to a review; where the existing hook entry is written and when.
+- **Implementation:** `check --ask-hook`; `exec ask` and the paused question's extra step; the build prompt for headless runs; the hook entry; the skill and `docs/cli.md`.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestAskHook_CardOnTheReview`: the hook's input becomes a card in the review's `questions.jsonl`, and it exits 2 naming the card
+  - [ ] `TestAskHook_NothingRunningLetsItThrough` and `PREREVIEW_ASK=terminal`: exit 0, nothing written
+  - [ ] `TestExecAsk_PausesWithTheQuestion`: the run pauses, the question is a step of the paused question, and the answer is in the next build's notes
+  - [ ] `TestPromptsRender`: the headless build prompt names `exec ask`
+  - [ ] A browser test: a question from the hook shows as a card, and the reviewer's tap reaches the agent's snapshot
+- **Learn:**
+
 ## Constraints
 
 - No commit, push, release or post without the reviewer's yes, except the bot rule of milestone 2.
