@@ -39,6 +39,26 @@ func (c *PrereviewController) learnedDir() string { return skills.LearnedChecksD
 // checks, so a new checker runs in every open tab. syncMu serialises this
 // server's syncs; the report is swapped under reportMu, so a render never waits
 // on another server's lock.
+// syncIfInputsMoved is the watcher's syncSkills, run when the library's files
+// moved: it syncs only when a sync's inputs did (skills.InputsKey). When only
+// generated files moved, another server synced, and this one leaves its output
+// alone, whatever version wrote it.
+func (c *PrereviewController) syncIfInputsMoved(changelog func() string) {
+	env, ok := c.skillEnv()
+	if !ok {
+		return
+	}
+	env.NoPointers = loadUIPrefs(c.UIPrefsPath).AgentPointersOff
+	key := skills.InputsKey(env)
+	c.syncMu.Lock()
+	same := key != "" && key == c.syncedKey
+	c.syncMu.Unlock()
+	if same {
+		return
+	}
+	c.syncSkills(changelog())
+}
+
 func (c *PrereviewController) syncSkills(changelog string) {
 	env, ok := c.skillEnv()
 	if !ok {
@@ -54,6 +74,7 @@ func (c *PrereviewController) syncSkills(changelog string) {
 		slog.Warn("skills sync", "err", err)
 		return
 	}
+	c.syncedKey = skills.InputsKey(env)
 	c.reportMu.Lock()
 	c.skillReport = rep
 	c.reportMu.Unlock()

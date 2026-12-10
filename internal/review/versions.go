@@ -120,6 +120,11 @@ type VersionStore struct {
 	root string
 	now  func() time.Time
 	mu   sync.Mutex
+	// tailLocked's cache: the timeline's stat when it was last read, its length
+	// and its newest checkpoint.
+	tailFP   string
+	tailN    int
+	tailLast Checkpoint
 }
 
 // NewVersionStore opens (creating if needed) a version store at root, which is
@@ -159,11 +164,11 @@ func (s *VersionStore) Checkpoint(refs []FileRef, trigger, changelog string) (cp
 	}
 	defer unlock()
 
-	cps, err := s.checkpointsLocked()
+	n, last, err := s.tailLocked()
 	if err != nil {
 		return Checkpoint{}, false, err
 	}
-	prev := latestSHAs(cps)
+	prev := shasOf(last)
 
 	files := make([]FileVersion, 0, len(refs))
 	var changedPaths []string
@@ -187,8 +192,8 @@ func (s *VersionStore) Checkpoint(refs []FileRef, trigger, changelog string) (cp
 	}
 	sort.Strings(changedPaths)
 
-	if !changed && len(cps) > 0 {
-		cp = cps[len(cps)-1]
+	if !changed && n > 0 {
+		cp = last
 		cp.Changed = changedPaths
 		return cp, false, nil
 	}
@@ -196,7 +201,7 @@ func (s *VersionStore) Checkpoint(refs []FileRef, trigger, changelog string) (cp
 	// changelog is bound HERE, on the create path only — so a no-op done (unchanged
 	// scope → the early return above) never persists an orphaned changelog that would
 	// mis-attach to the next real checkpoint (#155).
-	cp = Checkpoint{Seq: len(cps), TS: s.now().UTC(), Trigger: trigger, Files: files, Changelog: changelog}
+	cp = Checkpoint{Seq: n, TS: s.now().UTC(), Trigger: trigger, Files: files, Changelog: changelog}
 	if err := s.appendCheckpointLocked(cp); err != nil {
 		return Checkpoint{}, false, err
 	}
@@ -211,12 +216,12 @@ func (s *VersionStore) Checkpoint(refs []FileRef, trigger, changelog string) (cp
 // file can't be read (callers treat "unknown" as changed).
 func (s *VersionStore) MatchesLatest(refs []FileRef) bool {
 	s.mu.Lock()
-	cps, err := s.checkpointsLocked()
+	n, last, err := s.tailLocked()
 	s.mu.Unlock()
-	if err != nil || len(cps) == 0 {
+	if err != nil || n == 0 {
 		return false
 	}
-	prev := latestSHAs(cps)
+	prev := shasOf(last)
 	if len(prev) != len(refs) {
 		return false
 	}
@@ -229,15 +234,77 @@ func (s *VersionStore) MatchesLatest(refs []FileRef) bool {
 	return true
 }
 
-// latestSHAs maps each path in the newest checkpoint to its blob sha.
-func latestSHAs(cps []Checkpoint) map[string]string {
+// shasOf maps each path in a checkpoint to its blob sha.
+func shasOf(cp Checkpoint) map[string]string {
 	prev := map[string]string{}
-	if n := len(cps); n > 0 {
-		for _, fv := range cps[n-1].Files {
-			prev[fv.Path] = fv.SHA
-		}
+	for _, fv := range cp.Files {
+		prev[fv.Path] = fv.SHA
 	}
 	return prev
+}
+
+// LatestSHAs maps each path of the newest checkpoint to its blob sha; nil when
+// the timeline can't be read.
+func (s *VersionStore) LatestSHAs() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, last, err := s.tailLocked()
+	if err != nil {
+		return nil
+	}
+	return shasOf(last)
+}
+
+// Len is how many checkpoints the timeline holds.
+func (s *VersionStore) Len() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n, _, err := s.tailLocked()
+	return n, err
+}
+
+// tailLocked is the timeline's length and its newest checkpoint: all that
+// recording a version needs. It parses one line, and reads the file again only
+// when it changed, so a checkpoint that records nothing stays cheap however
+// long the history is (a library's can hold many thousands). Caller holds mu.
+func (s *VersionStore) tailLocked() (int, Checkpoint, error) {
+	fi, err := os.Stat(s.timelinePath())
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, Checkpoint{}, nil
+		}
+		return 0, Checkpoint{}, fmt.Errorf("stat timeline: %w", err)
+	}
+	fp := fmt.Sprintf("%d-%d", fi.ModTime().UnixNano(), fi.Size())
+	if fp == s.tailFP {
+		return s.tailN, s.tailLast, nil
+	}
+	f, err := os.Open(s.timelinePath())
+	if err != nil {
+		return 0, Checkpoint{}, fmt.Errorf("open timeline: %w", err)
+	}
+	defer f.Close()
+	n := 0
+	var lastLine []byte
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for sc.Scan() {
+		if line := sc.Bytes(); len(line) > 0 {
+			n++
+			lastLine = append(lastLine[:0], line...)
+		}
+	}
+	if err := sc.Err(); err != nil {
+		return 0, Checkpoint{}, fmt.Errorf("read timeline: %w", err)
+	}
+	var last Checkpoint
+	if n > 0 {
+		if err := json.Unmarshal(lastLine, &last); err != nil {
+			return 0, Checkpoint{}, fmt.Errorf("parse timeline entry: %w", err)
+		}
+	}
+	s.tailFP, s.tailN, s.tailLast = fp, n, last
+	return n, last, nil
 }
 
 // readContent reads absPath and returns its bytes and content address. A missing

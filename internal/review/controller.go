@@ -287,7 +287,9 @@ type PrereviewController struct {
 	AgentHome string
 	// syncMu serialises this server's skill syncs; reportMu guards the latest
 	// report (syncSkills), read by the Skills tab.
-	syncMu      sync.Mutex
+	syncMu sync.Mutex
+	// syncedKey is skills.InputsKey as of this server's last sync (syncMu).
+	syncedKey   string
 	reportMu    sync.Mutex
 	skillReport skills.Report
 	// writeWith is WriteWith's answer, read when the library's skills.InputsStamp

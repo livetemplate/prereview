@@ -153,6 +153,31 @@ func InputsStamp(lib string) string {
 	return b.String()
 }
 
+// InputsKey changes whenever a sync has something new to act on: its inputs
+// (InputsStamp), the pointers switch, or a skill source you edited (installs
+// follow your edit). A generated file that another server's sync wrote is not
+// an input. Two versions of prereview generate different text from the same
+// learnings, so a server that re-synced on seeing the other's output would
+// overwrite it, the other would write it back, and they would never stop. It
+// reads under the library lock, so it never sees a sync halfway through.
+func InputsKey(env Env) string {
+	unlock, err := library.Lock(env.LibDir)
+	if err != nil {
+		return ""
+	}
+	defer unlock()
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s%v|", InputsStamp(env.LibDir), env.NoPointers)
+	owned := readJSON[map[string]string](env.LibDir, OwnedFile)
+	srcs, _ := filepath.Glob(env.SourcePath("*"))
+	for _, p := range srcs {
+		if cur, err := os.ReadFile(p); err == nil && owned[p] != hash(cur) {
+			fmt.Fprintf(&b, "%s=%s|", p, hash(cur))
+		}
+	}
+	return b.String()
+}
+
 // Current is the skills the library's learnings make now (what Sync writes).
 func Current(lib string, ls []library.Learning) []Skill { return generate(lib, ls, Imports(lib)) }
 

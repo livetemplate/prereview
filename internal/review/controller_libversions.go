@@ -70,7 +70,7 @@ func (c *PrereviewController) checkpointLibrary(trigger, changelog string) {
 	if len(refs) == 0 {
 		return
 	}
-	if cps, err := vs.Checkpoints(); err == nil && len(cps) == 0 {
+	if n, err := vs.Len(); err == nil && n == 0 {
 		trigger = VersionTriggerBaseline
 	}
 	if _, _, err := vs.Checkpoint(refs, trigger, changelog); err != nil {

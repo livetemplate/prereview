@@ -215,3 +215,32 @@ func TestVersionStore_PersistsAcrossReopen(t *testing.T) {
 		t.Fatalf("restore after reopen = %q err=%v", got, err)
 	}
 }
+
+// TestVersionStore_TailFollowsOtherWriters: the cached end of the timeline is
+// read again when another process appends, so two servers sharing a store (the
+// library's) keep numbering versions in step.
+func TestVersionStore_TailFollowsOtherWriters(t *testing.T) {
+	root, dir := t.TempDir(), t.TempDir()
+	f := filepath.Join(dir, "a.md")
+	ref := []FileRef{{Path: "a.md", AbsPath: f}}
+	a, _ := NewVersionStore(root)
+	b, _ := NewVersionStore(root)
+	for i, st := range []*VersionStore{a, b, a, b} {
+		if err := os.WriteFile(f, []byte{byte('0' + i)}, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cp, created, err := st.Checkpoint(ref, VersionTriggerFileEdit, "")
+		if err != nil || !created || cp.Seq != i {
+			t.Fatalf("write %d: seq %d created %v err %v, want seq %d", i, cp.Seq, created, err, i)
+		}
+		if _, created, _ := st.Checkpoint(ref, VersionTriggerFileEdit, ""); created {
+			t.Fatalf("write %d: an unchanged file recorded a version", i)
+		}
+	}
+	if n, err := a.Len(); err != nil || n != 4 {
+		t.Errorf("Len = %d, %v; want 4", n, err)
+	}
+	if !b.MatchesLatest(ref) || a.LatestSHAs()["a.md"] == "" {
+		t.Error("the newest version is not the file on disk")
+	}
+}
