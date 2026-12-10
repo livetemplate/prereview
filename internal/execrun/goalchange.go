@@ -309,23 +309,8 @@ func (d Deps) answersStand(r *Run, asked *review.QuestionSet) (bool, error) {
 	if asked.ID != r.AskedQuestion {
 		return false, nil // acceptGoal stops on it
 	}
-	picked, _, err := d.Reviews.Answer(r.ReviewStore, asked.ID)
-	if err != nil {
-		return false, err
-	}
-	if slices.Contains(picked, runNothing) != r.SkipChecks {
-		return false, nil
-	}
-	if slices.ContainsFunc(asked.Steps, func(s review.QuestionStep) bool { return s.ID == stackStep }) {
-		picked, typed, err := d.Reviews.StepAnswer(r.ReviewStore, asked.ID, stackStep)
-		if err != nil {
-			return false, err
-		}
-		if stackFrom(picked, typed) != r.Stack {
-			return false, nil
-		}
-	}
-	return true, nil
+	skip, stack, err := d.checksAnswer(r, asked)
+	return skip == r.SkipChecks && stack == r.Stack, err
 }
 
 // wrap breaks text into lines of at most width characters where it has spaces.

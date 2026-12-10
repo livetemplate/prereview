@@ -313,24 +313,18 @@ func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal, asked *review.Ques
 	// they approved names different ones (it was edited during the review),
 	// they have not been shown that list: open the review again, which asks
 	// about the new one. Its id differs, so the old answer does not carry over.
-	r.SkipChecks = false
+	// A step left unanswered keeps what the run has: an earlier "Run nothing"
+	// is not overturned by a later review nobody answered.
 	if q := asked; q != nil {
 		if q.ID != r.AskedQuestion {
 			return &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `" + r.resume + "` opens the review again with the new list."}
 		}
-		picked, _, err := d.Reviews.Answer(r.ReviewStore, q.ID)
+		skip, stack, err := d.checksAnswer(r, q)
 		if err != nil {
 			// Not knowing the answer must not turn into running the commands.
 			return err
 		}
-		r.SkipChecks = slices.Contains(picked, runNothing)
-		if slices.ContainsFunc(q.Steps, func(s review.QuestionStep) bool { return s.ID == stackStep }) {
-			picked, typed, err := d.Reviews.StepAnswer(r.ReviewStore, q.ID, stackStep)
-			if err != nil {
-				return err
-			}
-			r.Stack = stackFrom(picked, typed)
-		}
+		r.SkipChecks, r.Stack = skip, stack
 	}
 	if r.Stack != "" {
 		fmt.Fprintf(d.Out, "STACK  the change is tried in `%s` before the code review\n", r.Stack)
@@ -462,6 +456,28 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 }
 
 // checksQuestionFor is the commands part alone: a goal change asks only that.
+// checksAnswer is what the reviewer's answer to the goal's question q makes of
+// the run's commands and stack. A step they left unanswered keeps the run's.
+func (d Deps) checksAnswer(r *Run, q *review.QuestionSet) (skip bool, stack string, err error) {
+	skip, stack = r.SkipChecks, r.Stack
+	for _, step := range q.Steps {
+		picked, typed, err := d.Reviews.StepAnswer(r.ReviewStore, q.ID, step.ID)
+		if err != nil {
+			return false, "", err
+		}
+		if len(picked) == 0 && typed == "" {
+			continue
+		}
+		switch step.ID {
+		case "run":
+			skip = slices.Contains(picked, runNothing)
+		case stackStep:
+			stack = stackFrom(picked, typed)
+		}
+	}
+	return skip, stack, nil
+}
+
 func checksQuestionFor(g Goal) *review.QuestionSet { return goalQuestion(&Run{}, g) }
 
 // goalQuestion is the question on the goal's "Done when" line: which commands

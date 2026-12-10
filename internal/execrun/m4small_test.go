@@ -140,3 +140,33 @@ func TestGoalChange_UnchangedWithAnAnswerIsARuling(t *testing.T) {
 		t.Errorf("the pause outlived the ruling: %q", r.PausedReason)
 	}
 }
+
+// A step nobody answered keeps what the run has: after "Run nothing", a goal
+// change approved without answering the commands question still runs nothing.
+func TestGoalChange_UnansweredKeepsRunNothing(t *testing.T) {
+	s := toApproval(t)
+	r := s.toBuildFromApproval()
+	r.SkipChecks = true
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.store.RequestPause(s.id, "the goal names the wrong file"); err != nil {
+		t.Fatal(err)
+	}
+	if _, r, _ = s.call(true); r.Stage != StagePaused {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	s.reviews.state, s.reviews.picked = ReviewEndedUnapproved, []string{changeGoal}
+	if _, r, _ = s.call(true); r.Stage != StageGoalChange {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	s.write(changeFile, strings.Replace(s.read(changeFile), "`test -f done.txt`", "`test -f other.txt`", 1))
+	s.approvePage(changeFile)
+	s.call(true) // the summary is brought up to date and shown again
+	s.approvePage(changeFile)
+	s.reviews.picked = nil
+	out, r, _ := s.call(true)
+	if r.Stage != StageBuild || !r.SkipChecks || !strings.Contains(out, "no command will be run") {
+		t.Fatalf("stage %q skip %v\n%s", r.Stage, r.SkipChecks, out)
+	}
+}
