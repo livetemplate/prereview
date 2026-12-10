@@ -153,6 +153,7 @@ func (f *fakeNotifier) Notify(_ context.Context, n Notice) error {
 // session is one run driven the way an agent in a session drives it.
 type session struct {
 	t         *testing.T
+	quiet     time.Duration // the watch's quiet limit; 0 is the default
 	store     Store
 	reviews   *fakeReviews
 	forge     *fakeForge
@@ -191,7 +192,7 @@ func newSession(t *testing.T, input string, o Options) *session {
 func (s *session) call(next bool) (string, *Run, error) {
 	s.t.Helper()
 	s.out.Reset()
-	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next, Poll: time.Millisecond, Library: s.lib, Check: s.check, QuizBlock: s.quizBlock, Trackers: s.trackers,
+	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next, Poll: time.Millisecond, Quiet: s.quiet, Library: s.lib, Check: s.check, QuizBlock: s.quizBlock, Trackers: s.trackers,
 		StopReview: func(store string) { s.stopped = append(s.stopped, store) }}
 	_, err := Machine{Store: s.store, Out: &s.out, Actions: Actions(d), Resume: d.ResumeCommand}.Drive(context.Background(), s.id)
 	saved, lerr := s.store.Load(s.id)

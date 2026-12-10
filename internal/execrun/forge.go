@@ -43,6 +43,10 @@ type PRInfo struct {
 	Items   []PRItem
 	Failing []string // check runs that failed on Head
 	Pending bool     // a check run has not finished
+	// Conflicting is set when Head cannot merge into Base. GitHub then runs no
+	// checks on it, so an empty Failing says nothing.
+	Conflicting bool
+	Base        string
 }
 
 // PRItem is one thing said on a pull request. Key names this version of it: a
@@ -141,19 +145,21 @@ func (GH) PR(ctx context.Context, dir, url string) (PRInfo, error) {
 	if m == nil {
 		return PRInfo{}, fmt.Errorf("%s is not a GitHub pull request link", url)
 	}
-	out, err := ghRun(ctx, dir, "", "pr", "view", url, "--json", "state,headRefOid,statusCheckRollup")
+	out, err := ghRun(ctx, dir, "", "pr", "view", url, "--json", "state,headRefOid,statusCheckRollup,mergeable,baseRefName")
 	if err != nil {
 		return PRInfo{}, err
 	}
 	var view struct {
 		State             string
 		HeadRefOid        string
+		Mergeable         string
+		BaseRefName       string
 		StatusCheckRollup []struct{ Name, Context, Status, Conclusion, State string }
 	}
 	if err := json.Unmarshal(out, &view); err != nil {
 		return PRInfo{}, fmt.Errorf("gh pr view: %w", err)
 	}
-	info := PRInfo{State: view.State, Head: view.HeadRefOid}
+	info := PRInfo{State: view.State, Head: view.HeadRefOid, Conflicting: view.Mergeable == "CONFLICTING", Base: view.BaseRefName}
 	for _, c := range view.StatusCheckRollup {
 		name := c.Name + c.Context
 		switch {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/livetemplate/prereview/internal/execrun/execruntest"
 )
@@ -258,5 +259,37 @@ func TestForgeItems_ChecksAndEditedReviews(t *testing.T) {
 	two, _ := parseItems("v", []byte(`[[{"id":3,"body":"b","submitted_at":"t","user":{"login":"x","type":"Bot"}}]]`))
 	if two[0].Key == one[0].Key || !two[0].Bot {
 		t.Errorf("an edited review keeps its key: %q", two[0].Key)
+	}
+}
+
+// A pull request that conflicts with its base has no checks to fail, so the
+// watch must see the conflict itself: it goes to a fix round that merges the
+// base in, and the merge review waits until it is gone.
+func TestWatch_ConflictGoesToAFix(t *testing.T) {
+	s, r, _ := toWatch(t)
+	s.forge.info.Conflicting, s.forge.info.Base = true, "main"
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageFix {
+		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
+	}
+	if page := s.read(commentsFile); !strings.Contains(page, "conflicts with main") || !strings.Contains(page, "Do not rebase") {
+		t.Errorf("the fix round is not told to merge main in:\n%s", page)
+	}
+	// Once seen, a conflict still there holds the merge review back.
+	r.Stage, r.Seen = StageWatch, append(r.Seen, r.Batch...)
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	s.quiet = 50 * time.Millisecond
+	if _, r, _ = s.call(true); r.Stage != StagePaused {
+		t.Errorf("stage %q with the conflict still there", r.Stage)
+	}
+	// Resolved, the merge review comes.
+	r.Stage, s.forge.info.Conflicting = StageWatch, false
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, r, _ = s.call(true); r.Stage != StageMerge {
+		t.Errorf("stage %q once resolved", r.Stage)
 	}
 }

@@ -64,6 +64,16 @@ func newItems(r *Run, info PRInfo) []PRItem {
 			out = append(out, it)
 		}
 	}
+	if info.Conflicting {
+		base := info.Base
+		if base == "" {
+			base = "its base branch"
+		}
+		it := PRItem{Key: r.Name + "conflict@" + info.Head, Author: "GitHub", Bot: true, Body: "The pull request conflicts with " + base + ", so it cannot merge and its checks do not run. Fetch " + base + ", merge it into this branch, and resolve each conflict so both sides' changes stay. Do not rebase: the run never force-pushes. Then run the checks."}
+		if !slices.Contains(r.Seen, it.Key) {
+			out = append(out, it)
+		}
+	}
 	for _, name := range info.Failing {
 		it := PRItem{Key: r.Name + "check:" + name + "@" + info.Head, Author: name, Bot: true, Body: "The check " + name + " failed on this commit. Read its log with gh and fix the cause. Do not weaken the check."}
 		if !slices.Contains(r.Seen, it.Key) {
@@ -158,7 +168,7 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 						return serr
 					}
 					// Only the next one to merge holds the merge up.
-					if first && (info.Pending || len(info.Failing) > 0) {
+					if first && (info.Pending || len(info.Failing) > 0 || info.Conflicting) {
 						ready = false
 					}
 					if first && r.MergeDeclined == r.Pushed {
