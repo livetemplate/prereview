@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 5 and 3b; the full browser suite passes. PR #321 open. Phase 6 added 2026-12-10, awaiting approval. Next: Phase 6, then the reviewer's office run and a real release run; no merge or release without their word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 5 and 3b; the full browser suite passes. PR #321 open. Phase 6 added and approved 2026-12-10. Next: Phase 6, then the reviewer's office run and a real release run; no merge or release without their word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -179,13 +179,13 @@ Added 2026-12-09 at the reviewer's request: a run should use the team's own rule
 
 ### Questions on the page (Phase 6)
 
-- A PreToolUse hook on `AskUserQuestion` puts the agent's question on the page you review from. In a folder under a running review (the running-reviews record), the question becomes a card there (`prereview ask`). The tool is blocked with exit 2, and its message tells the agent the card's id and to wait in its watch loop for the answer.  
-  alternative: show the question on the page and answer it in the terminal.  
-  because: the reviewer chose to answer on the page, from the phone.
+- A PreToolUse hook on `AskUserQuestion` asks the agent's question in both places. In a folder under a running review (the running-reviews record), the question becomes a card there (`prereview ask`'s own path), and the terminal prints it with its options. The tool is blocked with exit 2. The message tells the agent to take the first answer: the user's reply in the terminal, or the card's in a snapshot. An answer in the terminal closes the card. Changed by the reviewer on 2026-12-10, from page only: "if I'm looking at the terminal, I might not be looking at the review".  
+  alternative: the picker in the terminal and a card on the page.  
+  because: a hook cannot close the picker once the page is answered, so the agent would wait on the terminal.
 - In an exec run's worktree, between reviews, the hook runs a new `exec ask <run> --file <question>`. It pauses the run with the agent's question as a step of the paused question. The answer goes into the next build's notes. Headless, the build prompt tells the agent to ask with `exec ask` and stop, since `claude -p` has no `AskUserQuestion`.  
   alternative: a question card on the run page with no pause.  
   because: a pause already stops the work, waits on the reviewer and hands the answer back.
-- A card asked through the hook sits on the first file the review lists, as a file question.  
+- A card asked through the hook sits on the file the reviewer looked at last (`last-look.json`), else the first file the review lists as changed, as a file question. Drift from "the first file the review lists": the card goes where the reviewer is.  
   alternative: a card at the top of the review, which needs a new template.
 - No review and no run for the folder: the hook exits 0, and the question opens in the terminal as today. `PREREVIEW_ASK=terminal` keeps every question in the terminal.  
   alternative: none considered.
@@ -358,13 +358,16 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Audit:** D6, D7; how the running-reviews record maps a folder to a review; where the existing hook entry is written and when.
 - **Implementation:** `check --ask-hook`; `exec ask` and the paused question's extra step; the build prompt for headless runs; the hook entry; the skill and `docs/cli.md`.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestAskHook_CardOnTheReview`: the hook's input becomes a card in the review's `questions.jsonl`, and it exits 2 naming the card
-  - [ ] `TestAskHook_NothingRunningLetsItThrough` and `PREREVIEW_ASK=terminal`: exit 0, nothing written
-  - [ ] `TestExecAsk_PausesWithTheQuestion`: the run pauses, the question is a step of the paused question, and the answer is in the next build's notes
-  - [ ] `TestPromptsRender`: the headless build prompt names `exec ask`
-  - [ ] A browser test: a question from the hook shows as a card, and the reviewer's tap reaches the agent's snapshot
+  - [x] `/simplify`: the card made through `prereview ask`'s helpers (`normalizeAsk`, `checkAsk`, `appendAsk`), `LoadFileMarks` and `gitdiff.ListFiles` reused, records filtered by folder before any server is asked, one take of the pause and its questions (`takePauseRequest`, `pauseAsking`, `clearPause`)
+  - [x] `TestAskHook_CardOnTheReview`, `TestAskHook_ReviewCandidates`, `TestAskHook_TerminalText`, `TestAskHook_PausesTheRun`
+  - [x] `TestAskHook_NothingRunningLetsItThrough` and `PREREVIEW_ASK=terminal`: exit 0, nothing written
+  - [x] `TestExecAsk_PausesWithTheQuestion`, `TestExecAsk_AnswerReachesTheNextTask`, `TestExecAsk_Refused`
+  - [x] `TestPromptsRender_BuildAsksWithExecAsk`
+  - [x] A browser test: a question from the hook shows as a card with its recommended option, the terminal text lists the options, and the reviewer's tap reaches the agent's snapshot (`TestE2E_QuestionFromTheHook`)
 - **Learn:**
+  - D6 and D7 held in a real session (tmux, a project-level hook): exit 2 blocks `AskUserQuestion`, and the agent reads and follows the hook's stderr. The input has no recommended field; agents put "(Recommended)" in the label.
+  - `claude -p` has no `AskUserQuestion`. A headless agent writes its question as its last reply and ends, and exec took that for finished work.
+  - The paused question's own step is read on its own now (`pausedStep`): with the agent's steps beside it, an agent option labeled "Carry on" would have ruled on the run.
 
 ## Constraints
 

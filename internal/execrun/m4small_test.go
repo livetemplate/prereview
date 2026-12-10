@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/livetemplate/prereview/internal/review"
 )
 
 // A check that rewrites a file with the same content does not make the stack's
@@ -184,5 +186,66 @@ func TestChecksAnswer_TypedWordsRunNothing(t *testing.T) {
 	s.reviews.picked, s.reviews.typed = []string{runThem}, ""
 	if skip, _, err := d.checksAnswer(r, q); err != nil || skip {
 		t.Errorf("Run them ran nothing: skip %v err %v", skip, err)
+	}
+}
+
+// exec ask: the run pauses with the agent's questions first on the paused
+// question, the run's own step decides what happens, and the answers reach the
+// agent with its next task.
+func TestExecAsk_PausesWithTheQuestion(t *testing.T) {
+	s := toApproval(t)
+	s.toBuildFromApproval()
+	rec := 0
+	steps := []review.QuestionStep{{Prompt: "When a refresh fails, what should happen?", Header: "Refresh",
+		Options: []review.QuestionOption{{Label: "Retry twice"}, {Label: giveInstructions}}, Recommended: &rec}}
+	if err := s.store.RequestAsk(s.id, steps); err != nil {
+		t.Fatal(err)
+	}
+	_, r, _ := s.call(true)
+	if r.Stage != StagePaused || !strings.Contains(r.PausedReason, "The agent asks: When a refresh fails") {
+		t.Fatalf("stage %q reason %q", r.Stage, r.PausedReason)
+	}
+	q := s.reviews.asked[len(s.reviews.asked)-1]
+	if len(q.Steps) != 2 || q.Steps[0].ID != "agent-1" || q.Steps[1].ID != "next" || q.Steps[1].Recommended != nil {
+		t.Fatalf("the paused question: %+v", q.Steps)
+	}
+	// The agent's option named like the run's own does not decide for it.
+	s.reviews.state, s.reviews.steps = ReviewEndedUnapproved, map[string][]string{"agent-1": {giveInstructions}, "next": {abandonRun}}
+	if _, r, _ = s.call(true); r.Stage != StageAbandoned {
+		t.Fatalf("the agent's answer ruled on the run: stage %q", r.Stage)
+	}
+}
+
+func TestExecAsk_AnswerReachesTheNextTask(t *testing.T) {
+	s := toApproval(t)
+	s.toBuildFromApproval()
+	if err := s.store.RequestAsk(s.id, []review.QuestionStep{{Prompt: "Which cookie name?", Options: []review.QuestionOption{{Label: "session"}, {Label: "auth"}}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, r, _ := s.call(true); r.Stage != StagePaused {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	s.reviews.state, s.reviews.steps = ReviewEndedUnapproved, map[string][]string{"agent-1": {"auth"}, "next": {giveInstructions}}
+	out, r, _ := s.call(true)
+	if r.Stage != StageBuild || !strings.Contains(out, "You asked: Which cookie name? The reviewer answered: auth") {
+		t.Fatalf("stage %q\n%s", r.Stage, out)
+	}
+	if r.AgentAsk != nil {
+		t.Error("the question outlived the pause")
+	}
+}
+
+func TestExecAsk_Refused(t *testing.T) {
+	s := toApproval(t)
+	s.toBuildFromApproval()
+	if err := s.store.RequestAsk(s.id, nil); err == nil {
+		t.Error("no question was accepted")
+	}
+	one := review.QuestionStep{Prompt: "?", Options: []review.QuestionOption{{Label: "a"}}}
+	if err := s.store.RequestAsk(s.id, []review.QuestionStep{one}); err == nil {
+		t.Error("a question with one option was accepted")
+	}
+	if _, err := os.Stat(filepath.Join(s.store.Dir(s.id), pauseRequestFile)); !os.IsNotExist(err) {
+		t.Error("a refused question still pauses the run")
 	}
 }

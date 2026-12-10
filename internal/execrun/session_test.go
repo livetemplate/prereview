@@ -672,8 +672,8 @@ func workState(ctx context.Context, r *Run) (map[string]string, error) {
 func TestReviewsBin_AskClosesTheRunsEarlierQuestions(t *testing.T) {
 	store := t.TempDir()
 	b := BinReviews{}
-	agents := pausedQuestionFor("an-agents-question", "a.txt", "why", nil)
-	for _, q := range []review.QuestionSet{pausedQuestionFor(pausedQuestion+"one", "a.txt", "first", nil), agents, pausedQuestionFor(pausedQuestion+"two", "a.txt", "second", nil)} {
+	agents := pausedQuestionFor("an-agents-question", "a.txt", "why", nil, nil)
+	for _, q := range []review.QuestionSet{pausedQuestionFor(pausedQuestion+"one", "a.txt", "first", nil, nil), agents, pausedQuestionFor(pausedQuestion+"two", "a.txt", "second", nil, nil)} {
 		if err := b.Ask(store, q); err != nil {
 			t.Fatal(err)
 		}
@@ -704,5 +704,14 @@ func TestPromptsRender_ReleaseIsNotAStop(t *testing.T) {
 	}
 	if plan := prompt("plan-draft", data); strings.Contains(plan, "waits for a release") {
 		t.Error("one repository's plan draft talks about releases")
+	}
+}
+
+// The build task tells the agent to ask with exec ask: headless it has no
+// options UI, and a question left in its reply reads as finished work.
+func TestPromptsRender_BuildAsksWithExecAsk(t *testing.T) {
+	data := map[string]any{"Run": "r-1", "Cmd": "prereview", "Repos": "", "Dir": "d", "GoalPath": "g", "PlanPath": "", "Checks": []string(nil), "DecisionsPath": "x", "PlanFirst": false, "Stack": "", "Evidence": "e", "BuildRules": "", "ReviewRules": "", "HouseChecks": "h"}
+	if p := prompt("build", data); !strings.Contains(p, "prereview exec ask r-1 --file <questions.json>") || !strings.Contains(p, "not in\nyour reply") {
+		t.Errorf("the build task does not say how to ask:\n%s", p)
 	}
 }

@@ -264,9 +264,9 @@ func (d Deps) fixOne(ctx context.Context, r *Run) (Stage, error) {
 		r.BotRound = false
 		return d.changeGoalFrom(r, StageBuild), nil
 	}
-	if reason := d.Store.takePauseRequest(r.ID); reason != "" {
+	if reason, asked := d.Store.takePauseRequest(r.ID); reason != "" {
 		r.BotRound = false
-		return r.Pause("The agent stopped: " + reason), nil
+		return r.pauseAsking("The agent stopped: "+reason, asked), nil
 	}
 	tree, err := workTree(ctx, d.path(r, "approval.index"), r)
 	if err != nil {

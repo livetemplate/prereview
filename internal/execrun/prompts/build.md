@@ -41,6 +41,15 @@ goes on to the code review only after the stack has run on its last change.
 If you reach a "Stop and ask when" condition, stop working and run:
   {{.Cmd}} exec pause {{.Run}} --reason "<which condition, and what you tried>"
 
+If you cannot go on without the reviewer's choice, ask with options, not in
+your reply: nobody reads it before the work is checked. Write the questions to
+a file and run:
+  {{.Cmd}} exec ask {{.Run}} --file <questions.json>
+The file is {"steps": [{"prompt": "...", "header": "...", "options":
+[{"label": "...", "detail": "..."}], "recommended": 0}]}, with one to three
+questions of two to four options each. Then stop: the run pauses, and the
+answer comes with your next task.
+
 If the goal or the plan keeps you from building this the way you judge best,
 for example by a file you may not edit, do not design around it. Stop the
 same way and say what is in the way. A workaround the reviewer has not seen

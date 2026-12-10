@@ -30,6 +30,33 @@ const HookCommand = "command -v prereview >/dev/null 2>&1 || exit 0; " + HookMar
 // hookTimeout is the entry's timeout, in seconds.
 const hookTimeout = 30
 
+// AskHookMarker identifies prereview's entry for an agent's questions.
+const AskHookMarker = "prereview check --ask-hook"
+
+// AskHookCommand is that entry's command. A missing prereview exits 0, and an
+// older one rejects the flag with exit 1: either way the question opens in the
+// terminal as before, since only exit 2 blocks it.
+const AskHookCommand = "command -v prereview >/dev/null 2>&1 || exit 0; " + AskHookMarker
+
+// hookSpec is one entry prereview keeps in Claude Code's settings.
+type hookSpec struct {
+	Event, Matcher, Marker, Command, Region, Label string
+}
+
+var (
+	// checkHook runs the checks after each edit, while you have learned skills.
+	checkHook = hookSpec{Event: "PostToolUse", Matcher: "Write|Edit|MultiEdit", Marker: HookMarker, Command: HookCommand,
+		Region: "prereview-hook", Label: "Claude Code checks after each edit"}
+	// askHook puts an agent's question on the review page (ask_hook.go).
+	askHook = hookSpec{Event: "PreToolUse", Matcher: "AskUserQuestion", Marker: AskHookMarker, Command: AskHookCommand,
+		Region: "prereview-ask-hook", Label: "Claude Code questions on the review page"}
+)
+
+// entryJSON is the entry prereview writes, compact.
+func (h hookSpec) entryJSON() string {
+	return string(marshalNoEscape(hookEntry{Matcher: h.Matcher, Hooks: []hookCmd{{Type: "command", Command: h.Command, Timeout: hookTimeout}}}))
+}
+
 // claudeSettings is Claude Code's settings file, relative to the agent home.
 const claudeSettings = ".claude/settings.json"
 
@@ -122,10 +149,6 @@ func find(ms []member, key string) int {
 	return -1
 }
 
-// hookEntry is the entry prereview writes, compact.
-var hookEntryJSON = string(marshalNoEscape(hookEntry{Matcher: "Write|Edit|MultiEdit",
-	Hooks: []hookCmd{{Type: "command", Command: HookCommand, Timeout: hookTimeout}}}))
-
 func compact(raw []byte) string {
 	var b bytes.Buffer
 	if json.Compact(&b, raw) != nil {
@@ -134,15 +157,14 @@ func compact(raw []byte) string {
 	return b.String()
 }
 
-// isOurs reports whether a PostToolUse entry is prereview's (its command carries
-// the marker).
-func isOurs(raw json.RawMessage) bool {
+// isOurs reports whether an entry is prereview's: its command carries marker.
+func isOurs(raw json.RawMessage, marker string) bool {
 	var e hookEntry
 	if json.Unmarshal(raw, &e) != nil {
 		return false
 	}
 	for _, h := range e.Hooks {
-		if strings.Contains(h.Command, HookMarker) {
+		if strings.Contains(h.Command, marker) {
 			return true
 		}
 	}
@@ -152,11 +174,12 @@ func isOurs(raw json.RawMessage) bool {
 // writeHook adds prereview's entry to the settings file at path (on) or removes
 // it (!on), and reports whether the file changed. An entry edited since
 // prereview wrote it is left (ErrEdited).
-func (o *Owner) writeHook(path string, on bool) (bool, error) {
-	reg := o.Region(path, "prereview-hook")
+func (o *Owner) writeHook(path string, spec hookSpec, on bool) (bool, error) {
+	reg := o.Region(path, spec.Region)
+	entry := spec.entryJSON()
 	want := ""
 	if on {
-		want = hookEntryJSON
+		want = entry
 	}
 	cur, err := os.ReadFile(path)
 	existed := err == nil
@@ -177,17 +200,17 @@ func (o *Owner) writeHook(path string, on bool) (bool, error) {
 			return false, errSettingsShape
 		}
 	}
-	pi := find(hooks, "PostToolUse")
+	pi := find(hooks, spec.Event)
 	var post []json.RawMessage
 	if pi >= 0 {
 		if err := json.Unmarshal(hooks[pi].Val, &post); err != nil {
 			return false, errSettingsShape
 		}
 	}
-	ours := slices.IndexFunc(post, isOurs)
+	ours := slices.IndexFunc(post, func(raw json.RawMessage) bool { return isOurs(raw, spec.Marker) })
 	if ours >= 0 {
 		have := compact(post[ours])
-		if have != hookEntryJSON && reg.Edited([]byte(have)) {
+		if have != entry && reg.Edited([]byte(have)) {
 			return false, ErrEdited
 		}
 		if have == want {
@@ -220,7 +243,7 @@ func (o *Owner) writeHook(path string, on bool) (bool, error) {
 		}
 		return append(ms, member{k, v})
 	}
-	hooks = set(hooks, pi, "PostToolUse", marshalNoEscape(post))
+	hooks = set(hooks, pi, spec.Event, marshalNoEscape(post))
 	top = set(top, hi, "hooks", encodeObject(hooks))
 
 	var out bytes.Buffer
@@ -242,9 +265,9 @@ func (o *Owner) writeHook(path string, on bool) (bool, error) {
 
 // syncHook adds (on) or removes the hook in Claude Code's settings, when Claude
 // Code is set up here (~/.claude exists).
-func syncHook(o *Owner, home string, on bool) (*PointerReport, []string, error) {
+func syncHook(o *Owner, home string, spec hookSpec, on bool) (*PointerReport, []string, error) {
 	path := filepath.Join(home, filepath.FromSlash(claudeSettings))
-	r := &PointerReport{Label: "Claude Code checks after each edit", Path: path}
+	r := &PointerReport{Label: spec.Label, Path: path}
 	if !isDir(filepath.Dir(path)) {
 		if !on {
 			return nil, nil, nil
@@ -252,7 +275,7 @@ func syncHook(o *Owner, home string, on bool) (*PointerReport, []string, error) 
 		r.State = NotSetUp
 		return r, nil, nil
 	}
-	ch, err := o.writeHook(path, on)
+	ch, err := o.writeHook(path, spec, on)
 	switch {
 	case errors.Is(err, ErrEdited):
 		r.State = EditedThere

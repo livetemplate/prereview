@@ -31,6 +31,7 @@ func runCheck(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("check", flag.ContinueOnError)
 	asJSON := fs.Bool("json", false, "print the results as JSON (one entry per file, every check with its findings)")
 	hook := fs.Bool("hook", false, "run as Claude Code's PostToolUse hook: read the hook input on stdin, check the lines the edit wrote, exit 2 with findings")
+	askHook := fs.Bool("ask-hook", false, "run as Claude Code's PreToolUse hook on AskUserQuestion: put the question on the running review or exec run for the agent's folder, and exit 2 so the agent waits for the answer there")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
 			"Usage: prereview check [--json] <file>...\n\n"+
@@ -44,6 +45,9 @@ func runCheck(args []string, stdout io.Writer) error {
 	}
 	if *hook {
 		return runHook(os.Stdin, os.Stderr)
+	}
+	if *askHook {
+		return runAskHook(os.Stdin, os.Stderr)
 	}
 	if fs.NArg() == 0 {
 		fs.Usage()

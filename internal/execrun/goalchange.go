@@ -294,7 +294,7 @@ func (d Deps) goalChange(ctx context.Context, r *Run) (Stage, error) {
 		st.CodeApproved, st.Ship = "", ""
 	}
 	r.PushApproved, r.SendBacks, r.At = "", 0, 0
-	r.PausedAt, r.PausedReason, r.PausedFiles = "", "", nil // the new goal answers the pause
+	r.clearPause() // the new goal answers the pause
 	r.Notes = []string{"The goal changed, with the reviewer's approval. Read " + d.path(r, goalFile) + " again."}
 	if back == StageCodeReview {
 		return StageCheck, nil

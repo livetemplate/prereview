@@ -24,6 +24,7 @@ const execUsage = `Usage:
   prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <d>] <prompt or issue URL>
   prereview exec next <run-id>            (an agent: the task it was given is done)
   prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
+  prereview exec ask <run-id> --file <questions.json>   (an agent: it needs the reviewer's choice)
   prereview exec goal <run-id> --file <f> --reason "…"   (an agent: propose a new goal)
   prereview exec stack <run-id> [--for 30m]   (an agent: start the dev or test stack the reviewer chose)
   prereview exec resume [--agent] <run-id>   (also: --resume <run-id>)
@@ -103,6 +104,9 @@ func runExec(args []string, stdout io.Writer) error {
 	// pause carries free text (its reason), so it is matched on the word alone.
 	if len(args) > 1 && args[0] == "pause" && execrun.IsRunID(args[1]) {
 		return execPause(store, args[1:], stdout)
+	}
+	if len(args) > 1 && args[0] == "ask" && execrun.IsRunID(args[1]) {
+		return execAsk(store, args[1:], stdout)
 	}
 	if len(args) == 2 && args[0] == "serve" && execrun.IsRunID(args[1]) {
 		return execServe(store, args[1])
@@ -245,6 +249,39 @@ func execPause(store execrun.Store, args []string, stdout io.Writer) error {
 	err := execDrive(store, fs.Arg(0), stdout, driveMode{agent: true, next: true})
 	if errors.Is(err, execrun.ErrActive) {
 		fmt.Fprintln(stdout, "PAUSE  recorded. Stop working now: the run pauses when you stop, and the reviewer decides.")
+		return nil
+	}
+	return err
+}
+
+// execAsk implements `exec ask <run-id> [--file <f>|-]`: the agent cannot go
+// on without the reviewer's choice. The run pauses as with `exec pause`, and
+// the paused question asks the agent's questions first.
+func execAsk(store execrun.Store, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec ask", flag.ContinueOnError)
+	file := fs.String("file", "-", `the questions as JSON: {"steps": [{"prompt", "header", "options": [{"label", "detail"}], "recommended", "multi"}]}; "-" for stdin`)
+	if err := parseInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("ask takes one run id and --file <questions.json>")
+	}
+	raw, err := readPayload(*file)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Steps []review.QuestionStep `json:"steps"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return fmt.Errorf("reading the questions: %w", err)
+	}
+	if err := store.RequestAsk(fs.Arg(0), in.Steps); err != nil {
+		return err
+	}
+	err = execDrive(store, fs.Arg(0), stdout, driveMode{agent: true, next: true})
+	if errors.Is(err, execrun.ErrActive) {
+		fmt.Fprintln(stdout, "ASK    recorded. Stop working now: the run pauses when you stop, the reviewer answers, and the answer comes with your next task.")
 		return nil
 	}
 	return err

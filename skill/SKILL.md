@@ -510,6 +510,13 @@ just do it. At most one fork per comment, and about two per batch.
 - **Submit them as one group** (see
   [reference.md → Proposing alternatives](./reference.md#suggested-edits)), with ids
   `<comment-id>-a` and `-b`, each `note` opening with the same one-line question.
+- **Not your options tool.** Your own options UI (in Claude Code, AskUserQuestion)
+  asks in your terminal, which the reviewer on the page does not see. While a
+  review shows your folder, a hook prereview adds asks it in both places instead:
+  a card on the review, and the question as text in the terminal. Take the first
+  answer: the user's reply in the terminal, or the card's answers in a snapshot.
+  If they answer in the terminal, close the card with `prereview done`, as the
+  hook's message says.
 - **Park the comment** with `reply --answered` (see *Answered with no edit?*): "Two ways:
   <question>. Pick a card." Leave those lines alone while the fork is open. A later
   comment on them folds in: re-submit the alternatives under the same ids to reflect it,

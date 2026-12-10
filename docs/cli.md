@@ -426,6 +426,7 @@ to you only once that record names every one.
 prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <duration>] <prompt or issue URL>
 prereview exec next <run-id>
 prereview exec pause <run-id> --reason "<why>"
+prereview exec ask <run-id> --file <questions.json>
 prereview exec goal <run-id> --file <new goal> --reason "<why>"
 prereview exec stack <run-id> [--for 30m]
 prereview exec resume [--agent] <run-id>
@@ -502,6 +503,33 @@ The CI and hook files that are always reviewed: anything under `.github/`,
 `.pre-commit-config.yaml`, `lefthook.yml`, `.goreleaser.yml`, `.travis.yml`,
 `azure-pipelines.yml` and `Jenkinsfile`.
 
+### An agent's questions
+
+Claude Code's options UI asks in the agent's terminal, where the review page
+cannot see it. So prereview adds a hook to Claude Code that asks on the page
+too, and you answer wherever you are:
+
+- **A review shows the agent's folder:** the question becomes a card on that
+  review, on the file you looked at last, and the terminal prints it with its
+  options. Tap an option on the page, or type your answer in the terminal. The
+  agent takes the first answer and closes the other.
+- **An exec run is building there:** the run pauses, and the paused question
+  asks the agent's questions first. The terminal prints them and says to answer
+  on the run's page. Your answers go to the agent with its next task.
+- **Neither:** the picker opens in the terminal, as before.
+
+The terminal shows the question as text, not as a picker: a picker could not
+be closed once you answered on the page.
+
+A headless run has no options UI. Its agent writes the questions to a file and
+runs `prereview exec ask <run-id> --file <questions.json>`, which pauses the run
+the same way. The file holds `{"steps": [...]}`, in the shape of
+`prereview ask`'s steps.
+
+The hook is an entry in `~/.claude/settings.json` that runs
+`prereview check --ask-hook` before each question. `PREREVIEW_ASK=terminal`
+keeps every question in the terminal.
+
 ### The run page
 
 Each run has one address, kept for its whole life. `exec` prints it at every
@@ -576,8 +604,10 @@ so its own command limit does not cut a long check off.
    pauses the run.
 5. **Paused.** A run pauses when a check fails twice, when the goal or a
    protected file changed, or when the agent reaches one of the goal's "Stop and
-   ask when" conditions and runs `prereview exec pause`. `exec` opens a review
-   of the work so far with the reason and one question:
+   ask when" conditions and runs `prereview exec pause`. It also pauses when
+   the agent needs your choice and runs `prereview exec ask` (see *An agent's
+   questions* below). `exec` opens a review of the work so far with the reason
+   and one question, after any the agent asked:
    - **Allow the change**: offered when the work has changed a file the goal
      protects. The change stays and the goal stops protecting
      that file. Carrying on then means the agent puts the file back.
@@ -884,6 +914,7 @@ second, random port. prereview refuses `--external` with `--public-url`.
 | `PREREVIEW_PUBLIC_URL` | Same as `--public-url`; the flag wins when both are set. |
 | `PREREVIEW_CHECKS_DIR` | Override the checks rule folder (default `~/.config/prereview/checks`). |
 | `PREREVIEW_LIBRARY_DIR` | Override the per-user library folder: learnings, sessions, the first-launch answer, and the default `checks`, `prompts`, `quizzes` and `explain` folders inside it (default `~/.config/prereview`). |
+| `PREREVIEW_ASK=terminal` | An agent's question in Claude Code's options UI stays in its terminal, instead of going to the review page or the exec run (see *An agent's questions*). |
 | `PREREVIEW_EXEC_CLAUDE` | The Claude Code binary a headless `prereview exec` starts (default `claude` on your `PATH`). |
 | `PREREVIEW_EXEC_POLL` | How often `prereview exec` reads an open pull request (default `2m`). |
 | `PREREVIEW_EXEC_NO_PAGE` | Set to any value to give each review of a run its own address, with no run page. |
