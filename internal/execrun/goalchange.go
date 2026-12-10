@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/prereview/internal/review"
 )
 
 // A run's goal is approved before the work, and the work can show it was
@@ -116,17 +117,11 @@ func goalLines(text string) []string {
 	return out
 }
 
-// changeSummary is what prereview says above a new goal: why, what differs,
-// and which files stop being protected.
-func changeSummary(r *Run, now, proposed, reason string) string {
-	var b strings.Builder
-	if reason != "" {
-		// In a block, so the agent's words are text and nothing else; wrapped,
-		// because a block does not wrap them on a phone.
-		b.WriteString("## Why\n\n" + fenced("", wrap(reason, 48)) + "\n")
-	}
+// goalDiff is the lines one goal drops ("- ") and the other adds ("+ "),
+// nil when they say the same. The page's summary and the run's ruling on an
+// unchanged goal both use it, so they cannot disagree.
+func goalDiff(now, proposed string) []string {
 	was, is := goalLines(now), goalLines(proposed)
-	b.WriteString("## What changes\n\n")
 	var diff []string
 	for _, l := range was {
 		if !slices.Contains(is, l) {
@@ -138,6 +133,20 @@ func changeSummary(r *Run, now, proposed, reason string) string {
 			diff = append(diff, "+ "+l)
 		}
 	}
+	return diff
+}
+
+// changeSummary is what prereview says above a new goal: why, what differs,
+// and which files stop being protected.
+func changeSummary(r *Run, now, proposed, reason string) string {
+	var b strings.Builder
+	if reason != "" {
+		// In a block, so the agent's words are text and nothing else; wrapped,
+		// because a block does not wrap them on a phone.
+		b.WriteString("## Why\n\n" + fenced("", wrap(reason, 48)) + "\n")
+	}
+	b.WriteString("## What changes\n\n")
+	diff := goalDiff(now, proposed)
 	if diff == nil {
 		b.WriteString("Nothing yet. Comment on the goal below to change it. Approved as it is, the goal stays and the run goes back to where it was.\n\n")
 	} else {
@@ -243,8 +252,16 @@ func (d Deps) goalChange(ctx context.Context, r *Run) (Stage, error) {
 		return StageGoalChange, nil
 	}
 	// Approved with no change, nothing is ruled on: the run goes back to where
-	// it was, and a pause asks its question again.
-	if slices.Equal(goalLines(withoutBanner(string(now))), goalLines(next)) {
+	// it was, and a pause asks its question again. An answer about the commands
+	// or the stack that differs from the run's is a ruling, and is applied below.
+	same := goalDiff(withoutBanner(string(now)), next) == nil
+	if same && asked != nil {
+		var err error
+		if same, err = d.answersStand(r, asked); err != nil {
+			return "", err // not knowing the answer must not drop it
+		}
+	}
+	if same {
 		finish()
 		fmt.Fprintln(d.Out, "GOAL   approved with no change; the goal stands")
 		if fromPause {
@@ -284,6 +301,31 @@ func (d Deps) goalChange(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// The work may not be finished: the agent carries on, then the checks run.
 	return StageBuild, nil
+}
+
+// answersStand reports whether the reviewer's answer to the question asked
+// on the goal change leaves the run's commands and stack as they are.
+func (d Deps) answersStand(r *Run, asked *review.QuestionSet) (bool, error) {
+	if asked.ID != r.AskedQuestion {
+		return false, nil // acceptGoal stops on it
+	}
+	picked, _, err := d.Reviews.Answer(r.ReviewStore, asked.ID)
+	if err != nil {
+		return false, err
+	}
+	if slices.Contains(picked, runNothing) != r.SkipChecks {
+		return false, nil
+	}
+	if slices.ContainsFunc(asked.Steps, func(s review.QuestionStep) bool { return s.ID == stackStep }) {
+		picked, typed, err := d.Reviews.StepAnswer(r.ReviewStore, asked.ID, stackStep)
+		if err != nil {
+			return false, err
+		}
+		if stackFrom(picked, typed) != r.Stack {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // wrap breaks text into lines of at most width characters where it has spaces.

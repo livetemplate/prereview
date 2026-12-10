@@ -114,3 +114,29 @@ func TestGoalChange_UnchangedGoesBackToThePause(t *testing.T) {
 		t.Error("the goal file changed")
 	}
 }
+
+// The goal change also asks which commands run. Keeping the goal's words but
+// answering "Run nothing" is a ruling: it is applied, not dropped.
+func TestGoalChange_UnchangedWithAnAnswerIsARuling(t *testing.T) {
+	s := toApproval(t)
+	r := s.toBuildFromApproval()
+	if err := s.store.RequestPause(s.id, "the checks are slow"); err != nil {
+		t.Fatal(err)
+	}
+	if _, r, _ = s.call(true); r.Stage != StagePaused {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	s.reviews.state, s.reviews.picked = ReviewEndedUnapproved, []string{changeGoal}
+	if _, r, _ = s.call(true); r.Stage != StageGoalChange {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	s.approvePage(changeFile)
+	s.reviews.picked = []string{runNothing}
+	out, r, _ := s.call(true)
+	if r.Stage != StageBuild || !r.SkipChecks || strings.Contains(out, "approved with no change") {
+		t.Fatalf("stage %q skip %v\n%s", r.Stage, r.SkipChecks, out)
+	}
+	if r.PausedReason != "" {
+		t.Errorf("the pause outlived the ruling: %q", r.PausedReason)
+	}
+}
