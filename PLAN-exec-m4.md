@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 6 and 3b. PR #321 open. Next: the full browser suite on the final code, a real release run, and a real run on a repository with house rules and one with no git; no merge or release without the reviewer's word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 6 and 3b. PR #321 open. Phase 7 added 2026-12-10, waiting for approval. Next: Phase 7, then the full browser suite on the final code, a real release run, and a real run on a repository with house rules and one with no git; no merge or release without the reviewer's word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -202,6 +202,37 @@ flowchart LR
   P --> N[Answer goes into the next build notes]
 ```
 
+### When main moves on (Phase 7)
+
+Found in the #584 run on 2026-12-10: livetemplate main released v0.30.2 while #597 was open, and the two clashed in `CHANGELOG.md`. GitHub runs no checks on a pull request that cannot merge, so the watch saw nothing failing and offered the merge. 6f07d57 sent the conflict to a fix round. The agent merged main in correctly (`9e21154d`). The bot rule then refused the merge commit and undid it with `git reset --soft`, which turned main's two commits into loose edits in the run's change.
+
+- The watch reads `mergeable` and the base branch's name. A conflict starts a base merge at once. It is not a fix item that can be marked seen, and it holds the merge review back until it is gone. This replaces 6f07d57's fix item.  
+  alternative: a fix item, as in 6f07d57.  
+  because: the item was seen-gated, and the fix path's commit rules refuse a merge.
+- exec fetches the base from the run's fixed `PushURL`, with `safeGit`, records the fetched tip, and runs `git merge --no-commit` in the worktree. The agent gets a resolve task: resolve the conflicts so both sides' changes stay, run the checks, and do not commit.  
+  alternative: the agent fetches and merges, as in 6f07d57.  
+  because: the remote and the base commit are then fixed by exec, as the release step fixes them.
+- The code review shows only the resolution. Its base is a commit exec builds from `git merge-tree --write-tree <Pushed> <base tip>`: the automatic merge, with conflict markers in the files that clashed. Against it, the worktree differs only where the agent resolved something. On #597 that is 4 lines of `CHANGELOG.md`.  
+  alternative: the worktree against `Pushed`, which shows all of main's new commits as the run's work.
+- The commit task makes the merge commit (`git commit --no-edit` with `MERGE_HEAD` set), so the repository's hooks run. `strayCommits` allows exactly one merge: parents `[Pushed, the recorded base tip]`, tree equal to `CodeApproved`. Commit spans (the push page, the stray check, the commit lists) use `--first-parent`, so main's commits are not listed as the run's.  
+  alternative: exec makes the merge commit, which skips the repository's pre-commit hook.
+- After the push, `Base` moves to the recorded base tip. The release step's check compares the squash on main with `Base..Pushed`, which then holds only the run's change.  
+  alternative: none considered.
+- The push is a plain fast-forward on the run's branch, never forced.  
+  alternative: a rebase, which needs a force push.
+
+```mermaid
+flowchart LR
+  W[Watch: the PR conflicts] --> F[exec fetches the base from PushURL and merges with no commit]
+  F --> R[Resolve task: the agent fixes the conflicts]
+  R --> C[Checks]
+  C --> V[Code review against the automatic merge: only the resolution]
+  V --> K[Commit task: the merge commit, hooks run]
+  K --> P[Push review, then a plain push]
+  P --> B[Base moves to the merged base tip]
+  B --> W
+```
+
 ## Guards
 
 | Guard | Enforced by |
@@ -240,6 +271,10 @@ flowchart LR
 | `exec_cmd.go`, `internal/execrun/build.go`, `prompts/build.md` | `exec ask`: the pause with the agent's question; the headless prompt |
 | `skill/SKILL.md` | Ask with `prereview ask`; the hook covers an agent that forgets |
 | `docs/cli.md` | Each of these |
+| `internal/execrun/forge.go`, `internal/execrun/watch.go` | Phase 7: `mergeable` and the base's name; a conflict starts a base merge and holds the merge review |
+| `internal/execrun/basemerge.go` (new?), `prompts/resolve.md` (new?) | The fetch from `PushURL`, `merge --no-commit`, the resolve task, the review base from `merge-tree` |
+| `internal/execrun/ship.go`, `internal/execrun/brief.go`, `internal/execrun/multi.go` | One merge allowed in `strayCommits`; `--first-parent` spans; the review base; `Base` after the push |
+| `e2e/e2e_watch_test.go`, `e2e/e2e_multirepo_test.go` | `mergeable` and `baseRefName` in the fake `gh` |
 
 ## Contract: the brief's rules
 
@@ -368,6 +403,20 @@ Each rule finds lines in the diff. A rule names the files it reads.
   - D6 and D7 held in a real session (tmux, a project-level hook): exit 2 blocks `AskUserQuestion`, and the agent reads and follows the hook's stderr. The input has no recommended field; agents put "(Recommended)" in the label.
   - `claude -p` has no `AskUserQuestion`. A headless agent writes its question as its last reply and ends, and exec took that for finished work.
   - The paused question's own step is read on its own now (`pausedStep`): with the agent's steps beside it, an agent option labeled "Carry on" would have ruled on the run.
+
+### Phase 7 — when main moves on
+
+- **Audit:** every `from()` caller, sorted into the reviewer's diff, commit spans and the merge check; `releaseClone` after a base merge; the fake `gh` scripts in `e2e/`.
+- **Implementation:** the conflict trigger in the watch; the fetch and `merge --no-commit`; the resolve task; the review base from `merge-tree`; `strayCommits` and the spans; `Base` after the push; `mergeable` and `baseRefName` in the fake `gh` scripts.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestWatch_ConflictStartsABaseMerge`: a conflict starts the merge whatever `Seen` holds, and the merge review waits until it is gone
+  - [ ] `TestBaseMerge_ReviewShowsOnlyTheResolution`: the code review's base is the automatic merge
+  - [ ] `TestBaseMerge_OneMergeCommitPushes`; `TestBaseMerge_OtherMergesRefused` (wrong parents, or a second merge)
+  - [ ] `TestRelease_AfterABaseMerge`: the release check passes on the squash of a branch that merged main
+  - [ ] A browser test: a faked conflict goes through the resolve task, the code review and the push (`TestE2E_ExecBaseMerge`)
+  - [ ] The #584 run: reset the livetemplate worktree to `79900608`, drop the stale `work/.prereview` store, set the stage to watch, resume on the new binary, and merge #597
+- **Learn:**
 
 ## Constraints
 
