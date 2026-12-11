@@ -89,7 +89,7 @@ func (d Deps) changed(ctx context.Context, r *Run) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	was, err := git(ctx, r.Worktree, "rev-parse", r.from()+"^{tree}")
+	was, err := git(ctx, r.Worktree, "rev-parse", r.commitsFrom()+"^{tree}")
 	return tree != was, err
 }
 
@@ -177,7 +177,7 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 	if !r.multi() {
 		return d.openPR(ctx, r)
 	}
-	type one struct{ Name, Dir, Output, Guide string }
+	type one struct{ Name, Dir, Output, Guide, Merge string }
 	var list []one
 	var at []int
 	for i, st := range r.Repos() {
@@ -186,7 +186,7 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 			_ = r.on(i, func() error { name = d.path(r, d.prName(r)); return nil })
 			guide := ""
 			_ = r.on(i, func() error { guide = d.guideFor(ctx, r); return nil })
-			list = append(list, one{st.Name, st.Worktree, name, guide})
+			list = append(list, one{st.Name, st.Worktree, name, guide, st.mergeNote()})
 			at = append(at, i)
 		}
 	}
@@ -430,7 +430,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 				if err != nil {
 					return &StopError{Reason: fmt.Sprintf("%s could not be sent: %v. The others that were sent stay. Run `%s` once it can.", r.Name, err, r.resume)}
 				}
-				r.Pushed, r.PushURL, r.Reviewed = r.Committed, target, r.Committed
+				r.sent(r.Committed, target)
 				fmt.Fprintf(d.Out, "SENT   %s %s\n", r.Name, shown)
 				return nil
 			}
@@ -445,7 +445,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 				}
 				r.PR = url
 			}
-			r.Pushed, r.PushURL, r.Reviewed = r.Committed, target, r.Committed
+			r.sent(r.Committed, target)
 			links = append(links, r.PR)
 			fmt.Fprintf(d.Out, "PR     %s %s\n", r.Name, r.PR)
 			return nil

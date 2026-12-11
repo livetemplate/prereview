@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 6 and 3b. PR #321 open. Phase 7 added 2026-12-10, waiting for approval. Next: Phase 7, then the full browser suite on the final code, a real release run, and a real run on a repository with house rules and one with no git; no merge or release without the reviewer's word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 6 and 3b. PR #321 open. Phase 7 approved 2026-12-10 and built, except the #584 run. Next: merge main into #597 through the #584 run, then the full browser suite on the final code, a real release run, and a real run on a repository with house rules and one with no git; no merge or release without the reviewer's word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -272,9 +272,9 @@ flowchart LR
 | `skill/SKILL.md` | Ask with `prereview ask`; the hook covers an agent that forgets |
 | `docs/cli.md` | Each of these |
 | `internal/execrun/forge.go`, `internal/execrun/watch.go` | Phase 7: `mergeable` and the base's name; a conflict starts a base merge and holds the merge review |
-| `internal/execrun/basemerge.go` (new?), `prompts/resolve.md` (new?) | The fetch from `PushURL`, `merge --no-commit`, the resolve task, the review base from `merge-tree` |
+| `internal/execrun/basemerge.go` | The fetch from `PushURL`, `merge --no-commit`, the resolve task (the fix stage's prompt), the review base from `merge-tree` |
 | `internal/execrun/ship.go`, `internal/execrun/brief.go`, `internal/execrun/multi.go` | One merge allowed in `strayCommits`; `--first-parent` spans; the review base; `Base` after the push |
-| `e2e/e2e_watch_test.go`, `e2e/e2e_multirepo_test.go` | `mergeable` and `baseRefName` in the fake `gh` |
+| `e2e/e2e_watch_test.go`, `e2e/e2e_basemerge_test.go` | `mergeable` and `baseRefName` in the fake `gh`; the browser test |
 
 ## Contract: the brief's rules
 
@@ -409,14 +409,17 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **Audit:** every `from()` caller, sorted into the reviewer's diff, commit spans and the merge check; `releaseClone` after a base merge; the fake `gh` scripts in `e2e/`.
 - **Implementation:** the conflict trigger in the watch; the fetch and `merge --no-commit`; the resolve task; the review base from `merge-tree`; `strayCommits` and the spans; `Base` after the push; `mergeable` and `baseRefName` in the fake `gh` scripts.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestWatch_ConflictStartsABaseMerge`: a conflict starts the merge whatever `Seen` holds, and the merge review waits until it is gone
-  - [ ] `TestBaseMerge_ReviewShowsOnlyTheResolution`: the code review's base is the automatic merge
-  - [ ] `TestBaseMerge_OneMergeCommitPushes`; `TestBaseMerge_OtherMergesRefused` (wrong parents, or a second merge)
-  - [ ] `TestRelease_AfterABaseMerge`: the release check passes on the squash of a branch that merged main
-  - [ ] A browser test: a faked conflict goes through the resolve task, the code review and the push (`TestE2E_ExecBaseMerge`)
+  - [x] `/simplify`: one start for every fix round (`beginRound`) and one rounds limit; the worktree check through `changed`; one `rev-list` for the merge commit; `reviewEnv` for the automatic merge
+  - [x] `TestWatch_ConflictStartsABaseMerge`: a conflict starts the merge whatever `Seen` holds, and the merge review waits until it is gone
+  - [x] `TestBaseMerge_ReviewShowsOnlyTheResolution`: the code review's base is the automatic merge; the one merge commit is pushed, and `Base` moves to main's tip
+  - [x] `TestBaseMerge_OtherCommitsRefused`: a commit beside the merge is refused, with how to start again
+  - [x] `TestRelease_AfterABaseMerge`: the release check passes on the squash of a branch that merged main
+  - [x] A browser test: a faked conflict goes through the resolve task, the code review (only the resolved file listed) and the push (`TestE2E_ExecBaseMerge`)
   - [ ] The #584 run: reset the livetemplate worktree to `79900608`, drop the stale `work/.prereview` store, set the stage to watch, resume on the new binary, and merge #597
 - **Learn:**
+  - A conflict sent to the agent as a fix item could not work: the agent's merge commit was refused as a stray commit, and undoing it flattened main's changes into the run's work. exec has to start the merge itself.
+  - `git merge-tree --write-tree` exits 1 on a conflict and still writes the tree, conflict markers included.
+  - A second push review shares the run's review store, so the quiz answered on the first push is still there and no new one is asked.
 
 ## Constraints
 
@@ -436,6 +439,8 @@ Each rule finds lines in the diff. A rule names the files it reads.
 
 - **The reviewer cannot edit in the one review of several repositories.** The review shows a copy, so Edit in prereview is off there; Edit in IDE opens the worktree's file.
 - **Your own git settings still apply when the change is sent.** The fresh clone carries none of the repository's settings, but your `~/.gitconfig` applies: identity, credentials, any URL rewrites. The agent runs as you, so it could write there.
+
+- **A pull request from a fork cannot take a base merge.** exec fetches the base from the address it pushes to, so a base on another remote stops the run when the fetch fails.
 
 ## Risks
 

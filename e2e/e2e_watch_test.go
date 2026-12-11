@@ -21,7 +21,20 @@ import (
 	"github.com/livetemplate/prereview/internal/execrun"
 )
 
-func TestE2E_ExecWatch(t *testing.T) {
+// watchedRun is an exec run through its goal, code and push reviews, whose
+// pull request the run now watches. A fake gh plays GitHub: it reports the
+// pull request as merged once the file merged exists in tools, and as
+// conflicting with main while the file conflict does.
+type watchedRun struct {
+	e                  *execRun
+	tools, bare, calls string
+	r                  execrun.Run
+	p                  *runningPrereview
+	diag               func() string
+}
+
+func toWatchedRun(t *testing.T) watchedRun {
+	t.Helper()
 	e := newExecRun(t)
 	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- The login works.\n"
 	tools := t.TempDir()
@@ -39,7 +52,8 @@ case "$1 $2" in
 "pr view")
 	state=OPEN; [ -f "$d/merged" ] && state=MERGED
 	head=$(git -C "$d/origin.git" for-each-ref --format='%(objectname)' refs/heads/exec | head -1)
-	printf '{"state":"%s","headRefOid":"%s","statusCheckRollup":[]}\n' "$state" "$head" ;;
+	mergeable=MERGEABLE; [ -f "$d/conflict" ] && mergeable=CONFLICTING
+	printf '{"state":"%s","headRefOid":"%s","statusCheckRollup":[],"mergeable":"%s","baseRefName":"main"}\n' "$state" "$head" "$mergeable" ;;
 "api --paginate")
 	case "$4" in
 	*issues*) if [ -f "$d/comments.json" ]; then cat "$d/comments.json"; else echo '[[]]'; fi ;;
@@ -91,6 +105,14 @@ esac
 	if !strings.Contains(out, "DO     watch") || !strings.Contains(out, "https://github.com/acme/app/pull/431") {
 		t.Fatalf("not watching:\n%s", out)
 	}
+
+	return watchedRun{e, tools, bare, calls, r, p, diag}
+}
+
+func TestE2E_ExecWatch(t *testing.T) {
+	w := toWatchedRun(t)
+	e, tools, bare, calls, r, p, diag := w.e, w.tools, w.bare, w.calls, w.r, w.p, w.diag
+	var out string
 
 	// A bot speaks. Its fix is committed by the agent and pushed with no review.
 	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)

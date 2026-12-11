@@ -182,6 +182,15 @@ func unaskedCommit(ctx context.Context, r *Run) (string, error) {
 // or the one the run was cut from. A round on the pull request shows only what
 // is new.
 func (st *RepoState) from() string {
+	if st.ReviewBase != "" {
+		return st.ReviewBase
+	}
+	return st.commitsFrom()
+}
+
+// commitsFrom is the commit the run's next commits follow: the last one
+// pushed, else the one the worktree was cut from.
+func (st *RepoState) commitsFrom() string {
 	if st.Pushed != "" {
 		return st.Pushed
 	}
@@ -433,7 +442,7 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 		return next, err
 	}
 	r.Committed = commit
-	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.from()+".."+commit)
+	commits, err := git(ctx, r.Worktree, "log", "--first-parent", "--format=%h %s", r.commitsFrom()+".."+commit)
 	if err != nil {
 		return "", err
 	}
@@ -480,7 +489,7 @@ func (d Deps) approvedCommit(ctx context.Context, r *Run) (string, Stage, error)
 	} else if tree != r.CodeApproved {
 		return toAgent(fmt.Sprintf("The approved work is not all committed on %s. Commit it in %s, every changed file as it is now, and no %s folder: that is a review's store, not the work.", r.Branch, r.Worktree, library.StoreDir))
 	}
-	if _, err := git(ctx, r.Worktree, "merge-base", "--is-ancestor", r.from(), commit); err != nil {
+	if _, err := git(ctx, r.Worktree, "merge-base", "--is-ancestor", r.commitsFrom(), commit); err != nil {
 		return "", "", &StopError{Reason: fmt.Sprintf("The branch %s no longer starts from the commit the run started from (%s), so its commits cannot be taken as this run's work. Put it back on that commit, then run `%s`.", r.Branch, r.Base, r.resume)}
 	}
 	if problem, err := strayCommits(ctx, r, commit); err != nil {
@@ -538,7 +547,7 @@ func pushSummary(ctx context.Context, r *Run) (string, error) {
 	// A commit's message is the agent's text. It is shown as it is, in a
 	// fenced block, so nothing in it is read as Markdown or HTML: it cannot
 	// hide a line, draw a heading, or pass for prereview's own words.
-	hashes, err := git(ctx, r.Worktree, "rev-list", "--reverse", r.from()+".."+r.Committed)
+	hashes, err := git(ctx, r.Worktree, "rev-list", "--reverse", "--first-parent", r.commitsFrom()+".."+r.Committed)
 	if err != nil {
 		return "", err
 	}
@@ -692,7 +701,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	if d.quizHold(ctx, r) {
 		return StagePushReview, nil
 	}
-	commits, err := git(ctx, r.Worktree, "log", "--format=%h %s", r.from()+".."+commit)
+	commits, err := git(ctx, r.Worktree, "log", "--first-parent", "--format=%h %s", r.commitsFrom()+".."+commit)
 	if err != nil {
 		return "", err
 	}
@@ -704,7 +713,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		if err != nil {
 			return "", &StopError{Reason: fmt.Sprintf("The change could not be sent: %v. It is committed on %s in %s. Once that works, run `%s`.", err, r.Branch, r.Worktree, r.resume)}
 		}
-		r.Pushed, r.PushURL, r.Reviewed = commit, target, commit
+		r.sent(commit, target)
 		_ = os.Remove(d.path(r, pushFile))
 		r.PushApproved, r.CodeApproved, r.Ship = "", "", ""
 		fmt.Fprintf(d.Out, "SENT   %s\n", shown)
@@ -743,7 +752,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// Recorded only now that the round is complete: until then a resume shows
 	// and sends the same change.
-	r.Pushed, r.PushURL, r.Reviewed = commit, target, commit
+	r.sent(commit, target)
 	_ = os.Remove(d.path(r, repliesFile))
 	_ = os.Remove(d.path(r, pushFile))
 	r.PushApproved, r.CodeApproved, r.Ship = "", "", ""
@@ -785,6 +794,11 @@ func (d Deps) push(ctx context.Context, r *Run, commit string) (string, error) {
 // work deletes it. So each commit is a part of what the reviewer saw, and the
 // history holds nothing else, not even something a later commit removes.
 func strayCommits(ctx context.Context, r *Run, commit string) (string, error) {
+	// A base merge brings in files the reviewer did not see. The check of the
+	// commit's tree against the approved work, before this one, covers them.
+	if r.MergeTip != "" {
+		return baseMergeCommit(ctx, r, commit)
+	}
 	span := r.from() + ".." + commit
 	if merges, err := git(ctx, r.Worktree, "rev-list", "--merges", span); err != nil {
 		return "", err

@@ -136,6 +136,13 @@ type RepoState struct {
 	// pushed for a bot, and the merge page shows them.
 	Reviewed string `json:"reviewed,omitempty"`
 	PushURL  string `json:"push_url,omitempty"`
+	// MergeTip is the base commit a merge in progress brings in, fetched from
+	// PushURL, and MergeFrom its branch. ReviewBase is the merge git makes of
+	// the last push and MergeTip on its own: the reviewer's diffs start there,
+	// so they show only what was resolved (basemerge.go).
+	MergeTip   string `json:"merge_tip,omitempty"`
+	MergeFrom  string `json:"merge_from,omitempty"`
+	ReviewBase string `json:"review_base,omitempty"`
 	// MergeDeclined is the commit the reviewer chose not to merge yet.
 	MergeDeclined string `json:"merge_declined,omitempty"`
 	// Merged: this repository's pull request is in.

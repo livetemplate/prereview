@@ -220,6 +220,8 @@ func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind T
 		"HouseRules": "", "KnownRules": "",
 		// The approved rules for writing the change request (the commit task).
 		"SendRules": r.rulesFor(whenSend),
+		// A base merge in progress, which the commit task finishes.
+		"Merge": r.mergeNote(),
 	}
 	if r.M4 && promptName == "plan-draft" {
 		fill["HouseRules"], fill["KnownRules"] = "yes", d.knownRules(ctx, r)

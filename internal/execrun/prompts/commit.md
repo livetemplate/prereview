@@ -7,7 +7,9 @@ is now, in one commit or several, and nothing else. Leave out any .prereview
 folder; it is a review's store, not the work. Let the repository's commit
 hooks run: do not skip them. If a hook changes a file, the work goes back to
 the reviewer.
-
+{{with .Merge}}
+{{.}}
+{{end}}
 Then write {{.Output}}. Its first line is the pull request's title. After a
 blank line comes the description: what changed and why, and how it was checked.
 Write it as plain Markdown. Put any HTML tag in backticks, and write each link
