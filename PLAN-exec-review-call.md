@@ -1,6 +1,6 @@
 # prereview exec: one clear call per review
 
-State: `Done: nothing; this plan is for talking it through (asked 2026-12-11). Next: the reviewer picks the options below; then the plan is fixed and built on exec-m4.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: the plan, approved 2026-12-11 with all of E, A, B, C and D. Next: Phase 1 (A).` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 Each review in a run should ask you one thing, and one tap should answer it. Today a fix round on #584 takes about six taps over two reviews, and most of them decide nothing.
 
@@ -28,7 +28,7 @@ What makes it slow:
 3. **The code review shows the whole change, not the round's.** It diffs against the run's base (`r.from()`, `internal/execrun/ship.go:204`). So a fix round shows every file of the run again, including files you already approved and that did not change.
 4. **The last review repeats the first.** On a fix round the pull request text rarely changes, and the commit holds exactly the work you just approved.
 
-## Decisions to make
+## Decisions
 
 The rule: a stop where something changed is a review. A stop where nothing changed is a question.
 
@@ -62,6 +62,13 @@ flowchart LR
   B -->|Not yet, no comments| S[Run stops, work kept]
 ```
 
+- **Several repositories keep a commit question for each.** One button cannot give one answer per repository. A run of several repositories keeps its commit cards, and its header button reads **Approve**.
+  alternative: one button per repository on the header (crowds the phone header)
+- **Only runs started on the new binary get the new flow.** `Run.M6` is set at `Create`, as `M3`, `M4` and `M5` were. A run already waiting at a review with the old commit question, such as r-2ef8, keeps that question.
+  alternative: none considered
+- **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's note changes.
+  alternative: none considered
+
 ## Mockups (phone width)
 
 These are screenshots of the real review page at 390px, with only the proposed parts added: the header buttons and the fix round's summary. The sources are in `mockups/review-call/`.
@@ -94,6 +101,50 @@ These are screenshots of the real review page at 390px, with only the proposed p
 - The run page can take an answer: it is served by `exec serve` with the run's token, and today it only shows.
 - `r.Pushed` is set on every fix round, so B has a base to diff against.
 - The header shows on a phone without hiding the file list (the 390px bar is full; `pr303-per-file-stepper`).
+
+## Phases
+
+### Phase 1 — A: the button names the action
+
+- **Audit:** every stage's `HeaderFor` text; the end dialog's actions (`approveAndEnd`, `endSession`, `internal/review/controller_snapshot.go`); the browser tests that tap the commit card or the dialog (about 60 calls in 13 files: `grep -c "qs-exec-ship\|approveAndEnd" e2e/*.go`).
+- **Implementation:** `RunHeader` gains `Approve` and `Decline` labels; the review's state carries them; `runheader.tmpl` renders two submit buttons, `approveAndEnd` and `endSession`, with no new action and no custom JS. With `M6`, a one-repository code review asks no commit question, and its approval allows the commit.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestHeaderFor_Actions`: each stage's button label (Start building, Commit, Push, Merge, Use the new goal), none at a pause
+  - [ ] `TestCodeReview_ApprovalCommits`: an M6 run commits on approval with no question asked; an older run still asks
+  - [ ] `make tmpl-check` and `TestTemplateRenderGolden` regenerated and read
+  - [ ] Browser: one tap on **Commit** on the header ends the code review and the run commits (`TestE2E_ExecHeaderCommit`); the header fits at 390px
+
+### Phase 2 — B: a fix round shows its own change
+
+- **Implementation:** after the first push, a code review's base is a commit of the last tree you approved (`CodeApproved`), made with `commit-tree` as the base merge's review base is. A base merge keeps its own base. The header says how many files changed since you last approved.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestFixRound_ReviewBase`: the second code review lists only the round's files; a bot fix pushed with no review is in it
+  - [ ] Browser: a person's comment, its fix, and a code review listing only the fixed file
+
+### Phase 3 — C: commit and push in one review
+
+- **Implementation:** a person's fix round asks the agent for its commit message in the run's folder, with the fix. The code review's header shows the message and whether the pull request text changed. **Commit and push** commits the approved tree with that message after the checks, and pushes; no last review follows. The first send keeps its last review and quiz.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestFixRound_CommitAndPush`: approval, checks, one commit of the approved tree with the agent's message, one push, no push review
+  - [ ] Browser: `TestE2E_ExecWatch` takes one tap per person's fix round
+
+### Phase 4 — E: a question on the run page when nothing changed
+
+- **Audit:** which stops change nothing: a pause with no new work, a round with only a reply to post, a merge with unchanged text, the issue update. The run page's token and origin checks.
+- **Implementation:** the run page shows the question under the timeline as a plain form, posted to `exec serve`, which checks the run's token and the origin. It stops reloading itself while a question waits. The answer goes where the waiting `exec` reads it. No review opens for these stops.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestRunPage_Answer`: a posted answer moves the run on; a wrong token or origin is refused
+  - [ ] Browser: a pause with no new work is answered on the run page, with no review opened (`TestE2E_ExecRunPageQuestion`)
+
+### Phase 5 — docs and the browser suite
+
+- **Acceptance:**
+  - [ ] `docs/cli.md` describes the buttons and the run-page questions, and passes `prereview check`
+  - [ ] The full browser suite, once, on the final code
 
 ## Constraints
 
