@@ -112,7 +112,7 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 			open++
 			first := open == 1
 			err := r.on(i, func() error {
-				info, err := d.Forge.PR(ctx, r.Worktree, r.PR)
+				info, err := d.prHost(ctx, r.Repo).PR(ctx, r.Worktree, r.PR)
 				switch {
 				case err != nil:
 					if ctx.Err() != nil {
@@ -574,7 +574,7 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 	}
 	title, body, _ := strings.Cut(strings.TrimSpace(top), "\n")
 	title, body = strings.TrimSpace(strings.TrimLeft(title, "# ")), strings.TrimSpace(body)
-	info, err := d.Forge.PR(ctx, r.Worktree, r.PR)
+	info, err := d.prHost(ctx, r.Repo).PR(ctx, r.Worktree, r.PR)
 	if err != nil {
 		return "", err
 	}
@@ -587,10 +587,10 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 		if title == "" {
 			return "", &StopError{Reason: "The merge page has no title: its first line is the title."}
 		}
-		if err := d.Forge.EditPR(ctx, r.Worktree, r.PR, title, body); err != nil {
+		if err := d.prHost(ctx, r.Repo).EditPR(ctx, r.Worktree, r.PR, title, body); err != nil {
 			return "", &StopError{Reason: fmt.Sprintf("The pull request's text could not be updated: %v. Run `%s` to try again.", err, r.resume)}
 		}
-		if err := d.Forge.Merge(ctx, r.Worktree, r.PR, r.Pushed, title); err != nil {
+		if err := d.prHost(ctx, r.Repo).Merge(ctx, r.Worktree, r.PR, r.Pushed, title); err != nil {
 			return "", &StopError{Reason: fmt.Sprintf("The pull request could not be merged: %v. Run `%s` to try again.", err, r.resume)}
 		}
 		fmt.Fprintf(d.Out, "MERGE  %s\n", r.PR)
@@ -639,7 +639,7 @@ func (d Deps) cleanUp(ctx context.Context, r *Run) {
 	end := r.Pushed
 	if r.PR == "" {
 		end = r.Base
-	} else if info, err := d.Forge.PR(ctx, r.Worktree, r.PR); err != nil || info.State != "MERGED" {
+	} else if info, err := d.prHost(ctx, r.Repo).PR(ctx, r.Worktree, r.PR); err != nil || info.State != "MERGED" {
 		fmt.Fprintln(d.Out, "KEPT   the merge could not be confirmed, so the branch and worktree stay")
 		return
 	}

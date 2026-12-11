@@ -129,6 +129,21 @@ func (d Deps) path(r *Run, name string) string { return filepath.Join(d.Store.Di
 
 // input gives the run its worktree and writes the task to a file the agent
 // reads: the prompt as given, or the issue a link points at.
+// readInput is the title and text of the ticket or pull request the run's
+// input links to: read by the tracker that owns the link, and otherwise by
+// the built-in host adapter, which also reads a pull request.
+func (d Deps) readInput(ctx context.Context, r *Run) (title, body string, err error) {
+	if t, _, ok := d.tracker(r); ok {
+		if tk, err := t.Read(ctx, r.Input); err == nil && tk.Title != "" {
+			return tk.Title, tk.Body, nil
+		}
+	}
+	if d.Forge == nil {
+		return "", "", fmt.Errorf("nothing here can read %s; paste the text as the prompt", r.Input)
+	}
+	return d.Forge.Issue(ctx, r.Input)
+}
+
 func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
 	// With a workspace the repositories are not known until the plan names
 	// them, so no worktree yet.
@@ -139,7 +154,7 @@ func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
 	}
 	text := r.Input + "\n"
 	if IsURL(r.Input) {
-		title, body, err := d.Forge.Issue(ctx, r.Input)
+		title, body, err := d.readInput(ctx, r)
 		if err != nil {
 			return "", err
 		}

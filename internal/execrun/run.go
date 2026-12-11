@@ -183,6 +183,9 @@ type Run struct {
 	// M4 is set when a run is created on a version with milestone 4: its code
 	// review carries the decisions brief.
 	M4 bool `json:"m4,omitempty"`
+	// M5 is set when a run is created on a version with milestone 5: its
+	// repositories may have another host, or none.
+	M5 bool `json:"m5,omitempty"`
 	// Brief is the cards the open code review carries; BriefNote why its
 	// approval did not count yet, for the review's header.
 	Brief     []BriefCard `json:"brief,omitempty"`
@@ -362,7 +365,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, M4: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, M4: true, M5: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")

@@ -439,7 +439,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 				return &StopError{Reason: fmt.Sprintf("%s could not be pushed: %v. The others that were pushed stay. Run `%s` once it can.", r.Name, err, r.resume)}
 			}
 			if r.PR == "" {
-				url, err := d.Forge.OpenPR(ctx, r.Worktree, r.Branch, texts[i].title, texts[i].body)
+				url, err := d.prHost(ctx, r.Repo).OpenPR(ctx, r.Worktree, r.Branch, texts[i].title, texts[i].body)
 				if err != nil {
 					return &StopError{Reason: fmt.Sprintf("%s is pushed, but its pull request could not be opened: %v. Run `%s` once it can.", r.Name, err, r.resume)}
 				}
@@ -463,7 +463,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 		if st.PR == "" {
 			continue // sent another way: there is no pull request to reply on
 		}
-		key, err := d.Forge.Comment(ctx, st.Worktree, st.PR, texts[i].reply)
+		key, err := d.prHost(ctx, st.Repo).Comment(ctx, st.Worktree, st.PR, texts[i].reply)
 		if err != nil {
 			return "", &StopError{Reason: fmt.Sprintf("The reply could not be posted: %v. Run `%s` once it can.", err, r.resume)}
 		}
@@ -486,7 +486,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 				r.CodeApproved, r.Ship = "", ""
 				return nil
 			}
-			if err := d.Forge.EditPR(ctx, r.Worktree, r.PR, texts[i].title, body); err != nil {
+			if err := d.prHost(ctx, r.Repo).EditPR(ctx, r.Worktree, r.PR, texts[i].title, body); err != nil {
 				fmt.Fprintf(d.Out, "NOTE   %s: the pull request's text was not updated: %v\n", r.Name, err)
 			}
 			r.CodeApproved, r.Ship = "", ""

@@ -42,6 +42,10 @@ type Tracker interface {
 
 // Ticket is a ticket as a tracker reads it.
 type Ticket struct {
+	// Title and Body are the ticket's text, read when a run starts from its
+	// link; a tracker that cannot read them leaves them empty.
+	Title    string          `json:"title,omitempty"`
+	Body     string          `json:"body,omitempty"`
 	State    string          `json:"state"`
 	Labels   []string        `json:"labels,omitempty"`
 	Comments []TicketComment `json:"comments,omitempty"`
@@ -322,11 +326,13 @@ func (g GitHubIssues) Note(ctx context.Context, u, text string) error {
 }
 
 func (g GitHubIssues) Read(ctx context.Context, u string) (Ticket, error) {
-	out, err := g.gh(ctx, "", "issue", "view", u, "--json", "state,labels,comments")
+	out, err := g.gh(ctx, "", "issue", "view", u, "--json", "title,body,state,labels,comments")
 	if err != nil {
 		return Ticket{}, err
 	}
 	var v struct {
+		Title  string `json:"title"`
+		Body   string `json:"body"`
 		State  string `json:"state"`
 		Labels []struct {
 			Name string `json:"name"`
@@ -341,7 +347,7 @@ func (g GitHubIssues) Read(ctx context.Context, u string) (Ticket, error) {
 	if err := json.Unmarshal(out, &v); err != nil {
 		return Ticket{}, err
 	}
-	t := Ticket{State: strings.ToLower(v.State)}
+	t := Ticket{Title: v.Title, Body: v.Body, State: strings.ToLower(v.State)}
 	for _, l := range v.Labels {
 		t.Labels = append(t.Labels, l.Name)
 	}

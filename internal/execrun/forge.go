@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Forge is the code host a run reads its task from and, later, opens its pull
@@ -73,8 +74,70 @@ type GH struct{}
 
 var ghIssueRE = regexp.MustCompile(`^https://github\.com/[^/]+/[^/]+/(issues|pull)/\d+`)
 
-// Hosts is true for a remote on github.com.
-func (GH) Hosts(remote string) bool { return onGitHub(remote) }
+// Hosts is true for a remote on github.com, or on any other host gh is
+// logged in to, such as a GitHub Enterprise server.
+func (GH) Hosts(remote string) bool {
+	host := remoteHost(remote)
+	if strings.EqualFold(host, "github.com") {
+		return true
+	}
+	_, ok := ghHosts()[strings.ToLower(host)]
+	return host != "" && ok
+}
+
+// ghHosts is the hosts gh is logged in to, read once. gh prints them as JSON
+// with no token, and with --json it exits 0 whatever the state of a login.
+var ghHosts = sync.OnceValue(func() map[string]bool {
+	hosts := map[string]bool{}
+	out, err := exec.Command("gh", "auth", "status", "--json", "hosts").Output()
+	if err != nil {
+		return hosts
+	}
+	var v struct {
+		Hosts map[string]json.RawMessage `json:"hosts"`
+	}
+	if json.Unmarshal(out, &v) == nil {
+		for h := range v.Hosts {
+			hosts[strings.ToLower(h)] = true
+		}
+	}
+	return hosts
+})
+
+// The kept host of a repository (RepoSettings.Host).
+const (
+	hostGH   = "gh"   // the built-in adapter
+	hostNone = "none" // no host: git only
+)
+
+// hostFor is the adapter that serves the repository at repo, or nil when none
+// does: the one the reviewer kept for it, or else the built-in adapter when
+// it serves the push remote.
+func (d Deps) hostFor(ctx context.Context, repo string) Forge {
+	key := repoKey(ctx, repo)
+	if d.Library != "" {
+		switch loadRepoSettings(d.Library)[key].Host {
+		case hostNone:
+			return nil
+		case hostGH:
+			return d.Forge
+		}
+	}
+	if d.Forge != nil && d.Forge.Hosts(key) {
+		return d.Forge
+	}
+	return nil
+}
+
+// prHost is the adapter for a repository's open pull request. A run that
+// opened one had a host, so the built-in adapter stands in if the kept
+// setting changed since.
+func (d Deps) prHost(ctx context.Context, repo string) Forge {
+	if f := d.hostFor(ctx, repo); f != nil {
+		return f
+	}
+	return d.Forge
+}
 
 func (GH) Issue(ctx context.Context, url string) (string, string, error) {
 	m := ghIssueRE.FindStringSubmatch(url)

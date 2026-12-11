@@ -66,9 +66,9 @@ flowchart LR
 
 ### What moves where
 
-- The run's input from a link (an issue or ticket) is read by the tracker that matches it, not by the host adapter. `Forge.Issue` goes.  
-  alternative: keep `Issue` on the host.  
-  because: milestone 3's trackers already own tickets, and an issue on GitHub is one kind of ticket.
+- The run's input from a link (an issue or ticket) is read by the tracker that matches it. When none does, the built-in adapter reads it, as it reads a pull request's link. Changed in Phase 1: the plan first removed `Forge.Issue`.  
+  alternative: the tracker alone.  
+  because: milestone 3's trackers own tickets, but a run can also start from a pull request's link, which no tracker matches.
 - The "commands" send way stays as it is. A team that also wants the watch writes an adapter; its `open` request can run their commands.  
   alternative: fold the commands into the adapter.
 
@@ -101,11 +101,13 @@ flowchart LR
 - **Implementation:** `d.forgeFor(r)`, keyed on `host` in `exec-repos.json`, else the first adapter whose `Hosts` is true; `gh` behind the contract; GitHub Enterprise in `Hosts`; input links read by the tracker.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestHost_ChosenPerRemote`: two repositories, two adapters
-  - [ ] `TestHost_OldRunKeepsGH`: a run with no `host` kept gets `gh` for a github.com remote
-  - [ ] `TestGH_EnterpriseHost`: a host `gh` is logged in to is served
-  - [ ] `TestInput_LinkReadByTracker`
+  - [x] `TestHost_ChosenPerRemote`: two repositories, two adapters
+  - [x] `TestHost_OldRunKeepsGH`: a run with no `host` kept gets `gh` for a github.com remote
+  - [x] `TestGH_EnterpriseHost`: a host `gh` is logged in to is served
+  - [x] `TestInput_LinkReadByTracker`
 - **Learn:**
+  - `gh auth status --json hosts` lists every host `gh` is logged in to, with no token, and exits 0 whatever the state of a login (gh 2.89).
+  - The GitHub issue tracker matches only issue links, and a run can start from a pull request's link too. So an input link goes to its tracker first, and then to the built-in adapter, which reads both. The plan had `Forge.Issue` removed; it stays as that fallback.
 
 ### Phase 2 — a run with no host
 

@@ -221,7 +221,7 @@ func (d Deps) release(ctx context.Context, r *Run) error {
 		if st.PR == "" || st.Merged || st.Name == r.Name {
 			continue
 		}
-		if err := d.Forge.RerunFailed(ctx, st.Worktree, st.Pushed); err != nil {
+		if err := d.prHost(ctx, st.Repo).RerunFailed(ctx, st.Worktree, st.Pushed); err != nil {
 			fmt.Fprintf(d.Out, "NOTE   %s: its failed checks were not rerun: %v\n", st.Name, err)
 			continue
 		}

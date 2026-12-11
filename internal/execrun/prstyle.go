@@ -36,6 +36,9 @@ type RepoSettings struct {
 	// Send is how its changes are sent: "github", "push" or
 	// "commands:<the commands>" (send.go).
 	Send string `json:"send,omitempty"`
+	// Host is the adapter for its git host: "gh", "none", or empty for the
+	// built-in one when it serves the remote (forge.go).
+	Host string `json:"host,omitempty"`
 	// Release is the command that releases it, or "none" (release.go), and
 	// Published a check that succeeds once a release is out.
 	Release   string `json:"release,omitempty"`

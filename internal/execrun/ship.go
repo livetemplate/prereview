@@ -729,13 +729,13 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	url := r.PR
 	if url == "" {
 		var err error
-		if url, err = d.Forge.OpenPR(ctx, r.Worktree, r.Branch, title, body); err != nil {
+		if url, err = d.prHost(ctx, r.Repo).OpenPR(ctx, r.Worktree, r.Branch, title, body); err != nil {
 			return "", &StopError{Reason: fmt.Sprintf("The branch is pushed, but the pull request could not be opened: %v. Once that works, run `%s`.", err, r.resume)}
 		}
 		r.PR = url
 		d.notify(ctx, r, "The pull request is open.", url, "")
 		d.ticketStep(ctx, r, r.ReviewStore, stepReview, []string{url})
-	} else if err := d.Forge.EditPR(ctx, r.Worktree, url, title, body); err != nil {
+	} else if err := d.prHost(ctx, r.Repo).EditPR(ctx, r.Worktree, url, title, body); err != nil {
 		fmt.Fprintf(d.Out, "NOTE   the pull request's text was not updated: %v\n", err)
 	}
 	// What the merge page shows and the merge uses.
@@ -743,7 +743,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		return "", err
 	}
 	if reply = strings.TrimSpace(reply); reply != "" {
-		key, err := d.Forge.Comment(ctx, r.Worktree, url, reply)
+		key, err := d.prHost(ctx, r.Repo).Comment(ctx, r.Worktree, url, reply)
 		if err != nil {
 			return "", &StopError{Reason: fmt.Sprintf("The reply could not be posted: %v. Once that works, run `%s`.", err, r.resume)}
 		}
