@@ -248,6 +248,9 @@ type Run struct {
 	// CheckLimit is how long one check command may run, as a duration; "0" is
 	// no limit, empty the default.
 	CheckLimit string `json:"check_limit,omitempty"`
+	// MaxRounds is how many rounds of fixes the watch makes before it asks
+	// the reviewer, as a number; "0" is no limit, empty the default.
+	MaxRounds string `json:"max_rounds,omitempty"`
 	// NoOpen keeps the run from opening a review in this machine's browser.
 	NoOpen bool `json:"no_open,omitempty"`
 	// PausedAt is the stage that paused the run; PausedReason says why. Both
@@ -349,6 +352,8 @@ type Options struct {
 	Workspace string
 	// CheckLimit is how long one check command may run; see Run.CheckLimit.
 	CheckLimit string
+	// MaxRounds is the watch's round limit; see Run.MaxRounds.
+	MaxRounds string
 }
 
 // Create starts a run at the input stage and writes it.
@@ -372,7 +377,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, M4: true, M5: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, M4: true, M5: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, MaxRounds: o.MaxRounds, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")
@@ -394,6 +399,17 @@ func (s Store) SetCheckLimit(id, limit string) error {
 	}
 	defer unlock()
 	r.CheckLimit = limit
+	return s.Save(r)
+}
+
+// SetMaxRounds changes how many rounds of fixes run id makes before it asks.
+func (s Store) SetMaxRounds(id, limit string) error {
+	r, unlock, err := s.lockAndLoad(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	r.MaxRounds = limit
 	return s.Save(r)
 }
 

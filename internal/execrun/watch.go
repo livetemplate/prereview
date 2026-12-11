@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,7 +79,7 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 	if d.session() && !(r.Handed && d.Next) {
 		return "", d.do(ctx, r, Task{Kind: TaskWait, Text: "The changes are sent: " + strings.Join(r.sentTo(), " ") + "\nTell the user. Then run the command below as a background command and wait for\nit: it returns when something on the pull request needs work, which can take\nhours."})
 	}
-	poll, quiet, maxRounds, agentPoll := d.Poll, d.Quiet, d.MaxRounds, d.AgentPoll
+	poll, quiet, maxRounds, agentPoll := d.Poll, d.Quiet, d.roundLimit(r), d.AgentPoll
 	if poll == 0 {
 		poll = DefaultPoll
 	}
@@ -87,9 +88,6 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 	}
 	if quiet == 0 {
 		quiet = DefaultQuiet
-	}
-	if maxRounds == 0 {
-		maxRounds = DefaultMaxRounds
 	}
 	since, settled, failures := time.Now(), 0, 0
 	checked := map[string]bool{}    // conflict, by last push and base tip
@@ -235,12 +233,37 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 	}
 }
 
+// roundLimit is how many rounds of fixes the run makes before it asks; -1 is
+// no limit.
+func (d Deps) roundLimit(r *Run) int {
+	if n, err := strconv.Atoi(r.MaxRounds); err == nil && n >= 0 {
+		if n == 0 {
+			return -1
+		}
+		return n
+	}
+	if d.MaxRounds != 0 {
+		return d.MaxRounds
+	}
+	return DefaultMaxRounds
+}
+
+// atRoundLimit reports whether r paused because its rounds of fixes ran out.
+func (d Deps) atRoundLimit(r *Run) bool {
+	limit := d.roundLimit(r)
+	return r.PausedAt == StageWatch && limit >= 0 && r.Rounds >= limit
+}
+
 // roundOrPause starts the round of fixes start begins on the repository at
-// index i, or pauses the run when it has had maxRounds; left says what is
-// still to answer.
+// index i, or pauses the run when it has had maxRounds (-1: no limit); left
+// says what is still to answer.
 func (d Deps) roundOrPause(_ context.Context, r *Run, i, maxRounds int, left string, start func() (Stage, error)) (Stage, error) {
-	if r.Rounds >= maxRounds {
-		return r.Pause(fmt.Sprintf("The changes have had %d rounds of fixes, the limit, and %s.", r.Rounds, left)), nil
+	if maxRounds >= 0 && r.Rounds >= maxRounds {
+		rounds := "rounds"
+		if r.Rounds == 1 {
+			rounds = "round"
+		}
+		return r.Pause(fmt.Sprintf("The changes have had %d %s of fixes, the limit, and %s.", r.Rounds, rounds, left)), nil
 	}
 	r.Commented = i
 	return start()

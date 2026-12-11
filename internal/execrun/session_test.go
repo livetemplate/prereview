@@ -677,8 +677,8 @@ func workState(ctx context.Context, r *Run) (map[string]string, error) {
 func TestReviewsBin_AskClosesTheRunsEarlierQuestions(t *testing.T) {
 	store := t.TempDir()
 	b := BinReviews{}
-	agents := pausedQuestionFor("an-agents-question", "a.txt", "why", nil, nil)
-	for _, q := range []review.QuestionSet{pausedQuestionFor(pausedQuestion+"one", "a.txt", "first", nil, nil), agents, pausedQuestionFor(pausedQuestion+"two", "a.txt", "second", nil, nil)} {
+	agents := pausedQuestionFor("an-agents-question", "a.txt", "why", nil, nil, false)
+	for _, q := range []review.QuestionSet{pausedQuestionFor(pausedQuestion+"one", "a.txt", "first", nil, nil, false), agents, pausedQuestionFor(pausedQuestion+"two", "a.txt", "second", nil, nil, false)} {
 		if err := b.Ask(store, q); err != nil {
 			t.Fatal(err)
 		}

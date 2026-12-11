@@ -180,3 +180,55 @@ func TestE2E_ExecWatch(t *testing.T) {
 		t.Errorf("run = %+v", got)
 	}
 }
+
+// A run started with --max-rounds 1 pauses after one round of fixes. The
+// pause page offers to carry on with no limit; one tap, and the next bot
+// comment is fixed with no further pause.
+func TestE2E_ExecRoundLimit(t *testing.T) {
+	w := toWatchedRun(t)
+	e, tools, r := w.e, w.tools, w.r
+
+	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
+	out := e.exec("next", e.id, "--max-rounds", "1")
+	if !strings.Contains(out, "DO     fix") {
+		t.Fatalf("no first round:\n%s", out)
+	}
+	mustWrite(t, r.Worktree, "login.go", "package login\n\nfunc Close() {}\n")
+	runCmd(t, r.Worktree, "git", "commit", "-qam", "Close the login")
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     watch") {
+		t.Fatalf("not pushed:\n%s", out)
+	}
+
+	// A second bot comment: the one round is used, so the run asks.
+	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}},{"id":8,"body":"Name the error.","updated_at":"2026-12-07T11:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
+	out = e.exec("next", e.id)
+	if !strings.Contains(out, "DO     paused") || !strings.Contains(out, "1 round of fixes, the limit") {
+		t.Fatalf("no pause at the limit:\n%s", out)
+	}
+	p, diag := e.review(out, "paused.log")
+	const card = `[id^="qs-exec-paused-"]`
+	e.open(p, card, diag)
+	var question string
+	if err := chromedp.Run(p.ctx, chromedp.Text(card, &question, chromedp.ByQuery)); err != nil {
+		t.Fatalf("read the question: %v%s", err, diag())
+	}
+	if !strings.Contains(question, "Carry on, no round limit") {
+		t.Fatalf("no way out of the limit: %q%s", question, diag())
+	}
+	tapIn(t, p, card+` .question-option-form:nth-of-type(2) button[name='pickQuestionOption']`, "pick no round limit", diag)
+	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(card+`.is-sent`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the answer was not sent: %v%s", err, diag())
+	}
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     watch") {
+		t.Fatalf("not watching after the answer:\n%s%s", out, diag())
+	}
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     fix") {
+		t.Fatalf("no fix past the old limit:\n%s%s", out, diag())
+	}
+	if got := e.listed(); got.MaxRounds != "0" {
+		t.Errorf("the run's limit = %q", got.MaxRounds)
+	}
+	if err := chromedp.Run(p.ctx, chromedp.Poll(`document.body.innerText.includes('with no round limit')`, nil, chromedp.WithPollingTimeout(15*time.Second))); err != nil {
+		t.Errorf("the answer was not acknowledged on the page: %v%s", err, diag())
+	}
+}

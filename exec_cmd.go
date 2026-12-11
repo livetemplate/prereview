@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -21,7 +22,7 @@ import (
 )
 
 const execUsage = `Usage:
-  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <d>] <prompt or issue URL>
+  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <d>] [--max-rounds <n>] <prompt or issue URL>
   prereview exec next <run-id>            (an agent: the task it was given is done)
   prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
   prereview exec ask <run-id> --file <questions.json>   (an agent: it needs the reviewer's choice)
@@ -126,6 +127,7 @@ func runExec(args []string, stdout io.Writer) error {
 	notify := fs.String("notify", "", "webhook to POST to at each stop")
 	noPlan := fs.Bool("no-plan", false, "skip the plan review")
 	checkLimit := fs.String("check-timeout", "", "how long one of the goal's check commands may run, e.g. 90m or 3h; 0 for no limit (default 1h)")
+	maxRounds := fs.String("max-rounds", "", "rounds of fixes on the pull request before the run asks you; 0 for no limit (default 5)")
 	noWatch := fs.Bool("no-watch", false, "end the run at the open pull request")
 	noOpen := fs.Bool("no-open", false, "do not open a review in this machine's browser")
 	host := fs.String("host", "", "address the run's reviews bind on, as for `prereview --host` (default: prereview chooses)")
@@ -138,12 +140,15 @@ func runExec(args []string, stdout io.Writer) error {
 	if err := validCheckLimit(*checkLimit); err != nil {
 		return err
 	}
+	if err := validMaxRounds(*maxRounds); err != nil {
+		return err
+	}
 	input := strings.TrimSpace(strings.Join(fs.Args(), " "))
 	switch {
 	case *resume != "" && input != "":
 		return errors.New("--resume continues an existing run; it takes no prompt")
 	case *resume != "":
-		return execDrive(store, *resume, stdout, driveMode{agent: *agent, checkLimit: *checkLimit})
+		return execDrive(store, *resume, stdout, driveMode{agent: *agent, checkLimit: *checkLimit, maxRounds: *maxRounds})
 	case input == "":
 		fmt.Fprint(os.Stderr, execUsage)
 		return errors.New("give a prompt or an issue URL")
@@ -186,7 +191,7 @@ func runExec(args []string, stdout io.Writer) error {
 		}
 		workspace = ""
 	}
-	r, err := store.Create(root, input, execrun.Options{Workspace: workspace, NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, NoWatch: *noWatch, CheckLimit: *checkLimit})
+	r, err := store.Create(root, input, execrun.Options{Workspace: workspace, NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, NoWatch: *noWatch, CheckLimit: *checkLimit, MaxRounds: *maxRounds})
 	if err != nil {
 		return err
 	}
@@ -197,8 +202,11 @@ func runExec(args []string, stdout io.Writer) error {
 // flags, and at most one run id.
 func onlyFlagsOrOneID(rest []string) bool {
 	ids := 0
-	for _, a := range rest {
+	for i := 0; i < len(rest); i++ {
+		a := rest[i]
 		switch {
+		case valueFlags[strings.TrimLeft(a, "-")]:
+			i++ // its value, in the next word
 		case strings.HasPrefix(a, "-"):
 		case execrun.IsRunID(a):
 			ids++
@@ -208,6 +216,10 @@ func onlyFlagsOrOneID(rest []string) bool {
 	}
 	return ids <= 1
 }
+
+// valueFlags are the subcommands' flags that take a value, which may come as
+// the next word: `exec next <id> --max-rounds 10`.
+var valueFlags = map[string]bool{"check-timeout": true, "max-rounds": true}
 
 // execContinue is `exec resume <id>` and `exec next <id>`.
 func execContinue(store execrun.Store, verb string, args []string, stdout io.Writer) error {
@@ -219,6 +231,7 @@ func execContinue(store execrun.Store, verb string, args []string, stdout io.Wri
 		fs.BoolVar(&mode.agent, "agent", false, "print the run's current task for the calling agent")
 	}
 	fs.StringVar(&mode.checkLimit, "check-timeout", "", "how long one check command may run from now on; 0 for no limit")
+	fs.StringVar(&mode.maxRounds, "max-rounds", "", "rounds of fixes on the pull request before the run asks you, from now on; 0 for no limit")
 	if err := parseInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -291,8 +304,20 @@ func execAsk(store execrun.Store, args []string, stdout io.Writer) error {
 // next means the calling agent says the task it was handed is done.
 type driveMode struct {
 	agent, next bool
-	// checkLimit, when set, replaces the run's check limit before it is driven.
-	checkLimit string
+	// checkLimit and maxRounds, when set, replace the run's limits before it
+	// is driven.
+	checkLimit, maxRounds string
+}
+
+// validMaxRounds accepts a whole number, 0 for no limit, or nothing.
+func validMaxRounds(s string) error {
+	if s == "" {
+		return nil
+	}
+	if n, err := strconv.Atoi(s); err != nil || n < 0 {
+		return fmt.Errorf("--max-rounds %q is not a whole number (0 for no limit)", s)
+	}
+	return nil
 }
 
 // validCheckLimit accepts a duration, "0", or nothing.
@@ -317,6 +342,14 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 			return err
 		}
 		if err := store.SetCheckLimit(id, mode.checkLimit); err != nil {
+			return err
+		}
+	}
+	if mode.maxRounds != "" {
+		if err := validMaxRounds(mode.maxRounds); err != nil {
+			return err
+		}
+		if err := store.SetMaxRounds(id, mode.maxRounds); err != nil {
 			return err
 		}
 	}

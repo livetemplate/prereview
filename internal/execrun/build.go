@@ -35,6 +35,7 @@ const (
 	shipQuestion     = "exec-ship-"
 	allowChange      = "Allow the change"
 	giveInstructions = "Carry on"
+	noRoundLimit     = "Carry on, no round limit"
 	changeGoal       = "Change the goal"
 	abandonRun       = "Abandon the run"
 )
@@ -415,7 +416,7 @@ func (d Deps) pausedOn(ctx context.Context, r *Run) (Stage, error) {
 			// Only what this page shows can be allowed from it.
 			r.PausedFiles = slices.DeleteFunc(r.PausedFiles, func(f string) bool { return !strings.HasPrefix(f, r.Name+"/") })
 		}
-		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles, r.AgentAsk)
+		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles, r.AgentAsk, d.atRoundLimit(r))
 		ask = &q
 	}
 	// The answer decides, not an approval: the stop is over once the reviewer
@@ -458,6 +459,14 @@ func (d Deps) pausedOn(ctx context.Context, r *Run) (Stage, error) {
 		ack("You get the link to the goal: comment on what to change. This page closes when it opens.")
 		// No passed stage is repeated: only the goal is put to the reviewer.
 		return d.changeGoalFrom(r, StagePaused), nil
+	case r.PausedAt == StageWatch && slices.Contains(picked, noRoundLimit):
+		ack("The run goes on watching the pull request, and fixes what is said on it with no round limit.")
+		r.MaxRounds, r.Rounds = "0", 0
+		r.Notes = answers
+		if typed != "" {
+			r.Notes = append(r.Notes, "The reviewer wrote: "+typed)
+		}
+		return StageWatch, nil
 	case r.PausedAt == StageWatch && (slices.Contains(picked, giveInstructions) || typed != ""):
 		ack("The run goes on watching the pull request.")
 		r.Rounds = 0
@@ -497,15 +506,19 @@ func randomID() (string, error) {
 //
 // asked is the agent's own questions (exec ask). They come first, and the
 // answers go to the agent with the next task.
-func pausedQuestionFor(id, file, reason string, protected []string, asked []review.QuestionStep) review.QuestionSet {
+func pausedQuestionFor(id, file, reason string, protected []string, asked []review.QuestionStep, atRoundLimit bool) review.QuestionSet {
 	carryOn := "The agent carries on from where it stopped, as soon as you pick this. To tell it what to do, comment on the work first, or type it here instead."
 	var options []review.QuestionOption
 	if len(protected) > 0 {
 		options = append(options, review.QuestionOption{Label: allowChange, Detail: "The change stays, and the goal no longer protects " + strings.Join(protected, ", ") + ". The rest of the goal is as you approved it."})
 		carryOn = "The agent puts " + strings.Join(protected, ", ") + " back as it was and carries on. To tell it more, comment on the work first, or type it here instead."
 	}
+	options = append(options, review.QuestionOption{Label: giveInstructions, Detail: carryOn})
+	if atRoundLimit {
+		options[len(options)-1].Detail = "The run goes on watching, with as many rounds of fixes again before it asks. To tell it what to do, comment on the work first, or type it here instead."
+		options = append(options, review.QuestionOption{Label: noRoundLimit, Detail: "The run goes on watching and fixing what is said on the pull request, with no round limit for the rest of the run."})
+	}
 	options = append(options,
-		review.QuestionOption{Label: giveInstructions, Detail: carryOn},
 		review.QuestionOption{Label: changeGoal, Detail: "The goal opens for your comments. Nothing you have approved is repeated."},
 		review.QuestionOption{Label: abandonRun, Detail: "Nothing is merged. The branch and the worktree are kept."})
 	return review.QuestionSet{

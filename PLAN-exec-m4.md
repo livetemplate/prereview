@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 7 and 3b, and milestone 5 (PLAN-exec-m5.md) on this branch at the reviewer's word; the full browser suite passed on the final code (2026-12-11). PR #321 open; the commits since 78db752 are local. Next: the reviewer's word on pushing; the #584 run (r-2ef8, paused at its round limit) through #597's merge; a real release run, and a real run on a repository with house rules and one with no git; no merge or release without the reviewer's word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 8 and 3b, and milestone 5 (PLAN-exec-m5.md) on this branch at the reviewer's word; the full browser suite passed (2026-12-11) before Phase 8 and is to run again on the final code. PR #321 open; the commits since 78db752 are local. Next: the reviewer's word on pushing; the #584 run (r-2ef8) through #597's merge; a real release run, and a real run on a repository with house rules and one with no git; no merge or release without the reviewer's word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
@@ -430,6 +430,21 @@ Each rule finds lines in the diff. A rule names the files it reads.
   - `git merge-tree --write-tree` exits 1 on a conflict and still writes the tree, conflict markers included.
   - Reading GitHub's `mergeable` made the trigger GitHub's. git answers the same question, and the reviewer ruled that exec must not need a host.
   - A second push review shares the run's review store, so the quiz answered on the first push is still there and no new one is asked.
+
+### Phase 8 — the round limit, optional
+
+Asked by the reviewer on 2026-12-11, at the #584 run's second pause at the limit; they chose both ways out.
+
+- **Decision:** the pause at the round limit offers **Carry on, no round limit**, and `exec start`, `exec next` and `exec resume` take `--max-rounds N` (0 for no limit). Both set `Run.MaxRounds`, which is kept for the rest of the run.
+  alternative: the limit kept per repository in `exec-repos.json`
+  alternative: only the flag, or only the pause option
+- **Acceptance:**
+  - [x] `TestWatch_RoundLimitAndOthersCommits`: the pause at the limit offers no limit; picked, the run fixes past it; `--max-rounds 1` pauses after one round
+  - [x] `TestExecCmd_ResumeContinuesTheSameRun`: `--max-rounds 0` and `--check-timeout 2h` as two words each are flags, not a new prompt; a negative limit is refused
+  - [x] A browser test: `--max-rounds 1`, a pause at the limit, one tap on **Carry on, no round limit**, and the next bot comment is fixed (`TestE2E_ExecRoundLimit`)
+  - [x] `docs/cli.md` passes `prereview check`
+- **Learn:**
+  - `exec next <id> --check-timeout 3h` started a new run with that whole line as its prompt: the subcommand test took a flag's value, given as the next word, for prompt text. Only `--check-timeout=3h` worked until now.
 
 ## Constraints
 

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -110,6 +111,14 @@ func TestExecCmd_ResumeContinuesTheSameRun(t *testing.T) {
 	}
 	if got := onlyRun(t); got.Worktree != r.Worktree || got.Stage != execrun.StagePlanDraft {
 		t.Errorf("after resume: %+v", got)
+	}
+	// A limit's value may be the next word; it is not read as a new prompt.
+	out = execOut(t, "resume", r.ID, "--max-rounds", "0", "--check-timeout", "2h")
+	if got := onlyRun(t); got.ID != r.ID || got.MaxRounds != "0" || got.CheckLimit != "2h" {
+		t.Errorf("resume with limits: %+v\n%s", got, out)
+	}
+	if err := runExec([]string{"resume", r.ID, "--max-rounds", "-1"}, io.Discard); err == nil || !strings.Contains(err.Error(), "whole number") {
+		t.Errorf("a bad round limit: %v", err)
 	}
 }
 

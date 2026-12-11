@@ -1,7 +1,10 @@
 package execrun
 
 import (
+	"slices"
+
 	"errors"
+	"github.com/livetemplate/prereview/internal/review"
 	"os"
 	"strings"
 	"testing"
@@ -153,6 +156,35 @@ func TestWatch_RoundLimitAndOthersCommits(t *testing.T) {
 	s.forge.info.Items = []PRItem{bot("c1"), bot("c2")}
 	if _, r, _ = s.call(true); r.Stage != StagePaused || !strings.Contains(r.PausedReason, "the limit") {
 		t.Fatalf("stage %q %s", r.Stage, r.PausedReason)
+	}
+
+	// The pause at the limit offers to carry on with no limit; picked, the run
+	// watches again and keeps fixing past the old limit.
+	q := s.reviews.asked[len(s.reviews.asked)-1].Steps[0]
+	if !slices.ContainsFunc(q.Options, func(o review.QuestionOption) bool { return o.Label == noRoundLimit }) || q.Recommended != nil {
+		t.Fatalf("no way out of the limit: %+v", q)
+	}
+	s.reviews.picked = []string{noRoundLimit}
+	if _, r, _ = s.call(true); r.MaxRounds != "0" || r.Stage == StagePaused {
+		t.Fatalf("no limit: stage %q max %q %s", r.Stage, r.MaxRounds, r.PausedReason)
+	}
+	if (Deps{}).atRoundLimit(&Run{PausedAt: StageWatch, Rounds: 100, MaxRounds: "0"}) {
+		t.Error("a run with no limit is at it")
+	}
+
+	// --max-rounds sets the run's own limit.
+	s, r, _ = toWatch(t)
+	if err := s.store.SetMaxRounds(s.id, "1"); err != nil {
+		t.Fatal(err)
+	}
+	r, _ = s.store.Load(s.id)
+	r.Rounds, r.Seen = 1, []string{"c1"}
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	s.forge.info.Items = []PRItem{bot("c1"), bot("c2")}
+	if _, r, _ = s.call(true); r.Stage != StagePaused || !strings.Contains(r.PausedReason, "1 round of fixes, the limit") {
+		t.Fatalf("--max-rounds 1: stage %q %s", r.Stage, r.PausedReason)
 	}
 
 	s, r, _ = toWatch(t)

@@ -433,7 +433,7 @@ review: the agent records what each found and fixed, and `exec` takes the work
 to you only once that record names every one.
 
 ```
-prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <duration>] <prompt or issue URL>
+prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <duration>] [--max-rounds <n>] <prompt or issue URL>
 prereview exec next <run-id>
 prereview exec pause <run-id> --reason "<why>"
 prereview exec ask <run-id> --file <questions.json>
@@ -505,7 +505,10 @@ ends it at the open pull request instead.
 
 A bot is an account GitHub marks as one. `exec` reads the pull request every two
 minutes. It asks you after five rounds of fixes, or after three days with
-nothing new. In a session the agent runs the waiting command in the background.
+nothing new. At the round limit, **Carry on** gives the run five more rounds and
+**Carry on, no round limit** lets it fix for as long as it watches.
+`--max-rounds 10` sets the limit, and `--max-rounds 0` removes it. It is
+accepted when the run starts, and on `exec next` and `exec resume`. In a session the agent runs the waiting command in the background.
 `exec abandon` stops a watching run and leaves the pull request open.
 
 The CI and hook files that are always reviewed: anything under `.github/`,
