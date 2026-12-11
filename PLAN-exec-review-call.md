@@ -125,6 +125,7 @@ These are screenshots of the real review page at 390px. The code review is the p
   - Blocking the step on an unanswered question brought back the extra tap the reviewer wanted gone: the goal review's checks question has a default. The step warns instead, as the dialog did.
   - The accent fill failed 4.5:1 in Solarized; Pico's `contrast` button passes in every scheme.
   - Pico stretches a submit button to full width; the header's button needs `width: auto`.
+  - After a binary swap, an older `exec` still driving a run reopens its review with the new prereview. Its header names no next step, so the page had no way to approve (#584, 2026-12-11). Resume a run on the new binary after a swap.
 
 ### Phase 2 — B: a fix round shows its own change
 
