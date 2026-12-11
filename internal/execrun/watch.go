@@ -373,6 +373,8 @@ func (d Deps) botRule(ctx context.Context, r *Run, head, tree string, hasReply b
 	}
 	st, serr := os.Stat(d.path(r, decisionsFile))
 	switch {
+	case r.MergeTip != "":
+		return "a merge of the base branch is in progress.", nil
 	case g.Hash() != r.GoalHash:
 		return "the goal changed.", nil
 	case len(changedLocked(r)) > 0:

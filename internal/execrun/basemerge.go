@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -29,8 +31,9 @@ func (d Deps) startBaseMerge(ctx context.Context, r *Run, base string) (Stage, e
 		}
 		return r.Pause(fmt.Sprintf("%s conflicts with its base branch, and the run does not know %s. Merge the base in by hand, push, then run `%s`.", r.PR, unknown, r.resume)), nil
 	}
-	if _, err := git(ctx, r.Worktree, "check-ref-format", "--branch", base); err != nil {
-		return "", &StopError{Reason: fmt.Sprintf("%s names its base branch %q, which is not a branch name.", r.PR, base)}
+	// The name reaches the agent's task and git's arguments: only plain names.
+	if _, err := git(ctx, r.Worktree, "check-ref-format", "--branch", base); err != nil || !plainRemoteName.MatchString(base) {
+		return "", &StopError{Reason: fmt.Sprintf("%s names its base branch %q, which is not a plain branch name.", r.PR, base)}
 	}
 	head, err := git(ctx, r.Worktree, "rev-parse", "HEAD")
 	if err != nil {
@@ -46,19 +49,14 @@ func (d Deps) startBaseMerge(ctx context.Context, r *Run, base string) (Stage, e
 	if dirty {
 		return r.Pause(fmt.Sprintf("%s conflicts with %s, but the worktree %s holds work that is not pushed, so the run will not merge into it.", r.PR, base, r.Worktree)), nil
 	}
-	// From the address the reviewer approved for the push, with hooks and the
-	// risky protocols off: the remote's name is configuration the agent can
-	// write.
-	if _, err := gitEnv(ctx, r.Worktree, safeGit, "fetch", "--quiet", "--no-tags", "--end-of-options", r.PushURL, "refs/heads/"+base); err != nil {
-		return "", &StopError{Reason: fmt.Sprintf("%s could not be fetched to merge it in: %v. Run `%s` once it can.", base, err, r.resume)}
-	}
-	tip, err := git(ctx, r.Worktree, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
+	tip, auto, err := fetchAndMerge(ctx, r, base)
 	if err != nil {
 		return "", err
 	}
-	auto, err := autoMerge(ctx, r.Worktree, r.Pushed, tip)
-	if err != nil {
-		return "", err
+	// The base must hold where the run started, or the merge brings in more
+	// than the base's own changes.
+	if !ancestor(ctx, r, r.Base, tip) {
+		return r.Pause(fmt.Sprintf("%s conflicts with %s, but %s (%.10s) does not hold the commit the run started from (%.10s), so the run will not merge it in.", r.PR, base, base, tip, r.Base)), nil
 	}
 	if _, err := gitEnv(ctx, r.Worktree, safeGit, "merge", "--no-commit", "--no-ff", "--quiet", tip); err != nil {
 		if _, herr := git(ctx, r.Worktree, "rev-parse", "--verify", "--quiet", "MERGE_HEAD"); herr != nil {
@@ -86,23 +84,57 @@ func (d Deps) startBaseMerge(ctx context.Context, r *Run, base string) (Stage, e
 	return StageFix, nil
 }
 
-// autoMerge is a commit of the merge git makes of ours and theirs on its own,
-// with conflict markers where they clash. The code review diffs the work
-// against it, so the reviewer sees only what was resolved.
-func autoMerge(ctx context.Context, dir, ours, theirs string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "merge-tree", "--write-tree", "--no-messages", ours, theirs)
-	cmd.Env = append(os.Environ(), safeGit...)
+// fetchAndMerge fetches branch base from the address the reviewer approved
+// for the push, and commits the merge git makes of the last push and the
+// base's tip on its own, with conflict markers where they clash. The code
+// review diffs the work against that commit, so the reviewer sees only what
+// was resolved.
+//
+// Both run in a new bare repository that writes its objects to the
+// worktree's: the worktree's configuration is the agent's to write, and its
+// url rewrites or merge drivers would change what the reviewer is shown.
+func fetchAndMerge(ctx context.Context, r *Run, base string) (tip, auto string, err error) {
+	if !plainTransport(r.PushURL) {
+		return "", "", &StopError{Reason: fmt.Sprintf("The push address %s names a program to run, so the run will not fetch %s from it.", r.PushURL, base)}
+	}
+	if prefix, err := rewritePrefix(ctx, r, r.PushURL); err != nil {
+		return "", "", err
+	} else if prefix != "" {
+		return "", "", &StopError{Reason: fmt.Sprintf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so where %s comes from cannot be shown.", r.PushURL, prefix, base)}
+	}
+	common, err := git(ctx, r.Worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return "", "", err
+	}
+	dir, err := os.MkdirTemp("", "prereview-merge-")
+	if err != nil {
+		return "", "", err
+	}
+	defer os.RemoveAll(dir)
+	if _, err := gitEnv(ctx, dir, safeGit, "init", "-q", "--bare"); err != nil {
+		return "", "", err
+	}
+	env := append(slices.Clone(safeGit), "GIT_DIR="+dir, "GIT_OBJECT_DIRECTORY="+filepath.Join(common, "objects"))
+	if _, err := gitEnv(ctx, dir, env, "fetch", "--quiet", "--no-tags", "--end-of-options", r.PushURL, "refs/heads/"+base); err != nil {
+		return "", "", &StopError{Reason: fmt.Sprintf("%s could not be fetched to merge it in: %v. Run `%s` once it can.", base, err, r.resume)}
+	}
+	if tip, err = gitEnv(ctx, dir, env, "rev-parse", "--verify", "FETCH_HEAD^{commit}"); err != nil {
+		return "", "", err
+	}
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "merge-tree", "--write-tree", "--no-messages", r.Pushed, tip)
+	cmd.Env = append(os.Environ(), env...)
 	out, err := cmd.Output()
 	// Exit 1 is a merge with conflicts, and the tree is still written.
 	var ee *exec.ExitError
 	if err != nil && !(errors.As(err, &ee) && ee.ExitCode() == 1) {
-		return "", fmt.Errorf("git merge-tree: %w", err)
+		return "", "", fmt.Errorf("git merge-tree: %w", err)
 	}
 	tree, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
 	if tree == "" {
-		return "", errors.New("git merge-tree wrote no tree")
+		return "", "", errors.New("git merge-tree wrote no tree")
 	}
-	return gitEnv(ctx, dir, reviewEnv, "commit-tree", tree, "-p", ours, "-p", theirs, "-m", "The merge git makes on its own")
+	auto, err = gitEnv(ctx, dir, append(env, reviewEnv...), "commit-tree", tree, "-p", r.Pushed, "-p", tip, "-m", "The merge git makes on its own")
+	return tip, auto, err
 }
 
 // baseMergeCommit is what is wrong with the commits from the last push to
@@ -116,7 +148,7 @@ func baseMergeCommit(ctx context.Context, r *Run, commit string) (string, error)
 		return "", err
 	}
 	if list != commit+" "+r.commitsFrom()+" "+r.MergeTip {
-		return fmt.Sprintf("A merge of %s is in progress on %s, and it must be one merge commit with no other. Undo the commits and keep the files, as a merge again: `git reset --soft %s && git update-ref MERGE_HEAD %s`. Then commit once: `git commit -m \"Merge %s\"`.", r.MergeFrom, r.Branch, r.commitsFrom(), r.MergeTip, r.MergeFrom), nil
+		return fmt.Sprintf("A merge of %s is in progress on %s, and it must be one merge commit with no other. Undo the commits and keep the files, as a merge again: `git reset --soft %s && git update-ref MERGE_HEAD %s`. Then commit once: `git commit -m \"Merge the base branch\"`.", r.MergeFrom, r.Branch, r.commitsFrom(), r.MergeTip), nil
 	}
 	return "", nil
 }

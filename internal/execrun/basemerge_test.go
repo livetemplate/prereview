@@ -161,3 +161,37 @@ func TestRelease_AfterABaseMerge(t *testing.T) {
 		t.Errorf("the release refuses the squash of a branch that merged main: %v", err)
 	}
 }
+
+// The worktree's configuration is the agent's to write. A merge driver there
+// does not change the automatic merge the reviewer's diff starts from, and a
+// url rewrite does not change where the base is fetched from.
+func TestBaseMerge_AgentConfigIgnored(t *testing.T) {
+	s, r, bare := toWatch(t)
+	mainMovesOn(t, r, bare)
+	attrs := execruntest.Git(t, r.Worktree, "rev-parse", "--path-format=absolute", "--git-path", "info/attributes")
+	if err := os.MkdirAll(filepath.Dir(attrs), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(attrs, []byte("login.go merge=keep\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	execruntest.Git(t, r.Worktree, "config", "merge.keep.driver", "true")
+	s.forge.info.Conflicting, s.forge.info.Base = true, "main"
+	out, r, err := s.call(true)
+	if !errors.Is(err, ErrHandedOff) || r.Stage != StageFix {
+		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
+	}
+	if auto := execruntest.Git(t, r.Worktree, "show", r.ReviewBase+":login.go"); !strings.Contains(auto, "<<<<<<<") {
+		t.Errorf("the automatic merge took the agent's merge driver:\n%s", auto)
+	}
+
+	s, r, bare = toWatch(t)
+	mainMovesOn(t, r, bare)
+	execruntest.Git(t, r.Worktree, "config", "url."+t.TempDir()+".insteadOf", bare)
+	s.forge.info.Conflicting, s.forge.info.Base = true, "main"
+	out, r, err = s.call(true)
+	var stop *StopError
+	if r.MergeTip != "" || !errors.As(err, &stop) || !strings.Contains(stop.Reason, "rewrite the address") {
+		t.Errorf("fetched through the agent's url rewrite: tip %q err %v\n%s", r.MergeTip, err, out)
+	}
+}
