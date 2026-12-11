@@ -32,18 +32,18 @@ What makes it slow:
 
 The rule: a stop where something changed is a review. A stop where nothing changed is a question.
 
-Approve and end means "I approve these changes". So it belongs only where there are changes to approve. All of E, A, B, C and D can be taken together.
+An approval is of the action that comes next, such as a commit or a push, made from changes you have read. So it belongs only where there are changes to read. All of E, A, B, C and D can be taken together.
 
 ```mermaid
 flowchart LR
   S[The run stops for you] --> Q{Did a file, the goal, the plan, a commit or the pull request text change?}
-  Q -->|yes| R[A review: Approve and end is the call]
+  Q -->|yes| R[A review: the button names the action, such as Commit]
   Q -->|no| T[The run page: one question, answered once]
 ```
 
-- **E. Nothing changed: the question goes on the run page, with the timeline.** No file review opens. The run page (`/_run/`, `internal/runpage/page.html`) shows the timeline and the question under it. Your answer is final: it moves the run on, and there is no Approve and end. Stops of this kind: a pause with no new work, a merge whose pull request text did not change, and the issue update.
+- **E. Nothing changed: the question goes on the run page, with the timeline.** No file review opens. The run page (`/_run/`, `internal/runpage/page.html`) shows the timeline and the question under it. Your answer is final: it moves the run on, and there is nothing to approve. Stops of this kind: a pause with no new work, a merge whose pull request text did not change, and the issue update.
   alternative: a review with nothing in it to read, as today
-- **A. Something changed: Approve and end is the call, on the header.** The code review's commit question goes away: approving the work allows the commit, as the header says. Approve and end and **Not yet** move from the dialog behind Queue → End session onto the run header (`templates/runheader.tmpl`), labelled with what they do there, for example **Approve and commit**.
+- **A. Something changed: the button names the action you approve, on the header.** Tapping it approves the work and allows what happens next. It reads **Commit** at the code review, **Push** at the last review, and **Commit and push** on a fix round (C). The commit question goes away. The button and **Not yet** move from the dialog behind Queue → End session onto the run header (`templates/runheader.tmpl`).
   alternative: keep the commit question, and make picking it end the review (2 taps)
   alternative: keep both, as today
 - **B. A fix round shows what changed since your last approval.** The code review diffs against the last commit you approved (`r.Pushed`), not the base. The file list holds only this round's files; the run's whole change is one tap away (the base picker).
@@ -66,13 +66,13 @@ flowchart LR
 
 These are screenshots of the real review page at 390px, with only the proposed parts added: the header buttons and the fix round's summary. The sources are in `mockups/review-call/`.
 
-**A, at the code review.** The commit question is gone. The header says what approving does, and **Approve and commit** is one tap.
+**A, at the code review.** The commit question is gone. The button names the action, and **Commit** is one tap.
 
-![The code review with Approve and commit and Not yet on the run header](mockups/review-call/code-review.png)
+![The code review with Commit and Not yet on the run header](mockups/review-call/code-review.png)
 
 **A + B + C, on a fix round.** The diff holds only this round's change. The header lists the round's files, the commit the agent will make, and whether the pull request text changed. One tap commits and pushes.
 
-![A fix round with its files, commit and pull request text on the header, and Approve, commit and push](mockups/review-call/fix-round.png)
+![A fix round with its files, commit and pull request text on the header, and Commit and push](mockups/review-call/fix-round.png)
 
 **E, a pause with no new work.** No review opens. The question sits on the run page under the timeline, with no answer picked, and **Send** moves the run on.
 
