@@ -718,6 +718,10 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		r.PushApproved, r.CodeApproved, r.Ship = "", "", ""
 		fmt.Fprintf(d.Out, "SENT   %s\n", shown)
 		d.notify(ctx, r, "The change is sent.", "", "")
+		if r.watched(&r.RepoState) && !r.NoWatch {
+			fmt.Fprintf(d.Out, "WATCH  no host: %s is watched with git until its base holds the change\n", r.Branch)
+			return StageWatch, nil
+		}
 		return StageDone, nil
 	}
 	// Sent to the address the review showed, not to the remote's name: the

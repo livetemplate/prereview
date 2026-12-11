@@ -39,7 +39,8 @@ html,body{margin:0;padding:0}
 {{range .Steps}}<li class="{{.Class}}"><span class="m">{{.Mark}}</span><div class="h"><b>{{.Name}}</b><small>{{.Note}}</small></div></li>
 {{end}}</ol>
 {{if .Waiting}}<a role="button" href="{{.Open}}">Open what is waiting</a>
-{{else if eq .Run.Stage "done"}}<p>The pull request is open: <a href="{{.Run.PR}}" target="_blank" rel="noopener noreferrer">{{.Run.PR}}</a></p>
+{{else if and (eq .Run.Stage "watch") (not .Run.PR)}}<p>No host: the branch is pushed, and the run waits for someone to put the change on {{or .Run.BaseBranch "its base branch"}}. The run never merges it.</p>
+{{else if eq .Run.Stage "done"}}{{with .Run.PR}}<p>The pull request is open: <a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></p>{{else}}<p>The change is sent.</p>{{end}}
 {{else if eq .Run.Stage "abandoned"}}<p>This run was abandoned. Its branch and worktree are kept.</p>
 {{else}}<p><small>Nothing needs you. This page reloads itself.</small></p>{{end}}
 {{with .Last}}<p><small>Your last answer</small><br>{{.}}</p>{{end}}

@@ -19,15 +19,25 @@ func mainMovesOn(t *testing.T, r *Run, bare string) string {
 	return baseMovesOn(t, r, bare, "login.go")
 }
 
-// baseMovesOn has the run's base branch take a commit that writes file.
-func baseMovesOn(t *testing.T, r *Run, bare, file string) string {
+// cloneAtBase is a clone of the run's remote, on its base branch as it was
+// when the run started.
+func cloneAtBase(t *testing.T, r *Run, bare string) string {
 	t.Helper()
 	if r.BaseBranch == "" {
 		t.Fatal("the run did not record the branch it was cut from")
 	}
 	clone := filepath.Join(t.TempDir(), "c")
 	execruntest.Git(t, t.TempDir(), "clone", "-q", bare, clone)
+	execruntest.Git(t, clone, "config", "user.name", "t")
+	execruntest.Git(t, clone, "config", "user.email", "t@example.com")
 	execruntest.Git(t, clone, "checkout", "-q", "-B", r.BaseBranch, r.Base)
+	return clone
+}
+
+// baseMovesOn has the run's base branch take a commit that writes file.
+func baseMovesOn(t *testing.T, r *Run, bare, file string) string {
+	t.Helper()
+	clone := cloneAtBase(t, r, bare)
 	if err := os.WriteFile(filepath.Join(clone, file), []byte("package login\n\nconst Main = 1\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

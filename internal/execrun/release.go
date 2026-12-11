@@ -173,6 +173,23 @@ func patchID(ctx context.Context, repo, neutral, from, to string) (string, error
 	return id, err
 }
 
+// patchIDs is the stable patch id of each commit that log args lists in
+// repo, other than merges, read with plumbing as patchID is.
+func patchIDs(ctx context.Context, repo, neutral string, args ...string) ([]string, error) {
+	log, err := gitRaw(ctx, repo, safeGit, append([]string{"log", "--no-merges", "-p", "--no-ext-diff", "--no-textconv", "--format=commit %H"}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	out, err := gitIn(ctx, neutral, safeGit, string(log), "patch-id", "--stable")
+	var ids []string
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		if id, _, _ := strings.Cut(line, " "); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids, err
+}
+
 // release runs the kept release of the repository r is on, guarded, waits
 // until it is published, and reruns the failed checks of the run's other open
 // pull requests. A failure stops the run with what happened; nothing is

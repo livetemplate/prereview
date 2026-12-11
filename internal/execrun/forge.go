@@ -77,12 +77,7 @@ var ghIssueRE = regexp.MustCompile(`^https://github\.com/[^/]+/[^/]+/(issues|pul
 // Hosts is true for a remote on github.com, or on any other host gh is
 // logged in to, such as a GitHub Enterprise server.
 func (GH) Hosts(remote string) bool {
-	host := remoteHost(remote)
-	if strings.EqualFold(host, "github.com") {
-		return true
-	}
-	_, ok := ghHosts()[strings.ToLower(host)]
-	return host != "" && ok
+	return onGitHub(remote) || ghHosts()[strings.ToLower(remoteHost(remote))]
 }
 
 // ghHosts is the hosts gh is logged in to, read once. gh prints them as JSON

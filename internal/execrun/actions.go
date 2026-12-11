@@ -127,8 +127,6 @@ func Actions(d Deps) map[Stage]Action {
 
 func (d Deps) path(r *Run, name string) string { return filepath.Join(d.Store.Dir(r.ID), name) }
 
-// input gives the run its worktree and writes the task to a file the agent
-// reads: the prompt as given, or the issue a link points at.
 // readInput is the title and text of the ticket or pull request the run's
 // input links to: read by the tracker that owns the link, and otherwise by
 // the built-in host adapter, which also reads a pull request.
@@ -144,6 +142,8 @@ func (d Deps) readInput(ctx context.Context, r *Run) (title, body string, err er
 	return d.Forge.Issue(ctx, r.Input)
 }
 
+// input gives the run its worktree and writes the task to a file the agent
+// reads: the prompt as given, or the issue a link points at.
 func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
 	// With a workspace the repositories are not known until the plan names
 	// them, so no worktree yet.

@@ -129,3 +129,27 @@ func TestRunPage_NeedsTheToken(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A run with no host says it waits for someone to merge; a run that ended
+// with no pull request does not claim one is open.
+func TestRunPage_NoHost(t *testing.T) {
+	p := newPage(t)
+	r, err := p.store.Load(p.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Stage, r.BaseBranch = execrun.StageWatch, "main"
+	if err := p.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, body := p.do("GET", "/?token=secret", ""); !strings.Contains(body, "No host") || !strings.Contains(body, "on main") {
+		t.Errorf("watching with no host:\n%s", body)
+	}
+	r.Stage = execrun.StageDone
+	if err := p.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, body := p.do("GET", "/", ""); !strings.Contains(body, "The change is sent.") || strings.Contains(body, "pull request is open") {
+		t.Errorf("done with no pull request:\n%s", body)
+	}
+}

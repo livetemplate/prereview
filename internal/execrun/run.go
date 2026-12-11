@@ -66,12 +66,16 @@ func (s Stage) Review() bool {
 // Repos is every repository of the run, in merge order.
 func (r *Run) Repos() []*RepoState { return append([]*RepoState{&r.RepoState}, r.More...) }
 
-// prs is the run's pull requests.
-func (r *Run) prs() []string {
+// sentTo is where each watched change is: its pull request, or with no
+// host, its branch on the remote.
+func (r *Run) sentTo() []string {
 	var out []string
 	for _, st := range r.Repos() {
-		if st.PR != "" {
+		switch {
+		case st.PR != "":
 			out = append(out, st.PR)
+		case r.watched(st):
+			out = append(out, st.Branch+" on "+st.PushURL)
 		}
 	}
 	return out

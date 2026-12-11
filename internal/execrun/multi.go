@@ -498,8 +498,12 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 	_ = os.Remove(file)
 	r.PushApproved = ""
 	if len(links) == 0 {
-		fmt.Fprintln(d.Out, "DONE   every repository's change is sent")
 		d.notify(ctx, r, "The changes are sent.", "", "")
+		if !r.NoWatch && slices.ContainsFunc(r.Repos(), r.watched) {
+			fmt.Fprintln(d.Out, "WATCH  no host: each change is watched with git until its base holds it")
+			return StageWatch, nil
+		}
+		fmt.Fprintln(d.Out, "DONE   every repository's change is sent")
 		return StageDone, nil
 	}
 	d.notify(ctx, r, "The pull requests are open.", links[0], "")

@@ -98,9 +98,9 @@ flowchart LR
 ### Phase 1 — an adapter per repository
 
 - **Audit:** every `d.Forge` call; what `gh auth status` prints on the installed `gh`, and whether it has JSON; whether `Tracker.Read` can carry an issue's title and body; a run with no `host` kept (#584) still gets `gh`.
-- **Implementation:** `d.forgeFor(r)`, keyed on `host` in `exec-repos.json`, else the first adapter whose `Hosts` is true; `gh` behind the contract; GitHub Enterprise in `Hosts`; input links read by the tracker.
+- **Implementation:** `d.hostFor` and `d.prHost`, keyed on `host` in `exec-repos.json`, else the built-in adapter when its `Hosts` is true; GitHub Enterprise in `Hosts`; input links read by the tracker.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify` (with Phase 2): `mergeOne` resolves its adapter once; `GH.Hosts` reuses `onGitHub`; `prs()` removed
   - [x] `TestHost_ChosenPerRemote`: two repositories, two adapters
   - [x] `TestHost_OldRunKeepsGH`: a run with no `host` kept gets `gh` for a github.com remote
   - [x] `TestGH_EnterpriseHost`: a host `gh` is logged in to is served
@@ -114,15 +114,19 @@ flowchart LR
 - **Audit:** the stages after the send for a run with no host; `releaseClone`'s patch-id check after a base merge.
 - **Implementation:** the watch with git: `baseConflicts`, the change on the base (ancestor or patch id), the branch gone; the run page's no-host line.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestNoHost_LandsOnBase`: a fast-forward, a merge and a squash of the change each end the run at done and clean up
-  - [ ] `TestNoHost_BranchDeleted`: ends at closed, worktree kept
-  - [ ] `TestNoHost_BaseConflict`: starts a base merge
+  - [x] `/simplify` (with Phase 1): one throwaway repository and one read of the base per poll; "landed" remembered by the last push and the base's tip; one `roundOrPause` for a fix round and a base merge; `patchIDs` beside `patchID`
+  - [x] `TestNoHost_LandsOnBase`: a fast-forward, a merge and a squash of the change each end the run at done and clean up
+  - [x] `TestNoHost_BranchDeleted`: ends at done, worktree kept
+  - [x] `TestNoHost_BaseConflict`: starts a base merge
+  - [x] `TestNoHost_NoMergeOffered`: with nothing new the run pauses at its quiet limit, and never offers a merge
+  - [x] `TestRunPage_NoHost`: the run page says the run waits for someone to merge; a finished run with no pull request no longer says one is open
 - **Learn:**
+  - Making "no host" an adapter behind `Forge` was weighed and dropped: about ten places read an empty `r.PR` as "no pull request", and a made-up address would reach them all.
+  - The run page said "The pull request is open" for every finished run, with an empty link for a branch only pushed.
 
 ### Phase 3 — an adapter program
 
-- **Audit:** `CommandTracker`'s library file and how it runs commands (it uses a shell; this must not).
+- **Audit:** `CommandTracker`'s library file and how it runs commands (it uses a shell; this must not). `prHost` picks the adapter from the current settings on each call. Record the adapter that opened a pull request on the repository, and use that one.
 - **Implementation:** `hostcmd.go`: the approved program copied into the library under its hash, mode 0700, the hash checked before each run, run with no shell and `safeGit`'s environment, its answers checked against the contract.
 - **Acceptance:**
   - [ ] `/simplify`

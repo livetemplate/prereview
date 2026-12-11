@@ -116,14 +116,20 @@ func baseConflicts(ctx context.Context, r *Run, checked map[string]bool) (bool, 
 	if err != nil || tip == "" {
 		return false, err
 	}
+	return repo.conflicts(ctx, r, base, tip, checked)
+}
+
+// conflicts reports whether the last push conflicts with tip, the tip of
+// branch base, remembered in checked by the two.
+func (m *mergeRepo) conflicts(ctx context.Context, r *Run, base, tip string, checked map[string]bool) (bool, error) {
 	key := r.Pushed + " " + tip
 	if conflict, ok := checked[key]; ok {
 		return conflict, nil
 	}
-	if err := repo.fetch(ctx, r, base); err != nil {
+	if err := m.fetch(ctx, r, base); err != nil {
 		return false, err
 	}
-	_, conflict, err := repo.merge(ctx, r.Pushed, tip)
+	_, conflict, err := m.merge(ctx, r.Pushed, tip)
 	if err == nil {
 		checked[key] = conflict
 	}
@@ -133,8 +139,9 @@ func baseConflicts(ctx context.Context, r *Run, checked map[string]bool) (bool, 
 // mergeRepo is a new bare repository, out of the agent's reach, that writes
 // its objects to the run's repository.
 type mergeRepo struct {
-	dir string
-	env []string
+	dir     string
+	env     []string
+	fetched bool
 }
 
 func newMergeRepo(ctx context.Context, r *Run) (*mergeRepo, error) {
@@ -195,8 +202,12 @@ func (m *mergeRepo) base(ctx context.Context, r *Run) (base, tip string, err err
 	return base, tip, nil
 }
 
-// fetch brings branch base's commits into the run's repository.
+// fetch brings branch base's commits into the run's repository, once.
 func (m *mergeRepo) fetch(ctx context.Context, r *Run, base string) error {
+	if m.fetched {
+		return nil
+	}
+	m.fetched = true
 	if _, err := gitEnv(ctx, m.dir, m.env, "fetch", "--quiet", "--no-tags", "--end-of-options", r.PushURL, "refs/heads/"+base); err != nil {
 		return &StopError{Reason: fmt.Sprintf("%s could not be fetched: %v. Run `%s` once it can.", base, err, r.resume)}
 	}
