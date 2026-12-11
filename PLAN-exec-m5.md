@@ -1,6 +1,6 @@
 # prereview exec, milestone 5: any git host, or none
 
-State: `Done: the plan, approved 2026-12-11. Next: Phase 1, the build, after milestone 4 (PR #321) lands.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 4](PLAN-exec-m4.md) (PR #321).
+State: `Done: the plan, approved 2026-12-11. Built on the milestone 4 branch, in PR #321, at the reviewer's word. Next: Phase 1.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 4](PLAN-exec-m4.md) (PR #321).
 
 exec needs git, and nothing else. A run sends its change, watches it, fixes what is said on it, merges it and cleans up. It does that on GitHub, on whatever host the team uses through the tools it already has, or with no host. Milestone 4 made the conflict check git-only and stopped defaulting to a GitHub pull request off github.com (Phase 7). After the send, though, everything still goes through the `gh` adapter.
 
@@ -22,6 +22,9 @@ exec needs git, and nothing else. A run sends its change, watches it, fixes what
 - When the agent itself is the adapter, exec sends each request as a short agent task with the contract's answer shape. It checks the answer against git where it can: the head must be the run's last push, and "merged" must show on the base. Each read costs an agent turn, so the watch reads such a host every 15 minutes, not every 2. A merge still needs the reviewer's approval first.  
   alternative: an MCP-only host runs with no host.  
   because: an internal host may have nothing but an MCP server.
+- A run with `--no-plan` has no research, so it asks nothing: it gets `gh` when `gh` serves the remote, and otherwise no host. Added 2026-12-11, while splitting the plan into phases.  
+  alternative: research without a plan page.  
+  because: there is no page to ask on.
 - A run picks its adapter per repository, so one run can span hosts (milestone 4's runs of several repositories).  
   alternative: one adapter for the whole run, as today (`Deps.Forge`).
 - `gh` moves behind the same contract, in-process. The contract tests run against it, a fake program and a fake agent.  
@@ -87,25 +90,74 @@ flowchart LR
 
 - `gh auth status` lists every host `gh` is logged in to, in a form that can be read, on the `gh` version CI installs.
 - A squash merge's commit has the same `git patch-id --stable` as `Base..Pushed`, with a base merge in between (milestone 4's `releaseClone` does this; check that it holds after a base merge).
+- A headless `claude -p` sees the user's MCP servers and skills, so a headless run can use the agent as the adapter. Added 2026-12-11: Phase 6 of milestone 4 found it lacks `AskUserQuestion`.
 - Every place that reads `r.PR` as a GitHub link (`ghPRRE`, the run page, the merge page) is found by grep and moves behind the adapter.
 
-## Acceptance criteria
+## Phases
 
-- [ ] `/simplify`
-- [ ] `TestHostFind_AskedOnceThenKept`: the agent's proposal is the recommended answer; the answer is kept and the next run asks nothing
-- [ ] `TestHostProgram_PinnedByHash`: a program changed after the approval is not run, and the question comes back
-- [ ] `TestHostAgent_AnswerCheckedWithGit`: an agent's answer whose head is not the last push, or "merged" not on the base, stops the run
-- [ ] `TestHost_ChosenPerRemote`: two repositories, two adapters
-- [ ] `TestHostCmd_Contract`: each request against a fake program; a malformed answer, a non-zero exit and a timeout each stop the run with what the program printed
-- [ ] `TestHostCmd_NoShell`: the kept command is split into arguments, never run by a shell
-- [ ] `TestGH_EnterpriseHost`: a host `gh` is logged in to is served
-- [ ] `TestNoHost_LandsOnBase`: a fast-forward, a merge and a squash of the change each end the run at done and clean up
-- [ ] `TestNoHost_BranchDeleted`: ends at closed, worktree kept
-- [ ] `TestNoHost_BaseConflict`: starts a base merge
-- [ ] `TestInput_LinkReadByTracker`
-- [ ] Browser: the host question on the plan page, with a fake CLI found and a program proposed (`TestE2E_ExecHostFound`)
-- [ ] Browser: `TestE2E_ExecNoHost` (push, then the base takes the change, then done) and `TestE2E_ExecHostCommand` (a fake adapter program through fix, merge review and merge)
-- [ ] `docs/exec-hosts.md` passes `prereview check`
+### Phase 1 — an adapter per repository
+
+- **Audit:** every `d.Forge` call; what `gh auth status` prints on the installed `gh`, and whether it has JSON; whether `Tracker.Read` can carry an issue's title and body; a run with no `host` kept (#584) still gets `gh`.
+- **Implementation:** `d.forgeFor(r)`, keyed on `host` in `exec-repos.json`, else the first adapter whose `Hosts` is true; `gh` behind the contract; GitHub Enterprise in `Hosts`; input links read by the tracker.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestHost_ChosenPerRemote`: two repositories, two adapters
+  - [ ] `TestHost_OldRunKeepsGH`: a run with no `host` kept gets `gh` for a github.com remote
+  - [ ] `TestGH_EnterpriseHost`: a host `gh` is logged in to is served
+  - [ ] `TestInput_LinkReadByTracker`
+- **Learn:**
+
+### Phase 2 — a run with no host
+
+- **Audit:** the stages after the send for a run with no host; `releaseClone`'s patch-id check after a base merge.
+- **Implementation:** the watch with git: `baseConflicts`, the change on the base (ancestor or patch id), the branch gone; the run page's no-host line.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestNoHost_LandsOnBase`: a fast-forward, a merge and a squash of the change each end the run at done and clean up
+  - [ ] `TestNoHost_BranchDeleted`: ends at closed, worktree kept
+  - [ ] `TestNoHost_BaseConflict`: starts a base merge
+- **Learn:**
+
+### Phase 3 — an adapter program
+
+- **Audit:** `CommandTracker`'s library file and how it runs commands (it uses a shell; this must not).
+- **Implementation:** `hostcmd.go`: the approved program copied into the library under its hash, mode 0700, the hash checked before each run, run with no shell and `safeGit`'s environment, its answers checked against the contract.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestHostCmd_Contract`: each request against a fake program; a malformed answer, a non-zero exit and a timeout each stop the run with what the program printed
+  - [ ] `TestHostCmd_NoShell`: the program gets its arguments as they are, never through a shell
+  - [ ] `TestHostProgram_PinnedByHash`: a program changed after the approval is not run, and the question comes back
+- **Learn:**
+
+### Phase 4 — the agent finds the host
+
+- **Audit:** the `SendResearch` part of `prompts/plan-draft.md`; `sendWayQuestion` and `keepSend`; what a run with `--no-plan` asks today.
+- **Implementation:** a "## Git host" part in the plan draft, with the proposal and its evidence; the host question beside the send question; the answer kept.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestHostFind_AskedOnceThenKept`: the agent's proposal is the recommended answer; the answer is kept and the next run asks nothing
+  - [ ] `TestHostFind_NoPlan`: a run with `--no-plan` asks nothing, and gets `gh` or no host
+- **Learn:**
+
+### Phase 5 — the agent as the adapter
+
+- **Audit:** how the watch hands a task to an agent session today; whether a headless `claude -p` sees the user's MCP servers and skills.
+- **Implementation:** each request as a handed-off agent task whose answer is written to a file, then `exec next`; the 15-minute read; the checks against git.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] `TestHostAgent_AnswerCheckedWithGit`: an agent's answer whose head is not the last push, or "merged" not on the base, stops the run
+  - [ ] `TestHostAgent_ReadsEvery15Minutes`
+- **Learn:**
+
+### Phase 6 — docs and the browser
+
+- **Implementation:** `docs/exec-hosts.md`; the browser tests; the full browser suite once, on the final code, with milestone 4's.
+- **Acceptance:**
+  - [ ] `/simplify`
+  - [ ] Browser: the host question on the plan page, with a fake CLI found and a program proposed (`TestE2E_ExecHostFound`)
+  - [ ] Browser: `TestE2E_ExecNoHost` (push, then the base takes the change, then done) and `TestE2E_ExecHostCommand` (a fake adapter program through fix, merge review and merge)
+  - [ ] `docs/exec-hosts.md` passes `prereview check`
+- **Learn:**
 
 ## Constraints
 

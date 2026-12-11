@@ -1,6 +1,6 @@
 # Plan: `prereview exec`, milestone 4
 
-State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 6 and 3b. PR #321 open. Phase 7 approved 2026-12-10 and built, except the #584 run. Next: merge main into #597 through the #584 run, then the full browser suite on the final code, a real release run, and a real run on a repository with house rules and one with no git; no merge or release without the reviewer's word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
+State: `Done: the plan (approved 2026-12-08, Phase 3 added and approved 2026-12-09), Phases 1 to 6 and 3b. PR #321 open. Phase 7 approved 2026-12-10 and built, except the #584 run. Milestone 5 ([PLAN-exec-m5.md](PLAN-exec-m5.md)) is built on this branch too, at the reviewer's word on 2026-12-11. Next: milestone 5, and #597 through the #584 run, then the full browser suite on the final code, a real release run, and a real run on a repository with house rules and one with no git; no merge or release without the reviewer's word.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 3](PLAN-exec-m3.md) (PR #320).
 
 What is left after milestone 3, from the plans' known gaps and the real run on client issue 177:
 
