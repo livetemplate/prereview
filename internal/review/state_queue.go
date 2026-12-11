@@ -306,6 +306,14 @@ func (s PrereviewState) BlockedCount() int { return s.countQueue(queueBlocked) }
 // DraftCount is the number of held (not-yet-enqueued) comments.
 func (s PrereviewState) DraftCount() int { return s.countQueue(queueDraft) }
 
+// NextStepWaits reports whether something on the page still waits on the
+// reviewer: a question, a fork to pick, or an accepted edit the agent has not
+// applied. The next step's button says so, and still works: an unanswered
+// question keeps its default, as ending did before (#278).
+func (s PrereviewState) NextStepWaits() bool {
+	return s.AwaitingAnswerCount() > 0 || s.AwaitingPickCount() > 0 || s.AwaitingApplyCount() > 0
+}
+
 // AwaitingAnswerCount is how many of the agent's question sets wait on the
 // reviewer: not submitted, resolved or hidden. Whole review, like
 // AwaitingPickCount: it warns before End session, and a count limited to the

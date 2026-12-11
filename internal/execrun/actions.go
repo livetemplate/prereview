@@ -283,7 +283,7 @@ func (d Deps) goalDraft(ctx context.Context, r *Run) (Stage, error) {
 			next = "build"
 		}
 		g = ParseGoal(withBanner("Goal: what must be true when the work is done",
-			"You are reviewing the goal of run "+r.ID+". **Approve and end** accepts it, and the agent goes on to "+next+". Comment on a line to change it."+r.stillFound(), g.Text))
+			"You are reviewing the goal of run "+r.ID+". Tap **"+nextStepAt(r, StageGoalReview)+"** when it reads right, and the agent goes on to "+next+". Comment on a line to change it."+r.stillFound(), g.Text))
 	}
 	if err := library.WriteFileAtomic(d.path(r, goalFile), []byte(g.Text), 0o600); err != nil {
 		return "", err
@@ -580,7 +580,7 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 		return again(r, found...)
 	}
 	text = withBanner("Plan: how the agent will do the work",
-		"You are reviewing the plan of run "+r.ID+". **Approve and end** accepts it, and the agent starts building. Comment on a line to change it."+r.upToAgent()+r.stillFound(), text)
+		"You are reviewing the plan of run "+r.ID+". Tap **"+nextStepAt(r, StagePlanReview)+"** when it reads right. Comment on a line to change it."+r.upToAgent()+r.stillFound(), text)
 	if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text), 0o600); err != nil {
 		return "", err
 	}
@@ -698,10 +698,13 @@ func (e *LookAgain) Error() string {
 func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.QuestionSet, promptName string, data, batch map[string]string, answerEnds bool, quizPage string) (ReviewOutcome, error) {
 	if !(r.Handed && d.Next) {
 		o.Host, o.Log = r.Host, d.path(r, string(r.Stage)+".log")
+		// The header carries the next step's button, so it is there with or
+		// without the run page.
+		h := HeaderFor(r)
+		o.Header = &h
 		if d.Page != nil {
 			// The run page is the only way in, so the review stays on loopback.
-			h := HeaderFor(r)
-			o.Host, o.Header = "127.0.0.1", &h
+			o.Host = "127.0.0.1"
 		}
 		rv, err := d.Reviews.Open(ctx, o)
 		if err != nil {

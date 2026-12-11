@@ -126,7 +126,8 @@ func TestHeadless_NothingAllowedStopsAndTells(t *testing.T) {
 	a := &scripted{t: t, s: s}
 	a.review = func(task Task) {
 		if task.Stage == StageCodeReview {
-			s.reviews.picked = []string{} // approved, the question left unanswered
+			s.reviews.state = ReviewEndedUnapproved // Not yet
+			return
 		}
 		s.approve()
 	}

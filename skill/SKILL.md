@@ -32,7 +32,7 @@ The review path is the **positional argument** (defaults to the current director
 
 ```bash
 cd <repo>
-prereview --agent "$(pwd)" > /tmp/prereview-$$.log 2>&1 &
+prereview --agent --next "Start building" "$(pwd)" > /tmp/prereview-$$.log 2>&1 &
 # stdout:
 #   READY http://127.0.0.1:PORT/?token=…        (canonical URL; Tailscale IP on a remote box)
 #   ALT   http://host.tailnet.ts.net:PORT/?token=…   (0+ friendlier equivalents; only on a tailnet)
@@ -40,6 +40,12 @@ prereview --agent "$(pwd)" > /tmp/prereview-$$.log 2>&1 &
 #   STORE /abs/path/to/this/review/s/store   (the --out for every subcommand)
 #   {"event":"ready","seq":0,...}       (events mirror to stdout too; consume with `prereview watch`)
 ```
+
+**Name your next step with `--next`.** It is what you do once the reviewer is done,
+in a few words they would say: `Start building`, `Commit`, `Publish the docs`. The
+page shows it as one button (⌘/Ctrl+D), and tapping it is how the reviewer approves: the review
+ends and the `end` event carries `"approved": true`. Without `--next` the page offers
+only **End session**, and you ask the reviewer what comes next.
 
 **Redirect stdout — don't leave it on a pipe nobody drains.** Snapshots stream to stdout
 for the whole session. If it is an undrained pipe, the OS buffer fills, the server's write
@@ -107,7 +113,8 @@ where a `[url](url)` link is one tap and a bare URL can't be tapped:
 > (hostname: [http://host.tailnet.ts.net:PORT/?token=…](http://host.tailnet.ts.net:PORT/?token=…))
 > Just leave comments as you go — I'll pick them up automatically and address them.
 > Hit **⏸ Pause** to batch a few first, **▶ Resume** to release them, and
-> **End session** when you're done (**Approve and end** if it's good to go).
+> When it reads right, tap **Start building** (the next step's button);
+> **End session** ends without it.
 
 When an `ALT` MagicDNS hostname is present, make **that** the headline link
 (stable and readable); otherwise use the `READY` URL. Always wrap as `[url](url)`.
@@ -226,9 +233,8 @@ Track this as a checklist; run it until you see the `end` event.
    completes on its own). Never stop after a `snapshot` — the review is continuous.
 6. **Read how it ended (#278).** First handle anything still open in the batch's last
    `snapshot`. Then:
-   - **`"approved": true`** — the reviewer chose **Approve and end**: they approved
-     the plan or change under review. Go on with the next step they asked for (for
-     a plan, start building it). Approval alone is not permission to push, merge or
+   - **`"approved": true`** — the reviewer tapped your next step's button (`--next`):
+     they approved the plan or change under review. Go on with that step. Approval alone is not permission to push, merge or
      release; ask for those as you normally would.
    - **no `approved`** — they chose **End session**. Ask them whether the plan or
      change is approved before going on, using your own options UI (in Claude Code,

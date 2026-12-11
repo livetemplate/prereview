@@ -193,6 +193,9 @@ type Run struct {
 	// M5 is set when a run is created on a version with milestone 5: its
 	// repositories may have another host, or none.
 	M5 bool `json:"m5,omitempty"`
+	// M6 is set when a run is created on a version where each review's header
+	// carries its call: a button named for the action it approves.
+	M6 bool `json:"m6,omitempty"`
 	// Brief is the cards the open code review carries; BriefNote why its
 	// approval did not count yet, for the review's header.
 	Brief     []BriefCard `json:"brief,omitempty"`
@@ -203,7 +206,7 @@ type Run struct {
 	// Rules are the house rules of the approved plan, fixed at its approval
 	// (houserules.go).
 	Rules []HouseRule `json:"rules,omitempty"`
-	// SendWords is what the last review's Approve and end does, by the way
+	// SendWords is what the last review's Push button does, by the way
 	// each repository's change is sent (sendWords).
 	SendWords string `json:"send_words,omitempty"`
 	// StackFound is the dev or test stack exec found to offer; Stack the one
@@ -377,7 +380,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, M4: true, M5: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, MaxRounds: o.MaxRounds, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, M4: true, M5: true, M6: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, MaxRounds: o.MaxRounds, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")

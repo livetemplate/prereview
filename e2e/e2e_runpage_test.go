@@ -53,7 +53,7 @@ func TestE2E_RunPage(t *testing.T) {
 	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844), chromedp.Navigate(address)); err != nil {
 		t.Fatal(err)
 	}
-	see("the first stop", `.run-header`, "step 1 of 8", "Review the goal and plan", "Approve and end accepts them")
+	see("the first stop", `.run-header`, "step 1 of 8", "Review the goal and plan", "Start building")
 	waitUpgraded(t, statuses, "the run page's socket", full)
 	// On a phone, the Queue button says it is the reviewer's turn; its menu says
 	// what is waiting and holds the approval. The header stays short.
@@ -64,19 +64,21 @@ func TestE2E_RunPage(t *testing.T) {
 		chromedp.WaitVisible(`.queue-run-ready`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("no sign on the Queue button, or nothing in its menu: %v%s", err, full())
 	}
-	if height > 110 {
+	// The next step sits on the title's line; while a question waits, one
+	// line says so.
+	if height > 135 {
 		t.Errorf("the run header takes %dpx of a phone screen", height)
 	}
-	see("the queue menu", `.queue-run-ready`, "still to answer", "Approve or end session")
-	var order bool
-	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`(() => { const a = document.querySelector('.queue-end-btn.is-run'), b = document.querySelector('.queue-pause-btn'); return !!a && !!b && a.getBoundingClientRect().top < b.getBoundingClientRect().top && getComputedStyle(a).backgroundColor !== 'rgba(0, 0, 0, 0)' })()`, &order)); err != nil || !order {
-		t.Errorf("approve is not first and filled above pause (%v)%s", err, full())
-	}
+	see("the queue menu", `.queue-run-ready`, "still to answer", "End session")
+	// The menu ends the session only: the next step is on the header.
 	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-end-btn`, chromedp.ByQuery),
-		chromedp.WaitVisible(`#confirm-end-session button[name='approveAndEnd']`, chromedp.ByQuery),
+		chromedp.WaitVisible(`#confirm-end-session button[name='endSession']`, chromedp.ByQuery),
 		chromedp.Click(`#confirm-end-session button[command='close']`, chromedp.ByQuery),
-		chromedp.WaitNotVisible(`#confirm-end-session button[name='approveAndEnd']`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the menu does not open the approve dialog: %v%s", err, full())
+		chromedp.WaitNotVisible(`#confirm-end-session button[name='endSession']`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the menu does not open the End session dialog: %v%s", err, full())
+	}
+	if n := evalInt(t, p, `document.querySelectorAll('#confirm-end-session button[name="approveAndEnd"]').length`); n != 0 {
+		t.Errorf("the End session dialog still approves%s", full())
 	}
 	answerGoalQuestion(t, p, 1, full)
 	see("the answered question", `.question-noted`, "used when you approve")
@@ -93,7 +95,7 @@ func TestE2E_RunPage(t *testing.T) {
 	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-trigger`, chromedp.ByQuery)); err != nil {
 		t.Fatal(err)
 	}
-	see("nothing waiting", `.queue-run-ready`, "Nothing is waiting: approve when it reads right.")
+	see("nothing waiting", `.queue-run-ready`, "Nothing is waiting: Start building when it reads right.")
 	if err := chromedp.Run(p.ctx, chromedp.Click(`.queue-trigger`, chromedp.ByQuery)); err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +158,7 @@ func TestE2E_RunPage(t *testing.T) {
 	}
 	store := e.field(out, "STORE")
 	// The timeline page reloads itself into the review that now waits.
-	see("the next stop, without a click", `.run-header`, "step 4 of 8", "Review the code", "Nothing is pushed from this page")
+	see("the next stop, without a click", `.run-header`, "step 4 of 8", "Review the code", "You see the commits before anything is pushed")
 
 	// The tab still showing the first stop cannot rule on this one.
 	var clicked bool
@@ -164,7 +166,7 @@ func TestE2E_RunPage(t *testing.T) {
 		chromedp.Evaluate(`(() => { const b = document.querySelector('button[name="approveAndEnd"]'); if (!b) return false; b.click(); return true })()`, &clicked),
 		chromedp.Sleep(3*time.Second),
 	); err != nil || !clicked {
-		t.Fatalf("the old tab has no Approve and end to press (%v), so this proves nothing%s", err, full())
+		t.Fatalf("the old tab has no next step to press (%v), so this proves nothing%s", err, full())
 	}
 	events, _ := os.ReadFile(filepath.Join(store, "events.jsonl"))
 	if strings.Contains(string(events), `"event":"end"`) {

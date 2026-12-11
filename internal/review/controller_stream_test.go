@@ -132,7 +132,7 @@ func TestEndSession_FlushesThenTerminatesAndShutsDown(t *testing.T) {
 // End session's end has no approved field and leaves SessionApproved false.
 func TestApproveAndEnd(t *testing.T) {
 	c, buf, shutdown := newStreamController(t)
-	st, err := c.ApproveAndEnd(PrereviewState{Comments: []Comment{regionComment("late", "left at the end")}}, regionCtx("approveAndEnd", nil))
+	st, err := c.ApproveAndEnd(PrereviewState{NextStep: "Commit", Comments: []Comment{regionComment("late", "left at the end")}}, regionCtx("approveAndEnd", nil))
 	if err != nil {
 		t.Fatalf("ApproveAndEnd: %v", err)
 	}
@@ -223,5 +223,23 @@ func TestEmitSnapshot_PreservesQueueOrderAcrossEdit(t *testing.T) {
 	}
 	if got, want := lastSnapshot(), []string{"a", "b", "c"}; !slices.Equal(got, want) {
 		t.Fatalf("after delete + undo, snapshot = %v, want %v (the restored comment re-enters last)", got, want)
+	}
+}
+
+// The next step's button is the only way to approve: a review with no next
+// step is not ended by it. A question left unanswered does not hold it.
+func TestApproveAndEnd_NeedsANextStep(t *testing.T) {
+	c, buf, _ := newStreamController(t)
+	got, err := c.ApproveAndEnd(PrereviewState{}, regionCtx("approveAndEnd", nil))
+	if err != nil || got.SessionEnded || got.Flash == "" || strings.Contains(buf.String(), `"end"`) {
+		t.Errorf("no next step: ended %v flash %q err %v", got.SessionEnded, got.Flash, err)
+	}
+	waiting := PrereviewState{NextStep: "Commit", QuestionSets: []QuestionSet{{ID: "q", Steps: []QuestionStep{{ID: "s", Prompt: "Which?", Options: []QuestionOption{{Label: "a"}, {Label: "b"}}}}}}}
+	if !waiting.NextStepWaits() {
+		t.Error("an unanswered question does not show")
+	}
+	c2, _, _ := newStreamController(t)
+	if got, err := c2.ApproveAndEnd(waiting, regionCtx("approveAndEnd", nil)); err != nil || !got.SessionApproved {
+		t.Errorf("a question waiting held the step: approved %v err %v", got.SessionApproved, err)
 	}
 }

@@ -1,9 +1,24 @@
 {{/* The header of a review that `prereview exec` opened: where the run is, what
-     this page is, and what approving it does. Its words come from exec at
-     launch (--run-header), never from a file in the review. Whether it is the
-     reviewer's turn shows on the Queue button, where approving is. */}}
+     this page is, and the next step's button on the title's line. Its words
+     come from exec at launch (--run-header), never from a file in the review.
+     End session is in the Queue menu. */}}
 {{define "runHeader"}}{{if .RunStep}}<div class="run-header" role="note">
   <a class="run-header-step" href="/_run/">{{.RunStep}} · timeline</a>
-  <strong class="run-header-title">{{.RunTitle}}</strong>
+  <div class="run-header-title-row"><strong class="run-header-title">{{.RunTitle}}</strong>{{template "nextStep" $}}</div>
   <span class="run-header-note">{{.RunNote}}</span>
+  {{- template "nextStepWaits" $}}
+</div>{{end}}{{end}}
+
+{{/* The review's call: one small button named for the agent's next step
+     (--next), which ends the review approved. A review with no next step has
+     End session only, in the Queue menu. */}}
+{{define "nextStep"}}{{if and .NextStep (not .SessionEnded)}}<form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go">{{.NextStep}}{{with index $.KeyHint "approveAndEnd"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button></form>{{end}}{{end}}
+
+{{define "nextStepWaits"}}{{if and .NextStep .NextStepWaits (not .SessionEnded)}}
+  <small class="next-step-wait">Some questions on the page are unanswered.</small>{{end}}{{end}}
+
+{{/* A review with no run header shows the next step in a slim bar of its own. */}}
+{{define "nextStepBar"}}{{if and .NextStep (not .RunStep) (not .SessionEnded)}}<div class="next-step-bar">
+  <span class="next-step-bar-text">When it reads right:</span>{{template "nextStep" $}}
+  {{- template "nextStepWaits" $}}
 </div>{{end}}{{end}}

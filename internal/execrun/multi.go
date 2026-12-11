@@ -254,7 +254,7 @@ func repoHeading(name string) string { return "# Repository: " + name + " (headi
 
 func multiBanner(r *Run, text string) string {
 	return withBanner("Last review: before anything is pushed",
-		"You are reviewing what run "+r.ID+" will send, repository by repository. **Approve and end** sends each the way you confirmed ("+r.SendWords+"); a pull request carries the others' links added to its text. Nothing is pushed any other way."+r.quizNote()+r.ticketNoteLine()+r.stillFound(), text)
+		"You are reviewing what run "+r.ID+" will send, repository by repository. **"+nextStepAt(r, StagePushReview)+"** sends each the way you confirmed ("+r.SendWords+"); a pull request carries the others' links added to its text. Nothing is pushed any other way."+r.quizNote()+r.ticketNoteLine()+r.stillFound(), text)
 }
 
 // shipping is the repositories with a commit waiting to be pushed.

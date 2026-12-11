@@ -65,7 +65,7 @@ type ReviewState int
 const (
 	ReviewOpen            ReviewState = iota
 	ReviewEndedUnapproved             // End session
-	ReviewApproved                    // Approve and end
+	ReviewApproved                    // the next step's button
 )
 
 // OpenRequest says what to review and how.

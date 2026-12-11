@@ -172,7 +172,7 @@ func changeSummary(r *Run, now, proposed, reason string) string {
 // changeBanner opens the page of a goal change.
 func changeBanner(r *Run, text string) string {
 	return withBanner("Goal change: do you accept the new goal?",
-		"Run "+r.ID+" asks to change the goal you approved. **Approve and end** accepts the goal at the bottom of this page. **End session** keeps the old one.", text)
+		"Run "+r.ID+" asks to change the goal you approved. **"+nextStepAt(r, StageGoalChange)+"** accepts the goal at the bottom of this page. **End session** keeps the old one.", text)
 }
 
 // changePage is the whole page a change from now to proposed is approved on.

@@ -211,7 +211,7 @@ func remoteHost(addr string) string {
 	return before
 }
 
-// sendWords is what Approve and end does, by the way the change is sent, for
+// sendWords is what the last review's Push button does, by the way the change is sent, for
 // the last review's banner.
 func sendWords(way string) string {
 	switch {

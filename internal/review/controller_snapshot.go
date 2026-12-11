@@ -54,10 +54,14 @@ func (c *PrereviewController) EndSession(state PrereviewState, ctx *livetemplate
 	return c.endSession(state, false)
 }
 
-// ApproveAndEnd ends the session as EndSession does, telling the agent the
-// reviewer approved the plan or change (#278): the `end` event carries
-// approved:true.
+// ApproveAndEnd is the next step's button: it ends the session as EndSession
+// does, telling the agent to go on with that step (#278): the `end` event
+// carries approved:true. A review with no next step has nothing to approve.
 func (c *PrereviewController) ApproveAndEnd(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	if state.NextStep == "" {
+		state.Flash = "This review has no next step to take. End session, and the agent asks you what comes next."
+		return state, nil
+	}
 	return c.endSession(state, true)
 }
 

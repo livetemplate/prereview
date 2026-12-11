@@ -167,6 +167,11 @@ func endSession(t *testing.T, p *runningPrereview, diag func() string) {
 // approveAndEnd (#278).
 func endSessionWith(t *testing.T, p *runningPrereview, button string, diag func() string) {
 	t.Helper()
+	if button == "approveAndEnd" {
+		// Approving is the next step's button, on the page; the dialog only ends.
+		tapIn(t, p, `.next-step button[name='approveAndEnd']`, "tap the next step", diag)
+		return
+	}
 	if err := chromedp.Run(p.ctx,
 		chromedp.Click(`.queue-dropdown .queue-trigger`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.queue-panel button[commandfor='confirm-end-session']`, chromedp.ByQuery),

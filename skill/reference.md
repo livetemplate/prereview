@@ -116,8 +116,8 @@ non-zero without printing `READY`.
 | `1` | Argument validation failed (missing repo, port already in use, etc.) |
 | `1` | Runtime error during shutdown |
 
-In agent mode, clicking **End session** or **Approve and end** emits the `end`
-event (with `"approved": true` for the second) and shuts the server down. A
+In agent mode, clicking **End session** or the next step's button (`--next`) emits
+the `end` event (with `"approved": true` for the second) and shuts the server down. A
 backgrounded launch's job then exits on its own; the agent does not need to kill it.
 
 ## Filesystem layout
@@ -270,10 +270,10 @@ Four event types:
   `watch` again or send `status done`, or after a minute with no file change and
   no command from you. Keep batches
   short.
-- **`end`** — emitted once on **End session** or **Approve and end**. The **only**
+- **`end`** — emitted once on **End session** or the next step's button. The **only**
   terminator: stop consuming. The server shuts down right after (so a backgrounded
-  launch's job completes too). **`approved: true`** means the reviewer chose Approve
-  and end: they approved the plan or change. Without it, ask them (SKILL.md, agent
+  launch's job completes too). **`approved: true`** means the reviewer tapped the
+  next step's button (`--next`): they approved the plan or change. Without it, ask them (SKILL.md, agent
   loop step 6). With it comes **`approved_files`**: each reviewed file's path and
   the SHA-256 of its content when they approved (`"deleted"` for a file the
   change removed). If you change a file after that,

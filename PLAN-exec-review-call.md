@@ -1,6 +1,6 @@
 # prereview exec: one clear call per review
 
-State: `Done: the plan, approved 2026-12-11 with all of E, A, B, C and D. Next: Phase 1 (A).` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: the plan, approved 2026-12-11 with all of E, A, B, C and D; Phase 1 (A), with the reviewer's later word: every review, End session in the Queue menu, a small button, ⌘/Ctrl+D. Next: Phase 2 (B).` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 Each review in a run should ask you one thing, and one tap should answer it. Today a fix round on #584 takes about six taps over two reviews, and most of them decide nothing.
 
@@ -43,43 +43,49 @@ flowchart LR
 
 - **E. Nothing changed: the question goes on the run page, with the timeline.** No file review opens. The run page (`/_run/`, `internal/runpage/page.html`) shows the timeline and the question under it. Your answer is final: it moves the run on, and there is nothing to approve. Stops of this kind: a pause with no new work, a merge whose pull request text did not change, and the issue update.
   alternative: a review with nothing in it to read, as today
-- **A. Something changed: the button names the action you approve, on the header.** Tapping it approves the work and allows what happens next. It reads **Commit** at the code review, **Push** at the last review, and **Commit and push** on a fix round (C). The commit question goes away. The button and **Not yet** move from the dialog behind Queue → End session onto the run header (`templates/runheader.tmpl`).
+- **A. Every review shows its next step as one button, and Approve and end is gone.** Changed 2026-12-11, after the reviewer found "approve" too generic. The button names what the agent does next: **Commit** at the code review, **Push** at the last review, **Commit and push** on a fix round (C), **Start building** at a plan review. Tapping it ends the review approved (`approved: true` on `end`, as before). It is a small button on the run header's title line, so the header keeps its height; a review with no run header shows it in a slim bar under the toolbar. **End session** stays in the Queue menu, and its dialog keeps End session alone. ⌘/Ctrl+D (D for Done) takes the step; the page binds it only while a review has one, so the browser keeps its bookmark key everywhere else. This holds for every prereview review: an agent names its step with `--next`, and exec does for its own reviews. A review with no next step offers End session only. The server refuses the step while a question on the page waits (`ApproveAndEnd`, `NextStepBlocked`).
+  alternative: exec reviews only, with Approve and end kept for plain reviews
+  alternative: a full-width row of its own, or a bar at the bottom of a phone screen. Each takes a row.
+  alternative: the toolbar, which is full on a phone
   alternative: keep the commit question, and make picking it end the review (2 taps)
-  alternative: keep both, as today
 - **B. A fix round shows what changed since your last approval.** The code review diffs against the last commit you approved (`r.Pushed`), not the base. The file list holds only this round's files; the run's whole change is one tap away (the base picker).
   alternative: none considered
 - **C. One review for a fix round, with the push in it.** After the first push, a fix round's code review also shows the commit message and any change to the pull request text. The agent writes both before the review. **Commit and push** sends it. The first send of a run keeps its own last review, with the quiz.
   alternative: keep the last review on every round. It is safer in one way: it shows the commit as made, not as planned.
   because: exec commits exactly the tree you approved and refuses any other (`CodeApproved`). A second look at it adds a step, not a check.
-- **D. Comments still send the work back.** A comment on a review goes to the agent as now. **Not yet** with open comments means "fix these first"; with none, it stops the run with the work kept.
+- **D. Comments still send the work back.** A comment on a review goes to the agent as now. **End session** stops the run with the work kept.
   alternative: a third button, **Send back**
 
 ```mermaid
 flowchart LR
   A[Fix by the agent] --> B[Review of this round]
   B -->|Commit and push| E[Checks, commit, push]
-  B -->|Not yet + comments| A
-  B -->|Not yet, no comments| S[Run stops, work kept]
+  B -->|a comment| A
+  B -->|End session| S[Run stops, work kept]
 ```
 
-- **Several repositories keep a commit question for each.** One button cannot give one answer per repository. A run of several repositories keeps its commit cards, and its header button reads **Approve**.
+- **Several repositories keep a commit question for each.** One button cannot give one answer per repository. A run of several repositories keeps its commit cards, and its header button still reads **Commit**: it stays shut until the cards are answered.
   alternative: one button per repository on the header (crowds the phone header)
-- **Only runs started on the new binary get the new flow.** `Run.M6` is set at `Create`, as `M3`, `M4` and `M5` were. A run already waiting at a review with the old commit question, such as r-2ef8, keeps that question.
+- **Only runs started on the new binary skip the commit question.** `Run.M6` is set at `Create`, as `M3`, `M4` and `M5` were. Every run gets the header's next step, since the dialog no longer approves; an older run answers its commit question, then taps Commit.
   alternative: none considered
-- **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's note changes.
+- **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's words change.
   alternative: none considered
 
 ## Mockups (phone width)
 
-These are screenshots of the real review page at 390px, with only the proposed parts added: the header buttons and the fix round's summary. The sources are in `mockups/review-call/`.
+These are screenshots of the real review page at 390px. The code review is the page as Phase 1 built it. The fix round adds, by hand, the round's summary that Phase 3 builds. The sources are in `mockups/review-call/`.
 
 **A, at the code review.** The commit question is gone. The button names the action, and **Commit** is one tap.
 
-![The code review with Commit and Not yet on the run header](mockups/review-call/code-review.png)
+![The code review with Commit on the run header title line](mockups/review-call/code-review.png)
 
 **A + B + C, on a fix round.** The diff holds only this round's change. The header lists the round's files, the commit the agent will make, and whether the pull request text changed. One tap commits and pushes.
 
 ![A fix round with its files, commit and pull request text on the header, and Commit and push](mockups/review-call/fix-round.png)
+
+**A, on a review an agent opened with `--next "Start building"`.** The step sits in a slim bar under the toolbar.
+
+![A plain review with Start building in a slim bar under the toolbar](mockups/review-call/plain-review.png)
 
 **E, a pause with no new work.** No review opens. The question sits on the run page under the timeline, with no answer picked, and **Send** moves the run on.
 
@@ -104,16 +110,21 @@ These are screenshots of the real review page at 390px, with only the proposed p
 
 ## Phases
 
-### Phase 1 — A: the button names the action
+### Phase 1 — A: the next step as one button
 
 - **Audit:** every stage's `HeaderFor` text; the end dialog's actions (`approveAndEnd`, `endSession`, `internal/review/controller_snapshot.go`); the browser tests that tap the commit card or the dialog (about 60 calls in 13 files: `grep -c "qs-exec-ship\|approveAndEnd" e2e/*.go`).
-- **Implementation:** `RunHeader` gains `Approve` and `Decline` labels; the review's state carries them; `runheader.tmpl` renders two submit buttons, `approveAndEnd` and `endSession`, with no new action and no custom JS. With `M6`, a one-repository code review asks no commit question, and its approval allows the commit.
+- **Implementation:** `--next` and the run header's `approve` set `NextStep`. `runheader.tmpl` renders it as one small `approveAndEnd` button on the title's line, or in a slim bar for a review with no run header. The dialog keeps End session alone, and ⌘/Ctrl+D is bound while a review has a next step. With `M6`, a one-repository code review asks no commit question (`asksCommit`). The skill and the docs tell agents to pass `--next`.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestHeaderFor_Actions`: each stage's button label (Start building, Commit, Push, Merge, Use the new goal), none at a pause
-  - [ ] `TestCodeReview_ApprovalCommits`: an M6 run commits on approval with no question asked; an older run still asks
-  - [ ] `make tmpl-check` and `TestTemplateRenderGolden` regenerated and read
-  - [ ] Browser: one tap on **Commit** on the header ends the code review and the run commits (`TestE2E_ExecHeaderCommit`); the header fits at 390px
+  - [x] `/simplify`: one header per review (`HeaderFor`, one switch); one rule for the commit question (`asksCommit`); no per-run Decline label; one `NextStepWaits`; the browser tests' approve goes through `e.end`
+  - [x] `TestHeaderFor_Actions`: each stage's next step (Start building, Accept the goal, Commit, Push, Use the new goal, Merge), none at a pause
+  - [x] `TestGate_CommitAndPushNeedTheReviewersWord`: an M6 run asks no commit question and End session commits nothing; an older run still needs the answer
+  - [x] `TestApproveAndEnd_NeedsANextStep`, `TestKeyBindings_NextStepOnly`: no next step, no approval and no ⌘/Ctrl+D; an unanswered question does not hold the step
+  - [x] `make tmpl-check` and `TestTemplateRenderGolden` regenerated and read: the dialog loses Approve and end, the ended banner names the step
+  - [x] Browser: `TestE2E_ExecCodeReview` (one tap on **Commit**, no commit question), `TestE2E_NextStep` (390px, every scheme's contrast, no approval in the dialog), `TestE2E_NextStepShortcut`, `TestE2E_NoNextStep`, `TestE2E_RunPage` (header within 135px)
+- **Learn:**
+  - Blocking the step on an unanswered question brought back the extra tap the reviewer wanted gone: the goal review's checks question has a default. The step warns instead, as the dialog did.
+  - The accent fill failed 4.5:1 in Solarized; Pico's `contrast` button passes in every scheme.
+  - Pico stretches a submit button to full width; the header's button needs `width: auto`.
 
 ### Phase 2 — B: a fix round shows its own change
 

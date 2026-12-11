@@ -176,6 +176,22 @@ func (e *execRun) end(p *runningPrereview, name string, want execrun.ReviewState
 	}
 }
 
+// approveOnHeader taps the next step's button on the run header, checks it
+// reads label, and waits for the review to end approved.
+func (e *execRun) approveOnHeader(p *runningPrereview, label string, diag func() string) execrun.ReviewOutcome {
+	e.t.Helper()
+	const button = `.run-header .next-step button[name='approveAndEnd']`
+	var text string
+	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(button, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector("`+button+`").firstChild.textContent`, &text)); err != nil {
+		e.t.Fatalf("no next step on the header: %v%s", err, diag())
+	}
+	if strings.TrimSpace(text) != label {
+		e.t.Fatalf("the next step reads %q, not %q%s", text, label, diag())
+	}
+	return e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+}
+
 // start begins a run and writes the files it is asked for (a plan first unless
 // --no-plan, then the goal); it returns what the call that opens the approval
 // review printed.
@@ -229,7 +245,7 @@ func TestE2E_ExecPlanGoalReview(t *testing.T) {
 	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery), chromedp.Text(checksCard, &question, chromedp.ByQuery)); err != nil {
 		t.Fatalf("read the page: %v%s", err, diag())
 	}
-	if goal, plan := strings.Index(body, "Must stay true"), strings.Index(body, "Retry inside the refresh call."); goal < 0 || plan < goal || !strings.Contains(body, "Approve and end accepts them") || !strings.Contains(body, "The goal (locked when you approve") {
+	if goal, plan := strings.Index(body, "Must stay true"), strings.Index(body, "Retry inside the refresh call."); goal < 0 || plan < goal || !strings.Contains(body, "Start building") || !strings.Contains(body, "The goal (locked when you approve") {
 		t.Errorf("the page does not show the goal above the plan, saying what approving does%s", diag())
 	}
 	if !strings.Contains(body, "Must stay true") || !strings.Contains(body, "Stop and ask when") {
@@ -454,25 +470,22 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	); err != nil {
 		t.Fatalf("refresh to see the agent's change: %v%s", err, diag())
 	}
-	// Approving alone sends nothing. The review asks what may be done with the
-	// work, with no option chosen for them; the reviewer allows the commit and
-	// the push.
-	const shipCard = `[id^="qs-exec-ship-"]`
+	// The header's call is one tap, named for what it allows: Commit. Nothing
+	// is pushed from this page, and no commit question is asked.
 	p.clickFile("done.txt")
-	var question string
-	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard, chromedp.ByQuery), chromedp.Text(shipCard, &question, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the commit-and-push question is not on the review: %v%s", err, diag())
+	var header string
+	if err := chromedp.Run(ctx, chromedp.Text(`.run-header`, &header, chromedp.ByQuery)); err != nil {
+		t.Fatalf("read the header: %v%s", err, diag())
 	}
-	for _, want := range []string{"Nothing is committed unless you choose it here", "Nothing is pushed before", "Commit it", "Not yet"} {
-		if !strings.Contains(question, want) {
-			t.Errorf("the question has no %q: %q", want, question)
+	for _, want := range []string{"Commit", "You see the commits before anything is pushed"} {
+		if !strings.Contains(header, want) {
+			t.Errorf("the header has no %q: %q", want, header)
 		}
 	}
-	tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit", diag)
-	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the answer was not sent: %v%s", err, diag())
+	if n := evalInt(t, p, `document.querySelectorAll('[id^="qs-exec-ship-"]').length`); n != 0 {
+		t.Errorf("the commit question is still asked (%d)%s", n, diag())
 	}
-	if ended := e.end(p, "approveAndEnd", execrun.ReviewApproved, diag); ended.Files["login.go"] == "" {
+	if ended := e.approveOnHeader(p, "Commit", diag); ended.Files["login.go"] == "" {
 		t.Fatalf("the approval names no login.go: %v%s", ended.Files, diag())
 	}
 
@@ -697,7 +710,6 @@ esac
 	waitFor("AGENT  code-review   finished", 1)
 	ctx, cancel := within(p, 30*time.Second)
 	defer cancel()
-	const shipCard = `[id^="qs-exec-ship-"]`
 	if err := chromedp.Run(ctx,
 		chromedp.WaitVisible(`button[name='refreshDiff']`, chromedp.ByQuery),
 		chromedp.Click(`button[name='refreshDiff']`, chromedp.ByQuery),
@@ -706,14 +718,7 @@ esac
 		t.Fatalf("refresh to see the agent's change: %v%s", err, diag())
 	}
 	p.clickFile("done.txt")
-	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the commit-and-push question is not on the review: %v%s", err, diag())
-	}
-	tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit", diag)
-	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the answer was not sent: %v%s", err, diag())
-	}
-	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	e.approveOnHeader(p, "Commit", diag)
 
 	// The agent commits. Nothing is pushed until the reviewer approves the
 	// last review; then exec pushes, opens the pull request, and ends.

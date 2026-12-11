@@ -26,7 +26,7 @@ as you save it. Nothing is committed, and nothing leaves your machine.
   or the last few commits.
 - **Review a plan before the agent builds it.** Open the agent's plan file, comment
   on the steps you disagree with, and the agent revises the plan before it writes
-  any code. End the review with **Approve and end** and the agent starts building.
+  any code. Tap **Start building** when it reads right, and the agent starts.
 - **Edit docs and other prose.** Read a README or a design doc as GitHub renders it,
   comment on a block or a single phrase, and let the prose checks flag filler as
   you read.

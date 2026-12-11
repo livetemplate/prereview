@@ -429,6 +429,11 @@ type PrereviewState struct {
 	RunStep  string `json:"run_step,omitempty" lvt:"persist"`
 	RunTitle string `json:"run_title,omitempty" lvt:"persist"`
 	RunNote  string `json:"run_note,omitempty" lvt:"persist"`
+	// NextStep names what the agent does once the reviewer is done, such as
+	// "Commit" or "Start building" (--next, or exec's header). Its button is
+	// the one way to approve: tapping it ends the review approved. Empty
+	// offers End session only, and the agent asks what comes next.
+	NextStep string `json:"next_step,omitempty" lvt:"persist"`
 	// CopyOf is the folder the reviewed files are a copy of, kept in step by
 	// `prereview exec` (--copy-of); empty otherwise. The files are edited
 	// there, never here.

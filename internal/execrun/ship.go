@@ -57,15 +57,17 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 		r.Notes = []string{unasked}
 		return StageBuild, nil
 	}
-	// Approving the work does not send it. The reviewer says so in as many
-	// words, and no answer means nothing is committed.
-	picked, _, err := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion)
-	if err != nil {
-		return "", err
-	}
-	if !slices.Contains(picked, shipCommit) {
-		r.Ship = ""
-		return "", &StopError{Reason: "The reviewer approved the work but did not say it may be committed, so nothing was. The work is as it was in " + r.Worktree + ". `" + r.resume + "` opens the review again to ask."}
+	// Approving is tapping Commit. A review that asked the commit question
+	// also needs its answer: no answer means nothing is committed.
+	if r.asksCommit(nil) {
+		picked, _, err := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion)
+		if err != nil {
+			return "", err
+		}
+		if !slices.Contains(picked, shipCommit) {
+			r.Ship = ""
+			return "", &StopError{Reason: "The reviewer approved the work but did not say it may be committed, so nothing was. The work is as it was in " + r.Worktree + ". `" + r.resume + "` opens the review again to ask."}
+		}
 	}
 	r.Ship, r.CodeApproved = ShipCommit, tree
 	fmt.Fprintf(d.Out, "CODE   approved; %d file(s) changed; the reviewer allowed the commit\n", len(work))
@@ -79,18 +81,21 @@ func (d Deps) openWorkReview(ctx context.Context, r *Run, names []string, dir st
 	var ask *review.QuestionSet
 	o := d.workReview(r)
 	if !(r.Handed && d.Next) {
-		anchor, err := anchorFile(ctx, r)
-		if err != nil {
-			return ReviewOutcome{}, err
+		if r.asksCommit(names) {
+			anchor, err := anchorFile(ctx, r)
+			if err != nil {
+				return ReviewOutcome{}, err
+			}
+			// A new id for each review: an answer given for earlier work must
+			// not send this work.
+			id, err := randomID()
+			if err != nil {
+				return ReviewOutcome{}, err
+			}
+			q := shipQuestionFor(shipQuestion+id, anchor, names...)
+			ask = &q
 		}
-		// A new id for each review: an answer given for earlier work must not
-		// send this work.
-		id, err := randomID()
-		if err != nil {
-			return ReviewOutcome{}, err
-		}
-		q := shipQuestionFor(shipQuestion+id, anchor, names...)
-		ask = &q
+		var err error
 		if o.Also, err = d.briefQuestions(ctx, r); err != nil {
 			return ReviewOutcome{}, err
 		}
@@ -142,6 +147,11 @@ const (
 	shipNothing = "Not yet"
 )
 
+// asksCommit reports whether r's code review asks the commit question: for
+// each of names, in a review of several repositories, or for a run from
+// before milestone 6. Otherwise tapping Commit is the reviewer's word.
+func (r *Run) asksCommit(names []string) bool { return !r.M6 || len(names) > 0 }
+
 // shipQuestionFor asks the reviewer, on the work itself, whether it may be
 // committed once they approve. No option is recommended and none is the
 // default: a commit needs the reviewer to choose it.
@@ -150,7 +160,7 @@ func shipQuestionFor(id, file string, names ...string) review.QuestionSet {
 		{Label: shipCommit, Detail: "The agent commits the work as you approved it, in the run's worktree, and writes the pull request text. You review both before anything is pushed."},
 		{Label: shipNothing, Detail: "The work stays as it is, uncommitted, and the run stops."},
 	}
-	const rest = "Nothing is committed unless you choose it here. Nothing is pushed before you have seen the commits and the pull request text in a last review. Your pick takes effect when you choose Approve and end."
+	const rest = "Nothing is committed unless you choose it here. Nothing is pushed before you have seen the commits and the pull request text in a last review. Your pick takes effect when you tap Commit."
 	steps := []review.QuestionStep{{ID: "ship", Header: "Commit", Prompt: "When you approve this work, may the agent commit it? " + rest, Options: options}}
 	if len(names) > 0 {
 		steps = steps[:0]
@@ -524,7 +534,7 @@ func (d Deps) pushDoc(ctx context.Context, r *Run, text string) (string, error) 
 // lastBanner puts the last review's banner above the pull request text.
 func lastBanner(r *Run, text string) string {
 	return withBanner("Last review: before anything is pushed",
-		"You are reviewing what run "+r.ID+" will send. **Approve and end** "+r.sendWordsOr()+", with the text below. Nothing is sent any other way."+r.quizNote()+r.ticketNoteLine()+r.stillFound(), text)
+		"You are reviewing what run "+r.ID+" will send. **"+nextStepAt(r, StagePushReview)+"** "+r.sendWordsOr()+", with the text below. Nothing is sent any other way."+r.quizNote()+r.ticketNoteLine()+r.stillFound(), text)
 }
 
 // maxPushDiffLines is how much of the change the last review shows. The
@@ -543,7 +553,7 @@ func pushSummary(ctx context.Context, r *Run) (string, error) {
 	if remote, url, err := pushTarget(ctx, r); err == nil {
 		where = "the remote `" + remote + "`, at this address:\n\n" + fenced("", url)
 	}
-	fmt.Fprintf(&b, "## To be pushed\n\nApprove and end pushes these commits to the branch `%s` and opens the pull request with the text above. Nothing is pushed if you end the review any other way. They go to %s\n\n", r.Branch, where)
+	fmt.Fprintf(&b, "## To be pushed\n\nPush pushes these commits to the branch `%s` and opens the pull request with the text above. Nothing is pushed if you end the review any other way. They go to %s\n\n", r.Branch, where)
 	// A commit's message is the agent's text. It is shown as it is, in a
 	// fenced block, so nothing in it is read as Markdown or HTML: it cannot
 	// hide a line, draw a heading, or pass for prereview's own words.

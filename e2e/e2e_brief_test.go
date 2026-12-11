@@ -69,13 +69,8 @@ func TestE2E_ExecBrief(t *testing.T) {
 		tapIn(t, p, high+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "Fine as is", diag)
 		_ = chromedp.Run(ctx, chromedp.Sleep(400*time.Millisecond))
 	}
-	const shipCard = `[id^="qs-exec-ship-"]`
 	p.clickFile("done.txt")
-	tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit", diag)
-	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the commit answer was not sent: %v%s", err, diag())
-	}
-	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	e.approveOnHeader(p, "Commit", diag)
 	if out = e.exec("next", e.id); strings.Contains(out, "BRIEF ") || !strings.Contains(out, "CODE   approved") {
 		t.Fatalf("after answering:\n%s", out)
 	}

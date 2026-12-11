@@ -97,6 +97,18 @@ type RunHeader struct {
 	Step  string `json:"step"`
 	Title string `json:"title"`
 	Note  string `json:"note"`
+	// Approve names the agent's next step, such as Commit: its button is how
+	// the reviewer approves the review. Empty at a pause, where the answer
+	// to the question moves the run on.
+	Approve string `json:"approve,omitempty"`
+}
+
+// nextStepAt is the next step's button at stage s, for a document that
+// names it before the run stops there.
+func nextStepAt(r *Run, s Stage) string {
+	at := *r
+	at.Stage = s
+	return HeaderFor(&at).Approve
 }
 
 // HeaderFor is the header of the review run r is stopping at.
@@ -104,20 +116,25 @@ func HeaderFor(r *Run) RunHeader {
 	h := RunHeader{Step: "Run " + r.ID + " · step " + strconv.Itoa(StepOf(r)+1) + " of " + strconv.Itoa(len(Steps))}
 	switch r.Stage {
 	case StageGoalReview:
-		h.Title, h.Note = "Review the goal and plan", "Approve and end accepts them, and the agent starts building."
+		h.Title, h.Note, h.Approve = "Review the goal and plan", "Comment on a line to change it.", "Start building"
 		if !r.PlanFirst {
-			h.Title, h.Note = "Review the goal", "Approve and end accepts it, and the agent goes on."
+			h.Title, h.Approve = "Review the goal", "Accept the goal"
 		}
 	case StagePlanReview:
-		h.Title, h.Note = "Review the plan", "Approve and end accepts it, and the agent starts building."
+		h.Title, h.Note, h.Approve = "Review the plan", "Comment on a line to change it.", "Start building"
 	case StageCodeReview:
-		h.Title, h.Note = "Review the code", "Answer the questions, then Approve and end. Nothing is pushed from this page."
+		h.Title, h.Note, h.Approve = "Review the code", "You see the commits before anything is pushed.", "Commit"
+		if r.multi() || !r.M6 {
+			// One button cannot answer for each repository, nor for a run
+			// from before milestone 6: their commit questions do.
+			h.Note = "Answer the commit question first. Nothing is pushed from this page."
+		}
 	case StagePushReview:
-		h.Title, h.Note = "Last review", "Approve and end pushes the commits and opens the pull request."
+		h.Title, h.Note, h.Approve = "Last review", "Comment to change the commits or the pull request text.", "Push"
 	case StageGoalChange:
-		h.Title, h.Note = "A change to the goal", "Approve and end accepts the new goal. End session keeps the old one."
+		h.Title, h.Note, h.Approve = "A change to the goal", "End session keeps the goal you approved.", "Use the new goal"
 	case StageMerge:
-		h.Title, h.Note = "Merge", "Approve and end merges the pull request and removes the run's branch. End session leaves it open."
+		h.Title, h.Note, h.Approve = "Merge", "End session leaves the pull request open.", "Merge"
 	case StagePaused:
 		h.Title, h.Note = "The run is paused", "Answer the question. Your answer moves the run on."
 	}

@@ -248,12 +248,14 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		AgentMode: agentMode,
 		CopyOf:    copyOf,
 	}
+	initial.NextStep = nextStep
 	if runHeaderJSON != "" {
 		var h execrun.RunHeader
 		if err := json.Unmarshal([]byte(runHeaderJSON), &h); err != nil {
 			return fmt.Errorf("--run-header: %w", err)
 		}
 		initial.RunStep, initial.RunTitle, initial.RunNote = h.Step, h.Title, h.Note
+		initial.NextStep = h.Approve
 	}
 
 	mux := http.NewServeMux()

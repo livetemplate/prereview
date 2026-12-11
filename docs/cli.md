@@ -175,8 +175,8 @@ hand-written CSV parser:
     "seq":N,"files":[…],"version":V,"cause":"edit"|"rollback"}`. It adds
     `"agent_watching":true` when a blocking `watch` was attached for every edit
     (so none were the agent's own). The agent re-reads the listed files.
-  - **`end`** — once, on **End session** or **Approve and end**; the only
-    terminator. The server shuts down right after. Approve and end adds
+  - **`end`** — once, on **End session** or the next step's button (`--next`);
+    the only terminator. The server shuts down right after. The next step adds
     `"approved": true`.
   Every event carries a monotonic `seq`. The CSV stays the authoritative store;
   the stream is a convenience layer over it. Works in repo, no-git, and
@@ -499,7 +499,7 @@ ends it at the open pull request instead.
   last review with the reply on it. Nothing is pushed or posted before you
   approve.
 - **Nothing left to answer.** `exec` opens a merge review with the pull
-  request's text. **Approve and end** updates the text, squash-merges that
+  request's text. **Merge** updates the text, squash-merges that
   commit, and removes the run's branch and worktree. A worktree that holds a
   file in no commit is kept. **End session** leaves the pull request open.
 
@@ -549,7 +549,8 @@ Each run has one address, kept for its whole life. `exec` prints it at every
 stop, and it works the same from your phone.
 
 - When something waits for you, the address opens that review. A header above
-  it says which step it is and what **Approve and end** will do.
+  it says which step it is, with the next step as one button, such as
+  **Commit**, and **End session**.
 - When nothing waits, it shows the run's timeline, with the goal, the plan and
   the agent's decisions. The timeline reloads itself and moves to the next
   review when there is one.
@@ -595,7 +596,7 @@ with what to fix. The stages so far:
    (`--no-open` turns that off). From another device, use the printed link or
    `--notify`. On the page you see the commands `exec` will run to check the
    work (each "Done when" line that opens with a command in backticks) and can
-   answer **Run nothing**. Only **Approve and end** moves the run on. Your
+   answer **Run nothing**. Only **Start building** moves the run on. Your
    approval locks the goal. The agent may change the plan while it builds, and
    it notes each change as a decision for you.
 
@@ -640,7 +641,7 @@ so its own command limit does not cut a long check off.
 The agent proposes with `prereview exec goal`, during the build or the code
 review, when the goal is wrong or you ask for a different one. `exec` shows one
 page: why, the lines that differ, files that stop being protected, and the new
-goal. **Approve and end** accepts it; **End session** keeps the old one. The
+goal. **Use the new goal** accepts it; **End session** keeps the old one. The
 run then goes on from where it was: the checks run again, and an approval of
 the code under the old goal no longer counts.
 
@@ -688,17 +689,14 @@ code review only after the stack has run on the last change to the code.
 
 6. **Code review.** When the checks pass, `exec` opens a review of the work:
    the worktree against the commit the run started from. The agent answers
-   your comments there, as in any review. **Approve and end** approves the files
-   as your page shows them: if the agent edited one after you last refreshed,
-   the approval does not count and the review opens again.
+   your comments there, as in any review. **Commit** approves the files as
+   your page shows them and allows the commit; nothing is pushed yet. If the
+   agent edited a file after you last refreshed, the approval does not count
+   and the review opens again. **End session** leaves the work uncommitted and
+   stops the run. A run of several repositories also asks, for each, whether
+   its changes may be committed.
 
-   Approving does not commit or push anything. The review asks one question,
-   with no answer chosen for you: may the agent commit the work once you
-   approve.
-   - **Commit it**: the run goes on to step 7.
-   - **Not yet**, or no answer: the work stays uncommitted and the run stops.
-
-   If you allowed the commit, `exec` first runs the checks once more on what
+   Once you tap Commit, `exec` first runs the checks once more on what
    you approved. A failure goes back to the agent, and the fixed work comes
    back to you.
 
@@ -711,7 +709,7 @@ code review only after the stack has run on the last change to the code.
 8. **Last review.** `exec` opens one more review, of one page. It shows the
    pull request's title and description, each commit's message, and the change
    the commits make. Comment on the text to have the agent change it.
-   **Approve and end** pushes the branch `exec/<run-id>` and opens the pull
+   **Push** pushes the branch `exec/<run-id>` and opens the pull
    request with the `gh` CLI. Ending the review any other way pushes nothing,
    and `prereview exec resume` opens it again.
 

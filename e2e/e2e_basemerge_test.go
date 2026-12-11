@@ -55,15 +55,7 @@ func TestE2E_ExecBaseMerge(t *testing.T) {
 		t.Errorf("the review lists %q, not only the resolved login.go%s", files, diag())
 	}
 	p.clickFile("login.go")
-	const shipCard = `[id^="qs-exec-ship-"]`
-	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(shipCard, chromedp.ByQuery)); err != nil {
-		t.Fatalf("no commit question: %v%s", err, diag())
-	}
-	tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit", diag)
-	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("answer not sent: %v%s", err, diag())
-	}
-	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	e.approveOnHeader(p, "Commit", diag)
 
 	// The commit task asks for the one merge commit.
 	out = e.exec("next", e.id)

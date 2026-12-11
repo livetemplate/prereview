@@ -206,7 +206,7 @@ func (s *session) call(next bool) (string, *Run, error) {
 	return s.out.String(), saved, err
 }
 
-// approve is the reviewer choosing Approve and end: the review records the
+// approve is the reviewer tapping the next step's button: the review records the
 // content of the files it shows as they are at that moment. A code review
 // shows the work; the goal and plan reviews show their one file.
 func (s *session) approve() {

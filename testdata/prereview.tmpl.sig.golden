@@ -380,14 +380,14 @@
       <button type="button" role="menuitem" data-editor-cmd="comment">Comment<kbd class="kbd-hint" aria-hidden="true">{{$.EditCommentKey}}</kbd></button>{{range $.EditMenuShortcuts}}<button type="button" role="menuitem" data-editor-cmd="comment" data-shortcut="{{.Slug}}">{{.Label}}</button>{{end}}</div>
   </div>{{end}}
 === endSessionDialog ===
-<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops. <strong>Approve and end</strong> tells your agent the plan or change is approved; <strong>End session</strong> makes it ask you. This can't be undone.</small></p>{{if .AwaitingApplyCount}}
+<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops, and the agent asks you what comes next.{{with .NextStep}} To go on with the next step instead, use <strong>{{.}}</strong>.{{end}} This can't be undone.</small></p>{{if .AwaitingApplyCount}}
   <p class="end-warn" role="alert"><small><strong>{{.AwaitingApplyCount}} accepted edit{{if ne .AwaitingApplyCount 1}}s{{end}} not yet applied.</strong> The agent still has to write {{if eq .AwaitingApplyCount 1}}it{{else}}them{{end}} to the file (<code>prereview applied</code>). Ending now leaves the document without {{if eq .AwaitingApplyCount 1}}that change{{else}}those changes{{end}}.</small></p>{{end}}{{if .AwaitingPickCount}}
   <p class="end-warn end-warn-pick" role="alert"><small><strong>{{.AwaitingPickCount}} fork{{if ne .AwaitingPickCount 1}}s{{end}} awaiting your pick.</strong> The agent offered alternatives and is waiting for you to accept one. Ending now leaves {{if eq .AwaitingPickCount 1}}that comment{{else}}those comments{{end}} unaddressed.</small></p>{{end}}{{if .AwaitingAnswerCount}}
   <p class="end-warn end-warn-pick end-warn-answer" role="alert"><small><strong>{{.AwaitingAnswerCount}} question{{if ne .AwaitingAnswerCount 1}}s{{end}} waiting for your answer.</strong> The agent asked and is waiting for you to choose. Ending now leaves {{if eq .AwaitingAnswerCount 1}}it{{else}}them{{end}} unanswered.</small></p>{{end}}<footer>
     <form method="POST">
       <fieldset role="group">
         <button type="button" command="close" commandfor="confirm-end-session" class="secondary">Cancel</button>
-        <button type="submit" name="endSession" class="secondary">End session</button><button type="submit" name="approveAndEnd" class="contrast">Approve and end</button>
+        <button type="submit" name="endSession" class="secondary">End session</button>
       </fieldset>
     </form>
   </footer></article></dialog>
@@ -1021,6 +1021,15 @@
     <span class="menu-label">Usage guide</span>
   </a>
 </div>
+=== nextStep ===
+{{if and .NextStep (not .SessionEnded)}}<form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go">{{.NextStep}}{{with index $.KeyHint "approveAndEnd"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button></form>{{end}}
+=== nextStepBar ===
+{{if and .NextStep (not .RunStep) (not .SessionEnded)}}<div class="next-step-bar">
+  <span class="next-step-bar-text">When it reads right:</span>{{template "nextStep" $}}{{template "nextStepWaits" $}}
+</div>{{end}}
+=== nextStepWaits ===
+{{if and .NextStep .NextStepWaits (not .SessionEnded)}}
+  <small class="next-step-wait">Some questions on the page are unanswered.</small>{{end}}
 === pastEndAnnotations ===
 {{if or (gt $.PastEndCount 0) $.PastEndHidden}}
 <section class="past-eof{{if index $.RowToggled "eof"}} row-toggled{{end}}" data-key="past-eof" aria-label="Annotations past the end of the file">
@@ -1063,7 +1072,7 @@
 {{template "moreMenu" $}}
 
 
-<div class="banner-slot" data-key="banners">{{template "runHeader" $}}{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
+<div class="banner-slot" data-key="banners">{{template "runHeader" $}}{{template "nextStepBar" $}}{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
 
 
 <div class="drawer-backdrop{{if .FileDrawerOpen}} open{{end}}" data-key="drawer-backdrop" lvt-on:click="closeFiles" aria-label="Close file list"></div>
@@ -1210,6 +1219,14 @@
 <script defer src="/prereview-handlers.js"></script>
 </body>
 </html>
+
+
+
+
+
+
+
+
 
 
 
@@ -1520,8 +1537,8 @@
 === runHeader ===
 {{if .RunStep}}<div class="run-header" role="note">
   <a class="run-header-step" href="/_run/">{{.RunStep}} · timeline</a>
-  <strong class="run-header-title">{{.RunTitle}}</strong>
-  <span class="run-header-note">{{.RunNote}}</span>
+  <div class="run-header-title-row"><strong class="run-header-title">{{.RunTitle}}</strong>{{template "nextStep" $}}</div>
+  <span class="run-header-note">{{.RunNote}}</span>{{template "nextStepWaits" $}}
 </div>{{end}}
 === searchPalette ===
 <div class="search-backdrop{{if .SearchOpen}} is-open{{end}}" lvt-on:click="closeSearch" aria-hidden="true"></div>
@@ -1657,7 +1674,7 @@
 
 {{if .SessionEnded}}
 <div class="banner-stopping" role="status">
-  {{if .SessionApproved}}Approved. {{end}}Session ended — Claude has been notified. You can close this tab.
+  {{if .SessionApproved}}{{with .NextStep}}{{.}}: the agent goes on. {{end}}{{end}}Session ended — Claude has been notified. You can close this tab.
 </div>
 {{end}}
 
@@ -1972,10 +1989,10 @@
   <div class="tb-dropdown queue-dropdown{{if .AgentPaused}} is-paused{{end}}" lvt-el:toggleClass:on:click="open" lvt-el:removeClass:on:click-away="open" lvt-el:addClass:on:toggle-queue-scope:pending="open">
     <button type="button" id="queue-trigger-{{.EnqueueTick}}" class="contrast tb-dropdown-trigger queue-trigger{{if .AgentWorking}} is-working{{end}}{{if .AgentPaused}} is-paused{{end}}" aria-haspopup="menu" aria-label="Queue" title="{{if .AgentPaused}}Batching — comments held, not sent. {{end}}Work queue: queued, blocked, worked-on, drafts; Pause/Resume + End session inside">{{if .AgentPaused}}<span class="queue-paused-dot" aria-hidden="true">⏸</span>{{else}}{{if .AgentPhase}}<span class="agent-dot is-{{.AgentPhase}}" aria-hidden="true"></span>{{end}}{{end}}<span class="queue-icon">{{template "iconQueue"}}</span><span class="tb-label">Queue</span>{{if and .RunStep (or .AwaitingAnswerCount (not .QueuedCount))}}<span class="queue-attention" title="your turn" aria-label="your turn">!</span>{{end}}{{if .AwaitingReplyCount}}<span class="q-num q-awaiting-reply" title="your replies still awaiting the agent (whole review)">{{.AwaitingReplyCount}}</span>{{end}}{{if .HasQueue}}<span class="queue-counts">{{if .AwaitingApplyCount}}<span class="q-num q-awaiting" title="accepted, not yet applied to the file">{{.AwaitingApplyCount}}</span> · {{end}}<span class="q-num q-queued">{{.QueuedCount}}</span>{{if .BlockedCount}} · <span class="q-num q-blocked" title="anchor gone — needs re-anchoring before the agent can act">{{.BlockedCount}}</span>{{end}}{{if .AnsweredCount}} · <span class="q-num q-answered" title="the agent replied with no edit — read its answer, then resolve or reply">{{.AnsweredCount}}</span>{{end}}{{if .DoneCount}} · <span class="q-num q-done">{{.DoneCount}}</span>{{end}}{{if .DraftCount}} · <span class="q-num q-draft">{{.DraftCount}}</span>{{end}}</span>{{end}}{{template "iconChevronDown"}}</button>
     <div class="tb-dropdown-panel queue-panel" role="menu" aria-label="Work queue">{{if .RunStep}}
-      <div class="queue-run-ready">{{if .AwaitingAnswerCount}}{{.AwaitingAnswerCount}} question{{if ne .AwaitingAnswerCount 1}}s{{end}} still to answer, then approve.{{else}}{{if .QueuedCount}}The agent is working on your {{.QueuedCount}} comment{{if ne .QueuedCount 1}}s{{end}}. Wait, then refresh.{{else}}Nothing is waiting: approve when it reads right.{{end}}{{end}}</div>{{end}}
+      <div class="queue-run-ready">{{if .AwaitingAnswerCount}}{{.AwaitingAnswerCount}} question{{if ne .AwaitingAnswerCount 1}}s{{end}} still to answer first.{{else}}{{if .QueuedCount}}The agent is working on your {{.QueuedCount}} comment{{if ne .QueuedCount 1}}s{{end}}. Wait, then refresh.{{else}}Nothing is waiting{{with .NextStep}}: {{.}} when it reads right{{end}}.{{end}}{{end}}</div>{{end}}
       
       
-      {{if .RunStep}}<button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn is-run" role="menuitem">Approve or end session</button>
+      {{if .RunStep}}<button type="button" command="show-modal" commandfor="confirm-end-session" class="queue-end-btn is-run" role="menuitem">End session</button>
       <form method="POST" class="queue-pause-form">
         <button type="submit" name="toggleAgentPause" class="queue-pause-btn{{if .AgentPaused}} is-paused{{end}}">{{if .AgentPaused}}▶ Resume — send batch{{if .QueuedCount}} ({{.QueuedCount}}){{end}}{{else}}⏸ Pause — batch comments{{end}}{{with index $.KeyHint "toggleAgentPause"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button>
       </form>

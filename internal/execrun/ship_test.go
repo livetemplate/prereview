@@ -19,7 +19,18 @@ import (
 // the checks passing.
 func toCodeReview(t *testing.T) (*session, *Run) {
 	t.Helper()
+	return toCodeReviewOf(t, func(*Run) {})
+}
+
+// toCodeReviewOf is toCodeReview for a run that set changes first, such as one
+// started before milestone 6.
+func toCodeReviewOf(t *testing.T, set func(*Run)) (*session, *Run) {
+	t.Helper()
 	s, r := toBuild(t, buildGoal)
+	set(r)
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
 	work(t, r, "done.txt", "ok\n")
 	work(t, r, "login.go", "package login\n")
 	out, r, err := s.call(true)
@@ -104,8 +115,24 @@ func TestGate_UnaskedCommitGoesBack(t *testing.T) {
 // lets the agent commit, and still pushes nothing: the commits go to a last
 // review, and only its approval pushes them.
 func TestGate_CommitAndPushNeedTheReviewersWord(t *testing.T) {
+	// Since milestone 6 the word is the Commit button: no question is asked,
+	// and a review ended without it commits nothing.
+	s, r := toCodeReview(t)
+	for _, q := range s.reviews.asked {
+		if strings.HasPrefix(q.ID, shipQuestion) {
+			t.Fatalf("the commit question was asked: %+v", q)
+		}
+	}
+	s.reviews.state = ReviewEndedUnapproved
+	if _, r, err := s.call(true); r.Stage != StageCodeReview || r.CodeApproved != "" || err == nil {
+		t.Fatalf("Not yet: stage %q err %v", r.Stage, err)
+	}
+	if head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD"); head != r.Base {
+		t.Error("Not yet: a commit was made")
+	}
+	// Before it, approving needed the commit question's answer too.
 	for _, answer := range [][]string{{}, {shipNothing}} {
-		s, r := toCodeReview(t)
+		s, r := toCodeReviewOf(t, func(r *Run) { r.M6 = false })
 		bare := origin(t, r)
 		q := s.reviews.asked[len(s.reviews.asked)-1]
 		if !strings.HasPrefix(q.ID, shipQuestion) || q.Steps[0].Recommended != nil || len(q.Steps[0].Options) != 2 {
@@ -902,7 +929,7 @@ func TestPlainTransport(t *testing.T) {
 func TestBanner_SaysWhatIsReviewed(t *testing.T) {
 	s, r, _ := toPR(t)
 	goal := s.read(goalFile)
-	if !strings.HasPrefix(goal, "# Goal:") || !strings.Contains(goal, "**Approve and end** accepts it") || len(ParseGoal(goal).Done) == 0 || ParseGoal(goal).Validate() != nil {
+	if !strings.HasPrefix(goal, "# Goal:") || !strings.Contains(goal, "Tap **Accept the goal** when it reads right") || len(ParseGoal(goal).Done) == 0 || ParseGoal(goal).Validate() != nil {
 		t.Errorf("goal:\n%s", goal)
 	}
 	commit(t, r, "Retry the login once")

@@ -94,15 +94,7 @@ esac
 	p, diag = e.review(out, "code-review.log")
 	e.open(p, `#files-drawer button.file-btn`, diag)
 	p.clickFile("done.txt")
-	const shipCard = `[id^="qs-exec-ship-"]`
-	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(shipCard, chromedp.ByQuery)); err != nil {
-		t.Fatalf("no commit question: %v%s", err, diag())
-	}
-	tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit", diag)
-	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("answer not sent: %v%s", err, diag())
-	}
-	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	e.approveOnHeader(p, "Commit", diag)
 	e.exec("next", e.id)
 	runCmd(t, r.Worktree, "git", "add", "-A")
 	runCmd(t, r.Worktree, "git", "commit", "-q", "-m", "Retry the login once")
@@ -157,13 +149,13 @@ func TestE2E_ExecWatch(t *testing.T) {
 	}
 	p, diag = e.review(out, "merge.log")
 	e.open(p, `.run-header`, diag)
-	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery)); err != nil || !strings.Contains(body, "Approve and end merges the pull request") {
+	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery)); err != nil || !strings.Contains(body, "End session leaves the pull request open") {
 		t.Errorf("the merge page does not say what approving does: %v%s", err, diag())
 	}
 	if c, _ := os.ReadFile(calls); strings.Contains(string(c), "pr merge") {
 		t.Fatal("merged before the approval")
 	}
-	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	e.approveOnHeader(p, "Merge", diag)
 	out = e.exec("next", e.id)
 	if !strings.Contains(out, "MERGE  ") || !strings.Contains(out, "removed the worktree and the branch") {
 		t.Fatalf("after the merge approval:\n%s%s", out, diag())

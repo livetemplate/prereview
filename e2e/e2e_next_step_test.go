@@ -1,0 +1,128 @@
+//go:build browser
+
+package e2e
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/device"
+)
+
+// TestE2E_NextStep (#278): the agent's next step (--next) is one small button
+// under the toolbar, and it is the only way to approve. On a phone it fits the
+// screen and reads clearly in every scheme; End session stays in the Queue
+// menu, and its dialog offers no approval. Tapping the step writes an `end` event carrying
+// approved:true and says the agent goes on. (A plain End session's `end` has
+// no approved field: TestE2E_StreamHandoff.)
+func TestE2E_NextStep(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 390, 844, "--agent", "--next", "Start building")
+	diag := captureDiag(t, p)
+	p.waitReadyAt(390, 844)
+	if err := chromedp.Run(p.ctx, chromedp.Emulate(device.IPhone11), chromedp.Sleep(300*time.Millisecond)); err != nil {
+		t.Fatalf("emulate phone: %v", err)
+	}
+	ctx, cancel := within(p, 20*time.Second)
+	defer cancel()
+	const step = `.next-step-bar button[name='approveAndEnd']`
+	if err := chromedp.Run(ctx, chromedp.WaitVisible(step, chromedp.ByQuery)); err != nil {
+		t.Fatalf("no next step on the page: %v%s", err, diag())
+	}
+	// Small, and inside the screen; End session is not beside it but in the
+	// Queue menu.
+	got := evalStr(t, p, `(() => {
+		const b = document.querySelector("`+step+`").getBoundingClientRect();
+		return [Math.round(b.left), Math.round(b.right), Math.round(b.height), window.innerWidth,
+			document.querySelectorAll('.next-step-bar button[name="endSession"]').length].join(',') })()`)
+	var left, right, height, w, ends int
+	if _, err := fmt.Sscanf(got, "%d,%d,%d,%d,%d", &left, &right, &height, &w, &ends); err != nil || left < 0 || right > w || height > 40 || ends != 0 {
+		t.Errorf("the next step should be one small button within the screen, End session elsewhere (left, right, height, width, ends = %s)%s", got, diag())
+	}
+	if text := evalStr(t, p, `document.querySelector("`+step+`").firstChild.textContent.trim()`); text != "Start building" {
+		t.Errorf("the next step reads %q", text)
+	}
+
+	// Every button's label is readable on its own background, in every scheme
+	// and mode.
+	for _, look := range []string{"solarized light", "solarized dark", "gruvbox light", "gruvbox dark", "catppuccin light", "catppuccin dark"} {
+		scheme, mode, _ := strings.Cut(look, " ")
+		if err := chromedp.Run(ctx,
+			chromedp.Evaluate(`(() => { const r = document.querySelector('.theme-root'); r.dataset.scheme = `+"`"+scheme+"`"+`; r.dataset.mode = `+"`"+mode+"`"+`; })()`, nil),
+			chromedp.Sleep(350*time.Millisecond), // the 100–140ms colour transitions
+		); err != nil {
+			t.Fatalf("switch to %s: %v", look, err)
+		}
+		if low := evalStr(t, p, `(() => {
+	  `+wcagLumJS+`
+	  const opaque = c => { const m = c.match(/[\d.]+/g); return m && (m.length<4 || Number(m[3])>0.5); };
+	  const bg = el => { for (let n = el; n; n = n.parentElement) { const b = getComputedStyle(n).backgroundColor; if (opaque(b)) return b; } return 'rgb(255,255,255)'; };
+	  return [...document.querySelectorAll('.next-step button, #confirm-end-session footer button')].map(b => {
+	    const a = lum(getComputedStyle(b).color), c = lum(bg(b));
+	    const ratio = (Math.max(a,c)+0.05)/(Math.min(a,c)+0.05);
+	    return ratio < 4.5 ? b.textContent.trim() + ' ' + ratio.toFixed(2) : '' }).filter(Boolean).join('; ') })()`); low != "" {
+			t.Errorf("%s: buttons below 4.5:1 contrast: %s%s", look, low, diag())
+		}
+	}
+
+	// The End session dialog ends the session only: approving is the step.
+	if n := evalInt(t, p, `document.querySelectorAll('#confirm-end-session button[name="approveAndEnd"]').length`); n != 0 {
+		t.Errorf("the End session dialog still offers an approval%s", diag())
+	}
+
+	tapIn(t, p, step, "tap Start building", diag)
+	waitJSTrueDiag(t, p.ctx, `(document.querySelector('.banner-stopping') || {textContent: ''}).textContent.includes('Start building: the agent goes on. Session ended')`,
+		5*time.Second, "the ended banner", diag)
+
+	events := filepath.Join(p.store, "events.jsonl")
+	deadline := time.Now().Add(5 * time.Second)
+	var last string
+	for time.Now().Before(deadline) {
+		b, _ := os.ReadFile(events)
+		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+		if last = lines[len(lines)-1]; strings.Contains(last, `"event":"end"`) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !strings.Contains(last, `"event":"end"`) || !strings.Contains(last, `"approved":true`) {
+		t.Errorf("the last event should be end with approved:true, got %s%s", last, diag())
+	}
+}
+
+// A review with no next step offers End session only: no button under the
+// toolbar, and no approval in the dialog.
+func TestE2E_NoNextStep(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 1280, 900, "--agent")
+	diag := captureDiag(t, p)
+	p.waitReadyAt(1280, 900)
+	if n := evalInt(t, p, `document.querySelectorAll('.next-step, button[name="approveAndEnd"]').length`); n != 0 {
+		t.Errorf("a review with no next step offers %d way(s) to approve%s", n, diag())
+	}
+}
+
+// ⌘/Ctrl+D takes the next step: the button shows the key, and the chord ends
+// the review approved. (CDP cannot deliver a Ctrl chord, so the keydown is
+// dispatched as the browser would.)
+func TestE2E_NextStepShortcut(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 1280, 900, "--agent", "--next", "Commit")
+	diag := captureDiag(t, p)
+	p.waitReadyAt(1280, 900)
+	const step = `.next-step-bar button[name='approveAndEnd']`
+	if hint := evalStr(t, p, `(document.querySelector("`+step+` .kbd-hint") || {textContent: ''}).textContent`); hint != "⌘/Ctrl + D" {
+		t.Errorf("the next step's key hint = %q%s", hint, diag())
+	}
+	var prevented bool
+	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`(() => { const e = new KeyboardEvent('keydown', {key: 'd', ctrlKey: true, bubbles: true, cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented })()`, &prevented)); err != nil {
+		t.Fatalf("press Ctrl+D: %v%s", err, diag())
+	}
+	if !prevented {
+		t.Error("Ctrl+D also reached the browser's bookmark key")
+	}
+	waitJSTrueDiag(t, p.ctx, `(document.querySelector('.banner-stopping') || {textContent: ''}).textContent.includes('Commit: the agent goes on.')`,
+		5*time.Second, "the review ended by the shortcut", diag)
+}

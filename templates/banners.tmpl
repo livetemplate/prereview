@@ -114,7 +114,7 @@
 
 {{if .SessionEnded}}
 <div class="banner-stopping" role="status">
-  {{if .SessionApproved}}Approved. {{end}}Session ended — Claude has been notified. You can close this tab.
+  {{if .SessionApproved}}{{with .NextStep}}{{.}}: the agent goes on. {{end}}{{end}}Session ended — Claude has been notified. You can close this tab.
 </div>
 {{end}}
 
