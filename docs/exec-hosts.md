@@ -64,8 +64,9 @@ checks. Each request is one `claude -p` with no built-in tools, from an empty
 folder, with only your user settings:
 
 - a read, which runs on its own every 15 minutes, may use only those read
-  tools. If your own Claude Code settings already allow more of that server's
-  tools, the read is refused, since their rules would add to its list;
+  tools. If your own or your organization's Claude Code settings allow any
+  other MCP tool, the read is refused, since their rules would add to its
+  list;
 - the other requests come at steps you approved, and may use the server's
   tools.
 

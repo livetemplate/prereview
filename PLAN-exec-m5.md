@@ -165,7 +165,7 @@ flowchart LR
   - [x] `/simplify`: one `runHost` for the program and the agent; `claudeResult`, `unfence` and `agentEnv` shared with `claude.go`; one `baseHolds`; cleanup trusts a merge the watch confirmed, with no second model call
   - [x] `TestHostAgent_RestrictedCall`: `--tools ""`, `dontAsk`, `--setting-sources user`; a read allowed only its read tools, other requests the server's; names that are not names refused
   - [x] `TestHostAgent_NoBots`: no item and no failed check read by the agent is a bot's
-  - [x] `TestHostAgent_UserRulesCannotWidenARead`: a read is refused when the user's settings allow more of the server's tools than the approved read tools
+  - [x] `TestHostAgent_UserRulesCannotWidenARead`: a read is refused when the user's or managed settings allow any MCP tool beyond the approved read tools, of any server, or cannot be read
   - [x] `TestHostAgent_AnswerCheckedWithGit`: "merged" not on the base stops the run, and is taken once it is; a head the run did not push stops it
   - [x] `TestHostAgent_ReadsEvery15Minutes`: one read in a quiet spell of millisecond polls
   - [x] `TestHostFind_Agent`: the plan's server is offered and kept
@@ -180,9 +180,10 @@ flowchart LR
 - **Implementation:** `docs/exec-hosts.md`; the browser tests; the full browser suite once, on the final code, with milestone 4's.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] Browser: the host question on the plan page, with a fake CLI found and a program proposed (`TestE2E_ExecHostFound`)
-  - [ ] Browser: `TestE2E_ExecNoHost` (push, then the base takes the change, then done) and `TestE2E_ExecHostCommand` (a fake adapter program through fix, merge review and merge)
-  - [ ] `docs/exec-hosts.md` passes `prereview check`
+  - [x] Browser: the host question on the plan page, with a program proposed, its hash shown and kept by one tap (`TestE2E_ExecHostFound`)
+  - [x] Browser: `TestE2E_ExecNoHost` (push, the run page's no-host line, then a squash on the base, then done) and `TestE2E_ExecHostCommand` (a kept adapter program through the merge review and the merge)
+  - [x] `docs/exec-hosts.md` passes `prereview check`
+  - [ ] The full browser suite, once, on the final code
 - **Learn:**
 
 ## Constraints

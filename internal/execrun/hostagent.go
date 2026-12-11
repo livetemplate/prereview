@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 )
@@ -85,8 +84,12 @@ func (a hostAgent) call(ctx context.Context, dir, request string, input, answer 
 		return errors.New("the git host is served by the agent, and `claude` was not found")
 	}
 	if request == "read" {
-		if rule := a.userAllowsMore(); rule != "" {
-			return fmt.Errorf("your Claude Code settings allow %q, which lets a read use more of %s's tools than the read tools you approved. Narrow that rule, or keep another host for this repository", rule, a.server)
+		rule, err := a.userAllowsMore()
+		if err != nil {
+			return fmt.Errorf("the Claude Code settings could not be checked before a read: %w", err)
+		}
+		if rule != "" {
+			return fmt.Errorf("your Claude Code settings allow %q, so a read, which may use only %s's read tools you approved, could use more. Narrow that rule, or keep another host for this repository", rule, a.server)
 		}
 	}
 	in, err := json.Marshal(input)
@@ -112,38 +115,55 @@ func (a hostAgent) call(ctx context.Context, dir, request string, input, answer 
 	return decodeAnswer(request, []byte(unfence(res.Result)), answer)
 }
 
-// userAllowsMore is a rule in the user's Claude Code settings that allows a
-// tool of the server beyond the approved read tools, or "": a read gets the
-// user's settings, and their allow rules add to its own.
-func (a hostAgent) userAllowsMore() string {
+// userAllowsMore is a rule in the user's or the managed Claude Code settings
+// that allows an MCP tool beyond the approved read tools, of any server, or
+// "": a read gets those settings, and their allow rules add to its own. A
+// settings file that cannot be read counts against the read.
+func (a hostAgent) userAllowsMore() (string, error) {
 	dir := os.Getenv("CLAUDE_CONFIG_DIR")
 	if dir == "" {
 		home, err := os.UserHomeDir()
 		if err != nil {
-			return ""
+			return "", err
 		}
 		dir = filepath.Join(home, ".claude")
 	}
-	var settings struct {
-		Permissions struct {
-			Allow []string `json:"allow"`
-		} `json:"permissions"`
+	approved := map[string]bool{}
+	for _, t := range a.readTools {
+		approved["mcp__"+a.server+"__"+t] = true
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "settings.json"))
-	if err != nil || json.Unmarshal(data, &settings) != nil {
-		return ""
-	}
-	prefix := "mcp__" + a.server
-	for _, rule := range settings.Permissions.Allow {
-		tool, isServer := strings.CutPrefix(rule, prefix)
-		if !isServer || (tool != "" && !strings.HasPrefix(tool, "__")) {
-			continue // another server's, or a server whose name only starts so
+	for _, file := range append([]string{filepath.Join(dir, "settings.json")}, managedSettings...) {
+		data, err := os.ReadFile(file)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return "", err
 		}
-		if tool = strings.TrimPrefix(tool, "__"); !slices.Contains(a.readTools, tool) {
-			return rule
+		var settings struct {
+			Permissions struct {
+				Allow []json.RawMessage `json:"allow"`
+			} `json:"permissions"`
+		}
+		if err := json.Unmarshal(data, &settings); err != nil {
+			return "", fmt.Errorf("%s: %w", file, err)
+		}
+		for _, raw := range settings.Permissions.Allow {
+			var rule string
+			if json.Unmarshal(raw, &rule) != nil {
+				return "", fmt.Errorf("%s holds an allow rule that is not text: %s", file, raw)
+			}
+			if strings.HasPrefix(rule, "mcp__") && !approved[rule] {
+				return rule, nil
+			}
 		}
 	}
-	return ""
+	return "", nil
+}
+
+// managedSettings is where an organization's Claude Code settings live.
+var managedSettings = []string{
+	"/etc/claude-code/managed-settings.json",
+	"/Library/Application Support/ClaudeCode/managed-settings.json",
 }
 
 // agentEnv is the environment of a claude run of its own, not part of a

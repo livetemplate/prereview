@@ -195,7 +195,8 @@ func TestHostAgent_UserRulesCannotWidenARead(t *testing.T) {
 		"mcp__acme":             true,
 		"mcp__acme__merge":      true,
 		"mcp__acme__get_change": false,
-		"mcp__acmeplus__*":      false,
+		"mcp__acmeplus__*":      true, // another server's tools, which a read could still reach
+		"mcp__mail__send":       true,
 		"Bash(git status)":      false,
 	} {
 		settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{"allow": []string{rule}}})
@@ -206,5 +207,12 @@ func TestHostAgent_UserRulesCannotWidenARead(t *testing.T) {
 		if got := err != nil && strings.Contains(err.Error(), "settings allow"); got != refused {
 			t.Errorf("%s: refused %v, err %v", rule, got, err)
 		}
+	}
+	// Settings that cannot be read count against the read.
+	if err := os.WriteFile(filepath.Join(conf, "settings.json"), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := host.PR(context.Background(), t.TempDir(), "u"); err == nil || !strings.Contains(err.Error(), "could not be checked") {
+		t.Errorf("unreadable settings: %v", err)
 	}
 }
