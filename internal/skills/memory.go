@@ -73,6 +73,9 @@ const (
 // PointerReport is where one pointer (a memory block or the hook) stands.
 type PointerReport struct {
 	Label, Path, State string
+	// Always is set for a pointer the "tell agents to use these skills"
+	// switch does not turn off: the questions hook.
+	Always bool
 }
 
 // findBlock locates the block in data: [start, end) spans the markers and the

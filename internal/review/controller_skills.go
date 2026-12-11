@@ -99,6 +99,9 @@ type SkillsTab struct {
 	// Code hook, with the switch that turns them off.
 	Pointers    []SkillInstall
 	PointersOff bool
+	// Always are set up whatever the switch says: the questions hook, which
+	// PREREVIEW_ASK=terminal turns off.
+	Always []SkillInstall
 	Cards       []SkillCard
 	Proposals   []skills.Proposal
 	Imported    []ImportedCard
@@ -156,7 +159,12 @@ func (c *PrereviewController) applySkillsTab(state *PrereviewState) {
 	rep := c.lastSkillReport()
 	tab := &SkillsTab{PointersOff: state.AgentPointersOff}
 	for _, p := range rep.Pointers {
-		tab.Pointers = append(tab.Pointers, SkillInstall{Label: p.Label, State: p.State, Where: library.HomeLabel(env.Home, p.Path), OK: p.State == skills.Added})
+		pill := SkillInstall{Label: p.Label, State: p.State, Where: library.HomeLabel(env.Home, p.Path), OK: p.State == skills.Added}
+		if p.Always {
+			tab.Always = append(tab.Always, pill)
+		} else {
+			tab.Pointers = append(tab.Pointers, pill)
+		}
 	}
 	for _, s := range rep.Skills {
 		card := SkillCard{ID: s.ID, Name: s.Name, Scope: s.Scope, Source: s.Source, SourceRel: library.HomeLabel(env.Home, s.Source),

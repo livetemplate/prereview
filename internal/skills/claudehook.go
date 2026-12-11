@@ -267,7 +267,7 @@ func (o *Owner) writeHook(path string, spec hookSpec, on bool) (bool, error) {
 // Code is set up here (~/.claude exists).
 func syncHook(o *Owner, home string, spec hookSpec, on bool) (*PointerReport, []string, error) {
 	path := filepath.Join(home, filepath.FromSlash(claudeSettings))
-	r := &PointerReport{Label: spec.Label, Path: path}
+	r := &PointerReport{Label: spec.Label, Path: path, Always: spec == askHook}
 	if !isDir(filepath.Dir(path)) {
 		if !on {
 			return nil, nil, nil
