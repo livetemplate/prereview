@@ -1,6 +1,6 @@
 # prereview exec, milestone 5: any git host, or none
 
-State: `Done: nothing; the plan is written 2026-12-11 and waits for review. Next: the reviewer's review of this plan.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 4](PLAN-exec-m4.md) (PR #321).
+State: `Done: the plan, approved 2026-12-11. Next: Phase 1, the build, after milestone 4 (PR #321) lands.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 4](PLAN-exec-m4.md) (PR #321).
 
 exec needs git, and nothing else. A run sends its change, watches it, fixes what is said on it, merges it and cleans up. It does that on GitHub, on whatever host the team uses through the tools it already has, or with no host. Milestone 4 made the conflict check git-only and stopped defaulting to a GitHub pull request off github.com (Phase 7). After the send, though, everything still goes through the `gh` adapter.
 
