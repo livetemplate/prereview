@@ -38,6 +38,9 @@ type Deps struct {
 	// run before they are. Zero means the default.
 	Poll, Quiet time.Duration
 	MaxRounds   int
+	// AgentPoll is how often a host the agent serves is read: each read is a
+	// model call. Zero means DefaultAgentPoll.
+	AgentPoll time.Duration
 	// Page is the run's one address, when it has a run page: reviews then bind
 	// to this machine only and are reached through it. Nil prints each
 	// review's own address.

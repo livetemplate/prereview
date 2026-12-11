@@ -14,14 +14,16 @@ exec needs git, and nothing else. A run sends its change, watches it, fixes what
 - The proposal is one of four kinds:
   - **built in:** `gh`, for github.com and every host `gh` is logged in to, so GitHub Enterprise works;
   - **a program the agent writes** around a CLI it found, answering the contract below;
-  - **the agent itself**, through an MCP server or skill that only the agent can call;
+  - **the agent itself**, through an MCP server that only the agent can call (a skill that wraps a CLI gets a program instead);
   - **no host:** git only.
 - A program the agent writes is shown in full on the goal and plan page, and kept in the library by its content hash, not in the repository. exec runs only that exact content, from the worktree, with `safeGit`'s environment and no shell. A changed or failing program asks again.  
   alternative: keep the program in the repository.  
   because: the agent could change it later, and the reviewer would not see it.
-- When the agent itself is the adapter, exec sends each request as a short agent task with the contract's answer shape. It checks the answer against git where it can: the head must be the run's last push, and "merged" must show on the base. Each read costs an agent turn, so the watch reads such a host every 15 minutes, not every 2. A merge still needs the reviewer's approval first.  
+- When the agent itself is the adapter, each request is one headless `claude -p` with no built-in tools (`--tools ""`), allowed only the named MCP server's tools in `dontAsk` mode, so any other tool is refused. Its reply is the answer JSON. A model's answers are trusted less. No item counts as a bot's, so no fix is pushed without a review. "Merged" counts only once git shows the change on the base. The existing head check refuses a head the run did not push. Each read is a model call, so the watch reads such a host every 15 minutes, not every 2. Changed 2026-12-11 at the reviewer's word.  
   alternative: an MCP-only host runs with no host.  
-  because: an internal host may have nothing but an MCP server.
+  because: an internal host may have nothing but an MCP server.  
+  alternative: hand each request to the agent session, as first planned.  
+  because: the hand-off sets the signal (`r.Handed`) that the send and merge stages read as "this stage's task is done", so a host request inside a send would skip the push review's approval check.
 - A run with `--no-plan` has no research, so it asks nothing: it gets `gh` when `gh` serves the remote, and otherwise no host. Added 2026-12-11, while splitting the plan into phases.  
   alternative: research without a plan page.  
   because: there is no page to ask on.
@@ -158,12 +160,17 @@ flowchart LR
 ### Phase 5 — the agent as the adapter
 
 - **Audit:** how the watch hands a task to an agent session today; whether a headless `claude -p` sees the user's MCP servers and skills.
-- **Implementation:** each request as a handed-off agent task whose answer is written to a file, then `exec next`; the 15-minute read; the checks against git.
+- **Implementation:** `hostagent.go`: one restricted `claude -p` a request; the contract's methods shared with the program (`hostContract`); `confirmMerged` in the watch, after a merge and at cleanup; `AgentPoll`; "Kind: agent" with "Server:" in the plan's Git host part.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestHostAgent_AnswerCheckedWithGit`: an agent's answer whose head is not the last push, or "merged" not on the base, stops the run
-  - [ ] `TestHostAgent_ReadsEvery15Minutes`
+  - [x] `TestHostAgent_RestrictedCall`: `--tools ""`, `--allowedTools mcp__<server>__*`, `dontAsk`; a server name that is not a name is refused
+  - [x] `TestHostAgent_NoBots`: no item from the agent is a bot's
+  - [x] `TestHostAgent_AnswerCheckedWithGit`: "merged" not on the base stops the run, and is taken once it is; a head the run did not push stops it
+  - [x] `TestHostAgent_ReadsEvery15Minutes`: one read in a quiet spell of millisecond polls
+  - [x] `TestHostFind_Agent`: the plan's server is offered and kept
+  - [x] `TestHost_OldRunKeepsGH`: a pull request from before milestone 5 keeps `gh`
 - **Learn:**
+  - A headless `claude -p` loads the user's MCP servers (exec passes no `--strict-mcp-config`). `--allowedTools` does not hide the other servers' tools, but in `dontAsk` mode a call to one is refused and listed under `permission_denials` (checked with a real call, 2026-12-11).
 
 ### Phase 6 — docs and the browser
 
@@ -205,4 +212,5 @@ The same requests go to a program and, as tasks, to the agent. One request per r
 
 - **An adapter program runs with the reviewer's rights, and the agent writes it.** The reviewer approves its full text on the goal and plan page, and exec runs only that content, by hash. exec never takes a program from the repository.
 - **An agent's answers can be wrong.** exec checks each against git where git can tell, and a merge always waits for the reviewer.
+- **The agent can use every tool of its server.** Text on the pull request could ask it to merge or comment during a read; its tools allow that. It is told the host's text is data, and a merge it reports still counts only once git shows it, but exec cannot stop the call. "Refuse when it no longer holds head" cannot be enforced on a model either.
 - **Polling the remote with git on many runs** costs one `ls-remote` per repository per poll; a large team on one host may need a longer poll.

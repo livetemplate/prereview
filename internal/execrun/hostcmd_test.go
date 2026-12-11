@@ -37,17 +37,17 @@ func keptProgram(t *testing.T, text string) (Deps, hostProgram) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, ok := d.hostNamed(name).(hostProgram)
-	if !ok {
+	if c, ok := d.hostNamed(name).(hostContract); !ok || c.model {
 		t.Fatalf("%q names no program", name)
 	}
-	return d, f
+	return d, d.program(strings.TrimPrefix(name, hostProgramPrefix))
 }
 
 // Each request of the contract, and what it does with a bad answer.
 func TestHostCmd_Contract(t *testing.T) {
 	ctx := context.Background()
-	d, p := keptProgram(t, fakeHostProgram)
+	d, prog := keptProgram(t, fakeHostProgram)
+	p := hostContract{call: prog.call}
 	dir := t.TempDir()
 	if !p.Hosts("git@git.example.com:acme/app.git") {
 		t.Error("hosts")
@@ -80,14 +80,14 @@ func TestHostCmd_Contract(t *testing.T) {
 		"extra":  "not what the contract says",
 		"fail":   "no such change",
 	} {
-		if err := p.call(ctx, dir, request, map[string]string{}, &struct {
+		if err := prog.call(ctx, dir, request, map[string]string{}, &struct {
 			URL string `json:"url"`
 		}{}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", request, err)
 		}
 	}
-	p.timeout = 200 * time.Millisecond
-	if err := p.call(ctx, dir, "slow", map[string]string{}, &struct{}{}); err == nil || !strings.Contains(err.Error(), "longer than") {
+	prog.timeout = 200 * time.Millisecond
+	if err := prog.call(ctx, dir, "slow", map[string]string{}, &struct{}{}); err == nil || !strings.Contains(err.Error(), "longer than") {
 		t.Errorf("slow: %v", err)
 	}
 }
@@ -95,7 +95,8 @@ func TestHostCmd_Contract(t *testing.T) {
 // The program gets its input as data: text that a shell would run reaches
 // it as it is, and runs nothing.
 func TestHostCmd_NoShell(t *testing.T) {
-	d, p := keptProgram(t, fakeHostProgram)
+	d, prog := keptProgram(t, fakeHostProgram)
+	p := hostContract{call: prog.call}
 	dir := t.TempDir()
 	title := "$(touch " + filepath.Join(dir, "ran") + ") `id` ; echo hi"
 	if _, err := p.OpenPR(context.Background(), dir, "exec/r-1", title, "Why."); err != nil {
@@ -111,8 +112,9 @@ func TestHostCmd_NoShell(t *testing.T) {
 
 // A kept program whose text changed after the approval is not run.
 func TestHostProgram_PinnedByHash(t *testing.T) {
-	_, p := keptProgram(t, fakeHostProgram)
-	if err := os.WriteFile(p.path, []byte(fakeHostProgram+"\n# one more line\n"), 0o700); err != nil {
+	_, prog := keptProgram(t, fakeHostProgram)
+	p := hostContract{call: prog.call}
+	if err := os.WriteFile(prog.path, []byte(fakeHostProgram+"\n# one more line\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.OpenPR(context.Background(), t.TempDir(), "exec/r-1", "T", "B"); err != errChanged {
@@ -143,7 +145,7 @@ func TestHost_PinnedToTheOpener(t *testing.T) {
 	if err := saveLibJSON(d.Library, repoSettingsFile, map[string]RepoSettings{repoKey(ctx, repo): {Host: hostGH}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := d.prHost(ctx, &r.RepoState).(hostProgram); !ok {
+	if c, ok := d.prHost(ctx, &r.RepoState).(hostContract); !ok || c.model {
 		t.Error("the pull request moved to another adapter")
 	}
 }

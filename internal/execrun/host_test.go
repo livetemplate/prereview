@@ -62,6 +62,10 @@ func TestHost_OldRunKeepsGH(t *testing.T) {
 	if way := d.sendWay(ctx, r); way != sendGitHub {
 		t.Errorf("send way %q", way)
 	}
+	r.PR = "https://github.com/livetemplate/livetemplate/pull/597"
+	if _, ok := d.prHost(ctx, &r.RepoState).(GH); !ok || r.gitWatched(&r.RepoState) {
+		t.Error("an open pull request from before milestone 5 left gh")
+	}
 }
 
 // gh serves any host it is logged in to, such as a GitHub Enterprise server.

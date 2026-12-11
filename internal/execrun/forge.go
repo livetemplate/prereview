@@ -112,7 +112,11 @@ func (d Deps) hostNamed(name string) Forge {
 	case name == hostGH:
 		return d.Forge
 	case strings.HasPrefix(name, hostProgramPrefix) && d.Library != "":
-		return d.program(strings.TrimPrefix(name, hostProgramPrefix))
+		return hostContract{call: d.program(strings.TrimPrefix(name, hostProgramPrefix)).call}
+	case strings.HasPrefix(name, hostAgentPrefix):
+		if server := strings.TrimPrefix(name, hostAgentPrefix); mcpServerRE.MatchString(server) {
+			return hostContract{call: hostAgent{server: server, timeout: hostTimeout}.call, model: true}
+		}
 	}
 	return nil
 }

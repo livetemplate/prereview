@@ -3,6 +3,7 @@ package execrun
 import (
 	"context"
 	"fmt"
+	"os/exec"
 	"strings"
 
 	"github.com/yuin/goldmark"
@@ -68,7 +69,7 @@ func (d Deps) hostKept(host string) bool {
 
 // hostProposal is what the plan's "Git host" part proposes for a repository.
 type hostProposal struct {
-	Kind, Program, Evidence string
+	Kind, Program, Server, Evidence string
 }
 
 // planHostProposals is the plan's "Git host" part, by repository name (""
@@ -80,7 +81,7 @@ func planHostProposals(plan string) map[string]hostProposal {
 	src := []byte(plan)
 	doc := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(src))
 	type found struct {
-		kinds, programs, evidence []string
+		kinds, servers, programs, evidence []string
 	}
 	byName := map[string]*found{}
 	level, parts, name := 0, 0, ""
@@ -111,8 +112,11 @@ func planHostProposals(plan string) map[string]hostProposal {
 			continue
 		}
 		for _, line := range strings.Split(string(n.Lines().Value(src)), "\n") {
-			if kind, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(line)), "kind:"); ok {
+			low := strings.ToLower(strings.TrimSpace(line))
+			if kind, ok := strings.CutPrefix(low, "kind:"); ok {
 				f.kinds = append(f.kinds, strings.Trim(strings.TrimSpace(kind), "`"))
+			} else if _, ok := strings.CutPrefix(low, "server:"); ok {
+				f.servers = append(f.servers, strings.Trim(strings.TrimSpace(strings.TrimSpace(line)[len("server:"):]), "`"))
 			} else if line = strings.TrimSpace(line); line != "" {
 				f.evidence = append(f.evidence, line)
 			}
@@ -134,6 +138,11 @@ func planHostProposals(plan string) map[string]hostProposal {
 				continue
 			}
 			p.Program = f.programs[0]
+		case "agent":
+			if len(f.servers) != 1 || !mcpServerRE.MatchString(f.servers[0]) {
+				continue
+			}
+			p.Server = f.servers[0]
 		default:
 			continue
 		}
@@ -186,8 +195,16 @@ func (d Deps) hostQuestion(ctx context.Context, r *Run, plan string) (*review.Qu
 			case "program":
 				program = hashBytes([]byte(p.Program))
 				detail = fmt.Sprintf("The program in the plan's Git host part, exactly as it is written there (sha256 %.12s), run with no shell. ", program)
+			case "agent":
+				if _, err := exec.LookPath("claude"); err != nil {
+					ok = false // nothing here can run the agent
+				}
+				program = p.Server
+				detail = fmt.Sprintf("The agent, through the MCP server %s: one claude call a request, allowed only that server's tools, read every %s. Its answers never count as a bot's, and a merge it reports counts once git shows it. ", p.Server, DefaultAgentPoll)
 			}
-			opts = append(opts, review.QuestionOption{Label: hostAsPlan, Detail: strings.TrimSpace(detail + p.Evidence)})
+			if ok {
+				opts = append(opts, review.QuestionOption{Label: hostAsPlan, Detail: strings.TrimSpace(detail + p.Evidence)})
+			}
 		}
 		if d.Forge != nil && d.Forge.Hosts(key) && p.Kind != "gh" {
 			opts = append(opts, review.QuestionOption{Label: hostByGH, Detail: "prereview opens the pull request, watches it and offers the merge."})
@@ -242,6 +259,11 @@ func (d Deps) keepHost(store string, q *review.QuestionSet, asks map[string]host
 			switch {
 			case p.Kind != ask.kind:
 				return fmt.Errorf("the approved plan proposes another host for %s than the question showed; the next run asks again", ask.name)
+			case p.Kind == "agent":
+				if p.Server != ask.program {
+					return fmt.Errorf("the MCP server for %s changed after the question showed it; the next run asks again", ask.name)
+				}
+				host = hostAgentPrefix + p.Server
 			case p.Kind != "program":
 				host = p.Kind
 			case hashBytes([]byte(p.Program)) != ask.program:

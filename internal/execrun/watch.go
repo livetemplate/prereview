@@ -90,6 +90,11 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 	}
 	since, settled, failures := time.Now(), 0, 0
 	checked := map[string]bool{} // conflict, by last push and base tip
+	agentPoll := d.AgentPoll
+	if agentPoll == 0 {
+		agentPoll = DefaultAgentPoll
+	}
+	lastRead := map[int]time.Time{} // of a host the agent serves, by repository
 	for {
 		if _, err := os.Stat(d.path(r, AbandonFile)); err == nil {
 			_ = os.Remove(d.path(r, AbandonFile))
@@ -128,7 +133,15 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 					}
 					return nil
 				}
-				info, err := d.prHost(ctx, &r.RepoState).PR(ctx, r.Worktree, r.PR)
+				host := d.prHost(ctx, &r.RepoState)
+				if byModel(host) {
+					if at, ok := lastRead[i]; ok && time.Since(at) < agentPoll {
+						ready = false
+						return nil
+					}
+					lastRead[i] = time.Now()
+				}
+				info, err := host.PR(ctx, r.Worktree, r.PR)
 				switch {
 				case err != nil:
 					if ctx.Err() != nil {
@@ -139,6 +152,9 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 						return &StopError{Reason: fmt.Sprintf("The pull request could not be read: %v. Run `%s` once it can.", err, r.resume)}
 					}
 				case info.State == "MERGED":
+					if err := d.confirmMerged(ctx, r, host); err != nil {
+						return err
+					}
 					fmt.Fprintf(d.Out, "WATCH  %s was merged elsewhere\n", r.PR)
 					r.Merged = true
 				case info.State == "CLOSED":
@@ -618,6 +634,9 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 		}
 		fmt.Fprintf(d.Out, "MERGE  %s\n", r.PR)
 	}
+	if err := d.confirmMerged(ctx, r, host); err != nil {
+		return "", err
+	}
 	r.Merged = true
 	if also != nil {
 		d.ticketStep(ctx, r, r.ReviewStore, stepDone, allPRs(r))
@@ -666,7 +685,8 @@ func (d Deps) cleanUp(ctx context.Context, r *Run) {
 	case r.PR == "":
 		end = r.Base
 	default:
-		if info, err := d.prHost(ctx, &r.RepoState).PR(ctx, r.Worktree, r.PR); err != nil || info.State != "MERGED" {
+		host := d.prHost(ctx, &r.RepoState)
+		if info, err := host.PR(ctx, r.Worktree, r.PR); err != nil || info.State != "MERGED" || d.confirmMerged(ctx, r, host) != nil {
 			fmt.Fprintln(d.Out, "KEPT   the merge could not be confirmed, so the branch and worktree stay")
 			return
 		}

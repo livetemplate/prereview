@@ -95,26 +95,40 @@ func (p hostProgram) call(ctx context.Context, dir, request string, input, answe
 		}
 		return fmt.Errorf("the host adapter's %s request failed: %v: %s", request, err, strings.TrimSpace(errOut.String()+" "+out.String()))
 	}
-	dec := json.NewDecoder(&out)
+	return decodeAnswer(request, out.Bytes(), answer)
+}
+
+// decodeAnswer reads a request's answer, refusing any field the contract
+// does not name.
+func decodeAnswer(request string, out []byte, answer any) error {
+	dec := json.NewDecoder(bytes.NewReader(out))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(answer); err != nil {
-		return fmt.Errorf("the host adapter's %s answer is not what the contract says: %v: %s", request, err, strings.TrimSpace(out.String()))
+		return fmt.Errorf("the host adapter's %s answer is not what the contract says: %v: %s", request, err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
 
-// Hosts is true: a program is kept for the repository it serves.
-func (p hostProgram) Hosts(string) bool { return true }
-
-func (p hostProgram) Issue(context.Context, string) (string, string, error) {
-	return "", "", errors.New("the host adapter program reads no issues; paste the text as the prompt")
+// hostContract is a host adapter that answers the contract through call:
+// a kept program, or the agent. model is set when a model writes the
+// answers, which are then trusted less (hostagent.go).
+type hostContract struct {
+	call  func(ctx context.Context, dir, request string, input, answer any) error
+	model bool
 }
 
-func (p hostProgram) OpenPR(ctx context.Context, dir, branch, title, body string) (string, error) {
+// Hosts is true: an adapter is kept for the repository it serves.
+func (c hostContract) Hosts(string) bool { return true }
+
+func (c hostContract) Issue(context.Context, string) (string, string, error) {
+	return "", "", errors.New("the host adapter reads no issues; paste the text as the prompt")
+}
+
+func (c hostContract) OpenPR(ctx context.Context, dir, branch, title, body string) (string, error) {
 	var a struct {
 		URL string `json:"url"`
 	}
-	if err := p.call(ctx, dir, "open", map[string]string{"branch": branch, "title": title, "body": body}, &a); err != nil {
+	if err := c.call(ctx, dir, "open", map[string]string{"branch": branch, "title": title, "body": body}, &a); err != nil {
 		return "", err
 	}
 	if a.URL == "" {
@@ -123,7 +137,7 @@ func (p hostProgram) OpenPR(ctx context.Context, dir, branch, title, body string
 	return a.URL, nil
 }
 
-func (p hostProgram) PR(ctx context.Context, dir, url string) (PRInfo, error) {
+func (c hostContract) PR(ctx context.Context, dir, url string) (PRInfo, error) {
 	var a struct {
 		State   string   `json:"state"`
 		Head    string   `json:"head"`
@@ -131,44 +145,49 @@ func (p hostProgram) PR(ctx context.Context, dir, url string) (PRInfo, error) {
 		Failing []string `json:"failing"`
 		Pending bool     `json:"pending"`
 	}
-	if err := p.call(ctx, dir, "read", map[string]string{"url": url}, &a); err != nil {
+	if err := c.call(ctx, dir, "read", map[string]string{"url": url}, &a); err != nil {
 		return PRInfo{}, err
 	}
 	state := strings.ToUpper(a.State)
 	if (state != "OPEN" && state != "MERGED" && state != "CLOSED") || a.Head == "" {
 		return PRInfo{}, fmt.Errorf("the host adapter's read answer has state %q and head %q; the contract needs open, merged or closed, and a commit", a.State, a.Head)
 	}
-	for _, it := range a.Items {
+	for i, it := range a.Items {
 		if it.Key == "" {
 			return PRInfo{}, errors.New("the host adapter's read answer has an item with no key")
+		}
+		// A bot's fix is pushed with no review because the host marks the
+		// account as a bot. A model reading a page is not that mark.
+		if c.model {
+			a.Items[i].Bot = false
 		}
 	}
 	return PRInfo{State: state, Head: a.Head, Items: a.Items, Failing: a.Failing, Pending: a.Pending}, nil
 }
 
-func (p hostProgram) Comment(ctx context.Context, dir, url, body string) (string, error) {
+func (c hostContract) Comment(ctx context.Context, dir, url, body string) (string, error) {
 	var a struct {
 		Key string `json:"key"`
 	}
-	if err := p.call(ctx, dir, "comment", map[string]string{"url": url, "body": body}, &a); err != nil {
+	if err := c.call(ctx, dir, "comment", map[string]string{"url": url, "body": body}, &a); err != nil {
 		return "", err
 	}
 	return a.Key, nil
 }
 
-func (p hostProgram) EditPR(ctx context.Context, dir, url, title, body string) error {
-	return p.call(ctx, dir, "edit", map[string]string{"url": url, "title": title, "body": body}, &struct{}{})
+func (c hostContract) EditPR(ctx context.Context, dir, url, title, body string) error {
+	return c.call(ctx, dir, "edit", map[string]string{"url": url, "title": title, "body": body}, &struct{}{})
 }
 
-func (p hostProgram) Merge(ctx context.Context, dir, url, head, subject string) error {
-	return p.call(ctx, dir, "merge", map[string]string{"url": url, "head": head, "subject": subject}, &struct{}{})
+func (c hostContract) Merge(ctx context.Context, dir, url, head, subject string) error {
+	return c.call(ctx, dir, "merge", map[string]string{"url": url, "head": head, "subject": subject}, &struct{}{})
 }
 
-func (p hostProgram) RerunFailed(ctx context.Context, dir, head string) error {
+func (c hostContract) RerunFailed(ctx context.Context, dir, head string) error {
 	var a struct {
 		Unsupported bool `json:"unsupported"`
 	}
-	if err := p.call(ctx, dir, "rerun", map[string]string{"head": head}, &a); err != nil {
+	if err := c.call(ctx, dir, "rerun", map[string]string{"head": head}, &a); err != nil {
 		return err
 	}
 	if a.Unsupported {

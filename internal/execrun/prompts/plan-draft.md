@@ -40,6 +40,9 @@ repository when there are several. Under each, a line "Kind: " and one of:
   block, starting with its #! line. The reviewer approves its text as it
   is. It answers this contract:
 {{.HostContract}}
+- agent: only an MCP server you can use serves the host, with no CLI. Add a
+  line "Server: " and its name, as its tools are named mcp__<name>__. A
+  skill that wraps a CLI is a program around that CLI, not this;
 - none: nothing here serves the host, and git alone is used.
 Then a line or two on what you found that shows it.
 
