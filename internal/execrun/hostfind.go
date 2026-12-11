@@ -31,7 +31,8 @@ const (
 const hostContractDoc = `  - The request is the one argument; its input is JSON on stdin; the answer
     is JSON on stdout, with exit 0. Anything else stops the run.
   - open {"branch", "title", "body"} -> {"url"}, the same url when the branch
-    has one already. It runs in the worktree: read the remote and base there.
+    has one already. A program runs in the worktree and reads the remote and
+    base there; the agent is given "remote" too.
   - read {"url"} -> {"state": "open"|"merged"|"closed", "head": the commit it
     holds, "items": [{"key", "author", "bot": bool, "body", "path", "line"}],
     "failing": [names of failed checks], "pending": bool}. key changes when a
@@ -69,7 +70,9 @@ func (d Deps) hostKept(host string) bool {
 
 // hostProposal is what the plan's "Git host" part proposes for a repository.
 type hostProposal struct {
-	Kind, Program, Server, Evidence string
+	Kind, Program, Evidence string
+	// Agent is the kept host an agent proposal names (agentHost).
+	Agent string
 }
 
 // planHostProposals is the plan's "Git host" part, by repository name (""
@@ -81,7 +84,7 @@ func planHostProposals(plan string) map[string]hostProposal {
 	src := []byte(plan)
 	doc := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(src))
 	type found struct {
-		kinds, servers, programs, evidence []string
+		kinds, servers, readTools, programs, evidence []string
 	}
 	byName := map[string]*found{}
 	level, parts, name := 0, 0, ""
@@ -112,13 +115,22 @@ func planHostProposals(plan string) map[string]hostProposal {
 			continue
 		}
 		for _, line := range strings.Split(string(n.Lines().Value(src)), "\n") {
-			low := strings.ToLower(strings.TrimSpace(line))
-			if kind, ok := strings.CutPrefix(low, "kind:"); ok {
-				f.kinds = append(f.kinds, strings.Trim(strings.TrimSpace(kind), "`"))
-			} else if _, ok := strings.CutPrefix(low, "server:"); ok {
-				f.servers = append(f.servers, strings.Trim(strings.TrimSpace(strings.TrimSpace(line)[len("server:"):]), "`"))
-			} else if line = strings.TrimSpace(line); line != "" {
-				f.evidence = append(f.evidence, line)
+			line = strings.TrimSpace(line)
+			label, value, _ := strings.Cut(line, ":")
+			value = strings.Trim(strings.TrimSpace(value), "`")
+			switch strings.ToLower(label) {
+			case "kind":
+				f.kinds = append(f.kinds, strings.ToLower(value))
+			case "server":
+				f.servers = append(f.servers, value)
+			case "read tools":
+				for _, t := range strings.Split(value, ",") {
+					f.readTools = append(f.readTools, strings.Trim(strings.TrimSpace(t), "`"))
+				}
+			default:
+				if line != "" {
+					f.evidence = append(f.evidence, line)
+				}
 			}
 		}
 	}
@@ -139,10 +151,14 @@ func planHostProposals(plan string) map[string]hostProposal {
 			}
 			p.Program = f.programs[0]
 		case "agent":
-			if len(f.servers) != 1 || !mcpServerRE.MatchString(f.servers[0]) {
+			if len(f.servers) != 1 {
 				continue
 			}
-			p.Server = f.servers[0]
+			agent := agentHost(f.servers[0], f.readTools)
+			if _, _, ok := parseAgentHost(agent); !ok {
+				continue
+			}
+			p.Agent = agent
 		default:
 			continue
 		}
@@ -162,9 +178,10 @@ func proposalFor[T any](m map[string]T, name string) (T, bool) {
 }
 
 // hostAsk is what one step of the host question asked about: the
-// repository, and the proposal it showed, by the hash of its program.
+// repository, and the proposal it showed, pinned by the hash of its program
+// or the agent host it names.
 type hostAsk struct {
-	key, name, kind, program string
+	key, name, kind, pin string
 }
 
 // hostQuestion asks, for each repository whose host is not kept, which
@@ -199,8 +216,9 @@ func (d Deps) hostQuestion(ctx context.Context, r *Run, plan string) (*review.Qu
 				if _, err := exec.LookPath("claude"); err != nil {
 					ok = false // nothing here can run the agent
 				}
-				program = p.Server
-				detail = fmt.Sprintf("The agent, through the MCP server %s: one claude call a request, allowed only that server's tools, read every %s. Its answers never count as a bot's, and a merge it reports counts once git shows it. ", p.Server, DefaultAgentPoll)
+				program = p.Agent
+				server, tools, _ := parseAgentHost(p.Agent)
+				detail = fmt.Sprintf("The agent, through the MCP server %s: one claude call a request, every %s for a read, which may use only %s. Its answers never count as a bot's, and a merge it reports counts once git shows it. ", server, DefaultAgentPoll, strings.Join(tools, ", "))
 			}
 			if ok {
 				opts = append(opts, review.QuestionOption{Label: hostAsPlan, Detail: strings.TrimSpace(detail + p.Evidence)})
@@ -217,7 +235,7 @@ func (d Deps) hostQuestion(ctx context.Context, r *Run, plan string) (*review.Qu
 		}
 		// The step names what it showed: another proposal is another question.
 		step := "host-" + hashBytes([]byte(key + "\n" + p.Kind + "\n" + program))[:12]
-		asks[step] = hostAsk{key: key, name: ref.Name, kind: p.Kind, program: program}
+		asks[step] = hostAsk{key: key, name: ref.Name, kind: p.Kind, pin: program}
 		ids = append(ids, step)
 		rec := 0
 		steps = append(steps, review.QuestionStep{ID: step, Header: "Host · " + ref.Name, Recommended: &rec,
@@ -260,13 +278,13 @@ func (d Deps) keepHost(store string, q *review.QuestionSet, asks map[string]host
 			case p.Kind != ask.kind:
 				return fmt.Errorf("the approved plan proposes another host for %s than the question showed; the next run asks again", ask.name)
 			case p.Kind == "agent":
-				if p.Server != ask.program {
-					return fmt.Errorf("the MCP server for %s changed after the question showed it; the next run asks again", ask.name)
+				if p.Agent != ask.pin {
+					return fmt.Errorf("the MCP server or its read tools for %s changed after the question showed them; the next run asks again", ask.name)
 				}
-				host = hostAgentPrefix + p.Server
+				host = p.Agent
 			case p.Kind != "program":
 				host = p.Kind
-			case hashBytes([]byte(p.Program)) != ask.program:
+			case hashBytes([]byte(p.Program)) != ask.pin:
 				return fmt.Errorf("the program for %s changed after the question showed it; the next run asks again", ask.name)
 			default:
 				if host, err = keepProgram(d.Library, []byte(p.Program)); err != nil {

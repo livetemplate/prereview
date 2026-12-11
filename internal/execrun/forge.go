@@ -48,6 +48,9 @@ type PRInfo struct {
 	Items   []PRItem
 	Failing []string // check runs that failed on Head
 	Pending bool     // a check run has not finished
+	// ByModel is set when a model read it, not the host's own adapter: its
+	// failed checks are then not a bot's word either.
+	ByModel bool
 }
 
 // PRItem is one thing said on a pull request. Key names this version of it: a
@@ -114,8 +117,8 @@ func (d Deps) hostNamed(name string) Forge {
 	case strings.HasPrefix(name, hostProgramPrefix) && d.Library != "":
 		return hostContract{call: d.program(strings.TrimPrefix(name, hostProgramPrefix)).call}
 	case strings.HasPrefix(name, hostAgentPrefix):
-		if server := strings.TrimPrefix(name, hostAgentPrefix); mcpServerRE.MatchString(server) {
-			return hostContract{call: hostAgent{server: server, timeout: hostTimeout}.call, model: true}
+		if server, tools, ok := parseAgentHost(name); ok {
+			return hostContract{call: hostAgent{server: server, readTools: tools, timeout: hostTimeout}.call, model: true}
 		}
 	}
 	return nil

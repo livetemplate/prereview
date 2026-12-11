@@ -49,21 +49,33 @@ func calls(dir, request string) int {
 func TestHostAgent_RestrictedCall(t *testing.T) {
 	dir := hostClaude(t)
 	answers(t, dir, "open", "```json\n{\"url\": \"https://git.example.com/c/7\"}\n```")
-	host := (Deps{}).hostNamed(hostAgentPrefix + "acme")
+	host := (Deps{}).hostNamed(agentHost("acme", []string{"get_change"}))
 	if !byModel(host) {
 		t.Fatalf("not the agent: %#v", host)
 	}
-	if url, err := host.OpenPR(context.Background(), t.TempDir(), "exec/r-1", "T", "B"); err != nil || url != "https://git.example.com/c/7" {
+	repo := repoWithRemote(t, "git@git.example.com:acme/app.git")
+	if url, err := host.OpenPR(context.Background(), repo, "exec/r-1", "T", "B"); err != nil || url != "https://git.example.com/c/7" {
 		t.Fatalf("open: %q %v", url, err)
 	}
 	args, _ := os.ReadFile(filepath.Join(dir, "args"))
-	for _, want := range []string{"--permission-mode\ndontAsk\n", "--tools\n\n", "--allowedTools\nmcp__acme__*\n", "Request: open"} {
+	for _, want := range []string{"--permission-mode\ndontAsk\n", "--tools\n\n", "--allowedTools\nmcp__acme__*\n", "Request: open", "git@git.example.com:acme/app.git"} {
 		if !strings.Contains(string(args), want) {
 			t.Errorf("the call lacks %q:\n%s", want, args)
 		}
 	}
-	if (Deps{}).hostNamed(hostAgentPrefix+"acme;rm -rf") != nil {
-		t.Error("a server name that is not a name was taken")
+	for _, bad := range []string{hostAgentPrefix + "acme;rm -rf:get", hostAgentPrefix + "acme:", hostAgentPrefix + "acme:get,*"} {
+		if (Deps{}).hostNamed(bad) != nil {
+			t.Errorf("%q was taken", bad)
+		}
+	}
+	// A read, which runs unattended, may use only the approved read tools.
+	answers(t, dir, "read", `{"state": "open", "head": "abc", "items": [], "failing": [], "pending": false}`)
+	if _, err := host.PR(context.Background(), t.TempDir(), "u"); err != nil {
+		t.Fatal(err)
+	}
+	args, _ = os.ReadFile(filepath.Join(dir, "args"))
+	if !strings.Contains(string(args), "--allowedTools\nmcp__acme__get_change\n") || strings.Contains(string(args), "mcp__acme__*") || !strings.Contains(string(args), "--setting-sources\nuser\n") {
+		t.Errorf("the read is not limited to its tools:\n%s", args)
 	}
 }
 
@@ -71,10 +83,16 @@ func TestHostAgent_RestrictedCall(t *testing.T) {
 // fix goes out without a review.
 func TestHostAgent_NoBots(t *testing.T) {
 	dir := hostClaude(t)
-	answers(t, dir, "read", `{"state": "open", "head": "abc", "items": [{"key": "c1", "author": "ci[bot]", "bot": true, "body": "Lint fails."}], "failing": [], "pending": false}`)
-	info, err := (Deps{}).hostNamed(hostAgentPrefix+"acme").PR(context.Background(), t.TempDir(), "u")
+	answers(t, dir, "read", `{"state": "open", "head": "abc", "items": [{"key": "c1", "author": "ci[bot]", "bot": true, "body": "Lint fails."}], "failing": ["lint"], "pending": false}`)
+	info, err := (Deps{}).hostNamed(agentHost("acme", []string{"get_change"})).PR(context.Background(), t.TempDir(), "u")
 	if err != nil || len(info.Items) != 1 || info.Items[0].Bot {
 		t.Errorf("read: %+v %v", info, err)
+	}
+	// Nor is a failed check it reports.
+	for _, it := range newItems(&Run{}, info) {
+		if it.Bot {
+			t.Errorf("a bot's item from a model: %+v", it)
+		}
 	}
 }
 
@@ -83,7 +101,7 @@ func toAgentWatch(t *testing.T) (*session, *Run, string, string) {
 	t.Helper()
 	dir := hostClaude(t)
 	s, r, bare := toWatch(t)
-	r.PRHost = hostAgentPrefix + "acme"
+	r.PRHost = agentHost("acme", []string{"get_change"})
 	if err := s.store.Save(r); err != nil {
 		t.Fatal(err)
 	}
@@ -134,12 +152,14 @@ func TestHostAgent_ReadsEvery15Minutes(t *testing.T) {
 // The plan names the server the agent works through, and the question offers
 // it only where claude can run; the answer keeps that server.
 func TestHostFind_Agent(t *testing.T) {
-	plan := "## Git host\n\nKind: agent\nServer: acme_forge\nOnly the acme_forge MCP server reaches the host.\n"
-	if p := planHostProposals(plan)[""]; p.Kind != "agent" || p.Server != "acme_forge" {
+	plan := "## Git host\n\nKind: agent\nServer: acme_forge\nRead tools: get_change, list_comments\nOnly the acme_forge MCP server reaches the host.\n"
+	if p := planHostProposals(plan)[""]; p.Kind != "agent" || p.Agent != agentHost("acme_forge", []string{"get_change", "list_comments"}) {
 		t.Fatalf("proposal = %+v", p)
 	}
-	if p := planHostProposals("## Git host\n\nKind: agent\nServer: two words\n"); len(p) != 0 {
-		t.Errorf("a server that is not a name: %+v", p)
+	for _, bad := range []string{"Server: two words\nRead tools: get", "Server: acme\n", "Server: acme\nRead tools: get, *"} {
+		if p := planHostProposals("## Git host\n\nKind: agent\n" + bad + "\n"); len(p) != 0 {
+			t.Errorf("%q: %+v", bad, p)
+		}
 	}
 	hostClaude(t)
 	s := newSession(t, "fix the login", Options{})
@@ -147,14 +167,14 @@ func TestHostFind_Agent(t *testing.T) {
 	r, _ := s.store.Load(s.id)
 	d := Deps{Library: s.lib, Reviews: s.reviews, Forge: s.forge}
 	q, asks := d.hostQuestion(context.Background(), r, plan)
-	if q == nil || q.Steps[0].Options[0].Label != hostAsPlan || !strings.Contains(q.Steps[0].Options[0].Detail, "acme_forge") {
+	if q == nil || q.Steps[0].Options[0].Label != hostAsPlan || !strings.Contains(q.Steps[0].Options[0].Detail, "acme_forge") || !strings.Contains(q.Steps[0].Options[0].Detail, "get_change, list_comments") {
 		t.Fatalf("question = %+v", q)
 	}
 	s.reviews.steps = map[string][]string{q.Steps[0].ID: {hostAsPlan}}
 	if err := d.keepHost(r.ReviewStore, q, asks, plan); err != nil {
 		t.Fatal(err)
 	}
-	if kept := loadRepoSettings(s.lib)[repoKey(context.Background(), r.Repo)].Host; kept != hostAgentPrefix+"acme_forge" {
+	if kept := loadRepoSettings(s.lib)[repoKey(context.Background(), r.Repo)].Host; kept != agentHost("acme_forge", []string{"get_change", "list_comments"}) {
 		t.Errorf("kept %q", kept)
 	}
 }

@@ -159,12 +159,7 @@ func (c Claude) run(ctx context.Context, t Task) (claudeResult, error) {
 	if t.Kind == TaskLearn {
 		cmd.Dir = t.Store // not the code: the store is all it reads
 	}
-	// The agent is a run of its own, not part of a session exec was called from.
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "CLAUDECODE=") && !strings.HasPrefix(kv, "CLAUDE_CODE_ENTRYPOINT=") {
-			cmd.Env = append(cmd.Env, kv)
-		}
-	}
+	cmd.Env = agentEnv()
 	var stdout bytes.Buffer
 	stderr := &tailWriter{max: checkOutputTail}
 	cmd.Stdout, cmd.Stderr = &stdout, stderr

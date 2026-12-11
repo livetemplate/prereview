@@ -77,25 +77,35 @@ func (p hostProgram) call(ctx context.Context, dir, request string, input, answe
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, p.timeout)
+	out, err := runHost(ctx, p.timeout, dir, os.Environ(), in, p.path, request)
+	if err != nil {
+		return fmt.Errorf("the host adapter's %s request failed: %v", request, err)
+	}
+	return decodeAnswer(request, out, answer)
+}
+
+// runHost runs an adapter's command in dir with env and safeGit's settings,
+// stdin as its input, for at most timeout. The limit holds for what it
+// starts too: its process group is killed, and its output is not waited for
+// past a few seconds. A failure carries what it printed.
+func runHost(ctx context.Context, timeout time.Duration, dir string, env []string, stdin []byte, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, p.path, request)
-	// The time limit holds for what the program starts too: its process
-	// group is killed, and its output is not waited for past a few seconds.
+	cmd := exec.CommandContext(ctx, name, args...)
 	killsTree(cmd)
 	cmd.WaitDelay = 5 * time.Second
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), safeGit...)
-	cmd.Stdin = bytes.NewReader(in)
+	cmd.Env = append(env, safeGit...)
+	cmd.Stdin = bytes.NewReader(stdin)
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
-			err = fmt.Errorf("it took longer than %s", p.timeout)
+			err = fmt.Errorf("it took longer than %s", timeout)
 		}
-		return fmt.Errorf("the host adapter's %s request failed: %v: %s", request, err, strings.TrimSpace(errOut.String()+" "+out.String()))
+		return nil, fmt.Errorf("%v: %s", err, strings.TrimSpace(errOut.String()+" "+out.String()))
 	}
-	return decodeAnswer(request, out.Bytes(), answer)
+	return out.Bytes(), nil
 }
 
 // decodeAnswer reads a request's answer, refusing any field the contract
@@ -162,7 +172,7 @@ func (c hostContract) PR(ctx context.Context, dir, url string) (PRInfo, error) {
 			a.Items[i].Bot = false
 		}
 	}
-	return PRInfo{State: state, Head: a.Head, Items: a.Items, Failing: a.Failing, Pending: a.Pending}, nil
+	return PRInfo{State: state, Head: a.Head, Items: a.Items, Failing: a.Failing, Pending: a.Pending, ByModel: c.model}, nil
 }
 
 func (c hostContract) Comment(ctx context.Context, dir, url, body string) (string, error) {

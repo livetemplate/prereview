@@ -406,12 +406,22 @@ itself.
 **How the change is sent.** The first time a run uses a repository, the plan
 says how this team sends a change for review, found by reading its
 contributing guide, remotes, CI files and tools. The goal's page asks you to
-confirm it: the plan's commands, a GitHub pull request, or the branch pushed on
-its own. The research also reads any skill or script that makes a change
-request, and the agent asks you what it cannot find out, such as a project key.
-The answer is kept. After the last review, `exec` sends the change exactly that
-way, from a fresh clone of the approved commit. Only a GitHub pull request is
-watched and merged by the run.
+confirm it: the plan's commands, a pull request, or the branch pushed on its
+own. The research also reads any skill or script that makes a change request,
+and the agent asks you what it cannot find out, such as a project key. The
+answer is kept. After the last review, `exec` sends the change exactly that
+way, from a fresh clone of the approved commit.
+
+**The git host.** `exec` needs git and nothing else. The first time a run sends
+from a repository, the plan also says what serves its git host. It is one of:
+the gh CLI (github.com or GitHub Enterprise), a small program the agent writes
+around a CLI your team already has, the agent itself through an MCP server, or
+no host.
+The goal's page asks you to confirm it, and the answer is kept. With a host,
+the run watches the pull request, fixes what is said on it and offers the
+merge. With no host, it pushes the branch, watches it with git, and ends when
+someone puts the change on the base branch. The run never merges it. See
+[exec-hosts.md](exec-hosts.md).
 
 **House rules.** Every plan lists the rules and skills the team works by, in a
 "House rules" table. They are found by reading CLAUDE.md and AGENTS.md files,

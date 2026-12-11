@@ -65,7 +65,7 @@ func newItems(r *Run, info PRInfo) []PRItem {
 		}
 	}
 	for _, name := range info.Failing {
-		it := PRItem{Key: r.Name + "check:" + name + "@" + info.Head, Author: name, Bot: true, Body: "The check " + name + " failed on this commit. Read its log with gh and fix the cause. Do not weaken the check."}
+		it := PRItem{Key: r.Name + "check:" + name + "@" + info.Head, Author: name, Bot: !info.ByModel, Body: "The check " + name + " failed on this commit. Read its log with gh and fix the cause. Do not weaken the check."}
 		if !slices.Contains(r.Seen, it.Key) {
 			out = append(out, it)
 		}
@@ -78,9 +78,12 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 	if d.session() && !(r.Handed && d.Next) {
 		return "", d.do(ctx, r, Task{Kind: TaskWait, Text: "The changes are sent: " + strings.Join(r.sentTo(), " ") + "\nTell the user. Then run the command below as a background command and wait for\nit: it returns when something on the pull request needs work, which can take\nhours."})
 	}
-	poll, quiet, maxRounds := d.Poll, d.Quiet, d.MaxRounds
+	poll, quiet, maxRounds, agentPoll := d.Poll, d.Quiet, d.MaxRounds, d.AgentPoll
 	if poll == 0 {
 		poll = DefaultPoll
+	}
+	if agentPoll == 0 {
+		agentPoll = DefaultAgentPoll
 	}
 	if quiet == 0 {
 		quiet = DefaultQuiet
@@ -89,11 +92,7 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 		maxRounds = DefaultMaxRounds
 	}
 	since, settled, failures := time.Now(), 0, 0
-	checked := map[string]bool{} // conflict, by last push and base tip
-	agentPoll := d.AgentPoll
-	if agentPoll == 0 {
-		agentPoll = DefaultAgentPoll
-	}
+	checked := map[string]bool{}    // conflict, by last push and base tip
 	lastRead := map[int]time.Time{} // of a host the agent serves, by repository
 	for {
 		if _, err := os.Stat(d.path(r, AbandonFile)); err == nil {
@@ -680,13 +679,13 @@ func (d Deps) cleanUp(ctx context.Context, r *Run) {
 	// branch still ends where it was cut.
 	end := r.Pushed
 	landed := r.gitWatched(&r.RepoState) && r.Merged // seen on the base with git
+	host := d.prHost(ctx, &r.RepoState)
 	switch {
-	case landed:
+	case landed, r.Merged && byModel(host): // confirmed with git when it was seen
 	case r.PR == "":
 		end = r.Base
 	default:
-		host := d.prHost(ctx, &r.RepoState)
-		if info, err := host.PR(ctx, r.Worktree, r.PR); err != nil || info.State != "MERGED" || d.confirmMerged(ctx, r, host) != nil {
+		if info, err := host.PR(ctx, r.Worktree, r.PR); err != nil || info.State != "MERGED" {
 			fmt.Fprintln(d.Out, "KEPT   the merge could not be confirmed, so the branch and worktree stay")
 			return
 		}

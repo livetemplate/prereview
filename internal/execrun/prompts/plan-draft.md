@@ -41,8 +41,10 @@ repository when there are several. Under each, a line "Kind: " and one of:
   is. It answers this contract:
 {{.HostContract}}
 - agent: only an MCP server you can use serves the host, with no CLI. Add a
-  line "Server: " and its name, as its tools are named mcp__<name>__. A
-  skill that wraps a CLI is a program around that CLI, not this;
+  line "Server: " and its name, as its tools are named mcp__<name>__, and a
+  line "Read tools: " with the names of its tools that only read a pull
+  request, its comments and checks, comma-separated. A skill that wraps a CLI
+  is a program around that CLI, not this;
 - none: nothing here serves the host, and git alone is used.
 Then a line or two on what you found that shows it.
 
