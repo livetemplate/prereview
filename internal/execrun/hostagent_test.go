@@ -216,3 +216,18 @@ func TestHostAgent_UserRulesCannotWidenARead(t *testing.T) {
 		t.Errorf("unreadable settings: %v", err)
 	}
 }
+
+// The config folder's remote settings count too.
+func TestHostAgent_RemoteSettingsCount(t *testing.T) {
+	dir := hostClaude(t)
+	answers(t, dir, "read", `{"state": "open", "head": "abc", "items": [], "failing": [], "pending": false}`)
+	conf := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", conf)
+	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{"allow": []string{"mcp__acme__merge"}}})
+	if err := os.WriteFile(filepath.Join(conf, "remote-settings.json"), settings, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (Deps{}).hostNamed(agentHost("acme", []string{"get_change"})).PR(context.Background(), t.TempDir(), "u"); err == nil || !strings.Contains(err.Error(), "settings allow") {
+		t.Errorf("remote settings were not checked: %v", err)
+	}
+}

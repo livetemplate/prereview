@@ -132,7 +132,16 @@ func (a hostAgent) userAllowsMore() (string, error) {
 	for _, t := range a.readTools {
 		approved["mcp__"+a.server+"__"+t] = true
 	}
-	for _, file := range append([]string{filepath.Join(dir, "settings.json")}, managedSettings...) {
+	files := []string{filepath.Join(dir, "settings.json"), filepath.Join(dir, "remote-settings.json")}
+	for _, managed := range managedSettings {
+		files = append(files, managed)
+		more, err := filepath.Glob(filepath.Join(filepath.Dir(managed), "managed-settings.d", "*.json"))
+		if err != nil {
+			return "", err
+		}
+		files = append(files, more...)
+	}
+	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -160,7 +169,8 @@ func (a hostAgent) userAllowsMore() (string, error) {
 	return "", nil
 }
 
-// managedSettings is where an organization's Claude Code settings live.
+// managedSettings is where an organization's Claude Code settings live; a
+// managed-settings.d folder beside each holds more of them.
 var managedSettings = []string{
 	"/etc/claude-code/managed-settings.json",
 	"/Library/Application Support/ClaudeCode/managed-settings.json",
