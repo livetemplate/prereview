@@ -2,33 +2,40 @@
 
 State: `Done: nothing; the plan is written 2026-12-11 and waits for review. Next: the reviewer's review of this plan.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 4](PLAN-exec-m4.md) (PR #321).
 
-exec needs git, and nothing else. A run sends its change, watches it, fixes what is said on it, merges it and cleans up. It does that on GitHub, on any other host a team writes a small adapter for, or with no host. Milestone 4 made the conflict check git-only and stopped defaulting to a GitHub pull request off github.com (Phase 7). After the send, though, everything still goes through the `gh` adapter.
+exec needs git, and nothing else. A run sends its change, watches it, fixes what is said on it, merges it and cleans up. It does that on GitHub, on whatever host the team uses through the tools it already has, or with no host. Milestone 4 made the conflict check git-only and stopped defaulting to a GitHub pull request off github.com (Phase 7). After the send, though, everything still goes through the `gh` adapter.
 
 ## Decisions
 
-### Host adapters, chosen per remote
+### Host adapters, found by the agent and kept per repository
 
-- A run picks its host adapter per repository, by the push remote: the first adapter whose `Hosts(remote)` is true. GitHub through `gh` is built in. With none, the run has no host.  
-  alternative: one adapter for the whole run, as today (`Deps.Forge`).  
-  because: one run can span repositories on different hosts (milestone 4's runs of several repositories).
-- A team adds a host with a program, not a Go change: an executable that answers the contract below as JSON on stdin and stdout. The reviewer names it per repository, kept beside the send way (`exec-repos.json`, `host: "<command>"`). exec runs it from the worktree, with `safeGit`'s environment and no shell.  
-  alternative: built-in adapters for GitLab (`glab`), Gitea (`tea`) and Bitbucket.  
-  because: one built-in per host never ends, and a team's own host (Gerrit, a self-hosted forge, an internal review tool) would still be missing. The tracker adapters of milestone 3 already work this way in spirit.
-- The `gh` adapter answers for github.com and for every host `gh` is logged in to, so GitHub Enterprise works.  
-  alternative: github.com only, as in milestone 4.
-- The `gh` adapter is moved behind the same contract, in-process. The contract tests run against it and against a fake adapter program.  
+- The first time a run sends from a repository with no host kept, the agent finds out what the team already has for its git host. It looks at the push remote's host, the CLIs installed and logged in (`gh`, `glab`, `tea`, `git-review`, a company's own), the MCP servers and skills it can use, and the repository's contributing docs. It proposes one adapter, with what it found as evidence. The goal and plan page asks, with that proposal recommended; the reviewer can pick another or no host. The answer is kept per repository beside the send way (`exec-repos.json`, `host`), so later runs ask nothing.  
+  alternative: the reviewer names an adapter program by hand.  
+  because: decided by the reviewer on 2026-12-11. Teams on an internal or proprietary host usually have a CLI, an MCP server or a skill for it already, and the agent can find and use them.
+- The proposal is one of four kinds:
+  - **built in:** `gh`, for github.com and every host `gh` is logged in to, so GitHub Enterprise works;
+  - **a program the agent writes** around a CLI it found, answering the contract below;
+  - **the agent itself**, through an MCP server or skill that only the agent can call;
+  - **no host:** git only.
+- A program the agent writes is shown in full on the goal and plan page, and kept in the library by its content hash, not in the repository. exec runs only that exact content, from the worktree, with `safeGit`'s environment and no shell. A changed or failing program asks again.  
+  alternative: keep the program in the repository.  
+  because: the agent could change it later, and the reviewer would not see it.
+- When the agent itself is the adapter, exec sends each request as a short agent task with the contract's answer shape. It checks the answer against git where it can: the head must be the run's last push, and "merged" must show on the base. Each read costs an agent turn, so the watch reads such a host every 15 minutes, not every 2. A merge still needs the reviewer's approval first.  
+  alternative: an MCP-only host runs with no host.  
+  because: an internal host may have nothing but an MCP server.
+- A run picks its adapter per repository, so one run can span hosts (milestone 4's runs of several repositories).  
+  alternative: one adapter for the whole run, as today (`Deps.Forge`).
+- `gh` moves behind the same contract, in-process. The contract tests run against it, a fake program and a fake agent.  
   alternative: none considered.
 
 ```mermaid
 flowchart LR
-  P[Push remote of a repository] --> K{Adapter kept for it?}
-  K -->|yes| A[That program]
-  K -->|no| G{gh serves the host?}
-  G -->|yes| H[gh adapter]
-  G -->|no| N[No host]
-  A --> W[Watch: the PR, fixes, merge]
-  H --> W
-  N --> V[Watch with git only]
+  R[Repository with no host kept] --> F[Agent looks: remote, CLIs, MCP, skills, docs]
+  F --> Q[Plan page asks: the proposal, another kind, or no host]
+  Q --> K[Kept per repository]
+  K --> G[gh built in]
+  K --> P[Program the agent wrote, pinned by hash]
+  K --> A[The agent through MCP or a skill]
+  K --> N[No host: git only]
 ```
 
 ### A run with no host
@@ -67,9 +74,10 @@ flowchart LR
 | Path | What changes |
 |---|---|
 | `internal/execrun/forge.go` | The contract as Go types; adapter choice per repository; `gh` behind it; `Issue` removed |
-| `internal/execrun/hostcmd.go` (new?) | The adapter program: run, send a request, read and check the answer |
+| `internal/execrun/hostcmd.go` (new?) | The adapter program: pinned by hash, run, send a request, read and check the answer |
+| `internal/execrun/hostagent.go` (new?), `internal/execrun/prompts/host-find.md` (new?), `internal/execrun/prompts/host-request.md` (new?) | The agent's search and proposal; the agent as the adapter |
 | `internal/execrun/watch.go` | The watch per repository by its adapter; the no-host watch |
-| `internal/execrun/send.go`, `internal/execrun/prstyle.go` | `host` kept per repository; the send question names the adapter found |
+| `internal/execrun/send.go`, `internal/execrun/prstyle.go` | `host` kept per repository; the host question beside the send question |
 | `internal/execrun/actions.go`, `internal/execrun/tracker.go` | Input links read by the tracker |
 | `internal/runpage/` | "No host: waiting for the change to land on <base>" |
 | `docs/exec-hosts.md` (new?) | The contract, for a team writing an adapter |
@@ -84,7 +92,10 @@ flowchart LR
 ## Acceptance criteria
 
 - [ ] `/simplify`
-- [ ] `TestHost_ChosenPerRemote`: two repositories, two adapters; a kept program wins over `gh`
+- [ ] `TestHostFind_AskedOnceThenKept`: the agent's proposal is the recommended answer; the answer is kept and the next run asks nothing
+- [ ] `TestHostProgram_PinnedByHash`: a program changed after the approval is not run, and the question comes back
+- [ ] `TestHostAgent_AnswerCheckedWithGit`: an agent's answer whose head is not the last push, or "merged" not on the base, stops the run
+- [ ] `TestHost_ChosenPerRemote`: two repositories, two adapters
 - [ ] `TestHostCmd_Contract`: each request against a fake program; a malformed answer, a non-zero exit and a timeout each stop the run with what the program printed
 - [ ] `TestHostCmd_NoShell`: the kept command is split into arguments, never run by a shell
 - [ ] `TestGH_EnterpriseHost`: a host `gh` is logged in to is served
@@ -92,6 +103,7 @@ flowchart LR
 - [ ] `TestNoHost_BranchDeleted`: ends at closed, worktree kept
 - [ ] `TestNoHost_BaseConflict`: starts a base merge
 - [ ] `TestInput_LinkReadByTracker`
+- [ ] Browser: the host question on the plan page, with a fake CLI found and a program proposed (`TestE2E_ExecHostFound`)
 - [ ] Browser: `TestE2E_ExecNoHost` (push, then the base takes the change, then done) and `TestE2E_ExecHostCommand` (a fake adapter program through fix, merge review and merge)
 - [ ] `docs/exec-hosts.md` passes `prereview check`
 
@@ -108,7 +120,7 @@ flowchart LR
 
 ## Contract: the host adapter program
 
-One request per run of the program: the request is the first argument, and its input is JSON on stdin. It answers JSON on stdout and exits 0; anything else stops the run with what it printed.
+The same requests go to a program and, as tasks, to the agent. One request per run of the program: the request is the first argument, and its input is JSON on stdin. It answers JSON on stdout and exits 0; anything else stops the run with what it printed.
 
 | Request | Input | Answer |
 |---|---|---|
@@ -124,5 +136,6 @@ One request per run of the program: the request is the first argument, and its i
 
 ## Risks
 
-- **An adapter program runs with the reviewer's rights.** The reviewer names it, it is kept per repository, and the goal and plan page shows it the first time. exec never takes one from the agent or the repository.
+- **An adapter program runs with the reviewer's rights, and the agent writes it.** The reviewer approves its full text on the goal and plan page, and exec runs only that content, by hash. exec never takes a program from the repository.
+- **An agent's answers can be wrong.** exec checks each against git where git can tell, and a merge always waits for the reviewer.
 - **Polling the remote with git on many runs** costs one `ls-remote` per repository per poll; a large team on one host may need a longer poll.
