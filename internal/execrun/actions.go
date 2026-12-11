@@ -231,6 +231,8 @@ func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind T
 		"Guide": d.guideFor(ctx, r),
 		// Whether the plan must find out how changes are sent here.
 		"SendResearch": d.sendResearch(ctx, r),
+		// Whether the plan must find the git host's adapter, and its contract.
+		"HostResearch": d.hostResearch(ctx, r), "HostContract": hostContractDoc,
 		// Whether the plan lists the house rules, and those kept from earlier runs.
 		"HouseRules": "", "KnownRules": "",
 		// The approved rules for writing the change request (the commit task).
@@ -407,6 +409,10 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	if sendQs != nil {
 		also = append(also, *sendQs)
 	}
+	hostQs, hostKeys, hostNames := d.hostQuestion(ctx, r, planText)
+	if hostQs != nil {
+		also = append(also, *hostQs)
+	}
 	releaseQs, releaseKeys := d.releaseQuestions(ctx, r, planText)
 	also = append(also, releaseQs...)
 	approved, _, err := d.reviewWith(ctx, r, path, "the goal and the plan", ask,
@@ -454,6 +460,11 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	d.keepTicketAnswers(ctx, r, r.ReviewStore, ticketQs)
 	if err := d.keepSend(r.ReviewStore, sendQs, sendKeys, sendProps); err != nil {
 		fmt.Fprintf(d.Out, "NOTE   how the changes are sent was not kept: %v\n", err)
+	}
+	// From the plan as approved: an adapter program is kept as the reviewer
+	// saw it, not as the agent first wrote it.
+	if err := d.keepHost(r.ReviewStore, hostQs, hostKeys, hostNames, plan); err != nil {
+		fmt.Fprintf(d.Out, "NOTE   the git host was not kept: %v\n", err)
 	}
 	if err := d.keepRelease(r.ReviewStore, releaseQs, releaseKeys); err != nil {
 		fmt.Fprintf(d.Out, "NOTE   how the repositories are released was not kept: %v\n", err)

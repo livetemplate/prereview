@@ -145,9 +145,12 @@ flowchart LR
 - **Implementation:** a "## Git host" part in the plan draft, with the proposal and its evidence; the host question beside the send question; the answer kept.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestHostFind_AskedOnceThenKept`: the agent's proposal is the recommended answer; the answer is kept and the next run asks nothing
-  - [ ] `TestHostFind_NoPlan`: a run with `--no-plan` asks nothing, and gets `gh` or no host
+  - [x] `TestHostFind_AskedOnceThenKept`: the agent's proposal is the recommended answer; the program is kept by hash from the approved plan; the next run asks nothing; a changed program asks again
+  - [x] `TestHostFind_NoPlan`: a run with `--no-plan` asks nothing, and gets `gh` or no host
 - **Learn:**
+  - The send question offered a pull request only when an adapter already served the remote. With a host program proposed on the same page, "Push the branch only" would have been recommended. It now offers "A pull request" (renamed from "A GitHub pull request") whenever the plan proposes a host.
+  - The send commands are read from the plan before the review, but the program is read from the plan as approved, so the reviewer's edits to it are what is kept.
+  - The agent cannot read prereview's docs from the team's repository, so the contract is in the plan prompt itself.
 
 ### Phase 5 — the agent as the adapter
 

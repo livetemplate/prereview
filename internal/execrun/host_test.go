@@ -111,3 +111,10 @@ func TestShownAddr_NoCredentials(t *testing.T) {
 		}
 	}
 }
+
+// An address Go cannot parse as a URL still loses its user name and password.
+func TestShownAddr_Unparsed(t *testing.T) {
+	if got := shownAddr("https://user:p%zz@git.example.com/acme/app.git"); got != "https://git.example.com/acme/app.git" {
+		t.Errorf("got %q", got)
+	}
+}

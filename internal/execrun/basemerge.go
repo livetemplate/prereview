@@ -151,7 +151,7 @@ func newMergeRepo(ctx context.Context, r *Run) (*mergeRepo, error) {
 	if prefix, err := rewritePrefix(ctx, r, r.PushURL); err != nil {
 		return nil, err
 	} else if prefix != "" {
-		return nil, &StopError{Reason: fmt.Sprintf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so what the run fetches from it cannot be shown.", shownAddr(r.PushURL), prefix)}
+		return nil, &StopError{Reason: fmt.Sprintf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so what the run fetches from it cannot be shown.", shownAddr(r.PushURL), shownAddr(prefix))}
 	}
 	common, err := git(ctx, r.Worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {

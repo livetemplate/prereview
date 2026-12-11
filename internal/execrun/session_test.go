@@ -568,7 +568,7 @@ func TestBinReviews_StateAndAsk(t *testing.T) {
 // Every prompt renders: they are parsed on first use, so a bad one would
 // otherwise surface only when its stage runs.
 func TestPromptsRender(t *testing.T) {
-	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s", "Extra": "", "PlanPath": "", "Repos": "", "Skills": "learned-writing, learned-plans", "SendResearch": "yes", "HouseRules": "yes", "KnownRules": "| CLAUDE.md | repo | build |", "SendRules": "", "Copy": "c", "Where": "w"}
+	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "What": "w", "Link": "l", "Store": "s", "Extra": "", "PlanPath": "", "Repos": "", "Skills": "learned-writing, learned-plans", "SendResearch": "yes", "HostResearch": "yes", "HostContract": hostContractDoc, "HouseRules": "yes", "KnownRules": "| CLAUDE.md | repo | build |", "SendRules": "", "Copy": "c", "Where": "w"}
 	for _, name := range []string{"goal-draft", "plan-draft", "review"} {
 		if prompt(name, data) == "" {
 			t.Errorf("%s rendered empty", name)
@@ -693,7 +693,7 @@ func TestReviewsBin_AskClosesTheRunsEarlierQuestions(t *testing.T) {
 // earlier ones before a release, and that the release is asked at the merge
 // review: a goal must not stop for one, nor turn the shared go.work off.
 func TestPromptsRender_ReleaseIsNotAStop(t *testing.T) {
-	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "PlanPath": "p", "Repos": "client, app", "Skills": "", "SendResearch": "", "HouseRules": "", "KnownRules": "", "SendRules": ""}
+	data := map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "PlanPath": "p", "Repos": "client, app", "Skills": "", "SendResearch": "", "HostResearch": "", "HostContract": "", "HouseRules": "", "KnownRules": "", "SendRules": ""}
 	goal := prompt("goal-draft", data)
 	for _, want := range []string{"pass before a release", "no `GOWORK=off`", "never a line in\n\"Stop and ask when\"", "timeouts and\nflags its CI or hooks"} {
 		if !strings.Contains(goal, want) {

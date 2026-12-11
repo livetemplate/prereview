@@ -28,7 +28,7 @@ const (
 	sendSection  = "How changes are sent"
 	sendQ        = besideQuestion + "send-"
 	sendAsPlan   = "As the plan proposes"
-	sendPR       = "A GitHub pull request"
+	sendPR       = "A pull request"
 	sendBranch   = "Push the branch only"
 	sendTyped    = "I'll type the commands"
 )
@@ -68,6 +68,10 @@ func (d Deps) sendWayQuestion(ctx context.Context, r *Run, plan string) (*review
 	}
 	kept := loadRepoSettings(d.Library)
 	proposed := planSendProposals(plan)
+	hostProposals := planHostProposals(plan)
+	if p, ok := hostProposals[""]; ok && len(planRepos(r, plan)) == 1 {
+		hostProposals[planRepos(r, plan)[0].Name] = p
+	}
 	keys, props := map[string]string{}, map[string]string{}
 	var steps []review.QuestionStep
 	var ids []string
@@ -87,8 +91,11 @@ func (d Deps) sendWayQuestion(ctx context.Context, r *Run, plan string) (*review
 			opts = append(opts, review.QuestionOption{Label: sendAsPlan, Detail: "Runs exactly: " + strings.ReplaceAll(cmds, "\n", " ; ")})
 			props[step] = cmds
 		}
-		if f, _ := d.hostFor(ctx, ref.Dir); f != nil {
-			opts = append(opts, review.QuestionOption{Label: sendPR, Detail: "prereview opens it, then watches it and offers the merge."})
+		// A host that serves the remote now, or one the plan proposes beside
+		// this question.
+		host, _ := d.hostFor(ctx, ref.Dir)
+		if p, ok := hostProposals[ref.Name]; host != nil || (r.M5 && ok && p.Kind != "none") {
+			opts = append(opts, review.QuestionOption{Label: sendPR, Detail: "prereview opens it on the git host, then watches it and offers the merge."})
 		}
 		opts = append(opts, review.QuestionOption{Label: sendBranch, Detail: "The commits go to the run's branch; the review happens in your team's own tool."})
 		if len(opts) < 2 {
@@ -173,9 +180,20 @@ func onGitHub(addr string) bool { return strings.EqualFold(remoteHost(addr), "gi
 // shownAddr is a remote address fit to print: a URL's user name and
 // password, which can hold a token, are left out.
 func shownAddr(addr string) string {
-	if u, err := url.Parse(addr); err == nil && u.Scheme != "" && u.User != nil {
+	u, err := url.Parse(addr)
+	switch {
+	case err == nil && u.Scheme != "" && u.User != nil:
 		u.User = nil
 		return u.String()
+	case err != nil && strings.Contains(addr, "://"):
+		// Not a URL Go reads, but shaped like one: drop all before the last
+		// "@" of its authority.
+		scheme, rest, _ := strings.Cut(addr, "://")
+		authority, path, _ := strings.Cut(rest, "/")
+		if at := strings.LastIndex(authority, "@"); at >= 0 {
+			authority = authority[at+1:]
+		}
+		return scheme + "://" + authority + "/" + path
 	}
 	return addr
 }

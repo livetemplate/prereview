@@ -89,6 +89,10 @@ func (p hostProgram) call(ctx context.Context, dir, request string, input, answe
 	ctx, cancel := context.WithTimeout(ctx, p.timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, p.path, request)
+	// The time limit holds for what the program starts too: its process
+	// group is killed, and its output is not waited for past a few seconds.
+	killsTree(cmd)
+	cmd.WaitDelay = 5 * time.Second
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), safeGit...)
 	cmd.Stdin = bytes.NewReader(in)

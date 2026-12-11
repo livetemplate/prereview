@@ -352,7 +352,7 @@ func pushTarget(ctx context.Context, r *Run) (name, url string, err error) {
 	if prefix, err := rewritePrefix(ctx, r, url); err != nil {
 		return "", "", err
 	} else if prefix != "" {
-		return "", "", fmt.Errorf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so where the push goes cannot be shown", url, prefix)
+		return "", "", fmt.Errorf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so where the push goes cannot be shown", shownAddr(url), shownAddr(prefix))
 	}
 	return name, url, nil
 }
@@ -783,7 +783,7 @@ func (d Deps) push(ctx context.Context, r *Run, commit string) (string, error) {
 	case r.Pushed == "":
 		args = append(args, "--force")
 	case target != r.PushURL:
-		return "", fmt.Errorf("the push address is now %s, not %s as you approved it", target, r.PushURL)
+		return "", fmt.Errorf("the push address is now %s, not %s as you approved it", shownAddr(target), shownAddr(r.PushURL))
 	case commit == r.Pushed:
 		return target, nil
 	}
