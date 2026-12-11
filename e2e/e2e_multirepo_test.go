@@ -176,7 +176,7 @@ esac
 		waitJSDiag(t, p, `document.querySelector('`+shipCard+` .question-prompt').innerText.includes('changes to `+name+`')`, "the step for "+name, diag)
 		tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit to "+name, diag)
 	}
-	tapIn(t, p, shipCard+` button[name='sendQuestionAnswers']`, "send the answers", diag)
+	tapIn(t, p, shipCard+` button[name='sendQuestionAnswers']:not([disabled])`, "send the answers", diag)
 	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("not sent: %v%s", err, diag())
 	}

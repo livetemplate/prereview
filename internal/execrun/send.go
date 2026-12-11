@@ -189,6 +189,10 @@ var safeGit = gitConfigEnv([][2]string{
 	{"protocol.fd.allow", "never"},
 	{"core.sshCommand", "ssh"},
 	{"core.fsmonitor", "false"},
+	// A commit-graph or multi-pack index in a store the agent can write could
+	// lie about a commit's parents.
+	{"core.commitGraph", "false"},
+	{"core.multiPackIndex", "false"},
 }, "GIT_CONFIG_NOSYSTEM=1", "GIT_NO_REPLACE_OBJECTS=1")
 
 // gitConfigEnv is the environment that sets each key to its value over any

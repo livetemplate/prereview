@@ -57,6 +57,8 @@ func waitQuestions(t *testing.T, p *runningPrereview, what string, ok func([]rev
 func tapIn(t *testing.T, p *runningPrereview, sel, what string, diag func() string) {
 	t.Helper()
 	if err := chromedp.Run(p.ctx,
+		// A control the page has not enabled yet is not matched until it is.
+		chromedp.WaitVisible(sel, chromedp.ByQuery),
 		chromedp.Evaluate(`document.querySelector(`+jsQuote(sel)+`).scrollIntoView({block: 'center'}), true`, nil),
 		chromedp.Click(sel, chromedp.ByQuery),
 	); err != nil {
@@ -188,7 +190,7 @@ func TestE2E_QuestionSteps(t *testing.T) {
 		t.Errorf("the card does not fit a phone's width%s", diag())
 	}
 
-	tapIn(t, p, card+` button[name='sendQuestionAnswers']`, "Submit", diag)
+	tapIn(t, p, card+` button[name='sendQuestionAnswers']:not([disabled])`, "Submit", diag)
 	waitQuestions(t, p, "after Submit", func(qs []review.StreamQuestion) bool {
 		if len(qs) != 1 || len(qs[0].Answers) != 3 {
 			return false
