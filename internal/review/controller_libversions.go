@@ -40,6 +40,14 @@ func (c *PrereviewController) libVersionStore() *VersionStore {
 			return
 		}
 		c.libVersions = vs
+		// Off the launch path: a history worth compacting takes seconds to read.
+		go func() {
+			if n, err := vs.Compact(); err != nil {
+				slog.Warn("library versions compact", "err", err)
+			} else if n > 0 {
+				slog.Info("library versions compacted", "dropped", n)
+			}
+		}()
 	})
 	return c.libVersions
 }
