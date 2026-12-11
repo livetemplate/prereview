@@ -3,6 +3,7 @@ package execrun
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -86,7 +87,7 @@ func (d Deps) sendWayQuestion(ctx context.Context, r *Run, plan string) (*review
 			opts = append(opts, review.QuestionOption{Label: sendAsPlan, Detail: "Runs exactly: " + strings.ReplaceAll(cmds, "\n", " ; ")})
 			props[step] = cmds
 		}
-		if strings.Contains(key, "github.com") {
+		if d.Forge != nil && d.Forge.Hosts(key) {
 			opts = append(opts, review.QuestionOption{Label: sendPR, Detail: "prereview opens it, then watches it and offers the merge."})
 		}
 		opts = append(opts, review.QuestionOption{Label: sendBranch, Detail: "The commits go to the run's branch; the review happens in your team's own tool."})
@@ -147,15 +148,38 @@ func (d Deps) keepSend(store string, q *review.QuestionSet, keys, props map[stri
 }
 
 // sendWay is the kept way for the repository r is on. With none kept (the
-// question was not answered, or the run could not ask), a pull request, as
-// runs always did.
+// question was not answered, or the run could not ask), a pull request when
+// the run's host serves the repository, as runs before milestone 4 always
+// did, and otherwise a push of the branch: git is all a run can count on.
 func (d Deps) sendWay(ctx context.Context, r *Run) string {
-	if r.M4 && d.Library != "" {
-		if w := loadRepoSettings(d.Library)[repoKey(ctx, r.Repo)].Send; w != "" {
+	if !r.M4 {
+		return sendGitHub
+	}
+	key := repoKey(ctx, r.Repo)
+	if d.Library != "" {
+		if w := loadRepoSettings(d.Library)[key].Send; w != "" {
 			return w
 		}
 	}
-	return sendGitHub
+	if d.Forge != nil && d.Forge.Hosts(key) {
+		return sendGitHub
+	}
+	return sendPush
+}
+
+// onGitHub reports whether the remote address addr is on github.com: its
+// host, read from a URL or an scp-style "user@host:path", not any part of it.
+func onGitHub(addr string) bool {
+	host := ""
+	if u, err := url.Parse(addr); err == nil && u.Scheme != "" && u.Host != "" {
+		host = u.Hostname()
+	} else if before, _, ok := strings.Cut(addr, ":"); ok && !strings.Contains(before, "/") {
+		_, host, _ = strings.Cut(before, "@")
+		if host == "" {
+			host = before
+		}
+	}
+	return strings.EqualFold(host, "github.com")
 }
 
 // sendWords is what Approve and end does, by the way the change is sent, for

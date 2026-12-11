@@ -90,7 +90,9 @@ func (f *fakeReviews) Outcome(string) (ReviewOutcome, error) {
 
 // fakeForge records the pull requests it is asked to open.
 type fakeForge struct {
-	prs []string
+	// notHost: the fake serves no remote, so runs push their branch.
+	notHost bool
+	prs     []string
 	// The pull request after it opens.
 	info            PRInfo
 	byDir           map[string]PRInfo // per worktree, for a run of several
@@ -98,6 +100,8 @@ type fakeForge struct {
 	merged          []string
 	reruns          []string
 }
+
+func (f *fakeForge) Hosts(string) bool { return !f.notHost }
 
 func (f *fakeForge) PR(_ context.Context, dir, _ string) (PRInfo, error) {
 	if info, ok := f.byDir[dir]; ok {

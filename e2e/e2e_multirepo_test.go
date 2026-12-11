@@ -87,6 +87,8 @@ esac
 	}
 	kept, _ := json.Marshal(map[string]map[string]string{remotes["client"]: {"release": release}})
 	mustWrite(t, lib, "exec-repos.json", string(kept))
+	e.sendsByPR(remotes["client"])
+	e.sendsByPR(remotes["app"])
 	e.plan = "# Plan\n\nBoth change.\n\n## Repositories\n1. client\n2. app\n"
 	e.goal = "## Done when\n- `test -f client/done.txt && test -f app/done.txt` exits 0.\n\n## Must stay true\n- Both still work.\n"
 

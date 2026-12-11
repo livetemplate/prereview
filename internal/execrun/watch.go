@@ -89,6 +89,7 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 		maxRounds = DefaultMaxRounds
 	}
 	since, settled, failures := time.Now(), 0, 0
+	checked := map[string]bool{} // conflict, by last push and base tip
 	for {
 		if _, err := os.Stat(d.path(r, AbandonFile)); err == nil {
 			_ = os.Remove(d.path(r, AbandonFile))
@@ -138,13 +139,18 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 					if !first {
 						info.Failing = nil
 					}
-					// A conflict is not an item that can be seen: while it is
-					// there, the pull request cannot merge and nothing checks it.
+					// A conflict with the base is found with git, not asked of the
+					// host: while it is there, the branch cannot merge and nothing
+					// checks it.
+					conflict, err := baseConflicts(ctx, r, checked)
+					if err != nil {
+						return err
+					}
 					var start func() (Stage, error)
 					left := "there is more to answer"
-					if info.Conflicting {
-						start = func() (Stage, error) { return d.startBaseMerge(ctx, r, info.Base) }
-						left = fmt.Sprintf("%s still conflicts with %s", r.PR, info.Base)
+					if conflict {
+						start = func() (Stage, error) { return d.startBaseMerge(ctx, r) }
+						left = fmt.Sprintf("%s still conflicts with its base branch", r.Branch)
 					} else if items := newItems(r, info); len(items) > 0 {
 						if merged > 0 && first && items[0].Bot && strings.Contains(items[0].Key, "check:") {
 							for _, it := range items {

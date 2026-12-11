@@ -76,7 +76,9 @@ flowchart LR
   alternative: adapters built in for GitLab, Gerrit and patch files.  
   because: decided by the reviewer. Each company does it its own way, and research finds theirs.
 - After the last review is approved, `exec` runs the confirmed commands exactly as you saw them, from the run's worktree. With no way to see the review's state, the run ends at **sent**, showing what the commands printed.
-- A GitHub pull request stays built in, with the watch and merge stages of milestone 2. With no way kept, because the question went unanswered, a run opens a pull request, as runs always did.
+- A GitHub pull request stays built in, with the watch and merge stages of milestone 2. With no way kept, because the question went unanswered, a run opens a pull request only when its host adapter serves the remote (`Forge.Hosts`: github.com for `gh`), and otherwise pushes the branch. Runs from before this milestone open a pull request, as they always did. Changed 2026-12-11 at the reviewer's word: exec depends on git, not on a host.  
+  alternative: a pull request whatever the remote, as Phase 3 first kept.  
+  because: a run may have no GitHub access, or a remote on another host.
 
 ```mermaid
 flowchart LR
@@ -206,10 +208,13 @@ flowchart LR
 
 Found in the #584 run on 2026-12-10: livetemplate main released v0.30.2 while #597 was open, and the two clashed in `CHANGELOG.md`. GitHub runs no checks on a pull request that cannot merge, so the watch saw nothing failing and offered the merge. 6f07d57 sent the conflict to a fix round. The agent merged main in correctly (`9e21154d`). The bot rule then refused the merge commit and undid it with `git reset --soft`, which turned main's two commits into loose edits in the run's change.
 
-- The watch reads `mergeable` and the base branch's name. A conflict starts a base merge at once. It is not a fix item that can be marked seen, and it holds the merge review back until it is gone. This replaces 6f07d57's fix item.  
-  alternative: a fix item, as in 6f07d57.  
-  because: the item was seen-gated, and the fix path's commit rules refuse a merge.
-- exec fetches the base from the run's fixed `PushURL`, with `safeGit`, records the fetched tip, and runs `git merge --no-commit` in the worktree. The agent gets a resolve task: resolve the conflicts so both sides' changes stay, run the checks, and do not commit.  
+- The watch finds a conflict with git alone: it reads the base's tip with `ls-remote`, and when the last push or that tip has moved, fetches it and lets `git merge-tree` try the merge. The base is the branch the worktree was cut from (`BaseBranch`, kept at the cut), or for a run from before that, the remote's default branch. A conflict starts a base merge at once. It is not a fix item that can be marked seen. This replaces 6f07d57's fix item.  
+  alternative: GitHub's `mergeable` and `baseRefName`, as first built.  
+  because: decided by the reviewer on 2026-12-11: a host field ties the run to that host, and GitHub reports `UNKNOWN` for a while after each push.
+- The fetch, `ls-remote` and the automatic merge run in a new bare repository that writes its objects to the worktree's, with `safeGit`.  
+  alternative: in the worktree.  
+  because: its configuration is the agent's to write; a url rewrite or a merge driver there would change what the reviewer is shown.
+- exec fetches the base from the run's fixed `PushURL`, records the fetched tip, and runs `git merge --no-commit` in the worktree. The agent gets a resolve task: resolve the conflicts so both sides' changes stay, run the checks, and do not commit.  
   alternative: the agent fetches and merges, as in 6f07d57.  
   because: the remote and the base commit are then fixed by exec, as the release step fixes them.
 - The code review shows only the resolution. Its base is a commit exec builds from `git merge-tree --write-tree <Pushed> <base tip>`: the automatic merge, with conflict markers in the files that clashed. Against it, the worktree differs only where the agent resolved something. On #597 that is 4 lines of `CHANGELOG.md`.  
@@ -271,10 +276,11 @@ flowchart LR
 | `exec_cmd.go`, `internal/execrun/build.go`, `prompts/build.md` | `exec ask`: the pause with the agent's question; the headless prompt |
 | `skill/SKILL.md` | Ask with `prereview ask`; the hook covers an agent that forgets |
 | `docs/cli.md` | Each of these |
-| `internal/execrun/forge.go`, `internal/execrun/watch.go` | Phase 7: `mergeable` and the base's name; a conflict starts a base merge and holds the merge review |
+| `internal/execrun/watch.go`, `internal/execrun/worktree.go` | Phase 7: the git conflict check in the watch; `BaseBranch` kept at the cut |
+| `internal/execrun/forge.go`, `internal/execrun/send.go` | `Forge.Hosts`; with no way kept, a pull request only on a remote the host serves |
 | `internal/execrun/basemerge.go` | The fetch from `PushURL`, `merge --no-commit`, the resolve task (the fix stage's prompt), the review base from `merge-tree` |
 | `internal/execrun/ship.go`, `internal/execrun/brief.go`, `internal/execrun/multi.go` | One merge allowed in `strayCommits`; `--first-parent` spans; the review base; `Base` after the push |
-| `e2e/e2e_watch_test.go`, `e2e/e2e_basemerge_test.go` | `mergeable` and `baseRefName` in the fake `gh`; the browser test |
+| `e2e/e2e_watch_test.go`, `e2e/e2e_basemerge_test.go`, `e2e/e2e_exec_test.go` | A real conflict on the remote; the browser test; tests keep "a pull request" as their answer (`sendsByPR`) |
 
 ## Contract: the brief's rules
 
@@ -407,18 +413,22 @@ Each rule finds lines in the diff. A rule names the files it reads.
 ### Phase 7 — when main moves on
 
 - **Audit:** every `from()` caller, sorted into the reviewer's diff, commit spans and the merge check; `releaseClone` after a base merge; the fake `gh` scripts in `e2e/`.
-- **Implementation:** the conflict trigger in the watch; the fetch and `merge --no-commit`; the resolve task; the review base from `merge-tree`; `strayCommits` and the spans; `Base` after the push; `mergeable` and `baseRefName` in the fake `gh` scripts.
+- **Implementation:** the conflict trigger in the watch; the fetch and `merge --no-commit`; the resolve task; the review base from `merge-tree`; `strayCommits` and the spans; `Base` after the push; the git conflict check and `BaseBranch`; the default send way through `Forge.Hosts`.
 - **Acceptance:**
   - [x] `/simplify`: one start for every fix round (`beginRound`) and one rounds limit; the worktree check through `changed`; one `rev-list` for the merge commit; `reviewEnv` for the automatic merge
-  - [x] `TestWatch_ConflictStartsABaseMerge`: a conflict starts the merge whatever `Seen` holds, and the merge review waits until it is gone
+  - [x] `TestWatch_ConflictStartsABaseMerge`: git finds the conflict, whatever `Seen` holds; a run with no `BaseBranch` merges the remote's default branch
+  - [x] `TestWatch_NoConflictNoBaseMerge`: a base that moved with no clash, or that the remote does not have, starts nothing
+  - [x] `TestBaseMerge_AgentConfigIgnored`: a merge driver or url rewrite in the worktree changes nothing the reviewer is shown
+  - [x] `TestSend_NoHostPushesTheBranch`, `TestOnGitHub`: with no way kept, a remote no host serves gets its branch pushed
   - [x] `TestBaseMerge_ReviewShowsOnlyTheResolution`: the code review's base is the automatic merge; the one merge commit is pushed, and `Base` moves to main's tip
   - [x] `TestBaseMerge_OtherCommitsRefused`: a commit beside the merge is refused, with how to start again
   - [x] `TestRelease_AfterABaseMerge`: the release check passes on the squash of a branch that merged main
-  - [x] A browser test: a faked conflict goes through the resolve task, the code review (only the resolved file listed) and the push (`TestE2E_ExecBaseMerge`)
+  - [x] A browser test: a real conflict on the remote, which the fake `gh` knows nothing of, goes through the resolve task, the code review (only the resolved file listed) and the push (`TestE2E_ExecBaseMerge`)
   - [ ] The #584 run: reset the livetemplate worktree to `79900608`, drop the stale `work/.prereview` store, set the stage to watch, resume on the new binary, and merge #597
 - **Learn:**
   - A conflict sent to the agent as a fix item could not work: the agent's merge commit was refused as a stray commit, and undoing it flattened main's changes into the run's work. exec has to start the merge itself.
   - `git merge-tree --write-tree` exits 1 on a conflict and still writes the tree, conflict markers included.
+  - Reading GitHub's `mergeable` made the trigger GitHub's. git answers the same question, and the reviewer ruled that exec must not need a host.
   - A second push review shares the run's review store, so the quiz answered on the first push is still there and no new one is asked.
 
 ## Constraints
@@ -440,6 +450,7 @@ Each rule finds lines in the diff. A rule names the files it reads.
 - **The reviewer cannot edit in the one review of several repositories.** The review shows a copy, so Edit in prereview is off there; Edit in IDE opens the worktree's file.
 - **Your own git settings still apply when the change is sent.** The fresh clone carries none of the repository's settings, but your `~/.gitconfig` applies: identity, credentials, any URL rewrites. The agent runs as you, so it could write there.
 
+- **After the send, a run still needs a host's pull request.** The watch, the fix rounds and the merge read a pull request through `Forge`, and only GitHub has an adapter. A run that pushes its branch ends at sent. The next milestone's plan covers the adapter contract and a mode with no host.
 - **A pull request from a fork cannot take a base merge.** exec fetches the base from the address it pushes to, so a base on another remote stops the run when the fetch fails.
 
 ## Risks

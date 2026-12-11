@@ -383,6 +383,7 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	bare := filepath.Join(tools, "origin.git")
 	runCmd(t, tools, "git", "init", "-q", "--bare", bare)
 	runCmd(t, e.repo, "git", "remote", "add", "origin", bare)
+	e.sendsByPR(bare)
 	runCmd(t, e.repo, "git", "config", "user.name", "t")
 	runCmd(t, e.repo, "git", "config", "user.email", "t@example.com")
 	gh := "#!/bin/sh\necho \"$*\" >> \"" + filepath.Join(tools, "gh-calls") + "\"\n" +
@@ -585,6 +586,7 @@ func TestE2E_ExecHeadless(t *testing.T) {
 	bare := filepath.Join(tools, "origin.git")
 	runCmd(t, tools, "git", "init", "-q", "--bare", bare)
 	runCmd(t, e.repo, "git", "remote", "add", "origin", bare)
+	e.sendsByPR(bare)
 	runCmd(t, e.repo, "git", "config", "user.name", "t")
 	runCmd(t, e.repo, "git", "config", "user.email", "t@example.com")
 	gh := "#!/bin/sh\necho \"$*\" >> \"" + filepath.Join(tools, "gh-calls") + "\"\n" +
@@ -784,6 +786,34 @@ func answerGoalQuestion(t *testing.T, p *runningPrereview, checks int, diag func
 
 // lastQuiz is the quiz the test, as the agent, writes on a last review.
 const lastQuiz = `{"id":"last","file":"push.md","questions":[{"id":"why","kind":"line","probe":"rationale","prompt":"Why does the login retry only once?","options":["A second failure means the token is bad","Retries are slow"],"answer":0,"why":"One retry covers a refresh race; a second failure is real.","from_line":1,"to_line":1,"side":"new"}]}`
+
+// sendsByPR keeps, in the test's library, the reviewer's answer that changes
+// to remote are sent as a pull request. A local remote is on no host, so
+// with no answer kept a run pushes its branch.
+func (e *execRun) sendsByPR(remote string) {
+	e.t.Helper()
+	file := filepath.Join(libraryDirFor(e.repo), "exec-repos.json")
+	kept := map[string]map[string]string{}
+	if data, err := os.ReadFile(file); err == nil {
+		if err := json.Unmarshal(data, &kept); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	if kept[remote] == nil {
+		kept[remote] = map[string]string{}
+	}
+	kept[remote]["send"] = "github"
+	data, err := json.Marshal(kept)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		e.t.Fatal(err)
+	}
+	if err := os.WriteFile(file, data, 0o644); err != nil {
+		e.t.Fatal(err)
+	}
+}
 
 // submitQuiz submits lastQuiz to the review at store, as the agent does with
 // prereview quiz.

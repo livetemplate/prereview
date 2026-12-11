@@ -23,8 +23,7 @@ import (
 
 // watchedRun is an exec run through its goal, code and push reviews, whose
 // pull request the run now watches. A fake gh plays GitHub: it reports the
-// pull request as merged once the file merged exists in tools, and as
-// conflicting with main while the file conflict does.
+// pull request as merged once the file merged exists in tools.
 type watchedRun struct {
 	e                  *execRun
 	tools, bare, calls string
@@ -41,6 +40,7 @@ func toWatchedRun(t *testing.T) watchedRun {
 	bare := filepath.Join(tools, "origin.git")
 	runCmd(t, tools, "git", "init", "-q", "--bare", bare)
 	runCmd(t, e.repo, "git", "remote", "add", "origin", bare)
+	e.sendsByPR(bare)
 	runCmd(t, e.repo, "git", "config", "user.name", "t")
 	runCmd(t, e.repo, "git", "config", "user.email", "t@example.com")
 	calls := filepath.Join(tools, "gh-calls")
@@ -52,8 +52,7 @@ case "$1 $2" in
 "pr view")
 	state=OPEN; [ -f "$d/merged" ] && state=MERGED
 	head=$(git -C "$d/origin.git" for-each-ref --format='%(objectname)' refs/heads/exec | head -1)
-	mergeable=MERGEABLE; [ -f "$d/conflict" ] && mergeable=CONFLICTING
-	printf '{"state":"%s","headRefOid":"%s","statusCheckRollup":[],"mergeable":"%s","baseRefName":"main"}\n' "$state" "$head" "$mergeable" ;;
+	printf '{"state":"%s","headRefOid":"%s","statusCheckRollup":[]}\n' "$state" "$head" ;;
 "api --paginate")
 	case "$4" in
 	*issues*) if [ -f "$d/comments.json" ]; then cat "$d/comments.json"; else echo '[[]]'; fi ;;

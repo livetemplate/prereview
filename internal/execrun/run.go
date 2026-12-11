@@ -116,6 +116,10 @@ type RepoState struct {
 	// Base is the commit the worktree was cut from. The code review diffs
 	// against it, so a commit by the agent cannot empty the diff.
 	Base string `json:"base,omitempty"`
+	// BaseBranch is the branch the worktree was cut from, by its name on the
+	// remote: a base merge fetches it. Runs from before it ask the remote for
+	// its default branch.
+	BaseBranch string `json:"base_branch,omitempty"`
 	// CodeApproved is what the reviewer approved at the code review: the git
 	// tree of the work, which holds every file's content and mode and every
 	// deletion. It is cleared when the agent works again.

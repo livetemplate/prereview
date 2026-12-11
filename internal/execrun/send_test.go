@@ -129,6 +129,20 @@ func TestSend_GitHubStaysBuiltIn(t *testing.T) {
 	}
 }
 
+// With no way kept, a remote no host serves gets its branch pushed and no
+// pull request, and the question offers no pull request for it.
+func TestSend_NoHostPushesTheBranch(t *testing.T) {
+	s, r, bare := toPR(t)
+	s.forge.notHost = true
+	commit(t, r, "Retry the login once")
+	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
+	out, r, err := s.ship()
+	pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch) != ""
+	if err != nil || r.Stage != StageDone || !pushed || len(s.forge.prs) != 0 || r.SendWay != sendPush {
+		t.Fatalf("stage %q way %q err %v pushed %v prs %v\n%s", r.Stage, r.SendWay, err, pushed, s.forge.prs, out)
+	}
+}
+
 // Every form of the question is one a review accepts.
 func TestSend_QuestionIsValid(t *testing.T) {
 	for _, plan := range []string{sendPlan, "# Plan\n"} {

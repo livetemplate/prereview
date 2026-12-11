@@ -11,30 +11,26 @@ import (
 	"strings"
 )
 
-// A pull request that conflicts with its base cannot merge, and the host runs
-// no checks on it. The run brings the base in itself: it fetches the base from
-// the address it pushes to, starts a merge with no commit, and hands the
-// conflicts to the agent as a fix. The code review then shows only what the
-// agent resolved, against the merge git would make on its own, conflict
-// markers and all. The commit task makes the one merge commit, so the
-// repository's hooks run, and the push is a plain one. After it, the run's
-// base is the base it merged, so the release check compares only the run's
-// change.
+// When the base branch moves on and clashes with the run's last push, the
+// branch cannot merge, and a host runs no checks on it. The run finds that with
+// git alone: it fetches the base from the address it pushes to and lets
+// merge-tree try the merge. It then brings the base in itself: it starts a
+// merge with no commit and hands the conflicts to the agent as a fix. The code
+// review shows only what the agent resolved, against the merge git would make
+// on its own, conflict markers and all. The commit task makes the one merge
+// commit, so the repository's hooks run, and the push is a plain one. After it,
+// the run's base is the base it merged, so the release check compares only
+// the run's change.
+//
+// The fetch and the automatic merge run in a new bare repository that writes
+// its objects to the worktree's: the worktree's configuration is the agent's
+// to write, and its url rewrites or merge drivers would change what the
+// reviewer is shown.
 
-// startBaseMerge starts the merge of branch base into the run's branch, in the
-// embedded repository, and returns the fix stage for the agent to resolve it.
-func (d Deps) startBaseMerge(ctx context.Context, r *Run, base string) (Stage, error) {
-	if base == "" || r.PushURL == "" {
-		unknown := "where to fetch it from"
-		if base == "" {
-			unknown = "which branch that is"
-		}
-		return r.Pause(fmt.Sprintf("%s conflicts with its base branch, and the run does not know %s. Merge the base in by hand, push, then run `%s`.", r.PR, unknown, r.resume)), nil
-	}
-	// The name reaches the agent's task and git's arguments: only plain names.
-	if _, err := git(ctx, r.Worktree, "check-ref-format", "--branch", base); err != nil || !plainRemoteName.MatchString(base) {
-		return "", &StopError{Reason: fmt.Sprintf("%s names its base branch %q, which is not a plain branch name.", r.PR, base)}
-	}
+// startBaseMerge starts the merge of the base branch into the run's branch, in
+// the embedded repository, and returns the fix stage for the agent to resolve
+// it.
+func (d Deps) startBaseMerge(ctx context.Context, r *Run) (Stage, error) {
 	head, err := git(ctx, r.Worktree, "rev-parse", "HEAD")
 	if err != nil {
 		return "", err
@@ -47,16 +43,35 @@ func (d Deps) startBaseMerge(ctx context.Context, r *Run, base string) (Stage, e
 		}
 	}
 	if dirty {
-		return r.Pause(fmt.Sprintf("%s conflicts with %s, but the worktree %s holds work that is not pushed, so the run will not merge into it.", r.PR, base, r.Worktree)), nil
+		return r.Pause(fmt.Sprintf("%s conflicts with its base branch, but the worktree %s holds work that is not pushed, so the run will not merge into it.", r.Branch, r.Worktree)), nil
 	}
-	tip, auto, err := fetchAndMerge(ctx, r, base)
+	repo, err := newMergeRepo(ctx, r)
 	if err != nil {
+		return "", err
+	}
+	defer repo.close()
+	base, tip, err := repo.base(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	if tip == "" {
+		return r.Pause(fmt.Sprintf("%s conflicts with its base branch, and the run cannot find that branch at %s. Merge the base in by hand, push, then run `%s`.", r.Branch, r.PushURL, r.resume)), nil
+	}
+	if err := repo.fetch(ctx, r, base); err != nil {
 		return "", err
 	}
 	// The base must hold where the run started, or the merge brings in more
 	// than the base's own changes.
 	if !ancestor(ctx, r, r.Base, tip) {
-		return r.Pause(fmt.Sprintf("%s conflicts with %s, but %s (%.10s) does not hold the commit the run started from (%.10s), so the run will not merge it in.", r.PR, base, base, tip, r.Base)), nil
+		return r.Pause(fmt.Sprintf("%s conflicts with %s, but %s (%.10s) does not hold the commit the run started from (%.10s), so the run will not merge it in.", r.Branch, base, base, tip, r.Base)), nil
+	}
+	tree, _, err := repo.merge(ctx, r.Pushed, tip)
+	if err != nil {
+		return "", err
+	}
+	auto, err := gitEnv(ctx, repo.dir, append(slices.Clone(repo.env), reviewEnv...), "commit-tree", tree, "-p", r.Pushed, "-p", tip, "-m", "The merge git makes on its own")
+	if err != nil {
+		return "", err
 	}
 	if _, err := gitEnv(ctx, r.Worktree, safeGit, "merge", "--no-commit", "--no-ff", "--quiet", tip); err != nil {
 		if _, herr := git(ctx, r.Worktree, "rev-parse", "--verify", "--quiet", "MERGE_HEAD"); herr != nil {
@@ -70,7 +85,7 @@ func (d Deps) startBaseMerge(ctx context.Context, r *Run, base string) (Stage, e
 	r.MergeTip, r.MergeFrom, r.ReviewBase = tip, base, auto
 	var b strings.Builder
 	b.WriteString("\n## From prereview\n\n")
-	fmt.Fprintf(&b, "The pull request conflicts with %s, so it cannot merge and its checks do not run. prereview has started a merge of %s (%.10s) into the branch, with no commit.", base, base, tip)
+	fmt.Fprintf(&b, "The branch conflicts with %s, so it cannot merge and its checks do not run. prereview has started a merge of %s (%.10s) into the branch, with no commit.", base, base, tip)
 	if conflicts != "" {
 		b.WriteString(" These files have conflicts:\n\n" + fenced("", conflicts))
 	} else {
@@ -80,61 +95,131 @@ func (d Deps) startBaseMerge(ctx context.Context, r *Run, base string) (Stage, e
 	if err := d.beginRound(r, b.String(), nil, false); err != nil {
 		return "", err
 	}
-	fmt.Fprintf(d.Out, "WATCH  %s conflicts with %s: merging %.10s in\n", r.PR, base, tip)
+	fmt.Fprintf(d.Out, "WATCH  %s conflicts with %s: merging %.10s in\n", r.Branch, base, tip)
 	return StageFix, nil
 }
 
-// fetchAndMerge fetches branch base from the address the reviewer approved
-// for the push, and commits the merge git makes of the last push and the
-// base's tip on its own, with conflict markers where they clash. The code
-// review diffs the work against that commit, so the reviewer sees only what
-// was resolved.
-//
-// Both run in a new bare repository that writes its objects to the
-// worktree's: the worktree's configuration is the agent's to write, and its
-// url rewrites or merge drivers would change what the reviewer is shown.
-func fetchAndMerge(ctx context.Context, r *Run, base string) (tip, auto string, err error) {
+// baseConflicts reports whether the run's last push conflicts with the base
+// branch as it is now on the remote. checked holds the answer for each last
+// push and base tip already tried, so a base that has not moved costs one
+// ls-remote. A base the run cannot find conflicts with nothing.
+func baseConflicts(ctx context.Context, r *Run, checked map[string]bool) (bool, error) {
+	if r.PushURL == "" || r.Pushed == "" {
+		return false, nil
+	}
+	repo, err := newMergeRepo(ctx, r)
+	if err != nil {
+		return false, err
+	}
+	defer repo.close()
+	base, tip, err := repo.base(ctx, r)
+	if err != nil || tip == "" {
+		return false, err
+	}
+	key := r.Pushed + " " + tip
+	if conflict, ok := checked[key]; ok {
+		return conflict, nil
+	}
+	if err := repo.fetch(ctx, r, base); err != nil {
+		return false, err
+	}
+	_, conflict, err := repo.merge(ctx, r.Pushed, tip)
+	if err == nil {
+		checked[key] = conflict
+	}
+	return conflict, err
+}
+
+// mergeRepo is a new bare repository, out of the agent's reach, that writes
+// its objects to the run's repository.
+type mergeRepo struct {
+	dir string
+	env []string
+}
+
+func newMergeRepo(ctx context.Context, r *Run) (*mergeRepo, error) {
 	if !plainTransport(r.PushURL) {
-		return "", "", &StopError{Reason: fmt.Sprintf("The push address %s names a program to run, so the run will not fetch %s from it.", r.PushURL, base)}
+		return nil, &StopError{Reason: fmt.Sprintf("The push address %s names a program to run, so the run will not fetch from it.", r.PushURL)}
 	}
 	if prefix, err := rewritePrefix(ctx, r, r.PushURL); err != nil {
-		return "", "", err
+		return nil, err
 	} else if prefix != "" {
-		return "", "", &StopError{Reason: fmt.Sprintf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so where %s comes from cannot be shown.", r.PushURL, prefix, base)}
+		return nil, &StopError{Reason: fmt.Sprintf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so what the run fetches from it cannot be shown.", r.PushURL, prefix)}
 	}
 	common, err := git(ctx, r.Worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
 	dir, err := os.MkdirTemp("", "prereview-merge-")
 	if err != nil {
-		return "", "", err
+		return nil, err
 	}
-	defer os.RemoveAll(dir)
 	if _, err := gitEnv(ctx, dir, safeGit, "init", "-q", "--bare"); err != nil {
-		return "", "", err
+		_ = os.RemoveAll(dir)
+		return nil, err
 	}
-	env := append(slices.Clone(safeGit), "GIT_DIR="+dir, "GIT_OBJECT_DIRECTORY="+filepath.Join(common, "objects"))
-	if _, err := gitEnv(ctx, dir, env, "fetch", "--quiet", "--no-tags", "--end-of-options", r.PushURL, "refs/heads/"+base); err != nil {
-		return "", "", &StopError{Reason: fmt.Sprintf("%s could not be fetched to merge it in: %v. Run `%s` once it can.", base, err, r.resume)}
+	return &mergeRepo{dir: dir, env: append(slices.Clone(safeGit), "GIT_DIR="+dir, "GIT_OBJECT_DIRECTORY="+filepath.Join(common, "objects"))}, nil
+}
+
+func (m *mergeRepo) close() { _ = os.RemoveAll(m.dir) }
+
+// base is the run's base branch and its tip on the remote: the branch the
+// worktree was cut from, or for a run from before that was kept, the
+// remote's default branch. tip is "" when the remote has no such branch.
+func (m *mergeRepo) base(ctx context.Context, r *Run) (base, tip string, err error) {
+	base = r.BaseBranch
+	if base == "" {
+		out, err := gitEnv(ctx, m.dir, m.env, "ls-remote", "--symref", "--end-of-options", r.PushURL, "HEAD")
+		if err != nil {
+			return "", "", &StopError{Reason: fmt.Sprintf("%s could not be read: %v. Run `%s` once it can.", r.PushURL, err, r.resume)}
+		}
+		for _, line := range strings.Split(out, "\n") {
+			if ref, ok := strings.CutPrefix(line, "ref: refs/heads/"); ok {
+				base, _, _ = strings.Cut(ref, "\t")
+				break
+			}
+		}
+		if base == "" {
+			return "", "", nil
+		}
 	}
-	if tip, err = gitEnv(ctx, dir, env, "rev-parse", "--verify", "FETCH_HEAD^{commit}"); err != nil {
-		return "", "", err
+	// The name reaches the agent's task and git's arguments: only plain names.
+	if _, err := gitEnv(ctx, m.dir, m.env, "check-ref-format", "--branch", base); err != nil || !plainRemoteName.MatchString(base) {
+		return "", "", &StopError{Reason: fmt.Sprintf("The base branch %q is not a plain branch name.", base)}
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "merge-tree", "--write-tree", "--no-messages", r.Pushed, tip)
-	cmd.Env = append(os.Environ(), env...)
+	out, err := gitEnv(ctx, m.dir, m.env, "ls-remote", "--end-of-options", r.PushURL, "refs/heads/"+base)
+	if err != nil {
+		return "", "", &StopError{Reason: fmt.Sprintf("%s could not be read: %v. Run `%s` once it can.", r.PushURL, err, r.resume)}
+	}
+	tip, _, _ = strings.Cut(out, "\t")
+	return base, tip, nil
+}
+
+// fetch brings branch base's commits into the run's repository.
+func (m *mergeRepo) fetch(ctx context.Context, r *Run, base string) error {
+	if _, err := gitEnv(ctx, m.dir, m.env, "fetch", "--quiet", "--no-tags", "--end-of-options", r.PushURL, "refs/heads/"+base); err != nil {
+		return &StopError{Reason: fmt.Sprintf("%s could not be fetched: %v. Run `%s` once it can.", base, err, r.resume)}
+	}
+	return nil
+}
+
+// merge is the tree of the merge git makes of ours and theirs on its own,
+// with conflict markers where they clash, and whether they clash.
+func (m *mergeRepo) merge(ctx context.Context, ours, theirs string) (tree string, conflict bool, err error) {
+	cmd := exec.CommandContext(ctx, "git", "-C", m.dir, "merge-tree", "--write-tree", "--no-messages", ours, theirs)
+	cmd.Env = append(os.Environ(), m.env...)
 	out, err := cmd.Output()
 	// Exit 1 is a merge with conflicts, and the tree is still written.
 	var ee *exec.ExitError
-	if err != nil && !(errors.As(err, &ee) && ee.ExitCode() == 1) {
-		return "", "", fmt.Errorf("git merge-tree: %w", err)
+	conflict = errors.As(err, &ee) && ee.ExitCode() == 1
+	if err != nil && !conflict {
+		return "", false, fmt.Errorf("git merge-tree: %w", err)
 	}
-	tree, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
+	tree, _, _ = strings.Cut(strings.TrimSpace(string(out)), "\n")
 	if tree == "" {
-		return "", "", errors.New("git merge-tree wrote no tree")
+		return "", false, errors.New("git merge-tree wrote no tree")
 	}
-	auto, err = gitEnv(ctx, dir, append(env, reviewEnv...), "commit-tree", tree, "-p", r.Pushed, "-p", tip, "-m", "The merge git makes on its own")
-	return tip, auto, err
+	return tree, conflict, nil
 }
 
 // baseMergeCommit is what is wrong with the commits from the last push to

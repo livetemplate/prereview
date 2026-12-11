@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end for a base merge in `prereview exec` (#310, milestone 4, Phase
-// 7): main moves on and clashes with the watched pull request. The run merges
+// 7): the base branch moves on and clashes with the watched pull request. The run merges
 // main in with no commit, the agent resolves the conflict, the code review
 // lists only the resolved file, and the one merge commit is pushed.
 // Run with: go test -tags=browser -run TestE2E_ExecBaseMerge ./e2e/...
@@ -9,7 +9,6 @@
 package e2e
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,20 +21,23 @@ import (
 
 func TestE2E_ExecBaseMerge(t *testing.T) {
 	w := toWatchedRun(t)
-	e, tools, bare, diag := w.e, w.tools, w.bare, w.diag
+	e, bare, diag := w.e, w.bare, w.diag
 	r := e.listed() // with the first push recorded
 
-	// main takes its own login.go, and the host says the pull request conflicts.
-	runCmd(t, e.repo, "git", "checkout", "-q", "-B", "main-moves", r.Base)
+	// The base branch takes its own login.go on the remote. Only git sees the
+	// conflict: the fake gh knows nothing of it.
+	if r.BaseBranch == "" {
+		t.Fatal("the run did not record the branch it was cut from")
+	}
+	runCmd(t, e.repo, "git", "checkout", "-q", "-B", "base-moves", r.Base)
 	mustWrite(t, e.repo, "login.go", "package login\n\nconst Main = 1\n")
 	runCmd(t, e.repo, "git", "add", "login.go")
-	runCmd(t, e.repo, "git", "commit", "-q", "-m", "Main's login")
-	runCmd(t, e.repo, "git", "push", "-q", "-f", "origin", "HEAD:refs/heads/main")
+	runCmd(t, e.repo, "git", "commit", "-q", "-m", "The base's login")
+	runCmd(t, e.repo, "git", "push", "-q", "-f", "origin", "HEAD:refs/heads/"+r.BaseBranch)
 	tip := execruntest.Git(t, e.repo, "rev-parse", "HEAD")
-	mustWrite(t, tools, "conflict", "")
 
 	out := e.exec("next", e.id)
-	if !strings.Contains(out, "conflicts with main: merging") || !strings.Contains(out, "DO     fix") {
+	if !strings.Contains(out, "conflicts with "+r.BaseBranch+": merging") || !strings.Contains(out, "DO     fix") {
 		t.Fatalf("no base merge:\n%s", out)
 	}
 	execruntest.Git(t, r.Worktree, "rev-parse", "--verify", "MERGE_HEAD") // a merge is in progress
@@ -78,9 +80,6 @@ func TestE2E_ExecBaseMerge(t *testing.T) {
 	// review, so no new one is asked for.
 	e.open(p, `.md-view`, diag)
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
-	if err := os.Remove(filepath.Join(tools, "conflict")); err != nil {
-		t.Fatal(err)
-	}
 	out = e.exec("next", e.id)
 	if !strings.Contains(out, "DO     watch") {
 		t.Fatalf("not watching after the merge push:\n%s%s", out, diag())
