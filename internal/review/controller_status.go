@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -120,11 +121,9 @@ func (c *PrereviewController) applyAgentCursor(state *PrereviewState) {
 // there. It's the same shape as agentSignalFingerprint, just over review content
 // instead of the agent's sidecar files.
 //
-// Cost: a stat per scoped file each poll. In single-file / NoGit mode (how muster
-// reviews a plan) that is one stat; recomputing versionScope every tick keeps a
-// newly-touched file's first edit detectable (it enters scope only once touched).
-// In git mode versionScope runs `git` name-status per tick — a fine background
-// cost for a local tool, and the sole reason to revisit if a huge repo ever drags.
+// Cost: a stat per scoped file. Listing the scope is the expensive part (in git
+// mode, four `git` runs over the whole repo), so the watcher's ticks go through
+// scopeScan, which paces it.
 func (c *PrereviewController) reviewedFilesFingerprint() string {
 	fp, _ := c.reviewedFingerprints()
 	return fp
@@ -134,9 +133,13 @@ func (c *PrereviewController) reviewedFilesFingerprint() string {
 // (by absolute path), from one pass over the scope. The per-file keys let the
 // watcher name which files moved, to tell the server's own writes apart (#304).
 func (c *PrereviewController) reviewedFingerprints() (string, map[string]string) {
+	return fingerprintScope(c.versionScope())
+}
+
+func fingerprintScope(scope []FileRef) (string, map[string]string) {
 	var b strings.Builder
 	perFile := map[string]string{}
-	for _, f := range c.versionScope() {
+	for _, f := range scope {
 		fp := statusFingerprint(f.AbsPath)
 		perFile[f.AbsPath] = fp
 		b.WriteString(fp)
@@ -144,6 +147,55 @@ func (c *PrereviewController) reviewedFingerprints() (string, map[string]string)
 	}
 	return b.String(), perFile
 }
+
+// The watcher lists the review's scope at most this often, and at least this
+// often once nothing has moved for a while. Between listings it stats the files
+// the last one found, so an edit to a file already under review is still seen
+// on the next tick; only a file's first edit waits for a listing.
+const (
+	ScopeScanMin = LLMStatusPollInterval
+	ScopeScanMax = 5 * time.Second
+	// scopeScanShare bounds the cost on a repo where listing is slow: the pause
+	// is at least this many times the last listing's duration (2% of the time).
+	scopeScanShare = 50
+)
+
+// scopeScan paces the watcher's listings of the review's scope. An idle server
+// used to list it on every tick, which on a large repo kept a core busy for
+// each running review. It belongs to the watcher's goroutine.
+type scopeScan struct {
+	refs  []FileRef
+	next  time.Time
+	every time.Duration
+}
+
+// scope returns the files under review as of the last listing, listing them
+// again when one is due or force is set (the agent signalled: it may have
+// touched a new file). list is versionScope. The pause doubles while a listing
+// finds the same files and starts over when it finds others.
+func (s *scopeScan) scope(now time.Time, force bool, list func() []FileRef) []FileRef {
+	if !force && s.refs != nil && now.Before(s.next) {
+		return s.refs
+	}
+	start := time.Now()
+	refs := list()
+	took := time.Since(start)
+	if refs == nil {
+		refs = []FileRef{}
+	}
+	if s.refs == nil || force || !slices.Equal(refs, s.refs) {
+		s.every = ScopeScanMin
+	} else {
+		s.every = min(max(s.every*2, ScopeScanMin), ScopeScanMax)
+	}
+	s.refs = refs
+	s.next = now.Add(max(s.every, scopeScanShare*took))
+	return refs
+}
+
+// hurry makes the next tick list again and the pause start over: a file under
+// review just changed, so whoever is editing may touch another next.
+func (s *scopeScan) hurry(now time.Time) { s.every, s.next = 0, now }
 
 // applyLLMStatus refreshes the LLM-status fields on state from the status file.
 // A missing file resets to idle; a malformed/torn read leaves the previous good
@@ -348,7 +400,8 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 	// Also fingerprint the REVIEWED files, so a raw edit to the plan (no agent
 	// command) is a first-class trigger alongside the sidecar signals — the agent
 	// forgetting to write a status can no longer hide the fact that it edited.
-	lastReviewed, lastPerFile := c.reviewedFingerprints()
+	var scan scopeScan
+	lastReviewed, lastPerFile := fingerprintScope(scan.scope(time.Now(), true, c.versionScope))
 	// Track the agent's status state so we can checkpoint a version on the
 	// working→done transition. openStore removes llm-status.json on launch, so a
 	// fresh session starts idle and the first real "done" is a genuine transition.
@@ -382,8 +435,12 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 			// WRITE, not another sidecar (processed.jsonl…) moving under an old done.
 			statusFP := statusFingerprint(c.statusPath())
 			fp := signalFingerprint(statusFP, c)
-			reviewed, perFile := c.reviewedFingerprints()
-			signalChanged, reviewedChanged := fp != last, reviewed != lastReviewed
+			signalChanged := fp != last
+			reviewed, perFile := fingerprintScope(scan.scope(now, signalChanged, c.versionScope))
+			reviewedChanged := reviewed != lastReviewed
+			if reviewedChanged {
+				scan.hurry(now)
+			}
 			ownOnly := reviewedChanged && c.onlyOwnWrites(lastPerFile, perFile)
 			// #304: a change the agent cannot have made is the reviewer's, saved in
 			// another editor. It is handled as their edit in prereview is: a hold,

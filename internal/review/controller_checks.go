@@ -196,7 +196,7 @@ func (c *PrereviewController) WatchChecks(stop <-chan struct{}, poll time.Durati
 			}
 			lib, view := c.learningsChanged(), c.learnViewChanged() // any server's write to the shared library
 			if lib {
-				c.syncSkills(c.autoChangelog()) // idempotent: a no-op when the writer already synced
+				c.syncIfInputsMoved(c.autoChangelog) // not for another server's output: two versions would overwrite each other for ever
 			}
 			if lib || view {
 				c.broadcast("LibraryUpdated")

@@ -222,11 +222,7 @@ func (c *PrereviewController) latestVersionSHAs() map[string]string {
 	if c.Versions == nil {
 		return nil
 	}
-	cps, err := c.Versions.Checkpoints()
-	if err != nil {
-		return nil
-	}
-	return latestSHAs(cps)
+	return c.Versions.LatestSHAs()
 }
 
 // endHold gives the turn back: the reviewer stopped (the clock ran out, or Done).

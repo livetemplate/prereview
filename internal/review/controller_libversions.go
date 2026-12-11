@@ -40,6 +40,14 @@ func (c *PrereviewController) libVersionStore() *VersionStore {
 			return
 		}
 		c.libVersions = vs
+		// Off the launch path: a history worth compacting takes seconds to read.
+		go func() {
+			if n, err := vs.Compact(); err != nil {
+				slog.Warn("library versions compact", "err", err)
+			} else if n > 0 {
+				slog.Info("library versions compacted", "dropped", n)
+			}
+		}()
 	})
 	return c.libVersions
 }
@@ -70,7 +78,7 @@ func (c *PrereviewController) checkpointLibrary(trigger, changelog string) {
 	if len(refs) == 0 {
 		return
 	}
-	if cps, err := vs.Checkpoints(); err == nil && len(cps) == 0 {
+	if n, err := vs.Len(); err == nil && n == 0 {
 		trigger = VersionTriggerBaseline
 	}
 	if _, _, err := vs.Checkpoint(refs, trigger, changelog); err != nil {
