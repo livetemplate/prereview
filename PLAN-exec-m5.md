@@ -130,10 +130,14 @@ flowchart LR
 - **Implementation:** `hostcmd.go`: the approved program copied into the library under its hash, mode 0700, the hash checked before each run, run with no shell and `safeGit`'s environment, its answers checked against the contract.
 - **Acceptance:**
   - [ ] `/simplify`
-  - [ ] `TestHostCmd_Contract`: each request against a fake program; a malformed answer, a non-zero exit and a timeout each stop the run with what the program printed
-  - [ ] `TestHostCmd_NoShell`: the program gets its arguments as they are, never through a shell
-  - [ ] `TestHostProgram_PinnedByHash`: a program changed after the approval is not run, and the question comes back
+  - [x] `TestHostCmd_Contract`: each request against a fake program; a malformed answer, an unknown field, a non-zero exit and a timeout each fail with what the program printed
+  - [x] `TestHostCmd_NoShell`: the program gets its input as data, never through a shell
+  - [x] `TestHostProgram_PinnedByHash`: a program changed after the approval is not run (the question coming back is Phase 4's)
+  - [x] `TestHost_PinnedToTheOpener`: a pull request goes on with the adapter that opened it (`RepoState.PRHost`)
+  - [x] `TestShownAddr_NoCredentials`: a push address is printed with no user name or password
 - **Learn:**
+  - The contract's `open` cannot send the base or the remote, and `rerun` cannot send a url: the Go interface has neither there. The program runs in the worktree and reads them itself.
+  - A security review found that the "landed" check ran `git log` and `merge-base` in the agent's repository, whose settings can name a program or replace commits. Both now run in the throwaway repository.
 
 ### Phase 4 — the agent finds the host
 
@@ -183,12 +187,12 @@ The same requests go to a program and, as tasks, to the agent. One request per r
 | Request | Input | Answer |
 |---|---|---|
 | `hosts` | `{"remote"}` | `{"hosts": bool}` |
-| `open` | `{"remote", "branch", "base", "title", "body"}` | `{"url"}`; the same url when the branch has one already |
+| `open` | `{"branch", "title", "body"}` | `{"url"}`; the same url when the branch has one already. The program runs in the worktree, so it reads the remote and the base itself |
 | `read` | `{"url"}` | `{"state": "open"\|"merged"\|"closed", "head", "items": [Item], "failing": [string], "pending": bool}` |
 | `comment` | `{"url", "body"}` | `{"key"}` |
 | `edit` | `{"url", "title", "body"}` | `{}` |
 | `merge` | `{"url", "head", "subject"}` | `{}`; refuses when the request no longer holds `head` |
-| `rerun` | `{"url", "head"}` | `{}`; `{"unsupported": true}` when the host cannot |
+| `rerun` | `{"head"}` | `{}`; `{"unsupported": true}` when the host cannot |
 
 `Item` is `{"key", "author", "bot": bool, "body", "path"?, "line"?}`. `key` changes when the comment is edited; `bot` is the host's own mark on the account, never guessed from a name.
 

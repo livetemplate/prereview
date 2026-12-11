@@ -87,7 +87,7 @@ func (d Deps) sendWayQuestion(ctx context.Context, r *Run, plan string) (*review
 			opts = append(opts, review.QuestionOption{Label: sendAsPlan, Detail: "Runs exactly: " + strings.ReplaceAll(cmds, "\n", " ; ")})
 			props[step] = cmds
 		}
-		if d.hostFor(ctx, ref.Dir) != nil {
+		if f, _ := d.hostFor(ctx, ref.Dir); f != nil {
 			opts = append(opts, review.QuestionOption{Label: sendPR, Detail: "prereview opens it, then watches it and offers the merge."})
 		}
 		opts = append(opts, review.QuestionOption{Label: sendBranch, Detail: "The commits go to the run's branch; the review happens in your team's own tool."})
@@ -161,7 +161,7 @@ func (d Deps) sendWay(ctx context.Context, r *Run) string {
 			return w
 		}
 	}
-	if d.hostFor(ctx, r.Repo) != nil {
+	if f, _ := d.hostFor(ctx, r.Repo); f != nil {
 		return sendGitHub
 	}
 	return sendPush
@@ -169,6 +169,16 @@ func (d Deps) sendWay(ctx context.Context, r *Run) string {
 
 // onGitHub reports whether the remote address addr is on github.com.
 func onGitHub(addr string) bool { return strings.EqualFold(remoteHost(addr), "github.com") }
+
+// shownAddr is a remote address fit to print: a URL's user name and
+// password, which can hold a token, are left out.
+func shownAddr(addr string) string {
+	if u, err := url.Parse(addr); err == nil && u.Scheme != "" && u.User != nil {
+		u.User = nil
+		return u.String()
+	}
+	return addr
+}
 
 // remoteHost is the host of a remote address, read from a URL or an
 // scp-style "user@host:path", not from any part of it; "" for a path.

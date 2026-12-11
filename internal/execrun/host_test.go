@@ -27,24 +27,24 @@ func TestHost_ChosenPerRemote(t *testing.T) {
 	if err := saveLibJSON(d.Library, repoSettingsFile, map[string]RepoSettings{repoKey(ctx, none): {Host: hostNone}}); err != nil {
 		t.Fatal(err)
 	}
-	if d.hostFor(ctx, served) != f {
+	if first(d.hostFor(ctx, served)) != f {
 		t.Error("a repository with no host kept did not get the adapter that serves it")
 	}
-	if d.hostFor(ctx, none) != nil {
+	if first(d.hostFor(ctx, none)) != nil {
 		t.Error("a repository kept with no host got an adapter")
 	}
-	if d.prHost(ctx, none) != f {
+	if d.prHost(ctx, &RepoState{Repo: none}) != f {
 		t.Error("an open pull request lost its adapter")
 	}
 
 	f.notHost = true
-	if d.hostFor(ctx, served) != nil {
+	if first(d.hostFor(ctx, served)) != nil {
 		t.Error("a remote no adapter serves got one")
 	}
 	if err := saveLibJSON(d.Library, repoSettingsFile, map[string]RepoSettings{repoKey(ctx, served): {Host: hostGH}}); err != nil {
 		t.Fatal(err)
 	}
-	if d.hostFor(ctx, served) != f {
+	if first(d.hostFor(ctx, served)) != f {
 		t.Error("the built-in adapter kept for a repository was not used")
 	}
 }
@@ -55,7 +55,7 @@ func TestHost_OldRunKeepsGH(t *testing.T) {
 	ctx := context.Background()
 	repo := repoWithRemote(t, "git@github.com:livetemplate/livetemplate.git")
 	d := Deps{Forge: GH{}}
-	if _, ok := d.hostFor(ctx, repo).(GH); !ok {
+	if _, ok := first(d.hostFor(ctx, repo)).(GH); !ok {
 		t.Error("a github.com remote did not get gh")
 	}
 	r := &Run{RepoState: RepoState{Repo: repo}, M4: true}
@@ -93,5 +93,21 @@ func TestInput_LinkReadByTracker(t *testing.T) {
 	s.call(false)
 	if in := s.read(inputFile); !strings.Contains(in, "# Retry the login") || !strings.Contains(in, "It fails once a day.") {
 		t.Errorf("the input was not read from the tracker:\n%s", in)
+	}
+}
+
+func first(f Forge, _ string) Forge { return f }
+
+// A push address printed for the reviewer or the agent carries no token.
+func TestShownAddr_NoCredentials(t *testing.T) {
+	for addr, want := range map[string]string{
+		"https://x-access-token:ghp_secret@github.com/acme/app.git": "https://github.com/acme/app.git",
+		"https://ghp_secret@git.example.com/acme/app.git":           "https://git.example.com/acme/app.git",
+		"git@github.com:acme/app.git":                               "git@github.com:acme/app.git",
+		"/srv/git/app.git":                                          "/srv/git/app.git",
+	} {
+		if got := shownAddr(addr); got != want {
+			t.Errorf("shownAddr(%q) = %q, want %q", addr, got, want)
+		}
 	}
 }

@@ -55,7 +55,7 @@ func (d Deps) startBaseMerge(ctx context.Context, r *Run) (Stage, error) {
 		return "", err
 	}
 	if tip == "" {
-		return r.Pause(fmt.Sprintf("%s conflicts with its base branch, and the run cannot find that branch at %s. Merge the base in by hand, push, then run `%s`.", r.Branch, r.PushURL, r.resume)), nil
+		return r.Pause(fmt.Sprintf("%s conflicts with its base branch, and the run cannot find that branch at %s. Merge the base in by hand, push, then run `%s`.", r.Branch, shownAddr(r.PushURL), r.resume)), nil
 	}
 	if err := repo.fetch(ctx, r, base); err != nil {
 		return "", err
@@ -146,12 +146,12 @@ type mergeRepo struct {
 
 func newMergeRepo(ctx context.Context, r *Run) (*mergeRepo, error) {
 	if !plainTransport(r.PushURL) {
-		return nil, &StopError{Reason: fmt.Sprintf("The push address %s names a program to run, so the run will not fetch from it.", r.PushURL)}
+		return nil, &StopError{Reason: fmt.Sprintf("The push address %s names a program to run, so the run will not fetch from it.", shownAddr(r.PushURL))}
 	}
 	if prefix, err := rewritePrefix(ctx, r, r.PushURL); err != nil {
 		return nil, err
 	} else if prefix != "" {
-		return nil, &StopError{Reason: fmt.Sprintf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so what the run fetches from it cannot be shown.", r.PushURL, prefix)}
+		return nil, &StopError{Reason: fmt.Sprintf("git would rewrite the address %s on the way (a url insteadOf setting for %q), so what the run fetches from it cannot be shown.", shownAddr(r.PushURL), prefix)}
 	}
 	common, err := git(ctx, r.Worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
 	if err != nil {
@@ -178,7 +178,7 @@ func (m *mergeRepo) base(ctx context.Context, r *Run) (base, tip string, err err
 	if base == "" {
 		out, err := gitEnv(ctx, m.dir, m.env, "ls-remote", "--symref", "--end-of-options", r.PushURL, "HEAD")
 		if err != nil {
-			return "", "", &StopError{Reason: fmt.Sprintf("%s could not be read: %v. Run `%s` once it can.", r.PushURL, err, r.resume)}
+			return "", "", &StopError{Reason: fmt.Sprintf("%s could not be read: %v. Run `%s` once it can.", shownAddr(r.PushURL), err, r.resume)}
 		}
 		for _, line := range strings.Split(out, "\n") {
 			if ref, ok := strings.CutPrefix(line, "ref: refs/heads/"); ok {
@@ -196,7 +196,7 @@ func (m *mergeRepo) base(ctx context.Context, r *Run) (base, tip string, err err
 	}
 	out, err := gitEnv(ctx, m.dir, m.env, "ls-remote", "--end-of-options", r.PushURL, "refs/heads/"+base)
 	if err != nil {
-		return "", "", &StopError{Reason: fmt.Sprintf("%s could not be read: %v. Run `%s` once it can.", r.PushURL, err, r.resume)}
+		return "", "", &StopError{Reason: fmt.Sprintf("%s could not be read: %v. Run `%s` once it can.", shownAddr(r.PushURL), err, r.resume)}
 	}
 	tip, _, _ = strings.Cut(out, "\t")
 	return base, tip, nil

@@ -75,7 +75,7 @@ func (r *Run) sentTo() []string {
 		case st.PR != "":
 			out = append(out, st.PR)
 		case r.watched(st):
-			out = append(out, st.Branch+" on "+st.PushURL)
+			out = append(out, st.Branch+" on "+shownAddr(st.PushURL))
 		}
 	}
 	return out
@@ -144,6 +144,9 @@ type RepoState struct {
 	// pushed for a bot, and the merge page shows them.
 	Reviewed string `json:"reviewed,omitempty"`
 	PushURL  string `json:"push_url,omitempty"`
+	// PRHost is the kept host whose adapter opened PR (forge.go): later
+	// calls about it go to that one.
+	PRHost string `json:"pr_host,omitempty"`
 	// MergeTip is the base commit a merge in progress brings in, fetched from
 	// PushURL, and MergeFrom its branch. ReviewBase is the merge git makes of
 	// the last push and MergeTip on its own: the reviewer's diffs start there,

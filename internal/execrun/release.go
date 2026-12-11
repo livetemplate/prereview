@@ -173,14 +173,16 @@ func patchID(ctx context.Context, repo, neutral, from, to string) (string, error
 	return id, err
 }
 
-// patchIDs is the stable patch id of each commit that log args lists in
-// repo, other than merges, read with plumbing as patchID is.
-func patchIDs(ctx context.Context, repo, neutral string, args ...string) ([]string, error) {
-	log, err := gitRaw(ctx, repo, safeGit, append([]string{"log", "--no-merges", "-p", "--no-ext-diff", "--no-textconv", "--format=commit %H"}, args...)...)
+// patchIDs is the stable patch id of each commit that log args lists, other
+// than merges. Both git commands run in dir with env: a repository whose
+// settings exec made, never one the agent can write, where log could run a
+// program it names.
+func patchIDs(ctx context.Context, dir string, env []string, args ...string) ([]string, error) {
+	log, err := gitRaw(ctx, dir, env, append([]string{"log", "--no-merges", "--no-show-signature", "-p", "--no-ext-diff", "--no-textconv", "--format=commit %H"}, args...)...)
 	if err != nil {
 		return nil, err
 	}
-	out, err := gitIn(ctx, neutral, safeGit, string(log), "patch-id", "--stable")
+	out, err := gitIn(ctx, dir, env, string(log), "patch-id", "--stable")
 	var ids []string
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		if id, _, _ := strings.Cut(line, " "); id != "" {
@@ -238,7 +240,7 @@ func (d Deps) release(ctx context.Context, r *Run) error {
 		if st.PR == "" || st.Merged || st.Name == r.Name {
 			continue
 		}
-		if err := d.prHost(ctx, st.Repo).RerunFailed(ctx, st.Worktree, st.Pushed); err != nil {
+		if err := d.prHost(ctx, st).RerunFailed(ctx, st.Worktree, st.Pushed); err != nil {
 			fmt.Fprintf(d.Out, "NOTE   %s: its failed checks were not rerun: %v\n", st.Name, err)
 			continue
 		}

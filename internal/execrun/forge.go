@@ -105,33 +105,59 @@ const (
 	hostNone = "none" // no host: git only
 )
 
-// hostFor is the adapter that serves the repository at repo, or nil when none
-// does: the one the reviewer kept for it, or else the built-in adapter when
-// it serves the push remote.
-func (d Deps) hostFor(ctx context.Context, repo string) Forge {
-	key := repoKey(ctx, repo)
-	if d.Library != "" {
-		switch loadRepoSettings(d.Library)[key].Host {
-		case hostNone:
-			return nil
-		case hostGH:
-			return d.Forge
-		}
-	}
-	if d.Forge != nil && d.Forge.Hosts(key) {
+// hostNamed is the adapter a kept host names: "gh", or "program:<hash>";
+// nil for "none" or a name it does not know.
+func (d Deps) hostNamed(name string) Forge {
+	switch {
+	case name == hostGH:
 		return d.Forge
+	case strings.HasPrefix(name, hostProgramPrefix) && d.Library != "":
+		return d.program(strings.TrimPrefix(name, hostProgramPrefix))
 	}
 	return nil
 }
 
-// prHost is the adapter for a repository's open pull request. A run that
-// opened one had a host, so the built-in adapter stands in if the kept
-// setting changed since.
-func (d Deps) prHost(ctx context.Context, repo string) Forge {
-	if f := d.hostFor(ctx, repo); f != nil {
+// hostFor is the adapter that serves the repository at repo, and its name,
+// or nil when none does: the one the reviewer kept for it, or else the
+// built-in adapter when it serves the push remote.
+func (d Deps) hostFor(ctx context.Context, repo string) (Forge, string) {
+	key := repoKey(ctx, repo)
+	if d.Library != "" {
+		if kept := loadRepoSettings(d.Library)[key].Host; kept != "" {
+			return d.hostNamed(kept), kept
+		}
+	}
+	if d.Forge != nil && d.Forge.Hosts(key) {
+		return d.Forge, hostGH
+	}
+	return nil, ""
+}
+
+// prHost is the adapter for the repository st's pull request: the one that
+// opened it, so a setting changed since sends nothing elsewhere. A run from
+// before that was kept has the built-in adapter, as it always did.
+func (d Deps) prHost(ctx context.Context, st *RepoState) Forge {
+	if f := d.hostNamed(st.PRHost); f != nil {
+		return f
+	}
+	if f, _ := d.hostFor(ctx, st.Repo); f != nil {
 		return f
 	}
 	return d.Forge
+}
+
+// openWithHost opens the pull request for the repository r is on, with the
+// adapter that serves it, and keeps which one that was.
+func (d Deps) openWithHost(ctx context.Context, r *Run, title, body string) (string, error) {
+	f, name := d.hostFor(ctx, r.Repo)
+	if f == nil {
+		f, name = d.Forge, hostGH
+	}
+	url, err := f.OpenPR(ctx, r.Worktree, r.Branch, title, body)
+	if err == nil {
+		r.PRHost = name
+	}
+	return url, err
 }
 
 func (GH) Issue(ctx context.Context, url string) (string, string, error) {

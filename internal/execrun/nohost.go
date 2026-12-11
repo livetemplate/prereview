@@ -2,7 +2,9 @@ package execrun
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os/exec"
 	"slices"
 )
 
@@ -54,10 +56,10 @@ func (d Deps) lookWithGit(ctx context.Context, r *Run, checked map[string]bool) 
 	}
 	branch, err := gitEnv(ctx, repo.dir, repo.env, "ls-remote", "--end-of-options", r.PushURL, "refs/heads/"+r.Branch)
 	if err != nil {
-		return false, false, &StopError{Reason: fmt.Sprintf("%s could not be read: %v. Run `%s` once it can.", r.PushURL, err, r.resume)}
+		return false, false, &StopError{Reason: fmt.Sprintf("%s could not be read: %v. Run `%s` once it can.", shownAddr(r.PushURL), err, r.resume)}
 	}
 	if branch == "" {
-		fmt.Fprintf(d.Out, "WATCH  %s was deleted from %s, and its base does not hold its change. Branches and worktrees are kept: %s\n", r.Branch, r.PushURL, r.Dir())
+		fmt.Fprintf(d.Out, "WATCH  %s was deleted from %s, and its base does not hold its change. Branches and worktrees are kept: %s\n", r.Branch, shownAddr(r.PushURL), r.Dir())
 		return false, true, nil
 	}
 	return false, false, nil
@@ -73,13 +75,22 @@ func (m *mergeRepo) landed(ctx context.Context, r *Run, base, tip string, checke
 	if err := m.fetch(ctx, r, base); err != nil {
 		return false, err
 	}
-	landed := ancestor(ctx, r, r.Pushed, tip)
+	// In this repository, whose settings exec made: the run's own could
+	// replace commits or lie about their parents.
+	landed := true
+	if _, err := gitEnv(ctx, m.dir, m.env, "merge-base", "--is-ancestor", r.Pushed, tip); err != nil {
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) || ee.ExitCode() != 1 {
+			return false, err
+		}
+		landed = false
+	}
 	if !landed {
 		want, err := patchID(ctx, r.Repo, m.dir, r.Base, r.Pushed)
 		if err != nil {
 			return false, err
 		}
-		ids, err := patchIDs(ctx, r.Repo, m.dir, "--first-parent", r.Base+".."+tip)
+		ids, err := patchIDs(ctx, m.dir, m.env, "--first-parent", r.Base+".."+tip)
 		if err != nil {
 			return false, err
 		}

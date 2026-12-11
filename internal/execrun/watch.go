@@ -128,7 +128,7 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 					}
 					return nil
 				}
-				info, err := d.prHost(ctx, r.Repo).PR(ctx, r.Worktree, r.PR)
+				info, err := d.prHost(ctx, &r.RepoState).PR(ctx, r.Worktree, r.PR)
 				switch {
 				case err != nil:
 					if ctx.Err() != nil {
@@ -596,7 +596,7 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 	}
 	title, body, _ := strings.Cut(strings.TrimSpace(top), "\n")
 	title, body = strings.TrimSpace(strings.TrimLeft(title, "# ")), strings.TrimSpace(body)
-	host := d.prHost(ctx, r.Repo)
+	host := d.prHost(ctx, &r.RepoState)
 	info, err := host.PR(ctx, r.Worktree, r.PR)
 	if err != nil {
 		return "", err
@@ -666,7 +666,7 @@ func (d Deps) cleanUp(ctx context.Context, r *Run) {
 	case r.PR == "":
 		end = r.Base
 	default:
-		if info, err := d.prHost(ctx, r.Repo).PR(ctx, r.Worktree, r.PR); err != nil || info.State != "MERGED" {
+		if info, err := d.prHost(ctx, &r.RepoState).PR(ctx, r.Worktree, r.PR); err != nil || info.State != "MERGED" {
 			fmt.Fprintln(d.Out, "KEPT   the merge could not be confirmed, so the branch and worktree stay")
 			return
 		}
