@@ -179,7 +179,7 @@ flowchart LR
 
 - **Implementation:** `docs/exec-hosts.md`; the browser tests; the full browser suite once, on the final code, with milestone 4's.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify`: allow rules decode as text in one pass; the questions hook's `Always` is a field of its spec; one `keepRepo` writes `exec-repos.json` in the browser tests; the two settings tests are one
   - [x] Browser: the host question on the plan page, with a program proposed, its hash shown and kept by one tap (`TestE2E_ExecHostFound`)
   - [x] Browser: `TestE2E_ExecNoHost` (push, the run page's no-host line, then a squash on the base, then done) and `TestE2E_ExecHostCommand` (a kept adapter program through the merge review and the merge)
   - [x] `docs/exec-hosts.md` passes `prereview check`

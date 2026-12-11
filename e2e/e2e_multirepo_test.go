@@ -81,12 +81,7 @@ esac
 	// kept for the repository. It records where it ran.
 	released := filepath.Join(tools, "released-client")
 	release := "pwd > " + released
-	lib := libraryDirFor(e.repo)
-	if err := os.MkdirAll(lib, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	kept, _ := json.Marshal(map[string]map[string]string{remotes["client"]: {"release": release}})
-	mustWrite(t, lib, "exec-repos.json", string(kept))
+	keepRepo(t, e.repo, remotes["client"], "release", release)
 	e.sendsByPR(remotes["client"])
 	e.sendsByPR(remotes["app"])
 	e.plan = "# Plan\n\nBoth change.\n\n## Repositories\n1. client\n2. app\n"

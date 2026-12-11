@@ -84,7 +84,7 @@ func (a hostAgent) call(ctx context.Context, dir, request string, input, answer 
 		return errors.New("the git host is served by the agent, and `claude` was not found")
 	}
 	if request == "read" {
-		rule, err := a.userAllowsMore()
+		rule, err := a.settingsAllowMore()
 		if err != nil {
 			return fmt.Errorf("the Claude Code settings could not be checked before a read: %w", err)
 		}
@@ -115,11 +115,11 @@ func (a hostAgent) call(ctx context.Context, dir, request string, input, answer 
 	return decodeAnswer(request, []byte(unfence(res.Result)), answer)
 }
 
-// userAllowsMore is a rule in the user's or the managed Claude Code settings
+// settingsAllowMore is a rule in the user's, remote or managed Claude Code settings
 // that allows an MCP tool beyond the approved read tools, of any server, or
 // "": a read gets those settings, and their allow rules add to its own. A
 // settings file that cannot be read counts against the read.
-func (a hostAgent) userAllowsMore() (string, error) {
+func (a hostAgent) settingsAllowMore() (string, error) {
 	dir := os.Getenv("CLAUDE_CONFIG_DIR")
 	if dir == "" {
 		home, err := os.UserHomeDir()
@@ -135,32 +135,26 @@ func (a hostAgent) userAllowsMore() (string, error) {
 	files := []string{filepath.Join(dir, "settings.json"), filepath.Join(dir, "remote-settings.json")}
 	for _, managed := range managedSettings {
 		files = append(files, managed)
-		more, err := filepath.Glob(filepath.Join(filepath.Dir(managed), "managed-settings.d", "*.json"))
-		if err != nil {
-			return "", err
-		}
+		more, _ := filepath.Glob(filepath.Join(filepath.Dir(managed), "managed-settings.d", "*.json")) // a fixed pattern
 		files = append(files, more...)
 	}
 	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
-		} else if err != nil {
+		}
+		if err != nil {
 			return "", err
 		}
 		var settings struct {
 			Permissions struct {
-				Allow []json.RawMessage `json:"allow"`
+				Allow []string `json:"allow"`
 			} `json:"permissions"`
 		}
 		if err := json.Unmarshal(data, &settings); err != nil {
 			return "", fmt.Errorf("%s: %w", file, err)
 		}
-		for _, raw := range settings.Permissions.Allow {
-			var rule string
-			if json.Unmarshal(raw, &rule) != nil {
-				return "", fmt.Errorf("%s holds an allow rule that is not text: %s", file, raw)
-			}
+		for _, rule := range settings.Permissions.Allow {
 			if strings.HasPrefix(rule, "mcp__") && !approved[rule] {
 				return rule, nil
 			}

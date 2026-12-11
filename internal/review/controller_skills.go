@@ -101,12 +101,12 @@ type SkillsTab struct {
 	PointersOff bool
 	// Always are set up whatever the switch says: the questions hook, which
 	// PREREVIEW_ASK=terminal turns off.
-	Always []SkillInstall
-	Cards       []SkillCard
-	Proposals   []skills.Proposal
-	Imported    []ImportedCard
-	Found       []FoundSkill
-	Empty       string
+	Always    []SkillInstall
+	Cards     []SkillCard
+	Proposals []skills.Proposal
+	Imported  []ImportedCard
+	Found     []FoundSkill
+	Empty     string
 }
 
 // ImportedCard is a skill you imported (read by reference, never written).

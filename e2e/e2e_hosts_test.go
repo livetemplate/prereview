@@ -37,6 +37,22 @@ func keptRepos(t *testing.T, repo string) map[string]map[string]string {
 	return kept
 }
 
+// keepRepo keeps value under key for remote in repo's exec-repos.json, as the
+// reviewer's earlier answer would.
+func keepRepo(t *testing.T, repo, remote, key, value string) {
+	t.Helper()
+	kept := keptRepos(t, repo)
+	if kept[remote] == nil {
+		kept[remote] = map[string]string{}
+	}
+	kept[remote][key] = value
+	data, err := json.Marshal(kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, libraryDirFor(repo), "exec-repos.json", string(data))
+}
+
 func sha(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:])
@@ -149,10 +165,9 @@ esac
 		if err := os.WriteFile(filepath.Join(lib, "exec-hosts", sha(program)), []byte(program), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		kept, _ := json.Marshal(map[string]map[string]string{bare: {"host": "program:" + sha(program)}})
-		mustWrite(t, lib, "exec-repos.json", string(kept))
+		keepRepo(t, e.repo, bare, "host", "program:"+sha(program))
 	})
-	e, diag := w.e, w.diag
+	e := w.e
 	if !strings.Contains(w.out, "https://git.example.com/acme/app/changes/7") {
 		t.Fatalf("not opened through the program:\n%s", w.out)
 	}

@@ -182,52 +182,41 @@ func TestHostFind_Agent(t *testing.T) {
 	}
 }
 
-// A read is refused when the user's own settings already allow more of the
-// server's tools than the approved read tools: they would add to its list.
-func TestHostAgent_UserRulesCannotWidenARead(t *testing.T) {
+// A read is refused when the user's or remote settings allow an MCP tool
+// beyond the approved read tools, of any server: they would add to its list.
+func TestHostAgent_SettingsCannotWidenARead(t *testing.T) {
 	dir := hostClaude(t)
 	answers(t, dir, "read", `{"state": "open", "head": "abc", "items": [], "failing": [], "pending": false}`)
-	conf := t.TempDir()
-	t.Setenv("CLAUDE_CONFIG_DIR", conf)
 	host := (Deps{}).hostNamed(agentHost("acme", []string{"get_change"}))
-	for rule, refused := range map[string]bool{
-		"mcp__acme__*":          true,
-		"mcp__acme":             true,
-		"mcp__acme__merge":      true,
-		"mcp__acme__get_change": false,
-		"mcp__acmeplus__*":      true, // another server's tools, which a read could still reach
-		"mcp__mail__send":       true,
-		"Bash(git status)":      false,
-	} {
-		settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{"allow": []string{rule}}})
-		if err := os.WriteFile(filepath.Join(conf, "settings.json"), settings, 0o644); err != nil {
-			t.Fatal(err)
+	for _, name := range []string{"settings.json", "remote-settings.json"} {
+		conf := t.TempDir()
+		t.Setenv("CLAUDE_CONFIG_DIR", conf)
+		for rule, refused := range map[string]bool{
+			"mcp__acme__*":          true,
+			"mcp__acme":             true,
+			"mcp__acme__merge":      true,
+			"mcp__acme__get_change": false,
+			"mcp__acmeplus__*":      true, // another server's tools, which a read could still reach
+			"mcp__mail__send":       true,
+			"Bash(git status)":      false,
+		} {
+			settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{"allow": []string{rule}}})
+			if err := os.WriteFile(filepath.Join(conf, name), settings, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			_, err := host.PR(context.Background(), t.TempDir(), "u")
+			if got := err != nil && strings.Contains(err.Error(), "settings allow"); got != refused {
+				t.Errorf("%s %s: refused %v, err %v", name, rule, got, err)
+			}
 		}
-		_, err := host.PR(context.Background(), t.TempDir(), "u")
-		if got := err != nil && strings.Contains(err.Error(), "settings allow"); got != refused {
-			t.Errorf("%s: refused %v, err %v", rule, got, err)
+		// Settings that cannot be read count against the read.
+		for _, bad := range []string{"{not json", `{"permissions": {"allow": [1]}}`} {
+			if err := os.WriteFile(filepath.Join(conf, name), []byte(bad), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := host.PR(context.Background(), t.TempDir(), "u"); err == nil || !strings.Contains(err.Error(), "could not be checked") {
+				t.Errorf("%s %s: %v", name, bad, err)
+			}
 		}
-	}
-	// Settings that cannot be read count against the read.
-	if err := os.WriteFile(filepath.Join(conf, "settings.json"), []byte("{not json"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := host.PR(context.Background(), t.TempDir(), "u"); err == nil || !strings.Contains(err.Error(), "could not be checked") {
-		t.Errorf("unreadable settings: %v", err)
-	}
-}
-
-// The config folder's remote settings count too.
-func TestHostAgent_RemoteSettingsCount(t *testing.T) {
-	dir := hostClaude(t)
-	answers(t, dir, "read", `{"state": "open", "head": "abc", "items": [], "failing": [], "pending": false}`)
-	conf := t.TempDir()
-	t.Setenv("CLAUDE_CONFIG_DIR", conf)
-	settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{"allow": []string{"mcp__acme__merge"}}})
-	if err := os.WriteFile(filepath.Join(conf, "remote-settings.json"), settings, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := (Deps{}).hostNamed(agentHost("acme", []string{"get_change"})).PR(context.Background(), t.TempDir(), "u"); err == nil || !strings.Contains(err.Error(), "settings allow") {
-		t.Errorf("remote settings were not checked: %v", err)
 	}
 }

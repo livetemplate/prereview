@@ -238,11 +238,8 @@ func Sync(env Env, ls []library.Learning) (Report, error) {
 		rep.Pointers, rep.Changed = append(rep.Pointers, mems...), append(rep.Changed, changed...)
 		// The checks hook follows the learned skills; the questions hook is on
 		// whenever Claude Code is set up (PREREVIEW_ASK=terminal turns it off).
-		for _, h := range []struct {
-			spec hookSpec
-			on   bool
-		}{{checkHook, block != ""}, {askHook, true}} {
-			hook, changed, err := syncHook(o, env.Home, h.spec, h.on)
+		for _, spec := range []hookSpec{checkHook, askHook} {
+			hook, changed, err := syncHook(o, env.Home, spec, spec.Always || block != "")
 			if err != nil {
 				return err
 			}

@@ -41,6 +41,8 @@ const AskHookCommand = "command -v prereview >/dev/null 2>&1 || exit 0; " + AskH
 // hookSpec is one entry prereview keeps in Claude Code's settings.
 type hookSpec struct {
 	Event, Matcher, Marker, Command, Region, Label string
+	// Always: the hook is on whenever Claude Code is set up, not by the skills switch.
+	Always bool
 }
 
 var (
@@ -49,7 +51,7 @@ var (
 		Region: "prereview-hook", Label: "Claude Code checks after each edit"}
 	// askHook puts an agent's question on the review page (ask_hook.go).
 	askHook = hookSpec{Event: "PreToolUse", Matcher: "AskUserQuestion", Marker: AskHookMarker, Command: AskHookCommand,
-		Region: "prereview-ask-hook", Label: "Claude Code questions on the review page"}
+		Region: "prereview-ask-hook", Label: "Claude Code questions on the review page", Always: true}
 )
 
 // entryJSON is the entry prereview writes, compact.
@@ -267,7 +269,7 @@ func (o *Owner) writeHook(path string, spec hookSpec, on bool) (bool, error) {
 // Code is set up here (~/.claude exists).
 func syncHook(o *Owner, home string, spec hookSpec, on bool) (*PointerReport, []string, error) {
 	path := filepath.Join(home, filepath.FromSlash(claudeSettings))
-	r := &PointerReport{Label: spec.Label, Path: path, Always: spec == askHook}
+	r := &PointerReport{Label: spec.Label, Path: path, Always: spec.Always}
 	if !isDir(filepath.Dir(path)) {
 		if !on {
 			return nil, nil, nil

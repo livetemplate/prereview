@@ -792,27 +792,7 @@ const lastQuiz = `{"id":"last","file":"push.md","questions":[{"id":"why","kind":
 // with no answer kept a run pushes its branch.
 func (e *execRun) sendsByPR(remote string) {
 	e.t.Helper()
-	file := filepath.Join(libraryDirFor(e.repo), "exec-repos.json")
-	kept := map[string]map[string]string{}
-	if data, err := os.ReadFile(file); err == nil {
-		if err := json.Unmarshal(data, &kept); err != nil {
-			e.t.Fatal(err)
-		}
-	}
-	if kept[remote] == nil {
-		kept[remote] = map[string]string{}
-	}
-	kept[remote]["send"] = "github"
-	data, err := json.Marshal(kept)
-	if err != nil {
-		e.t.Fatal(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		e.t.Fatal(err)
-	}
-	if err := os.WriteFile(file, data, 0o644); err != nil {
-		e.t.Fatal(err)
-	}
+	keepRepo(e.t, e.repo, remote, "send", "github")
 }
 
 // submitQuiz submits lastQuiz to the review at store, as the agent does with
