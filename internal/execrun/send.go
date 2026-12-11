@@ -69,9 +69,6 @@ func (d Deps) sendWayQuestion(ctx context.Context, r *Run, plan string) (*review
 	kept := loadRepoSettings(d.Library)
 	proposed := planSendProposals(plan)
 	hostProposals := planHostProposals(plan)
-	if p, ok := hostProposals[""]; ok && len(planRepos(r, plan)) == 1 {
-		hostProposals[planRepos(r, plan)[0].Name] = p
-	}
 	keys, props := map[string]string{}, map[string]string{}
 	var steps []review.QuestionStep
 	var ids []string
@@ -94,7 +91,7 @@ func (d Deps) sendWayQuestion(ctx context.Context, r *Run, plan string) (*review
 		// A host that serves the remote now, or one the plan proposes beside
 		// this question.
 		host, _ := d.hostFor(ctx, ref.Dir)
-		if p, ok := hostProposals[ref.Name]; host != nil || (r.M5 && ok && p.Kind != "none") {
+		if p, ok := proposalFor(hostProposals, ref.Name); host != nil || (r.M5 && ok && p.Kind != "none") {
 			opts = append(opts, review.QuestionOption{Label: sendPR, Detail: "prereview opens it on the git host, then watches it and offers the merge."})
 		}
 		opts = append(opts, review.QuestionOption{Label: sendBranch, Detail: "The commits go to the run's branch; the review happens in your team's own tool."})

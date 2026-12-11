@@ -3,8 +3,6 @@ package execrun
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/livetemplate/prereview/internal/library"
 )
 
 // A host adapter program speaks for a git host prereview has no adapter for.
@@ -32,29 +32,12 @@ const (
 // keepProgram stores the approved text of an adapter program in the library
 // and returns the kept host that names it.
 func keepProgram(lib string, text []byte) (string, error) {
-	sum := sha256.Sum256(text)
-	hash := hex.EncodeToString(sum[:])
+	hash := hashBytes(text)
 	dir := filepath.Join(lib, hostsDir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
-	tmp, err := os.CreateTemp(dir, ".new-")
-	if err != nil {
-		return "", err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(text); err != nil {
-		tmp.Close()
-		return "", err
-	}
-	if err := tmp.Chmod(0o700); err != nil {
-		tmp.Close()
-		return "", err
-	}
-	if err := tmp.Close(); err != nil {
-		return "", err
-	}
-	if err := os.Rename(tmp.Name(), filepath.Join(dir, hash)); err != nil {
+	if err := library.WriteFileAtomic(filepath.Join(dir, hash), text, 0o700); err != nil {
 		return "", err
 	}
 	return hostProgramPrefix + hash, nil
@@ -73,14 +56,22 @@ func (d Deps) program(hash string) hostProgram {
 // errChanged is a kept program whose text is not the one approved.
 var errChanged = errors.New("the host adapter program changed since it was approved")
 
-// call runs one request and decodes its answer into answer.
-func (p hostProgram) call(ctx context.Context, dir, request string, input, answer any) error {
+// verify is nil while the kept program's text is the approved one.
+func (p hostProgram) verify() ([]byte, error) {
 	text, err := os.ReadFile(p.path)
 	if err != nil {
-		return fmt.Errorf("the host adapter program is gone: %w", err)
+		return nil, fmt.Errorf("the host adapter program is gone: %w", err)
 	}
-	if sum := sha256.Sum256(text); hex.EncodeToString(sum[:]) != p.hash {
-		return errChanged
+	if hashBytes(text) != p.hash {
+		return nil, errChanged
+	}
+	return text, nil
+}
+
+// call runs one request and decodes its answer into answer.
+func (p hostProgram) call(ctx context.Context, dir, request string, input, answer any) error {
+	if _, err := p.verify(); err != nil {
+		return err
 	}
 	in, err := json.Marshal(input)
 	if err != nil {
@@ -112,13 +103,8 @@ func (p hostProgram) call(ctx context.Context, dir, request string, input, answe
 	return nil
 }
 
-// Hosts asks the program whether it serves remote; a failure is a no.
-func (p hostProgram) Hosts(remote string) bool {
-	var a struct {
-		Hosts bool `json:"hosts"`
-	}
-	return p.call(context.Background(), "", "hosts", map[string]string{"remote": remote}, &a) == nil && a.Hosts
-}
+// Hosts is true: a program is kept for the repository it serves.
+func (p hostProgram) Hosts(string) bool { return true }
 
 func (p hostProgram) Issue(context.Context, string) (string, string, error) {
 	return "", "", errors.New("the host adapter program reads no issues; paste the text as the prompt")
@@ -139,11 +125,11 @@ func (p hostProgram) OpenPR(ctx context.Context, dir, branch, title, body string
 
 func (p hostProgram) PR(ctx context.Context, dir, url string) (PRInfo, error) {
 	var a struct {
-		State   string     `json:"state"`
-		Head    string     `json:"head"`
-		Items   []hostItem `json:"items"`
-		Failing []string   `json:"failing"`
-		Pending bool       `json:"pending"`
+		State   string   `json:"state"`
+		Head    string   `json:"head"`
+		Items   []PRItem `json:"items"`
+		Failing []string `json:"failing"`
+		Pending bool     `json:"pending"`
 	}
 	if err := p.call(ctx, dir, "read", map[string]string{"url": url}, &a); err != nil {
 		return PRInfo{}, err
@@ -152,24 +138,12 @@ func (p hostProgram) PR(ctx context.Context, dir, url string) (PRInfo, error) {
 	if (state != "OPEN" && state != "MERGED" && state != "CLOSED") || a.Head == "" {
 		return PRInfo{}, fmt.Errorf("the host adapter's read answer has state %q and head %q; the contract needs open, merged or closed, and a commit", a.State, a.Head)
 	}
-	info := PRInfo{State: state, Head: a.Head, Failing: a.Failing, Pending: a.Pending}
 	for _, it := range a.Items {
 		if it.Key == "" {
 			return PRInfo{}, errors.New("the host adapter's read answer has an item with no key")
 		}
-		info.Items = append(info.Items, PRItem{Key: it.Key, Author: it.Author, Bot: it.Bot, Body: it.Body, Path: it.Path, Line: it.Line})
 	}
-	return info, nil
-}
-
-// hostItem is an Item of the contract.
-type hostItem struct {
-	Key    string `json:"key"`
-	Author string `json:"author"`
-	Bot    bool   `json:"bot"`
-	Body   string `json:"body"`
-	Path   string `json:"path,omitempty"`
-	Line   int    `json:"line,omitempty"`
+	return PRInfo{State: state, Head: a.Head, Items: a.Items, Failing: a.Failing, Pending: a.Pending}, nil
 }
 
 func (p hostProgram) Comment(ctx context.Context, dir, url, body string) (string, error) {

@@ -129,7 +129,7 @@ flowchart LR
 - **Audit:** `CommandTracker`'s library file and how it runs commands (it uses a shell; this must not). `prHost` picks the adapter from the current settings on each call. Record the adapter that opened a pull request on the repository, and use that one.
 - **Implementation:** `hostcmd.go`: the approved program copied into the library under its hash, mode 0700, the hash checked before each run, run with no shell and `safeGit`'s environment, its answers checked against the contract.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify` (with Phase 4): one `verify` for the hash check; `hashBytes` and `library.WriteFileAtomic` reused; answers decode straight into `PRItem`; `hosts` dropped from the contract (a kept program serves its repository)
   - [x] `TestHostCmd_Contract`: each request against a fake program; a malformed answer, an unknown field, a non-zero exit and a timeout each fail with what the program printed
   - [x] `TestHostCmd_NoShell`: the program gets its input as data, never through a shell
   - [x] `TestHostProgram_PinnedByHash`: a program changed after the approval is not run (the question coming back is Phase 4's)
@@ -144,13 +144,16 @@ flowchart LR
 - **Audit:** the `SendResearch` part of `prompts/plan-draft.md`; `sendWayQuestion` and `keepSend`; what a run with `--no-plan` asks today.
 - **Implementation:** a "## Git host" part in the plan draft, with the proposal and its evidence; the host question beside the send question; the answer kept.
 - **Acceptance:**
-  - [ ] `/simplify`
+  - [x] `/simplify` (with Phase 3): one `proposalFor` lookup for the send and host questions
+  - [x] `TestHostFind_ProgramChangedAfterTheQuestion`: the question shows the program's hash, and a program changed before the approval is not kept
+  - [x] `TestHostFind_AmbiguousProposesNothing`: two parts, two programs, no `#!` line, or a fence inside a quote propose nothing
   - [x] `TestHostFind_AskedOnceThenKept`: the agent's proposal is the recommended answer; the program is kept by hash from the approved plan; the next run asks nothing; a changed program asks again
   - [x] `TestHostFind_NoPlan`: a run with `--no-plan` asks nothing, and gets `gh` or no host
 - **Learn:**
   - The send question offered a pull request only when an adapter already served the remote. With a host program proposed on the same page, "Push the branch only" would have been recommended. It now offers "A pull request" (renamed from "A GitHub pull request") whenever the plan proposes a host.
   - The send commands are read from the plan before the review, but the program is read from the plan as approved, so the reviewer's edits to it are what is kept.
   - The agent cannot read prereview's docs from the team's repository, so the contract is in the plan prompt itself.
+  - A security review found the part was read with line patterns, so the program kept could differ from the one the page showed. It is now read from the goldmark tree the page renders, and the answer is bound to the program's hash.
 
 ### Phase 5 — the agent as the adapter
 
@@ -189,7 +192,6 @@ The same requests go to a program and, as tasks, to the agent. One request per r
 
 | Request | Input | Answer |
 |---|---|---|
-| `hosts` | `{"remote"}` | `{"hosts": bool}` |
 | `open` | `{"branch", "title", "body"}` | `{"url"}`; the same url when the branch has one already. The program runs in the worktree, so it reads the remote and the base itself |
 | `read` | `{"url"}` | `{"state": "open"\|"merged"\|"closed", "head", "items": [Item], "failing": [string], "pending": bool}` |
 | `comment` | `{"url", "body"}` | `{"key"}` |

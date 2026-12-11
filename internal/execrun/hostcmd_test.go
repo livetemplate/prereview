@@ -118,9 +118,6 @@ func TestHostProgram_PinnedByHash(t *testing.T) {
 	if _, err := p.OpenPR(context.Background(), t.TempDir(), "exec/r-1", "T", "B"); err != errChanged {
 		t.Errorf("a changed program ran: %v", err)
 	}
-	if p.Hosts("git@git.example.com:acme/app.git") {
-		t.Error("a changed program serves the remote")
-	}
 }
 
 // A pull request goes on with the adapter that opened it, whatever the

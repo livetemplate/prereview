@@ -2,12 +2,13 @@ package execrun
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"os"
-	"path/filepath"
-	"regexp"
+	"fmt"
 	"strings"
+
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/text"
 
 	"github.com/livetemplate/prereview/internal/review"
 )
@@ -28,7 +29,6 @@ const (
 // hostContractDoc is the adapter program's contract, for the plan's agent.
 const hostContractDoc = `  - The request is the one argument; its input is JSON on stdin; the answer
     is JSON on stdout, with exit 0. Anything else stops the run.
-  - hosts {"remote"} -> {"hosts": bool}
   - open {"branch", "title", "body"} -> {"url"}, the same url when the branch
     has one already. It runs in the worktree: read the remote and base there.
   - read {"url"} -> {"state": "open"|"merged"|"closed", "head": the commit it
@@ -59,13 +59,11 @@ func (d Deps) hostResearch(ctx context.Context, r *Run) string {
 // hostKept reports whether host is a kept host still fit to use: a program
 // counts only while its approved text is in the library unchanged.
 func (d Deps) hostKept(host string) bool {
-	hash, isProgram := strings.CutPrefix(host, hostProgramPrefix)
-	if !isProgram {
-		return host != ""
+	if hash, isProgram := strings.CutPrefix(host, hostProgramPrefix); isProgram {
+		_, err := d.program(hash).verify()
+		return err == nil
 	}
-	text, err := os.ReadFile(filepath.Join(d.Library, hostsDir, hash))
-	sum := sha256.Sum256(text)
-	return err == nil && hex.EncodeToString(sum[:]) == hash
+	return host != ""
 }
 
 // hostProposal is what the plan's "Git host" part proposes for a repository.
@@ -73,63 +71,103 @@ type hostProposal struct {
 	Kind, Program, Evidence string
 }
 
-var (
-	anyFenceRE = regexp.MustCompile("(?s)```[A-Za-z0-9_+-]*\\n(.*?)\\n```")
-	kindRE     = regexp.MustCompile(`(?i)^\s*kind:\s*\x60?([a-z]+)\x60?`)
-)
-
 // planHostProposals is the plan's "Git host" part, by repository name (""
-// for a run of one with no name heading).
+// for a run of one with no name heading). It is read from the same Markdown
+// tree the page shows, and a program is the exact lines of its one fenced
+// block. A plan with two such parts, or a repository with two programs,
+// proposes nothing.
 func planHostProposals(plan string) map[string]hostProposal {
-	out := map[string]hostProposal{}
-	name := ""
-	var block strings.Builder
-	flush := func() {
-		text := block.String()
-		block.Reset()
-		var p hostProposal
-		var rest []string
-		for _, line := range strings.Split(anyFenceRE.ReplaceAllString(text, ""), "\n") {
-			if m := kindRE.FindStringSubmatch(line); m != nil && p.Kind == "" {
-				p.Kind = strings.ToLower(m[1])
-			} else if strings.TrimSpace(line) != "" {
-				rest = append(rest, strings.TrimSpace(line))
-			}
-		}
-		if m := anyFenceRE.FindStringSubmatch(text); m != nil {
-			p.Program = m[1] + "\n"
-		}
-		p.Evidence = strings.Join(rest, " ")
-		switch {
-		case p.Kind == "program" && !strings.HasPrefix(p.Program, "#!"):
-		case p.Kind == "gh", p.Kind == "none", p.Kind == "program":
-			if _, ok := out[name]; !ok {
-				out[name] = p
-			}
-		}
+	src := []byte(plan)
+	doc := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader(src))
+	type found struct {
+		kinds, programs, evidence []string
 	}
-	for _, line := range planSection(plan, hostSection) {
-		if m := headingRE.FindStringSubmatch(line); m != nil {
-			flush()
-			name = strings.Trim(m[1], "` ")
+	byName := map[string]*found{}
+	level, parts, name := 0, 0, ""
+	for n := doc.FirstChild(); n != nil; n = n.NextSibling() {
+		if h, ok := n.(*ast.Heading); ok {
+			title := strings.TrimSpace(string(h.Lines().Value(src)))
+			if level > 0 && h.Level > level {
+				name = strings.Trim(title, "` ")
+				continue
+			}
+			level, name = 0, ""
+			if strings.EqualFold(strings.TrimSuffix(title, ":"), hostSection) {
+				level = h.Level
+				parts++
+			}
 			continue
 		}
-		block.WriteString(line + "\n")
+		if level == 0 {
+			continue
+		}
+		f := byName[name]
+		if f == nil {
+			f = &found{}
+			byName[name] = f
+		}
+		if c, ok := n.(*ast.FencedCodeBlock); ok {
+			f.programs = append(f.programs, string(c.Lines().Value(src)))
+			continue
+		}
+		for _, line := range strings.Split(string(n.Lines().Value(src)), "\n") {
+			if kind, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(line)), "kind:"); ok {
+				f.kinds = append(f.kinds, strings.Trim(strings.TrimSpace(kind), "`"))
+			} else if line = strings.TrimSpace(line); line != "" {
+				f.evidence = append(f.evidence, line)
+			}
+		}
 	}
-	flush()
+	out := map[string]hostProposal{}
+	if parts != 1 {
+		return out
+	}
+	for name, f := range byName {
+		if len(f.kinds) != 1 {
+			continue
+		}
+		p := hostProposal{Kind: f.kinds[0], Evidence: strings.Join(f.evidence, " ")}
+		switch p.Kind {
+		case "gh", "none":
+		case "program":
+			if len(f.programs) != 1 || !strings.HasPrefix(f.programs[0], "#!") {
+				continue
+			}
+			p.Program = f.programs[0]
+		default:
+			continue
+		}
+		out[name] = p
+	}
 	return out
+}
+
+// proposalFor is the proposal for the repository name, or the one under no
+// name heading.
+func proposalFor[T any](m map[string]T, name string) (T, bool) {
+	if v, ok := m[name]; ok {
+		return v, true
+	}
+	v, ok := m[""]
+	return v, ok
+}
+
+// hostAsk is what one step of the host question asked about: the
+// repository, and the proposal it showed, by the hash of its program.
+type hostAsk struct {
+	key, name, kind, program string
 }
 
 // hostQuestion asks, for each repository whose host is not kept, which
 // adapter serves it: the plan's proposal, gh when it serves the remote, or
-// no host. keys and names are by step id.
-func (d Deps) hostQuestion(ctx context.Context, r *Run, plan string) (*review.QuestionSet, map[string]string, map[string]string) {
+// no host.
+func (d Deps) hostQuestion(ctx context.Context, r *Run, plan string) (*review.QuestionSet, map[string]hostAsk) {
 	if !r.M5 || d.Library == "" {
-		return nil, nil, nil
+		return nil, nil
 	}
 	kept := loadRepoSettings(d.Library)
 	proposed := planHostProposals(plan)
-	keys, names := map[string]string{}, map[string]string{}
+	asks := map[string]hostAsk{}
 	var steps []review.QuestionStep
 	var ids []string
 	for _, ref := range planRepos(r, plan) {
@@ -137,18 +175,19 @@ func (d Deps) hostQuestion(ctx context.Context, r *Run, plan string) (*review.Qu
 		if d.hostKept(kept[key].Host) {
 			continue
 		}
-		p, ok := proposed[ref.Name]
-		if !ok {
-			p, ok = proposed[""]
-		}
+		p, ok := proposalFor(proposed, ref.Name)
 		var opts []review.QuestionOption
+		program := ""
 		if ok {
-			detail := map[string]string{
-				"gh":      "The gh CLI. ",
-				"program": "The program in the plan's Git host part, exactly as it is written there, run with no shell. ",
-				"none":    "No host. ",
-			}[p.Kind] + p.Evidence
-			opts = append(opts, review.QuestionOption{Label: hostAsPlan, Detail: strings.TrimSpace(detail)})
+			detail := "No host. "
+			switch p.Kind {
+			case "gh":
+				detail = "The gh CLI. "
+			case "program":
+				program = hashBytes([]byte(p.Program))
+				detail = fmt.Sprintf("The program in the plan's Git host part, exactly as it is written there (sha256 %.12s), run with no shell. ", program)
+			}
+			opts = append(opts, review.QuestionOption{Label: hostAsPlan, Detail: strings.TrimSpace(detail + p.Evidence)})
 		}
 		if d.Forge != nil && d.Forge.Hosts(key) && p.Kind != "gh" {
 			opts = append(opts, review.QuestionOption{Label: hostByGH, Detail: "prereview opens the pull request, watches it and offers the merge."})
@@ -159,9 +198,10 @@ func (d Deps) hostQuestion(ctx context.Context, r *Run, plan string) (*review.Qu
 		if len(opts) < 2 {
 			continue // nothing to choose between: no host, as with no answer
 		}
-		step := "host-" + hashBytes([]byte(key))[:12]
-		keys[step], names[step] = key, ref.Name
-		ids = append(ids, ref.Name)
+		// The step names what it showed: another proposal is another question.
+		step := "host-" + hashBytes([]byte(key + "\n" + p.Kind + "\n" + program))[:12]
+		asks[step] = hostAsk{key: key, name: ref.Name, kind: p.Kind, program: program}
+		ids = append(ids, step)
 		rec := 0
 		steps = append(steps, review.QuestionStep{ID: step, Header: "Host · " + ref.Name, Recommended: &rec,
 			Prompt: "Which adapter serves the git host of " + ref.Name + "? Asked once; the answer is kept.", Options: opts})
@@ -170,20 +210,22 @@ func (d Deps) hostQuestion(ctx context.Context, r *Run, plan string) (*review.Qu
 		}
 	}
 	if steps == nil {
-		return nil, nil, nil
+		return nil, nil
 	}
-	return &review.QuestionSet{ID: hostQ + hashBytes([]byte(strings.Join(ids, "\n")))[:8], File: approvalFile, NoWork: true, Kind: review.QuestionKindFile, Steps: steps}, keys, names
+	return &review.QuestionSet{ID: hostQ + hashBytes([]byte(strings.Join(ids, "\n")))[:8], File: approvalFile, NoWork: true, Kind: review.QuestionKindFile, Steps: steps}, asks
 }
 
 // keepHost keeps each answer for the repository its step asked about. A
-// program is taken from plan, the plan as the reviewer approved it.
-func (d Deps) keepHost(store string, q *review.QuestionSet, keys, names map[string]string, plan string) error {
+// program is taken from plan, the plan as the reviewer approved it, and kept
+// only if it is the one the question showed.
+func (d Deps) keepHost(store string, q *review.QuestionSet, asks map[string]hostAsk, plan string) error {
 	if q == nil {
 		return nil
 	}
 	proposed := planHostProposals(plan)
 	hosts := map[string]string{}
 	for _, st := range q.Steps {
+		ask := asks[st.ID]
 		picked, _, err := d.Reviews.StepAnswer(store, q.ID, st.ID)
 		if err != nil {
 			return err
@@ -196,23 +238,22 @@ func (d Deps) keepHost(store string, q *review.QuestionSet, keys, names map[stri
 		case picked[0] == hostByNone:
 			host = hostNone
 		case picked[0] == hostAsPlan:
-			p, ok := proposed[names[st.ID]]
-			if !ok {
-				p = proposed[""]
-			}
-			switch p.Kind {
-			case "gh":
-				host = hostGH
-			case "none":
-				host = hostNone
-			case "program":
+			p, _ := proposalFor(proposed, ask.name)
+			switch {
+			case p.Kind != ask.kind:
+				return fmt.Errorf("the approved plan proposes another host for %s than the question showed; the next run asks again", ask.name)
+			case p.Kind != "program":
+				host = p.Kind
+			case hashBytes([]byte(p.Program)) != ask.program:
+				return fmt.Errorf("the program for %s changed after the question showed it; the next run asks again", ask.name)
+			default:
 				if host, err = keepProgram(d.Library, []byte(p.Program)); err != nil {
 					return err
 				}
 			}
 		}
-		if host != "" && keys[st.ID] != "" {
-			hosts[keys[st.ID]] = host
+		if host != "" && ask.key != "" {
+			hosts[ask.key] = host
 		}
 	}
 	if len(hosts) == 0 {

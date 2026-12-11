@@ -27,10 +27,10 @@ func TestHost_ChosenPerRemote(t *testing.T) {
 	if err := saveLibJSON(d.Library, repoSettingsFile, map[string]RepoSettings{repoKey(ctx, none): {Host: hostNone}}); err != nil {
 		t.Fatal(err)
 	}
-	if first(d.hostFor(ctx, served)) != f {
+	if hostOnly(d.hostFor(ctx, served)) != f {
 		t.Error("a repository with no host kept did not get the adapter that serves it")
 	}
-	if first(d.hostFor(ctx, none)) != nil {
+	if hostOnly(d.hostFor(ctx, none)) != nil {
 		t.Error("a repository kept with no host got an adapter")
 	}
 	if d.prHost(ctx, &RepoState{Repo: none}) != f {
@@ -38,13 +38,13 @@ func TestHost_ChosenPerRemote(t *testing.T) {
 	}
 
 	f.notHost = true
-	if first(d.hostFor(ctx, served)) != nil {
+	if hostOnly(d.hostFor(ctx, served)) != nil {
 		t.Error("a remote no adapter serves got one")
 	}
 	if err := saveLibJSON(d.Library, repoSettingsFile, map[string]RepoSettings{repoKey(ctx, served): {Host: hostGH}}); err != nil {
 		t.Fatal(err)
 	}
-	if first(d.hostFor(ctx, served)) != f {
+	if hostOnly(d.hostFor(ctx, served)) != f {
 		t.Error("the built-in adapter kept for a repository was not used")
 	}
 }
@@ -55,7 +55,7 @@ func TestHost_OldRunKeepsGH(t *testing.T) {
 	ctx := context.Background()
 	repo := repoWithRemote(t, "git@github.com:livetemplate/livetemplate.git")
 	d := Deps{Forge: GH{}}
-	if _, ok := first(d.hostFor(ctx, repo)).(GH); !ok {
+	if _, ok := hostOnly(d.hostFor(ctx, repo)).(GH); !ok {
 		t.Error("a github.com remote did not get gh")
 	}
 	r := &Run{RepoState: RepoState{Repo: repo}, M4: true}
@@ -96,8 +96,6 @@ func TestInput_LinkReadByTracker(t *testing.T) {
 	}
 }
 
-func first(f Forge, _ string) Forge { return f }
-
 // A push address printed for the reviewer or the agent carries no token.
 func TestShownAddr_NoCredentials(t *testing.T) {
 	for addr, want := range map[string]string{
@@ -116,5 +114,24 @@ func TestShownAddr_NoCredentials(t *testing.T) {
 func TestShownAddr_Unparsed(t *testing.T) {
 	if got := shownAddr("https://user:p%zz@git.example.com/acme/app.git"); got != "https://git.example.com/acme/app.git" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// hostOnly is hostFor's adapter, for a test that checks it alone.
+func hostOnly(f Forge, _ string) Forge { return f }
+
+// hostFor names the adapter it returns.
+func TestHost_ForNamesTheAdapter(t *testing.T) {
+	ctx := context.Background()
+	d := Deps{Forge: &fakeForge{}, Library: t.TempDir()}
+	repo := repoWithRemote(t, "git@git.example.com:acme/app.git")
+	if _, name := d.hostFor(ctx, repo); name != hostGH {
+		t.Errorf("name %q", name)
+	}
+	if err := saveLibJSON(d.Library, repoSettingsFile, map[string]RepoSettings{repoKey(ctx, repo): {Host: hostNone}}); err != nil {
+		t.Fatal(err)
+	}
+	if f, name := d.hostFor(ctx, repo); f != nil || name != hostNone {
+		t.Errorf("none: %v %q", f, name)
 	}
 }

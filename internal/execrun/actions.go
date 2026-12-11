@@ -409,7 +409,7 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	if sendQs != nil {
 		also = append(also, *sendQs)
 	}
-	hostQs, hostKeys, hostNames := d.hostQuestion(ctx, r, planText)
+	hostQs, hostAsks := d.hostQuestion(ctx, r, planText)
 	if hostQs != nil {
 		also = append(also, *hostQs)
 	}
@@ -463,7 +463,7 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	}
 	// From the plan as approved: an adapter program is kept as the reviewer
 	// saw it, not as the agent first wrote it.
-	if err := d.keepHost(r.ReviewStore, hostQs, hostKeys, hostNames, plan); err != nil {
+	if err := d.keepHost(r.ReviewStore, hostQs, hostAsks, plan); err != nil {
 		fmt.Fprintf(d.Out, "NOTE   the git host was not kept: %v\n", err)
 	}
 	if err := d.keepRelease(r.ReviewStore, releaseQs, releaseKeys); err != nil {
