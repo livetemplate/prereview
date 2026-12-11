@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -65,7 +67,7 @@ func parseAgentHost(host string) (server string, readTools []string, ok bool) {
 }
 
 // agentArgs is the claude command line for one request.
-func (a hostAgent) agentArgs(request, prompt string) []string {
+func (a hostAgent) agentArgs(request string) []string {
 	allowed := []string{"mcp__" + a.server + "__*"}
 	if request == "read" {
 		allowed = nil
@@ -73,7 +75,7 @@ func (a hostAgent) agentArgs(request, prompt string) []string {
 			allowed = append(allowed, "mcp__"+a.server+"__"+t)
 		}
 	}
-	return append([]string{"-p", prompt, "--permission-mode", "dontAsk", "--output-format", "json",
+	return append([]string{"-p", "--permission-mode", "dontAsk", "--output-format", "json",
 		"--setting-sources", "user", "--tools", "", "--allowedTools"}, allowed...)
 }
 
@@ -82,10 +84,10 @@ func (a hostAgent) call(ctx context.Context, dir, request string, input, answer 
 	if err != nil {
 		return errors.New("the git host is served by the agent, and `claude` was not found")
 	}
-	// The agent reads no repository: what it needs from one comes with the
-	// request.
-	if in, ok := input.(map[string]string); ok && request == "open" {
-		in["remote"], _ = git(ctx, dir, "remote", "get-url", "--push", "origin")
+	if request == "read" {
+		if rule := a.userAllowsMore(); rule != "" {
+			return fmt.Errorf("your Claude Code settings allow %q, which lets a read use more of %s's tools than the read tools you approved. Narrow that rule, or keep another host for this repository", rule, a.server)
+		}
 	}
 	in, err := json.Marshal(input)
 	if err != nil {
@@ -97,7 +99,9 @@ func (a hostAgent) call(ctx context.Context, dir, request string, input, answer 
 		return err
 	}
 	defer os.RemoveAll(empty)
-	out, err := runHost(ctx, a.timeout, empty, agentEnv(), nil, bin, a.agentArgs(request, prompt)...)
+	// The prompt goes on stdin: it holds what was said on the pull request,
+	// which other users of the machine must not see in a process list.
+	out, err := runHost(ctx, a.timeout, empty, agentEnv(), []byte(prompt), bin, a.agentArgs(request)...)
 	if err != nil {
 		return fmt.Errorf("the agent's %s request failed: %v", request, err)
 	}
@@ -106,6 +110,40 @@ func (a hostAgent) call(ctx context.Context, dir, request string, input, answer 
 		return fmt.Errorf("the agent's %s request failed: %s %s", request, res.Subtype, OneLine(string(out), 300))
 	}
 	return decodeAnswer(request, []byte(unfence(res.Result)), answer)
+}
+
+// userAllowsMore is a rule in the user's Claude Code settings that allows a
+// tool of the server beyond the approved read tools, or "": a read gets the
+// user's settings, and their allow rules add to its own.
+func (a hostAgent) userAllowsMore() string {
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		dir = filepath.Join(home, ".claude")
+	}
+	var settings struct {
+		Permissions struct {
+			Allow []string `json:"allow"`
+		} `json:"permissions"`
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	if err != nil || json.Unmarshal(data, &settings) != nil {
+		return ""
+	}
+	prefix := "mcp__" + a.server
+	for _, rule := range settings.Permissions.Allow {
+		tool, isServer := strings.CutPrefix(rule, prefix)
+		if !isServer || (tool != "" && !strings.HasPrefix(tool, "__")) {
+			continue // another server's, or a server whose name only starts so
+		}
+		if tool = strings.TrimPrefix(tool, "__"); !slices.Contains(a.readTools, tool) {
+			return rule
+		}
+	}
+	return ""
 }
 
 // agentEnv is the environment of a claude run of its own, not part of a

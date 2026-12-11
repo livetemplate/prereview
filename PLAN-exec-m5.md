@@ -165,12 +165,14 @@ flowchart LR
   - [x] `/simplify`: one `runHost` for the program and the agent; `claudeResult`, `unfence` and `agentEnv` shared with `claude.go`; one `baseHolds`; cleanup trusts a merge the watch confirmed, with no second model call
   - [x] `TestHostAgent_RestrictedCall`: `--tools ""`, `dontAsk`, `--setting-sources user`; a read allowed only its read tools, other requests the server's; names that are not names refused
   - [x] `TestHostAgent_NoBots`: no item and no failed check read by the agent is a bot's
+  - [x] `TestHostAgent_UserRulesCannotWidenARead`: a read is refused when the user's settings allow more of the server's tools than the approved read tools
   - [x] `TestHostAgent_AnswerCheckedWithGit`: "merged" not on the base stops the run, and is taken once it is; a head the run did not push stops it
   - [x] `TestHostAgent_ReadsEvery15Minutes`: one read in a quiet spell of millisecond polls
   - [x] `TestHostFind_Agent`: the plan's server is offered and kept
   - [x] `TestHost_OldRunKeepsGH`: a pull request from before milestone 5 keeps `gh`
 - **Learn:**
   - A security review found three gaps. A failed check read by the agent still became a bot's item. An unattended read could use the server's merge tool. The call ran in the worktree, where project settings the agent can write would load. Reads carry `ByModel`, a read is limited to the approved read tools, and the call runs from an empty folder with user settings only.
+  - A second security review: the agent's `open` read the remote from `origin`, not the approved push address, and could carry credentials; the user's own allow rules add to a read's list. `OpenPR` now takes the approved address with credentials stripped, the prompt goes on stdin, and a read is refused when user rules allow more. Loading no settings is not an option: the claude.ai MCP servers come from them.
   - A headless `claude -p` loads the user's MCP servers (exec passes no `--strict-mcp-config`). `--allowedTools` does not hide the other servers' tools, but in `dontAsk` mode a call to one is refused and listed under `permission_denials` (checked with a real call, 2026-12-11).
 
 ### Phase 6 — docs and the browser
@@ -200,7 +202,7 @@ The same requests go to a program and, as tasks, to the agent. One request per r
 
 | Request | Input | Answer |
 |---|---|---|
-| `open` | `{"branch", "title", "body"}` | `{"url"}`; the same url when the branch has one already. The program runs in the worktree, so it reads the remote and the base itself |
+| `open` | `{"remote", "branch", "title", "body"}` | `{"url"}`; the same url when the branch has one already. `remote` is the push address the reviewer approved, with no credentials |
 | `read` | `{"url"}` | `{"state": "open"\|"merged"\|"closed", "head", "items": [Item], "failing": [string], "pending": bool}` |
 | `comment` | `{"url", "body"}` | `{"key"}` |
 | `edit` | `{"url", "title", "body"}` | `{}` |

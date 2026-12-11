@@ -458,7 +458,7 @@ fi
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	work := t.TempDir()
 
-	url, err := GH{}.OpenPR(context.Background(), work, "exec/r-7f3a", "Retry once", "The body.\n")
+	url, err := GH{}.OpenPR(context.Background(), work, "", "exec/r-7f3a", "Retry once", "The body.\n")
 	if err != nil || url != "https://github.com/acme/app/pull/431" {
 		t.Fatalf("url %q err %v", url, err)
 	}
@@ -474,7 +474,7 @@ fi
 	if err := os.WriteFile(filepath.Join(dir, "exists"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if url, err := (GH{}).OpenPR(context.Background(), work, "exec/r-7f3a", "Retry once", "x"); err != nil || url != "https://github.com/acme/app/pull/431" {
+	if url, err := (GH{}).OpenPR(context.Background(), work, "", "exec/r-7f3a", "Retry once", "x"); err != nil || url != "https://github.com/acme/app/pull/431" {
 		t.Errorf("second call: url %q err %v", url, err)
 	}
 }

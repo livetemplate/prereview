@@ -30,9 +30,22 @@ type watchedRun struct {
 	r                  execrun.Run
 	p                  *runningPrereview
 	diag               func() string
+	out                string // what exec printed once watching
 }
 
 func toWatchedRun(t *testing.T) watchedRun {
+	t.Helper()
+	w := toSentRun(t, func(e *execRun, _, bare string) { e.sendsByPR(bare) })
+	if !strings.Contains(w.out, "https://github.com/acme/app/pull/431") {
+		t.Fatalf("no pull request:\n%s", w.out)
+	}
+	return w
+}
+
+// toSentRun is an exec run through its goal, code and push reviews, sent and
+// watched. setup runs once the remote exists, before the run starts: it
+// keeps what the reviewer would have answered about the repository.
+func toSentRun(t *testing.T, setup func(e *execRun, tools, bare string)) watchedRun {
 	t.Helper()
 	e := newExecRun(t)
 	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- The login works.\n"
@@ -40,7 +53,6 @@ func toWatchedRun(t *testing.T) watchedRun {
 	bare := filepath.Join(tools, "origin.git")
 	runCmd(t, tools, "git", "init", "-q", "--bare", bare)
 	runCmd(t, e.repo, "git", "remote", "add", "origin", bare)
-	e.sendsByPR(bare)
 	runCmd(t, e.repo, "git", "config", "user.name", "t")
 	runCmd(t, e.repo, "git", "config", "user.email", "t@example.com")
 	calls := filepath.Join(tools, "gh-calls")
@@ -67,6 +79,7 @@ esac
 		t.Fatal(err)
 	}
 	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"), "PREREVIEW_EXEC_POLL=200ms")
+	setup(e, tools, bare)
 
 	out := e.start("--no-plan", "--repo", e.repo, "retry the login once")
 	p, diag := e.review(out, "goal-review.log")
@@ -101,11 +114,11 @@ esac
 	answerQuiz(t, p, diag)
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
 	out = e.exec("next", e.id)
-	if !strings.Contains(out, "DO     watch") || !strings.Contains(out, "https://github.com/acme/app/pull/431") {
+	if !strings.Contains(out, "DO     watch") {
 		t.Fatalf("not watching:\n%s", out)
 	}
 
-	return watchedRun{e, tools, bare, calls, r, p, diag}
+	return watchedRun{e, tools, bare, calls, r, p, diag, out}
 }
 
 func TestE2E_ExecWatch(t *testing.T) {

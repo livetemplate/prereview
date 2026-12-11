@@ -52,7 +52,7 @@ func TestHostCmd_Contract(t *testing.T) {
 	if !p.Hosts("git@git.example.com:acme/app.git") {
 		t.Error("hosts")
 	}
-	if url, err := p.OpenPR(ctx, dir, "exec/r-1", "Retry", "Why."); err != nil || url != "https://git.example.com/acme/app/changes/7" {
+	if url, err := p.OpenPR(ctx, dir, "", "exec/r-1", "Retry", "Why."); err != nil || url != "https://git.example.com/acme/app/changes/7" {
 		t.Errorf("open: %q %v", url, err)
 	}
 	info, err := p.PR(ctx, dir, "https://git.example.com/acme/app/changes/7")
@@ -99,7 +99,7 @@ func TestHostCmd_NoShell(t *testing.T) {
 	p := hostContract{call: prog.call}
 	dir := t.TempDir()
 	title := "$(touch " + filepath.Join(dir, "ran") + ") `id` ; echo hi"
-	if _, err := p.OpenPR(context.Background(), dir, "exec/r-1", title, "Why."); err != nil {
+	if _, err := p.OpenPR(context.Background(), dir, "", "exec/r-1", title, "Why."); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "ran")); !os.IsNotExist(err) {
@@ -117,7 +117,7 @@ func TestHostProgram_PinnedByHash(t *testing.T) {
 	if err := os.WriteFile(prog.path, []byte(fakeHostProgram+"\n# one more line\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.OpenPR(context.Background(), t.TempDir(), "exec/r-1", "T", "B"); err != errChanged {
+	if _, err := p.OpenPR(context.Background(), t.TempDir(), "", "exec/r-1", "T", "B"); err != errChanged {
 		t.Errorf("a changed program ran: %v", err)
 	}
 }
@@ -138,7 +138,7 @@ func TestHost_PinnedToTheOpener(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &Run{RepoState: RepoState{Repo: repo, Worktree: repo, Branch: "exec/r-1"}}
-	url, err := d.openWithHost(ctx, r, "T", "B")
+	url, err := d.openWithHost(ctx, r, "", "T", "B")
 	if err != nil || r.PRHost != name || !strings.Contains(url, "changes/7") {
 		t.Fatalf("open: %q host %q err %v", url, r.PRHost, err)
 	}

@@ -134,11 +134,11 @@ func (c hostContract) Issue(context.Context, string) (string, string, error) {
 	return "", "", errors.New("the host adapter reads no issues; paste the text as the prompt")
 }
 
-func (c hostContract) OpenPR(ctx context.Context, dir, branch, title, body string) (string, error) {
+func (c hostContract) OpenPR(ctx context.Context, dir, remote, branch, title, body string) (string, error) {
 	var a struct {
 		URL string `json:"url"`
 	}
-	if err := c.call(ctx, dir, "open", map[string]string{"branch": branch, "title": title, "body": body}, &a); err != nil {
+	if err := c.call(ctx, dir, "open", map[string]string{"remote": shownAddr(remote), "branch": branch, "title": title, "body": body}, &a); err != nil {
 		return "", err
 	}
 	if a.URL == "" {

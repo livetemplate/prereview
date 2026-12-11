@@ -64,7 +64,8 @@ checks. Each request is one `claude -p` with no built-in tools, from an empty
 folder, with only your user settings:
 
 - a read, which runs on its own every 15 minutes, may use only those read
-  tools;
+  tools. If your own Claude Code settings already allow more of that server's
+  tools, the read is refused, since their rules would add to its list;
 - the other requests come at steps you approved, and may use the server's
   tools.
 
@@ -99,7 +100,7 @@ is JSON with exactly these fields; anything else stops the run.
 
 | Request | Input | Answer |
 |---|---|---|
-| `open` | `{"branch", "title", "body"}` | `{"url"}`, the same url when the branch has one already |
+| `open` | `{"remote", "branch", "title", "body"}` | `{"url"}`, the same url when the branch has one already; `remote` is where the branch was pushed |
 | `read` | `{"url"}` | `{"state": "open" \| "merged" \| "closed", "head", "items": [Item], "failing": [string], "pending": bool}` |
 | `comment` | `{"url", "body"}` | `{"key"}` |
 | `edit` | `{"url", "title", "body"}` | `{}` |
@@ -112,8 +113,7 @@ An `Item` is `{"key", "author", "bot": bool, "body", "path", "line"}`:
 - `bot` is the host's own mark on the account, never a guess from a name;
 - `path` and `line` are set for a comment on a line.
 
-A program runs in the worktree, so it reads the remote and the base branch
-there. The agent reads no repository, so its `open` input also has `"remote"`.
+A program runs in the worktree, so it can read the base branch there.
 
 ## Changing the answer
 

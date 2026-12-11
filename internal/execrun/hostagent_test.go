@@ -19,7 +19,9 @@ func hostClaude(t *testing.T) string {
 	script := `#!/bin/sh
 d='` + dir + `'
 printf '%s\n' "$@" > "$d/args"
-req=$(printf '%s' "$2" | sed -n 's/^Request: //p')
+prompt=$(cat)
+printf '%s\n' "$prompt" >> "$d/args"
+req=$(printf '%s' "$prompt" | sed -n 's/^Request: //p')
 echo x >> "$d/calls-$req"
 cat "$d/$req.out"
 `
@@ -27,6 +29,7 @@ cat "$d/$req.out"
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir()) // not the tester's own settings
 	return dir
 }
 
@@ -54,11 +57,11 @@ func TestHostAgent_RestrictedCall(t *testing.T) {
 		t.Fatalf("not the agent: %#v", host)
 	}
 	repo := repoWithRemote(t, "git@git.example.com:acme/app.git")
-	if url, err := host.OpenPR(context.Background(), repo, "exec/r-1", "T", "B"); err != nil || url != "https://git.example.com/c/7" {
+	if url, err := host.OpenPR(context.Background(), repo, "https://tok@git.example.com/acme/app.git", "exec/r-1", "T", "B"); err != nil || url != "https://git.example.com/c/7" {
 		t.Fatalf("open: %q %v", url, err)
 	}
 	args, _ := os.ReadFile(filepath.Join(dir, "args"))
-	for _, want := range []string{"--permission-mode\ndontAsk\n", "--tools\n\n", "--allowedTools\nmcp__acme__*\n", "Request: open", "git@git.example.com:acme/app.git"} {
+	for _, want := range []string{"--permission-mode\ndontAsk\n", "--tools\n\n", "--allowedTools\nmcp__acme__*\n", "Request: open", "https://git.example.com/acme/app.git"} {
 		if !strings.Contains(string(args), want) {
 			t.Errorf("the call lacks %q:\n%s", want, args)
 		}
@@ -176,5 +179,32 @@ func TestHostFind_Agent(t *testing.T) {
 	}
 	if kept := loadRepoSettings(s.lib)[repoKey(context.Background(), r.Repo)].Host; kept != agentHost("acme_forge", []string{"get_change", "list_comments"}) {
 		t.Errorf("kept %q", kept)
+	}
+}
+
+// A read is refused when the user's own settings already allow more of the
+// server's tools than the approved read tools: they would add to its list.
+func TestHostAgent_UserRulesCannotWidenARead(t *testing.T) {
+	dir := hostClaude(t)
+	answers(t, dir, "read", `{"state": "open", "head": "abc", "items": [], "failing": [], "pending": false}`)
+	conf := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", conf)
+	host := (Deps{}).hostNamed(agentHost("acme", []string{"get_change"}))
+	for rule, refused := range map[string]bool{
+		"mcp__acme__*":          true,
+		"mcp__acme":             true,
+		"mcp__acme__merge":      true,
+		"mcp__acme__get_change": false,
+		"mcp__acmeplus__*":      false,
+		"Bash(git status)":      false,
+	} {
+		settings, _ := json.Marshal(map[string]any{"permissions": map[string]any{"allow": []string{rule}}})
+		if err := os.WriteFile(filepath.Join(conf, "settings.json"), settings, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, err := host.PR(context.Background(), t.TempDir(), "u")
+		if got := err != nil && strings.Contains(err.Error(), "settings allow"); got != refused {
+			t.Errorf("%s: refused %v, err %v", rule, got, err)
+		}
 	}
 }

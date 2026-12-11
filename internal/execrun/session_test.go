@@ -141,7 +141,7 @@ func (*fakeForge) Issue(context.Context, string) (string, string, error) {
 	return "Login fails after refresh", "Steps: sign in, wait an hour.", nil
 }
 
-func (f *fakeForge) OpenPR(_ context.Context, _, branch, title, body string) (string, error) {
+func (f *fakeForge) OpenPR(_ context.Context, _, _, branch, title, body string) (string, error) {
 	f.prs = append(f.prs, branch+"\x00"+title+"\x00"+body)
 	return "https://github.com/acme/app/pull/431", nil
 }

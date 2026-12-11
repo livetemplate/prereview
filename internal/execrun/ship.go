@@ -733,7 +733,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	url := r.PR
 	if url == "" {
 		var err error
-		if url, err = d.openWithHost(ctx, r, title, body); err != nil {
+		if url, err = d.openWithHost(ctx, r, target, title, body); err != nil {
 			return "", &StopError{Reason: fmt.Sprintf("The branch is pushed, but the pull request could not be opened: %v. Once that works, run `%s`.", err, r.resume)}
 		}
 		r.PR = url

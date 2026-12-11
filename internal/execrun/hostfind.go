@@ -30,9 +30,9 @@ const (
 // hostContractDoc is the adapter program's contract, for the plan's agent.
 const hostContractDoc = `  - The request is the one argument; its input is JSON on stdin; the answer
     is JSON on stdout, with exit 0. Anything else stops the run.
-  - open {"branch", "title", "body"} -> {"url"}, the same url when the branch
-    has one already. A program runs in the worktree and reads the remote and
-    base there; the agent is given "remote" too.
+  - open {"remote", "branch", "title", "body"} -> {"url"}, the same url when
+    the branch has one already. remote is where the branch was pushed. A
+    program runs in the worktree and can read the base branch there.
   - read {"url"} -> {"state": "open"|"merged"|"closed", "head": the commit it
     holds, "items": [{"key", "author", "bot": bool, "body", "path", "line"}],
     "failing": [names of failed checks], "pending": bool}. key changes when a

@@ -22,10 +22,10 @@ type Forge interface {
 	Hosts(remote string) bool
 	// Issue returns the title and text of the issue or pull request at url.
 	Issue(ctx context.Context, url string) (title, body string, err error)
-	// OpenPR opens a pull request for branch, which is pushed, from the
-	// checkout in dir, and returns its address. Called again for a branch that
-	// already has one, it returns that one.
-	OpenPR(ctx context.Context, dir, branch, title, body string) (url string, err error)
+	// OpenPR opens a pull request for branch, which is pushed to remote, from
+	// the checkout in dir, and returns its address. Called again for a branch
+	// that already has one, it returns that one.
+	OpenPR(ctx context.Context, dir, remote, branch, title, body string) (url string, err error)
 	// PR reads how the pull request at url stands: its state, the commit it
 	// holds, every comment and review on it, and its check runs.
 	PR(ctx context.Context, dir, url string) (PRInfo, error)
@@ -155,12 +155,14 @@ func (d Deps) prHost(ctx context.Context, st *RepoState) Forge {
 
 // openWithHost opens the pull request for the repository r is on, with the
 // adapter that serves it, and keeps which one that was.
-func (d Deps) openWithHost(ctx context.Context, r *Run, title, body string) (string, error) {
+// remote is the address the branch was pushed to, as the reviewer approved
+// it.
+func (d Deps) openWithHost(ctx context.Context, r *Run, remote, title, body string) (string, error) {
 	f, name := d.hostFor(ctx, r.Repo)
 	if f == nil {
 		f, name = d.Forge, hostGH
 	}
-	url, err := f.OpenPR(ctx, r.Worktree, r.Branch, title, body)
+	url, err := f.OpenPR(ctx, r.Worktree, remote, r.Branch, title, body)
 	if err == nil {
 		r.PRHost = name
 	}
@@ -190,7 +192,7 @@ func (GH) Issue(ctx context.Context, url string) (string, string, error) {
 	return v.Title, v.Body, nil
 }
 
-func (GH) OpenPR(ctx context.Context, dir, branch, title, body string) (string, error) {
+func (GH) OpenPR(ctx context.Context, dir, _, branch, title, body string) (string, error) {
 	create := exec.CommandContext(ctx, "gh", "pr", "create", "--head", branch, "--title", title, "--body-file", "-")
 	create.Dir = dir
 	create.Stdin = strings.NewReader(body)
