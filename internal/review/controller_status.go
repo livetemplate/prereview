@@ -165,6 +165,7 @@ const (
 // each running review. It belongs to the watcher's goroutine.
 type scopeScan struct {
 	refs  []FileRef
+	at    time.Time // the tick of the last listing
 	next  time.Time
 	every time.Duration
 }
@@ -188,10 +189,13 @@ func (s *scopeScan) scope(now time.Time, force bool, list func() []FileRef) []Fi
 	} else {
 		s.every = min(max(s.every*2, ScopeScanMin), ScopeScanMax)
 	}
-	s.refs = refs
+	s.refs, s.at = refs, now
 	s.next = now.Add(max(s.every, scopeScanShare*took))
 	return refs
 }
+
+// fresh reports whether the scope was listed on this tick.
+func (s *scopeScan) fresh(now time.Time) bool { return s.at.Equal(now) }
 
 // hurry makes the next tick list again and the pause start over: a file under
 // review just changed, so whoever is editing may touch another next.
@@ -438,6 +442,12 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 			signalChanged := fp != last
 			reviewed, perFile := fingerprintScope(scan.scope(now, signalChanged, c.versionScope))
 			reviewedChanged := reviewed != lastReviewed
+			if reviewedChanged && !scan.fresh(now) {
+				// One write can touch files the last listing did not hold (a checkout,
+				// an agent's batch). Whose write it was is decided from every file it
+				// changed, so list again before deciding.
+				reviewed, perFile = fingerprintScope(scan.scope(now, true, c.versionScope))
+			}
 			if reviewedChanged {
 				scan.hurry(now)
 			}

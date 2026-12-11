@@ -43,6 +43,11 @@ func TestScopeScan_PacesListings(t *testing.T) {
 		t.Errorf("after a change the next tick listed %d times, want 1", listings-before)
 	}
 
+	// fresh is true only on the tick of a listing.
+	if !s.fresh(now) || s.fresh(now.Add(LLMStatusPollInterval)) {
+		t.Errorf("fresh = %v on the listing's tick and %v on the next, want true, false", s.fresh(now), s.fresh(now.Add(LLMStatusPollInterval)))
+	}
+
 	// A new file enters the scope: the pause starts over.
 	tick(40, false)
 	refs = append(refs, FileRef{Path: "b.md", AbsPath: "/r/b.md"})

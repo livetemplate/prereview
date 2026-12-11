@@ -387,6 +387,11 @@ func TestWriter_BulkChangeIsUnknown(t *testing.T) {
 	t.Run("four files", func(t *testing.T) {
 		h := newSettleHarness(t, time.Hour, "a.md", "b.md", "c.md")
 		h.watching()
+		// One write, as the watcher sees it: a tick between two of the files would
+		// show it as two small saves, which is a reviewer's edit. Writing straight
+		// after a tick leaves a whole poll interval for the four.
+		tick := h.c.presence.Load()
+		h.waitFor("the watcher's next tick", 2*time.Second, func() bool { return h.c.presence.Load() != tick })
 		for _, name := range []string{"doc.md", "a.md", "b.md", "c.md"} {
 			if err := os.WriteFile(filepath.Join(h.c.RepoPath, name), []byte("changed by a checkout\n"), 0o644); err != nil {
 				t.Fatal(err)
@@ -397,6 +402,27 @@ func TestWriter_BulkChangeIsUnknown(t *testing.T) {
 			t.Fatal("a write to four files started a hold")
 		}
 	})
+}
+
+// A write that changes a reviewed file and adds one is judged whole, though the
+// watcher lists the folder only now and then: one small change to the reviewed
+// file alone would be the reviewer's edit.
+func TestWriter_ChangeWithNewFileIsUnknown(t *testing.T) {
+	h := newSettleHarness(t, time.Hour, "a.md")
+	h.watching()
+	// Idle long enough for the watcher to stop listing on every tick.
+	for range 4 {
+		tick := h.c.presence.Load()
+		h.waitFor("the watcher's next tick", 2*time.Second, func() bool { return h.c.presence.Load() != tick })
+	}
+	h.edit("one changed line\n")
+	if err := os.WriteFile(filepath.Join(h.c.RepoPath, "new.md"), []byte("added by the same write\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h.waitFor("the edit to count as another writer's", 2*time.Second, h.c.editsSettling.Load)
+	if h.c.reviewerHasTurn() {
+		t.Fatal("a write that also added a file started a hold")
+	}
 }
 
 func TestFileEditorURL_Line(t *testing.T) {
