@@ -97,6 +97,13 @@ type StreamEvent struct {
 	// agent has not marked done (actionableQuestions). Omitted when there are
 	// none, so a review that never asks keeps the snapshot it had.
 	Questions []StreamQuestion `json:"questions,omitempty"` // snapshot
+	// Earlier is what the reviewer asked for before a finding was queued: per
+	// file with a finding in Comments (StreamComment.Check), the reviewer's own
+	// comments on that file that are no longer in Comments, oldest first, each
+	// with its thread. A finding is a check's or judge's words, and those
+	// comments shaped the text it is about, so the agent needs both to fix one
+	// without undoing the other. Omitted when Comments holds no finding.
+	Earlier map[string][]StreamComment `json:"earlier,omitempty"` // snapshot
 	// SkillUpdated is set on the `ready` event when this launch refreshed the
 	// installed prereview skill to match the (possibly self-updated) binary — so
 	// the agent's loaded skill is now stale. The agent should re-read the skill
@@ -283,6 +290,10 @@ type StreamComment struct {
 	// request to the agent ("extraction" | "judge" | "benchmark" | "quiz") whose
 	// body says exactly what to do. Absent on reviewer comments.
 	Request string `json:"request,omitempty"`
+	// Check is set when this comment is a finding the reviewer queued, not their
+	// own words: the ID of the check or judge that made it. The snapshot's
+	// Earlier holds the reviewer's comments on its file.
+	Check string `json:"check,omitempty"`
 	// Source is set on a comment imported from a remote copy of the doc (#209):
 	// someone wrote it there, on Quote. A comment whose quote wasn't found in the
 	// file is a file comment, and Quote is where to look.
@@ -365,6 +376,7 @@ func toStreamComment(c Comment) StreamComment {
 		CreatedAt:    c.Created.UTC().Format(time.RFC3339),
 		AnchorStatus: c.AnchorStatus,
 		Request:      c.Request,
+		Check:        c.Check,
 	}
 	if !c.Area.Empty() {
 		a := c.Area
@@ -391,6 +403,36 @@ func actionableComments(comments []Comment, threadByID map[string][]ThreadEntry)
 		sc := toStreamComment(c)
 		sc.Thread = toStreamThread(thread)
 		out = append(out, sc)
+	}
+	return out
+}
+
+// earlierComments is the snapshot's Earlier: for each file with a finding in
+// actionable, the reviewer's own comments on that file that the snapshot no
+// longer carries. Drafts, findings and requests are left out: none of them is
+// something the reviewer asked for in their own words.
+func earlierComments(comments []Comment, actionable []StreamComment, threadByID map[string][]ThreadEntry) map[string][]StreamComment {
+	files, sent := map[string]bool{}, map[string]bool{}
+	for _, sc := range actionable {
+		sent[sc.ID] = true
+		if sc.Check != "" {
+			files[sc.File] = true
+		}
+	}
+	if len(files) == 0 {
+		return nil
+	}
+	var out map[string][]StreamComment
+	for _, c := range comments {
+		if !files[c.File] || sent[c.ID] || c.Draft || c.Check != "" || c.Request != "" {
+			continue
+		}
+		sc := toStreamComment(c)
+		sc.Thread = toStreamThread(threadByID[c.ID])
+		if out == nil {
+			out = map[string][]StreamComment{}
+		}
+		out[c.File] = append(out[c.File], sc)
 	}
 	return out
 }
@@ -486,7 +528,7 @@ func (e *EventStream) EmitReady(repo, csvPath string, paused, skillUpdated bool,
 func (e *EventStream) EmitSnapshot(comments []Comment, suggestions []Suggestion, decided map[string]SuggestionDecision, threadByID map[string][]ThreadEntry, applied map[string]bool, quizzes []StreamQuiz, questions []StreamQuestion, writeWith map[string][]string, paused bool, ts time.Time) error {
 	csnap := actionableComments(comments, threadByID)
 	dsnap := actionableDecisions(suggestions, decided, threadByID, applied)
-	return e.emit(StreamEvent{Event: "snapshot", Comments: &csnap, Suggestions: &dsnap, Quizzes: quizzes, Questions: questions, WriteWith: writeWith, Paused: paused}, ts)
+	return e.emit(StreamEvent{Event: "snapshot", Comments: &csnap, Earlier: earlierComments(comments, csnap, threadByID), Suggestions: &dsnap, Quizzes: quizzes, Questions: questions, WriteWith: writeWith, Paused: paused}, ts)
 }
 
 // EmitFilesChanged tells the agent that reviewed files changed under it (#213),
