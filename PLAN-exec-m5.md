@@ -1,6 +1,6 @@
 # prereview exec, milestone 5: any git host, or none
 
-State: `Done: the plan, approved 2026-12-11. Built on the milestone 4 branch, in PR #321, at the reviewer's word. Next: Phase 1.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 4](PLAN-exec-m4.md) (PR #321).
+State: `Done: the plan (approved 2026-12-11) and Phases 1 to 6, built on the milestone 4 branch for PR #321 at the reviewer's word; the full browser suite passed on the final code (2026-12-11). Next: the reviewer's word on pushing to PR #321; no merge or release without it.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310). Builds on [milestone 4](PLAN-exec-m4.md) (PR #321).
 
 exec needs git, and nothing else. A run sends its change, watches it, fixes what is said on it, merges it and cleans up. It does that on GitHub, on whatever host the team uses through the tools it already has, or with no host. Milestone 4 made the conflict check git-only and stopped defaulting to a GitHub pull request off github.com (Phase 7). After the send, though, everything still goes through the `gh` adapter.
 
@@ -183,8 +183,9 @@ flowchart LR
   - [x] Browser: the host question on the plan page, with a program proposed, its hash shown and kept by one tap (`TestE2E_ExecHostFound`)
   - [x] Browser: `TestE2E_ExecNoHost` (push, the run page's no-host line, then a squash on the base, then done) and `TestE2E_ExecHostCommand` (a kept adapter program through the merge review and the merge)
   - [x] `docs/exec-hosts.md` passes `prereview check`
-  - [ ] The full browser suite, once, on the final code
+  - [x] The full browser suite, once, on the final code: it first found `TestE2E_SkillsAgentPointers` failing, from milestone 4's Phase 6 (fixed in 6ce481a), then passed in full
 - **Learn:**
+  - The questions hook's pill sat under the "Tell agents to use these skills" switch, which does not govern it, so switching off left a ✓. It has its own line now.
 
 ## Constraints
 
