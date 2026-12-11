@@ -170,7 +170,7 @@ flowchart LR
   - [x] `TestHostFind_Agent`: the plan's server is offered and kept
   - [x] `TestHost_OldRunKeepsGH`: a pull request from before milestone 5 keeps `gh`
 - **Learn:**
-  - A security review found that a failed check read by the agent still became a bot's item, that an unattended read could use the server's merge tool, and that the call ran in the worktree, where project settings the agent can write would load. Reads carry `ByModel`, a read is limited to the approved read tools, and the call runs from an empty folder with user settings only.
+  - A security review found three gaps. A failed check read by the agent still became a bot's item. An unattended read could use the server's merge tool. The call ran in the worktree, where project settings the agent can write would load. Reads carry `ByModel`, a read is limited to the approved read tools, and the call runs from an empty folder with user settings only.
   - A headless `claude -p` loads the user's MCP servers (exec passes no `--strict-mcp-config`). `--allowedTools` does not hide the other servers' tools, but in `dontAsk` mode a call to one is refused and listed under `permission_denials` (checked with a real call, 2026-12-11).
 
 ### Phase 6 — docs and the browser
@@ -213,5 +213,5 @@ The same requests go to a program and, as tasks, to the agent. One request per r
 
 - **An adapter program runs with the reviewer's rights, and the agent writes it.** The reviewer approves its full text on the goal and plan page, and exec runs only that content, by hash. exec never takes a program from the repository.
 - **An agent's answers can be wrong.** exec checks each against git where git can tell, and a merge always waits for the reviewer.
-- **Outside a read, the agent can use every tool of its server.** Text on the pull request could ask it to merge or comment during an open, a comment or an edit; its tools allow that. It is told the host's text is data, and a merge it reports still counts only once git shows it, but exec cannot stop the call. "Refuse when it no longer holds head" cannot be enforced on a model either.
+- **Outside a read, the agent can use every tool of its server.** Text on the pull request could ask it to merge or comment during an open, a comment or an edit. Its tools allow that. It is told the host's text is data. A merge it reports still counts only once git shows it, but exec cannot stop the call. "Refuse when it no longer holds head" cannot be enforced on a model either.
 - **Polling the remote with git on many runs** costs one `ls-remote` per repository per poll; a large team on one host may need a longer poll.
