@@ -103,6 +103,14 @@ func TestBrief_Limit(t *testing.T) {
 	if len(cards) != briefMax || !cards[0].High || cards[len(cards)-1].Rule != "more" || !strings.Contains(cards[len(cards)-1].Text, "Chose a map") {
 		t.Fatalf("cards = %+v", cards)
 	}
+	// The rest is a list, one line each, an agent's decision with no label.
+	more := cards[len(cards)-1]
+	if lines := strings.Split(more.Text, "\n"); len(lines) < 2 || !slices.Contains(lines, "• Chose a map over a slice.") {
+		t.Errorf("the card's list = %q", more.Text)
+	}
+	if p := more.question().Steps[0].Prompt; !strings.HasPrefix(p, "More for you to judge:\n• ") || !strings.HasSuffix(p, "\n\nFine as is?") {
+		t.Errorf("the card's prompt = %q", p)
+	}
 	ids := map[string]bool{}
 	for _, c := range cards {
 		if ids[c.ID] || !strings.HasPrefix(c.ID, besideQuestion+"brief-") {

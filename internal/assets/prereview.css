@@ -3909,7 +3909,7 @@ dialog#files-drawer .file-row > .viewed-changed {
    header's space-between. */
 .inline-comment .question-card > header { justify-content: flex-start; font-weight: 400; }
 .question-card.is-resolved { opacity: 0.7; border-left-color: var(--pico-muted-color); }
-.question-prompt { font-weight: 600; margin: 0.2rem 0 0.45rem; color: var(--text-strong); }
+.question-prompt { font-weight: 600; margin: 0.2rem 0 0.45rem; color: var(--text-strong); white-space: pre-line; }
 .question-hint { font-weight: 400; color: var(--pico-muted-color); }
 .question-options { display: flex; flex-direction: column; gap: 0.35rem; }
 .question-option-form, .question-inline { margin: 0; }

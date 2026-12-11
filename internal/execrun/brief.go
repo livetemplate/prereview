@@ -188,14 +188,19 @@ func briefCards(found, decisions []BriefCard) []BriefCard {
 			if c.File != "" {
 				where = " (" + c.File + ":" + strconv.Itoa(c.Line) + ")"
 			}
-			lines = append(lines, c.Rule+where+": "+c.Text)
+			// One line each: the card shows them as a list.
+			line := "• " + c.Rule + where + ": " + c.Text
+			if c.Agent {
+				line = "• " + c.Text + where
+			}
+			lines = append(lines, line)
 			high = high || c.High
 		}
 		file := ""
 		if len(placed) > 0 {
 			file = placed[0].File
 		}
-		placed = append(placed, BriefCard{Rule: "more", High: high, File: file, Text: strings.Join(lines, " · ")})
+		placed = append(placed, BriefCard{Rule: "more", High: high, File: file, Text: strings.Join(lines, "\n")})
 	}
 	for i := range placed {
 		c := &placed[i]
@@ -210,12 +215,13 @@ func (c BriefCard) question() review.QuestionSet {
 	if c.Agent {
 		prompt = "The agent decided: " + c.Text
 	}
+	ask := " Fine as is?"
 	if c.Rule == "more" {
-		prompt = "More for you to judge: " + c.Text
+		prompt, ask = "More for you to judge:\n"+c.Text, "\n\nFine as is?"
 	}
 	q := review.QuestionSet{ID: c.ID, File: c.File, NoWork: true, Kind: review.QuestionKindFile,
 		Steps: []review.QuestionStep{{ID: "judge", Header: map[bool]string{true: "Check this", false: "Worth a look"}[c.High],
-			Prompt: prompt + " Fine as is?",
+			Prompt: prompt + ask,
 			Options: []review.QuestionOption{{Label: briefFine},
 				{Label: briefChange, Detail: "The work goes back to the agent. Say what to change under Something else."}}}}}
 	if c.Line > 0 {

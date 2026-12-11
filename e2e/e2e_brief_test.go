@@ -29,7 +29,7 @@ func TestE2E_ExecBrief(t *testing.T) {
 	r := e.listed()
 	mustWrite(t, r.Worktree, "done.txt", "ok\n")
 	mustWrite(t, r.Worktree, "login.go", "package login\n\nfunc Login() { //nolint:errcheck\n}\n")
-	mustWrite(t, filepath.Join(e.runs, e.id), "decisions.md", "- Kept the name Login. login.go:3\n")
+	mustWrite(t, filepath.Join(e.runs, e.id), "decisions.md", "- Kept the name Login. login.go:3\n- Chose a map over a slice.\n- Rounded the lifetime up.\n")
 	if out = e.exec("next", e.id); !strings.Contains(out, "DO     code-review") {
 		t.Fatalf("code review not opened:\n%s", out)
 	}
@@ -48,6 +48,14 @@ func TestE2E_ExecBrief(t *testing.T) {
 	}
 	if !strings.Contains(cards, "lint suppression: This line turns a lint check off.") || !strings.Contains(cards, "The agent decided: Kept the name Login.") || !strings.Contains(cards, "L3") {
 		t.Errorf("cards: %s", cards)
+	}
+	// Decisions with no line of their own share one card, one line each.
+	var more string
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`(() => { const p = [...document.querySelectorAll('`+card+` .question-prompt')].find(p => p.innerText.startsWith('More for you to judge')); return p ? p.innerText : '' })()`, &more)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(more, "\n• Chose a map over a slice.\n• Rounded the lifetime up.") {
+		t.Errorf("the shared card is not a list: %q%s", more, diag())
 	}
 	// Approved with the high card unanswered: the review opens again, saying why.
 	if err := chromedp.Run(p.ctx, chromedp.EmulateReset()); err != nil {
