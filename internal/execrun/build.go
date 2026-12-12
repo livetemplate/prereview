@@ -427,6 +427,14 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 			r.PausedFiles = slices.DeleteFunc(r.PausedFiles, func(f string) bool { return !strings.HasPrefix(f, r.Name+"/") })
 		}
 		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles, r.AgentAsk, d.atRoundLimit(r), onPage)
+		if watchOnCarryOn(r, onPage) {
+			step := &q.Steps[len(q.Steps)-1]
+			for i := range step.Options {
+				if step.Options[i].Label == giveInstructions {
+					step.Options[i].Detail = "The run goes on watching the pull request. To have the agent change something first, type it below: that work goes through the checks and a code review."
+				}
+			}
+		}
 		ask = &q
 	}
 	// The reviewer sees what their answer did: in the timeline, and on the
@@ -485,6 +493,10 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 		ack("You get the link to the goal: comment on what to change. This page closes when it opens.")
 		// No passed stage is repeated: only the goal is put to the reviewer.
 		return d.changeGoalFrom(r, StagePaused), nil
+	case watchOnCarryOn(r, onPage) && slices.Contains(picked, giveInstructions) && typed == "":
+		ack("The run goes on watching the pull request.")
+		r.Notes = answers
+		return StageWatch, nil
 	case r.PausedAt == StageWatch && slices.Contains(picked, noRoundLimit):
 		ack("The run goes on watching the pull request, and fixes what is said on it with no round limit.")
 		r.MaxRounds, r.Rounds = "0", 0
@@ -512,6 +524,14 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 		return StageBuild, nil
 	}
 	return "", &StopError{Reason: "The reviewer ended the review without saying what should happen to the paused run. Ask them. `" + r.resume + "` opens the review again."}
+}
+
+// watchOnCarryOn: the run paused while it fixed comments on the pull request,
+// asked on the run's page with no work to comment on, and nothing protected
+// changed. Carrying on with nothing typed then leaves the agent's points as
+// they are, and the run goes back to watching, not to Build.
+func watchOnCarryOn(r *Run, onPage bool) bool {
+	return r.PausedAt == StageFix && onPage && len(r.PausedFiles) == 0
 }
 
 // randomID is a short random id for a question that must not share one with

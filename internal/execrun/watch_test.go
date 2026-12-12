@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/livetemplate/prereview/internal/execrun/execruntest"
 )
@@ -298,6 +299,55 @@ func TestWatch_NothingIsDroppedSilently(t *testing.T) {
 	// The reviewer reads the note itself, not where it is kept.
 	if r.PausedNote != "- two designs; not chosen\n" || strings.Contains(r.PausedReason, "/") {
 		t.Errorf("note %q, reason %q", r.PausedNote, r.PausedReason)
+	}
+	// Carry on with nothing typed leaves the point and goes back to watching
+	// the pull request, not back to Build; typed instructions are work to build.
+	s.page = true
+	for _, c := range []struct {
+		typed string
+		want  Stage
+	}{{"", StageWatch}, {"take design 2", StageBuild}} {
+		if c.typed != "" {
+			s.write(decisionsFile, "- two designs; not chosen\n- still open\n")
+			r.Stage, r.PausedAt, r.PausedReason = StagePaused, StageFix, "The agent left a point."
+			if err := s.store.Save(r); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var detail string
+		before := len(s.store.Timeline(s.id))
+		answered := make(chan error, 1)
+		go func() {
+			deadline := time.Now().Add(10 * time.Second)
+			for time.Now().Before(deadline) {
+				if q, ok := s.store.PendingQuestion(s.id); ok {
+					detail = q.Steps[len(q.Steps)-1].Options[0].Detail
+					answered <- s.store.AnswerQuestion(s.id, q.ID, func(string) StepPick { return StepPick{Picked: []string{giveInstructions}, Typed: c.typed} })
+					return
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			answered <- errors.New("the run never asked on its page")
+		}()
+		out, got, _ := s.call(false)
+		if err := <-answered; err != nil {
+			t.Fatalf("%v (stage %s)\n%s", err, got.Stage, out)
+		}
+		// The first stage the run records after the answer.
+		var next Stage
+		for _, e := range s.store.Timeline(s.id)[before:] {
+			if e.Stage != "" && e.Stage != StagePaused {
+				next = e.Stage
+				break
+			}
+		}
+		if next != c.want {
+			t.Errorf("typed %q: the run went to %q, want %s (now %s)\n%s", c.typed, next, c.want, got.Stage, out)
+		}
+		if !strings.Contains(detail, "goes on watching the pull request") {
+			t.Errorf("Carry on says %q", detail)
+		}
+		r = got
 	}
 }
 
