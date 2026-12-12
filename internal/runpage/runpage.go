@@ -293,15 +293,13 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 		}
 		v.FileName, v.FileHTML = file, gitdiff.RenderMarkdownDoc(data)
 	}
-	reached := map[execrun.Stage]string{}
-	for _, e := range s.Store.Timeline(run.ID) {
-		if e.Stage != "" {
-			reached[e.Stage] = e.At.Local().Format("15:04")
-		}
+	timeline := s.Store.Timeline(run.ID)
+	for _, e := range timeline {
 		if e.Note != "" {
 			v.Last = e.Note
 		}
 	}
+	started := stepTimes(timeline)
 	at := execrun.StepOf(run)
 	note := stageNotes[run.Stage]
 	if run.Stage == execrun.StageCheck && slices.ContainsFunc(run.Repos(), func(st *execrun.RepoState) bool { return st.CodeApproved != "" }) {
@@ -333,10 +331,8 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 				sv.Note = note
 			}
 		}
-		for _, st := range step.Stages {
-			if t := reached[st]; t != "" && sv.Note == "" && sv.Class == "ok" {
-				sv.Note = t
-			}
+		if t := started[i]; !t.IsZero() && sv.Note == "" && sv.Class == "ok" {
+			sv.Note = clock(t, time.Now())
 		}
 		v.Steps = append(v.Steps, sv)
 	}
@@ -394,6 +390,50 @@ func approvedStep(r *execrun.Run) bool {
 	}
 	out, err := (execrun.BinReviews{}).Outcome(r.ReviewStore)
 	return err == nil && out.State == execrun.ReviewApproved
+}
+
+// stepTimes is when each step last started, read from the timeline in order.
+// A move back to an earlier step clears the times after it, as those steps
+// run again, so the times read in order down the page. The checks that follow
+// an approved code review are the commit's, as the page shows them.
+func stepTimes(timeline []execrun.Entry) []time.Time {
+	times := make([]time.Time, len(execrun.Steps))
+	commit := execrun.StepOf(&execrun.Run{Stage: execrun.StageCommit})
+	var prev execrun.Stage
+	for _, e := range timeline {
+		i := stepIndex(e.Stage)
+		if i < 0 {
+			continue
+		}
+		if e.Stage == execrun.StageCheck && prev == execrun.StageCodeReview {
+			i = commit
+		}
+		clear(times[i+1:])
+		times[i] = e.At
+		prev = e.Stage
+	}
+	return times
+}
+
+// stepIndex is the index in execrun.Steps of the step that holds stage, or -1
+// for a stage that belongs to no one step, such as a pause.
+func stepIndex(stage execrun.Stage) int {
+	for i, step := range execrun.Steps {
+		if slices.Contains(step.Stages, stage) {
+			return i
+		}
+	}
+	return -1
+}
+
+// clock is t as the page shows it: the time, with the date when it is not
+// today.
+func clock(t, now time.Time) string {
+	t, now = t.Local(), now.Local()
+	if t.YearDay() == now.YearDay() && t.Year() == now.Year() {
+		return t.Format("15:04")
+	}
+	return t.Format("Jan 2 15:04")
 }
 
 // title is the task in a line: the issue's heading, else the prompt.

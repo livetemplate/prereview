@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/execrun/execruntest"
@@ -367,5 +368,40 @@ func TestRunPage_Answer(t *testing.T) {
 	// Sent once: the same form again is from an earlier step.
 	if code, _ := p.form(p.url, answer); code != http.StatusConflict {
 		t.Errorf("a second send: %d", code)
+	}
+}
+
+// Each step shows when it last started, and the times read in order down the
+// page: a step the run went back before shows no time until it runs again,
+// the checks after an approved code review are the commit's, and a time from
+// another day carries its date.
+func TestStepTimes_ReadInOrder(t *testing.T) {
+	day := time.Date(2026, 12, 12, 0, 0, 0, 0, time.Local)
+	at := func(h, m int) time.Time { return day.Add(time.Duration(h)*time.Hour + time.Duration(m)*time.Minute) }
+	var tl []execrun.Entry
+	for _, e := range []struct {
+		stage execrun.Stage
+		at    time.Time
+	}{
+		{execrun.StagePlanReview, at(-2, 0)}, // the day before, 22:00
+		{execrun.StageBuild, at(18, 0)}, {execrun.StageCheck, at(18, 30)}, {execrun.StageCodeReview, at(18, 40)},
+		{execrun.StageCheck, at(19, 0)}, {execrun.StageCommit, at(19, 5)}, {execrun.StagePushReview, at(19, 10)},
+		{execrun.StageWatch, at(19, 20)}, {execrun.StagePaused, at(19, 30)},
+		{execrun.StageBuild, at(20, 0)}, {execrun.StageCheck, at(20, 10)}, {execrun.StageCodeReview, at(20, 20)},
+		{execrun.StageCheck, at(20, 30)},
+	} {
+		tl = append(tl, execrun.Entry{At: e.at, Stage: e.stage})
+	}
+	var got []string
+	for _, ts := range stepTimes(tl) {
+		s := ""
+		if !ts.IsZero() {
+			s = clock(ts, at(21, 0))
+		}
+		got = append(got, s)
+	}
+	want := []string{"Dec 11 22:00", "20:00", "20:10", "20:20", "20:30", "", "", ""}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("step times\n got %q\nwant %q", got, want)
 	}
 }
