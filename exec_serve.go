@@ -36,6 +36,12 @@ func execServe(store execrun.Store, id string) error {
 	if err != nil {
 		state = runpage.State{Token: runpage.NewToken()}
 	}
+	// One page per run: a second would take another port, and the run's
+	// address would move.
+	if pageUp(state) {
+		fmt.Fprintf(os.Stderr, "prereview: run %s's page is already running (pid %d)\n", r.ID, state.PID)
+		return nil
+	}
 	tsIP, _ := netaddr.TailscaleIPv4()
 	host, warn := netaddr.ResolveBindHost(r.Host != "", r.Host, netaddr.IsRemoteBox(), tsIP)
 	if warn != "" {
