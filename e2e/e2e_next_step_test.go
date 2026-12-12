@@ -126,3 +126,35 @@ func TestE2E_NextStepShortcut(t *testing.T) {
 	waitJSTrueDiag(t, p.ctx, `(document.querySelector('.banner-stopping') || {textContent: ''}).textContent.includes('Commit: the agent goes on.')`,
 		5*time.Second, "the review ended by the shortcut", diag)
 }
+
+// While a question waits, the next step asks first, in a dialog that says
+// what is open: Go back leaves the review as it was, and Commit anyway ends
+// it approved.
+func TestE2E_NextStepAsksFirst(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 390, 844, "--agent", "--next", "Commit")
+	diag := captureDiag(t, p)
+	p.waitReadyAt(390, 844)
+	p.clickFile("edited.go")
+	runAgentVerb(t, p, "ask", oneTapSet)
+	waitJSDiag(t, p, `!!document.querySelector(".question-card[data-key='question-q1']")`, "the question", diag)
+
+	const dialog = `#confirm-next-step[open]`
+	if !tapNextStep(t, p, false, diag) {
+		t.Fatalf("the next step did not ask first%s", diag())
+	}
+	if text := evalStr(t, p, `document.querySelector("`+dialog+` header").textContent.trim()`); text != "Still open: 1 unanswered question" {
+		t.Errorf("the dialog reads %q%s", text, diag())
+	}
+	// Its buttons fit the phone's screen.
+	if n := evalInt(t, p, `[...document.querySelectorAll("`+dialog+` button")].filter(b => { const r = b.getBoundingClientRect(); return r.left < 0 || r.right > window.innerWidth; }).length`); n != 0 {
+		t.Errorf("%d dialog button(s) off the screen%s", n, diag())
+	}
+	tapIn(t, p, dialog+` button[name='cancelNextStep']`, "go back", diag)
+	waitJSDiag(t, p, `!document.querySelector("#confirm-next-step") && !!document.querySelector(".next-step")`, "the dialog closes and the review stays open", diag)
+
+	if !tapNextStep(t, p, true, diag) {
+		t.Fatalf("the next step did not ask the second time%s", diag())
+	}
+	waitJSTrueDiag(t, p.ctx, `(document.querySelector('.banner-stopping') || {textContent: ''}).textContent.includes('Commit: the agent goes on.')`,
+		5*time.Second, "the review ended approved", diag)
+}

@@ -254,7 +254,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		if err := json.Unmarshal([]byte(runHeaderJSON), &h); err != nil {
 			return fmt.Errorf("--run-header: %w", err)
 		}
-		initial.RunStep, initial.RunTitle, initial.RunNote = h.Step, h.Title, h.Note
+		initial.RunStep, initial.RunTitle = h.Step, h.Title
 		initial.NextStep = h.Approve
 	}
 

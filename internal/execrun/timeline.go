@@ -96,7 +96,6 @@ func StepOf(r *Run) int {
 type RunHeader struct {
 	Step  string `json:"step"`
 	Title string `json:"title"`
-	Note  string `json:"note"`
 	// Approve names the agent's next step, such as Commit: its button is how
 	// the reviewer approves the review. Empty at a pause, where the answer
 	// to the question moves the run on.
@@ -116,33 +115,25 @@ func HeaderFor(r *Run) RunHeader {
 	h := RunHeader{Step: "Run " + r.ID + " · step " + strconv.Itoa(StepOf(r)+1) + " of " + strconv.Itoa(len(Steps))}
 	switch r.Stage {
 	case StageGoalReview:
-		h.Title, h.Note, h.Approve = "Review the goal and plan", "Comment on a line to change it.", "Start building"
+		h.Title, h.Approve = "Review the goal and plan", "Start building"
 		if !r.PlanFirst {
 			h.Title, h.Approve = "Review the goal", "Accept the goal"
 		}
 	case StagePlanReview:
-		h.Title, h.Note, h.Approve = "Review the plan", "Comment on a line to change it.", "Start building"
+		h.Title, h.Approve = "Review the plan", "Start building"
 	case StageCodeReview:
-		h.Title, h.Note, h.Approve = "Review the code", "You see the commits before anything is pushed.", "Commit"
-		if r.multi() {
-			// One button cannot answer for each repository: their commit
-			// questions do.
-			h.Note = "Answer the commit question first. Nothing is pushed from this page."
-		}
+		h.Title, h.Approve = "Review the code", "Commit"
 	case StagePushReview:
-		h.Title, h.Note, h.Approve = "Last review", "Comment to change the commits or the pull request text.", "Push"
+		h.Title, h.Approve = "Last review", "Push"
 	case StageGoalChange:
-		h.Title, h.Note, h.Approve = "A change to the goal", "End session keeps the goal you approved.", "Use the new goal"
+		h.Title, h.Approve = "A change to the goal", "Use the new goal"
 	case StageMerge:
-		h.Title, h.Note, h.Approve = "Merge", "End session leaves the pull request open.", "Merge"
+		h.Title, h.Approve = "Merge", "Merge"
 	case StagePaused:
-		h.Title, h.Note = "The run is paused", "Answer the question. Your answer moves the run on."
+		h.Title = "The run is paused"
 	}
 	if r.Name != "" && (r.Stage == StageCodeReview || r.Stage == StageMerge) {
 		h.Title += " · " + r.Name
-	}
-	if r.Stage == StageCodeReview && r.BriefNote != "" {
-		h.Note = r.BriefNote + " " + h.Note
 	}
 	return h
 }

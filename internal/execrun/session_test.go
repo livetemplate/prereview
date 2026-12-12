@@ -239,10 +239,6 @@ func (s *session) approve() {
 				s.t.Fatal(err)
 			}
 		}
-		// They also allow the commit and the push, unless the test says otherwise.
-		if s.reviews.picked == nil {
-			s.reviews.picked = []string{shipCommit}
-		}
 		return
 	}
 	for _, name := range []string{goalFile, planFile, pushFile} {

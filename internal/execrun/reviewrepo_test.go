@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -25,13 +24,10 @@ func TestReviewRepo_FollowsTheWorktrees(t *testing.T) {
 	if got := diff(); got != "app/done.txt\nclient/done.txt" {
 		t.Fatalf("the review's changes: %q", got)
 	}
-	ask := s.reviews.asked[len(s.reviews.asked)-1]
-	var steps []string
-	for _, st := range ask.Steps {
-		steps = append(steps, st.ID)
-	}
-	if !slices.Equal(steps, []string{"ship-client", "ship-app"}) {
-		t.Errorf("the commit question asks %v", steps)
+	for _, q := range s.reviews.asked {
+		if strings.HasPrefix(q.ID, shipQuestion) {
+			t.Errorf("a commit question was asked: %+v", q)
+		}
 	}
 	if st, err := os.Stat(filepath.Join(dir, "client", "done.txt")); err != nil || st.Mode().Perm()&0o222 != 0 {
 		t.Errorf("the copy is writable: %v %v", st.Mode(), err)
@@ -55,8 +51,8 @@ func TestReviewRepo_FollowsTheWorktrees(t *testing.T) {
 }
 
 // The approval is checked against each worktree, not the copy: work changed
-// in one repository after the reviewer approved opens the review again, and a
-// commit refused for one repository stops the run naming it.
+// in one repository after the reviewer approved opens the review again. The
+// Commit button then allows the commit in every repository.
 func TestReviewRepo_ApprovalPerRepository(t *testing.T) {
 	s, r, _ := toTwoCodeReviews(t)
 	s.approve()
@@ -66,18 +62,6 @@ func TestReviewRepo_ApprovalPerRepository(t *testing.T) {
 	}
 
 	s.approve()
-	s.reviews.steps = map[string][]string{"ship-app": {shipNothing}}
-	var stop *StopError
-	_, r, err := s.call(true)
-	if !errors.As(err, &stop) || !strings.Contains(stop.Reason, "changes to app may be committed") || strings.Contains(stop.Reason, "client,") {
-		t.Fatalf("err %v", err)
-	}
-	if r.Repos()[1].Ship != "" {
-		t.Error("app may be committed")
-	}
-
-	s.approve()
-	s.reviews.steps = nil
 	if _, r, _ = s.call(true); r.Stage != StageCommit {
 		t.Fatalf("stage %q", r.Stage)
 	}

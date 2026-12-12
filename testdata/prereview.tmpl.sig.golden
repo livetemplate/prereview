@@ -1025,11 +1025,21 @@
 {{if and .NextStep (not .SessionEnded)}}<form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go">{{.NextStep}}</button></form>{{end}}
 === nextStepBar ===
 {{if and .NextStep (not .RunStep) (not .SessionEnded)}}<div class="next-step-bar">
-  <span class="next-step-bar-text">When it reads right:</span>{{template "nextStep" $}}{{template "nextStepWaits" $}}
+  <span class="next-step-bar-text">When it reads right:</span>{{template "nextStep" $}}
 </div>{{end}}
-=== nextStepWaits ===
-{{if and .NextStep .NextStepWaits (not .SessionEnded)}}
-  <small class="next-step-wait">Some questions on the page are unanswered.</small>{{end}}
+=== nextStepDialog ===
+{{if and .ConfirmNextStep .NextStep (not .SessionEnded)}}<dialog id="confirm-next-step" open><article>
+  <header><strong>Still open: {{.NextStepWaitText}}</strong></header>
+  <footer>
+    <form method="POST">
+      <input type="hidden" name="anyway" value="1">
+      <fieldset role="group">
+        <button type="submit" name="cancelNextStep" class="secondary">Go back</button>
+        <button type="submit" name="approveAndEnd" class="contrast">{{.NextStep}} anyway</button>
+      </fieldset>
+    </form>
+  </footer>
+</article></dialog>{{end}}
 === pastEndAnnotations ===
 {{if or (gt $.PastEndCount 0) $.PastEndHidden}}
 <section class="past-eof{{if index $.RowToggled "eof"}} row-toggled{{end}}" data-key="past-eof" aria-label="Annotations past the end of the file">
@@ -1211,7 +1221,7 @@
 {{end}}
 
 
-{{if .AgentMode}}{{template "endSessionDialog" .}}{{end}}
+{{if .AgentMode}}{{template "endSessionDialog" .}}{{template "nextStepDialog" .}}{{end}}
 {{if not .AgentMode}}{{template "quitDialog" .}}{{end}}
 
 </div>
@@ -1219,6 +1229,7 @@
 <script defer src="/prereview-handlers.js"></script>
 </body>
 </html>
+
 
 
 
@@ -1538,7 +1549,6 @@
 {{if .RunStep}}<div class="run-header" role="note">
   <a class="run-header-step" href="/_run/">{{.RunStep}} · timeline</a>
   <div class="run-header-title-row"><strong class="run-header-title">{{.RunTitle}}</strong>{{template "nextStep" $}}</div>
-  <span class="run-header-note">{{.RunNote}}</span>{{template "nextStepWaits" $}}
 </div>{{end}}
 === searchPalette ===
 <div class="search-backdrop{{if .SearchOpen}} is-open{{end}}" lvt-on:click="closeSearch" aria-hidden="true"></div>

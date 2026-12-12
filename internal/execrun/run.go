@@ -193,10 +193,8 @@ type Run struct {
 	// M5 is set when a run is created on a version with milestone 5: its
 	// repositories may have another host, or none.
 	M5 bool `json:"m5,omitempty"`
-	// Brief is the cards the open code review carries; BriefNote why its
-	// approval did not count yet, for the review's header.
-	Brief     []BriefCard `json:"brief,omitempty"`
-	BriefNote string      `json:"brief_note,omitempty"`
+	// Brief is the cards the open code review carries.
+	Brief []BriefCard `json:"brief,omitempty"`
 	// BriefFrom names the work and decisions the cards were made from: when
 	// the approved work is the same, the cards need no second look.
 	BriefFrom string `json:"brief_from,omitempty"`

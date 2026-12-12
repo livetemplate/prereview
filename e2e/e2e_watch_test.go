@@ -149,9 +149,6 @@ func TestE2E_ExecWatch(t *testing.T) {
 	}
 	p, diag = e.review(out, "merge.log")
 	e.open(p, `.run-header`, diag)
-	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery)); err != nil || !strings.Contains(body, "End session leaves the pull request open") {
-		t.Errorf("the merge page does not say what approving does: %v%s", err, diag())
-	}
 	if c, _ := os.ReadFile(calls); strings.Contains(string(c), "pr merge") {
 		t.Fatal("merged before the approval")
 	}

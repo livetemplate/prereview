@@ -331,7 +331,7 @@
      top level — outside every <form> — so the toolbar/overflow/external triggers
      can all open them by id. End session shows in agent mode; Quit in standalone.
      Hidden until a trigger fires command="show-modal". */}}
-{{if .AgentMode}}{{template "endSessionDialog" .}}{{end}}
+{{if .AgentMode}}{{template "endSessionDialog" .}}{{template "nextStepDialog" .}}{{end}}
 {{if not .AgentMode}}{{template "quitDialog" .}}{{end}}
 
 </div>{{/* .theme-root */}}

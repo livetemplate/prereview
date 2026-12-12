@@ -12,7 +12,11 @@ package review
 // "done" (via applied.jsonl). So the toolbar button, counts, and enqueue pulse
 // light up for a suggestion accept with no separate machinery.
 
-import "slices"
+import (
+	"slices"
+	"strconv"
+	"strings"
+)
 
 // Queue states, in lifecycle order. A comment/suggestion is in exactly one.
 const (
@@ -308,10 +312,32 @@ func (s PrereviewState) DraftCount() int { return s.countQueue(queueDraft) }
 
 // NextStepWaits reports whether something on the page still waits on the
 // reviewer: a question, a fork to pick, or an accepted edit the agent has not
-// applied. The next step's button says so, and still works: an unanswered
-// question keeps its default, as ending did before (#278).
-func (s PrereviewState) NextStepWaits() bool {
-	return s.AwaitingAnswerCount() > 0 || s.AwaitingPickCount() > 0 || s.AwaitingApplyCount() > 0
+// applied. The next step's button then asks first, and the reviewer may go
+// on anyway: an unanswered question keeps its default, as ending did (#278).
+func (s PrereviewState) NextStepWaits() bool { return s.NextStepWaitText() != "" }
+
+// NextStepWaitText says what still waits on the reviewer, such as "2
+// unanswered questions and 1 fork to pick", or "" when nothing does.
+func (s PrereviewState) NextStepWaitText() string {
+	var parts []string
+	add := func(n int, one, many string) {
+		switch {
+		case n == 1:
+			parts = append(parts, "1 "+one)
+		case n > 1:
+			parts = append(parts, strconv.Itoa(n)+" "+many)
+		}
+	}
+	add(s.AwaitingAnswerCount(), "unanswered question", "unanswered questions")
+	add(s.AwaitingPickCount(), "fork to pick", "forks to pick")
+	add(s.AwaitingApplyCount(), "accepted edit not yet applied", "accepted edits not yet applied")
+	switch len(parts) {
+	case 0:
+		return ""
+	case 1:
+		return parts[0]
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
 }
 
 // AwaitingAnswerCount is how many of the agent's question sets wait on the

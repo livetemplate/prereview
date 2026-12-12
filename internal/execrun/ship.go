@@ -33,7 +33,7 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 	if d.pendingChange(r) {
 		return d.changeGoalFrom(r, StageCodeReview), nil
 	}
-	out, err := d.openWorkReview(ctx, r, nil, r.Worktree)
+	out, err := d.openWorkReview(ctx, r, r.Worktree)
 	if err != nil {
 		return "", err
 	}
@@ -64,26 +64,12 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 }
 
 // openWorkReview opens the code review of r's work, or reads how the open one
-// ended. names, for a review of several repositories, asks the commit question
-// once for each; dir is where the agent makes the changes comments ask for.
-func (d Deps) openWorkReview(ctx context.Context, r *Run, names []string, dir string) (ReviewOutcome, error) {
-	var ask *review.QuestionSet
+// ended. dir is where the agent makes the changes comments ask for. It asks no
+// commit question: tapping Commit is the reviewer's word, for every
+// repository the run changed.
+func (d Deps) openWorkReview(ctx context.Context, r *Run, dir string) (ReviewOutcome, error) {
 	o := d.workReview(r)
 	if !(r.Handed && d.Next) {
-		if asksCommit(names) {
-			anchor, err := anchorFile(ctx, r)
-			if err != nil {
-				return ReviewOutcome{}, err
-			}
-			// A new id for each review: an answer given for earlier work must
-			// not send this work.
-			id, err := randomID()
-			if err != nil {
-				return ReviewOutcome{}, err
-			}
-			q := shipQuestionFor(shipQuestion+id, anchor, names...)
-			ask = &q
-		}
 		var err error
 		if o.Also, err = d.briefQuestions(ctx, r); err != nil {
 			return ReviewOutcome{}, err
@@ -95,7 +81,7 @@ func (d Deps) openWorkReview(ctx context.Context, r *Run, names []string, dir st
 	if dir != r.Worktree {
 		copied, o.CopyOf = r.Worktree, dir
 	}
-	return d.review(ctx, r, o, ask, "code-review",
+	return d.review(ctx, r, o, nil, "code-review",
 		map[string]string{"Dir": dir, "Copy": copied, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID,
 			"HouseChecks": d.houseChecks(r)},
 		map[string]string{"Where": dir, "Copy": copied, "Code": d.path(r, goalFile)}, false, "")
@@ -110,56 +96,23 @@ func (d Deps) briefVerdict(ctx context.Context, r *Run, tree string) (Stage, err
 	if changed, err := d.briefChanged(ctx, r, tree); err != nil {
 		return "", err
 	} else if changed {
-		r.BriefNote = "The work changed during the review, and it has new lines for you to judge."
-		fmt.Fprintf(d.Out, "BRIEF  %s\n", r.BriefNote)
+		fmt.Fprintf(d.Out, "BRIEF  The work changed during the review, and it has new lines for you to judge.\n")
 		return StageCodeReview, nil
 	}
 	if back, hold := d.briefAfterApproval(r); back != nil {
-		r.Notes, r.BriefNote = append([]string{"The reviewer asked for changes on the decisions brief:"}, back...), ""
+		r.Notes = append([]string{"The reviewer asked for changes on the decisions brief:"}, back...)
 		fmt.Fprintf(d.Out, "BRIEF  %d change(s) asked; back to the build\n", len(back))
 		return StageBuild, nil
 	} else if hold != "" {
-		r.BriefNote = hold
 		fmt.Fprintf(d.Out, "BRIEF  %s\n", hold)
 		return StageCodeReview, nil
 	}
-	r.BriefNote = ""
 	return "", nil
 }
 
-// What the reviewer may allow at the code review. The push is not among
-// them: it is decided at the last review, on the commits themselves.
-const (
-	ShipCommit = "commit"
-
-	shipCommit  = "Commit it"
-	shipNothing = "Not yet"
-)
-
-// asksCommit reports whether a code review asks the commit question: only for
-// each of names, in a review of several repositories, which one button cannot
-// answer. Otherwise tapping Commit is the reviewer's word.
-func asksCommit(names []string) bool { return len(names) > 0 }
-
-// shipQuestionFor asks the reviewer, on the work itself, whether it may be
-// committed once they approve. No option is recommended and none is the
-// default: a commit needs the reviewer to choose it.
-func shipQuestionFor(id, file string, names ...string) review.QuestionSet {
-	options := []review.QuestionOption{
-		{Label: shipCommit, Detail: "The agent commits the work as you approved it, in the run's worktree, and writes the pull request text. You review both before anything is pushed."},
-		{Label: shipNothing, Detail: "The work stays as it is, uncommitted, and the run stops."},
-	}
-	const rest = "Nothing is committed unless you choose it here. Nothing is pushed before you have seen the commits and the pull request text in a last review. Your pick takes effect when you tap Commit."
-	steps := []review.QuestionStep{{ID: "ship", Header: "Commit", Prompt: "When you approve this work, may the agent commit it? " + rest, Options: options}}
-	if len(names) > 0 {
-		steps = steps[:0]
-		for _, n := range names {
-			steps = append(steps, review.QuestionStep{ID: "ship-" + n, Header: "Commit · " + n, Options: options,
-				Prompt: "When you approve this work, may the agent commit the changes to " + n + "? " + rest})
-		}
-	}
-	return review.QuestionSet{ID: id, File: file, Kind: review.QuestionKindFile, Side: "new", NoWork: true, Steps: steps}
-}
+// ShipCommit is what tapping Commit at the code review allows. The push is
+// not among it: it is decided at the last review, on the commits themselves.
+const ShipCommit = "commit"
 
 // unaskedCommit is what to tell the agent when the branch holds a commit the
 // reviewer did not allow, or "" when it holds none. A commit needs the

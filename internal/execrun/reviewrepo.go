@@ -165,8 +165,8 @@ func (d Deps) syncOnce(ctx context.Context, r *Run) error {
 }
 
 // codeReviewAll is the one code review of all of r's repositories. The review
-// shows the review repository; the approval, the brief and the commit
-// question are then settled against each worktree.
+// shows the review repository; the approval and the brief are then settled
+// against each worktree.
 func (d Deps) codeReviewAll(ctx context.Context, r *Run) (Stage, error) {
 	if d.pendingChange(r) {
 		return d.changeGoalFrom(r, StageCodeReview), nil
@@ -181,7 +181,7 @@ func (d Deps) codeReviewAll(ctx context.Context, r *Run) (Stage, error) {
 	}
 	var out ReviewOutcome
 	if err := r.viewing(view, func() error {
-		out, err = d.openWorkReview(ctx, r, names, r.Root)
+		out, err = d.openWorkReview(ctx, r, r.Root)
 		return err
 	}); err != nil {
 		return "", err
@@ -216,7 +216,7 @@ func (d Deps) codeReviewAll(ctx context.Context, r *Run) (Stage, error) {
 	}); err != nil || next != "" {
 		return next, err
 	}
-	var notes, refused []string
+	var notes []string
 	if err := r.onNamed(names, func() error {
 		unasked, err := unaskedCommit(ctx, r)
 		if unasked != "" {
@@ -230,20 +230,11 @@ func (d Deps) codeReviewAll(ctx context.Context, r *Run) (Stage, error) {
 		r.Notes = notes
 		return StageBuild, nil
 	}
-	if err := r.onNamed(names, func() error {
-		picked, _, err := d.Reviews.StepAnswer(r.ReviewStore, r.AskedQuestion, "ship-"+r.Name)
-		r.Ship, r.CodeApproved = "", ""
-		if slices.Contains(picked, shipCommit) {
-			r.Ship, r.CodeApproved = ShipCommit, trees[r.Name]
-		} else {
-			refused = append(refused, r.Name)
+	// Approving is tapping Commit: the reviewer's word for every repository.
+	for _, st := range r.Repos() {
+		if slices.Contains(names, st.Name) {
+			st.Ship, st.CodeApproved = ShipCommit, trees[st.Name]
 		}
-		return err
-	}); err != nil {
-		return "", err
-	}
-	if refused != nil {
-		return "", &StopError{Reason: "The reviewer approved the work but did not say the changes to " + strings.Join(refused, ", ") + " may be committed, so nothing was. The work is as it was in " + r.Root + ". `" + r.resume + "` opens the review again to ask."}
 	}
 	fmt.Fprintf(d.Out, "CODE   approved; %d file(s) changed in %s; the reviewer allowed the commits\n", len(work), strings.Join(names, ", "))
 	return StageCheck, nil

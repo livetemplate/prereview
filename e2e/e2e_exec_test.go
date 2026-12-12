@@ -470,17 +470,15 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	); err != nil {
 		t.Fatalf("refresh to see the agent's change: %v%s", err, diag())
 	}
-	// The header's call is one tap, named for what it allows: Commit. Nothing
-	// is pushed from this page, and no commit question is asked.
+	// The header is one row: the title and the call, one tap named for what
+	// it allows. No note under it, and no commit question.
 	p.clickFile("done.txt")
 	var header string
 	if err := chromedp.Run(ctx, chromedp.Text(`.run-header`, &header, chromedp.ByQuery)); err != nil {
 		t.Fatalf("read the header: %v%s", err, diag())
 	}
-	for _, want := range []string{"Commit", "You see the commits before anything is pushed"} {
-		if !strings.Contains(header, want) {
-			t.Errorf("the header has no %q: %q", want, header)
-		}
+	if lines := strings.Fields(strings.ReplaceAll(header, " ", "_")); len(lines) != 3 || !strings.HasSuffix(header, "Commit") {
+		t.Errorf("the header should be the step, the title and Commit: %q", header)
 	}
 	if n := evalInt(t, p, `document.querySelectorAll('[id^="qs-exec-ship-"]').length`); n != 0 {
 		t.Errorf("the commit question is still asked (%d)%s", n, diag())

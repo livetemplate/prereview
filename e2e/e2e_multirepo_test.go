@@ -160,24 +160,11 @@ esac
 		t.Fatalf("the edit is not on the review: %v%s", err, diag())
 	}
 
-	// The commit question asks once for each repository.
-	const shipCard = `[id^="qs-exec-ship-"]`
-	p.clickFile("app/done.txt")
-	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard, chromedp.ByQuery)); err != nil {
-		t.Fatalf("no commit question: %v%s", err, diag())
+	// No commit question: one tap on Commit commits both repositories.
+	if n := evalInt(t, p, `document.querySelectorAll('[id^="qs-exec-ship-"]').length`); n != 0 {
+		t.Fatalf("a commit question is asked%s", diag())
 	}
-	if n := evalInt(t, p, `document.querySelectorAll('`+shipCard+` .question-steps [role=tab]').length`); n != 2 {
-		t.Fatalf("the commit question has %d steps, want one per repository%s", n, diag())
-	}
-	for _, name := range []string{"client", "app"} {
-		waitJSDiag(t, p, `document.querySelector('`+shipCard+` .question-prompt').innerText.includes('changes to `+name+`')`, "the step for "+name, diag)
-		tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit to "+name, diag)
-	}
-	tapIn(t, p, shipCard+` button[name='sendQuestionAnswers']:not([disabled])`, "send the answers", diag)
-	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("not sent: %v%s", err, diag())
-	}
-	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	e.approveOnHeader(p, "Commit", diag)
 	out = e.exec("next", e.id)
 	if !strings.Contains(out, "DO     commit") {
 		t.Fatalf("no commit task:\n%s", out)

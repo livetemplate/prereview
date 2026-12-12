@@ -327,8 +327,10 @@ button (with an **End session** button) instead of **Quit**:
 3. Prefer to batch? Open the **Queue** dropdown and hit **⏸ Pause** — comments
    are held until you **▶ Resume**, which releases them together.
 4. When it reads right, tap the agent's next step, such as **Start building**,
-   or press ⌘/Ctrl+D. It sits under the toolbar, and it ends the review approved. **End session**
-   ends it without, and the agent asks you what comes next.
+   or press ⌘/Ctrl+D. It sits under the toolbar, and it ends the review approved.
+   If a question or a pick still waits, it asks first. **End session**, in the
+   Queue menu, ends the review without approving it, and the agent asks you what
+   comes next.
 
 `comments.csv` is always the source of truth (RFC-4180, one row per comment), and
 in agent mode prereview also emits a continuous JSON event stream the agent

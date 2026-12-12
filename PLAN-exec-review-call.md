@@ -64,10 +64,11 @@ flowchart LR
   B -->|End session| S[Run stops, work kept]
 ```
 
-- **Several repositories keep a commit question for each.** One button cannot give one answer per repository. A run of several repositories keeps its commit cards, and its header button still reads **Commit**: it stays shut until the cards are answered.
-  alternative: one button per repository on the header (crowds the phone header)
-- **No one-repository run asks the commit question, old or new.** The reviewer saw it ask the same thing as the Commit button on #584. Only a run of several repositories keeps one question per repository (`asksCommit`). A review that asks no question closes the run's earlier ones in its store (`Settle`), so an old card does not linger.
+- **No run asks the commit question, of one repository or several.** **Commit** commits every repository the run changed. The reviewer saw the question ask the same thing as the button on #584, a run of two repositories. A review that asks no question closes the run's earlier ones in its store (`Settle`), so an old card does not linger.
+  alternative: one question per repository in a run of several (kept the duplicate)
   alternative: only runs started on the new binary skip it (`Run.M6`, dropped)
+- **The run header is one row: the title and the button.** No note under it. When the button is tapped while something on the page still waits (a question, a fork, an edit not yet applied), a dialog says what, with **Go back** and **Commit anyway** (`ConfirmNextStep`, `NextStepWaitText`).
+  alternative: a note under the title saying what waits (the reviewer: too much text)
 - **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's words change.
   alternative: none considered
 
@@ -113,16 +114,17 @@ These are screenshots of the real review page at 390px. The code review is the p
 ### Phase 1 — A: the next step as one button
 
 - **Audit:** every stage's `HeaderFor` text; the end dialog's actions (`approveAndEnd`, `endSession`, `internal/review/controller_snapshot.go`); the browser tests that tap the commit card or the dialog (about 60 calls in 13 files: `grep -c "qs-exec-ship\|approveAndEnd" e2e/*.go`).
-- **Implementation:** `--next` and the run header's `approve` set `NextStep`. `runheader.tmpl` renders it as one small `approveAndEnd` button on the title's line, or in a slim bar for a review with no run header. The dialog keeps End session alone, and ⌘/Ctrl+D is bound while a review has a next step. A one-repository code review asks no commit question (`asksCommit`). The skill and the docs tell agents to pass `--next`.
+- **Implementation:** `--next` and the run header's `approve` set `NextStep`. `runheader.tmpl` renders it as one small `approveAndEnd` button on the title's line, or in a slim bar for a review with no run header. The dialog keeps End session alone, and ⌘/Ctrl+D is bound while a review has a next step. No code review asks a commit question. The header is one row; a tap while something waits opens a dialog that says what. The skill and the docs tell agents to pass `--next`.
 - **Acceptance:**
-  - [x] `/simplify`: one header per review (`HeaderFor`, one switch); one rule for the commit question (`asksCommit`); no per-run Decline label; one `NextStepWaits`; the browser tests' approve goes through `e.end`
+  - [x] `/simplify`: one header per review (`HeaderFor`, one switch); no per-run Decline label; one `NextStepWaits`; the browser tests' approve goes through `e.end`
   - [x] `TestHeaderFor_Actions`: each stage's next step (Start building, Accept the goal, Commit, Push, Use the new goal, Merge), none at a pause
   - [x] `TestGate_CommitAndPushNeedTheReviewersWord`: no commit question, and End session commits nothing; `TestReviewsBin_AskClosesTheRunsEarlierQuestions`: `Settle` closes the run's last question
-  - [x] `TestApproveAndEnd_NeedsANextStep`, `TestKeyBindings_NextStepOnly`: no next step, no approval and no ⌘/Ctrl+D; an unanswered question does not hold the step
+  - [x] `TestApproveAndEnd_NeedsANextStep`, `TestKeyBindings_NextStepOnly`: no next step, no approval and no ⌘/Ctrl+D; an unanswered question asks first, and "anyway" goes on
+  - [x] `TestReviewRepo_FollowsTheWorktrees`, `TestReviewRepo_ApprovalPerRepository`: two repositories, no commit question, one approval commits both
   - [x] `make tmpl-check` and `TestTemplateRenderGolden` regenerated and read: the dialog loses Approve and end, the ended banner names the step
-  - [x] Browser: `TestE2E_ExecCodeReview` (one tap on **Commit**, no commit question), `TestE2E_NextStep` (390px, every scheme's contrast, no approval in the dialog), `TestE2E_NextStepShortcut`, `TestE2E_NoNextStep`, `TestE2E_RunPage` (header within 135px)
+  - [x] Browser: `TestE2E_ExecCodeReview` (one tap on **Commit**, no commit question), `TestE2E_NextStep` (390px, every scheme's contrast, no approval in the dialog), `TestE2E_NextStepShortcut`, `TestE2E_NoNextStep`, `TestE2E_NextStepAsksFirst` (the dialog at 390px: Go back, then Commit anyway), `TestE2E_ExecTwoRepos` (one tap commits both), `TestE2E_RunPage` (header within 135px)
 - **Learn:**
-  - Blocking the step on an unanswered question brought back the extra tap the reviewer wanted gone: the goal review's checks question has a default. The step warns instead, as the dialog did.
+  - Blocking the step on an unanswered question brought back the extra tap the reviewer wanted gone: the goal review's checks question has a default. The step asks in a dialog instead, and one more tap goes on.
   - The accent fill failed 4.5:1 in Solarized; Pico's `contrast` button passes in every scheme.
   - Pico stretches a submit button to full width; the header's button needs `width: auto`.
   - The run page served its own stylesheets, so an older `exec serve` styled a newer review's markup with old CSS: the button rendered full width on the reviewer's phone. A live review's stylesheets now come from the review (`TestRunPage_StylesheetsFollowTheReview`).

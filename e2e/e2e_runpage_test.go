@@ -158,7 +158,7 @@ func TestE2E_RunPage(t *testing.T) {
 	}
 	store := e.field(out, "STORE")
 	// The timeline page reloads itself into the review that now waits.
-	see("the next stop, without a click", `.run-header`, "step 4 of 8", "Review the code", "You see the commits before anything is pushed")
+	see("the next stop, without a click", `.run-header`, "step 4 of 8", "Review the code", "Commit")
 
 	// The tab still showing the first stop cannot rule on this one.
 	var clicked bool

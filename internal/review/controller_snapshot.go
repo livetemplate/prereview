@@ -62,7 +62,21 @@ func (c *PrereviewController) ApproveAndEnd(state PrereviewState, ctx *livetempl
 		state.Flash = "This review has no next step to take. End session, and the agent asks you what comes next."
 		return state, nil
 	}
+	// Something still waits on the reviewer: ask first. The dialog's
+	// "anyway" button goes on.
+	if state.NextStepWaits() && ctx.GetString("anyway") == "" {
+		state.ConfirmNextStep = true
+		return state, nil
+	}
+	state.ConfirmNextStep = false
 	return c.endSession(state, true)
+}
+
+// CancelNextStep closes the dialog ApproveAndEnd opened, so the reviewer can
+// answer what still waits.
+func (c *PrereviewController) CancelNextStep(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	state.ConfirmNextStep = false
+	return state, nil
 }
 
 // endSession is EndSession and ApproveAndEnd: final snapshot, then the one `end`.

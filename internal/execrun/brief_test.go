@@ -134,7 +134,7 @@ func TestBrief_UnansweredHoldsApproval(t *testing.T) {
 	}
 	s.approve()
 	out, r, _ := s.call(true)
-	if r.Stage != StageCodeReview || !strings.Contains(out, "BRIEF  1 marked card still to answer") || !strings.Contains(HeaderFor(r).Note, "1 marked card still to answer") {
+	if r.Stage != StageCodeReview || !strings.Contains(out, "BRIEF  1 marked card still to answer") {
 		t.Fatalf("unanswered: stage %q\n%s", r.Stage, out)
 	}
 	s.reviews.steps = map[string][]string{"judge": {briefFine}}

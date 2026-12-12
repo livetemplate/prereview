@@ -227,7 +227,8 @@ func TestEmitSnapshot_PreservesQueueOrderAcrossEdit(t *testing.T) {
 }
 
 // The next step's button is the only way to approve: a review with no next
-// step is not ended by it. A question left unanswered does not hold it.
+// step is not ended by it. A question left unanswered asks first, and the
+// dialog's "anyway" goes on.
 func TestApproveAndEnd_NeedsANextStep(t *testing.T) {
 	c, buf, _ := newStreamController(t)
 	got, err := c.ApproveAndEnd(PrereviewState{}, regionCtx("approveAndEnd", nil))
@@ -238,8 +239,18 @@ func TestApproveAndEnd_NeedsANextStep(t *testing.T) {
 	if !waiting.NextStepWaits() {
 		t.Error("an unanswered question does not show")
 	}
+	if got := waiting.NextStepWaitText(); got != "1 unanswered question" {
+		t.Errorf("what waits: %q", got)
+	}
 	c2, _, _ := newStreamController(t)
-	if got, err := c2.ApproveAndEnd(waiting, regionCtx("approveAndEnd", nil)); err != nil || !got.SessionApproved {
-		t.Errorf("a question waiting held the step: approved %v err %v", got.SessionApproved, err)
+	asked, err := c2.ApproveAndEnd(waiting, regionCtx("approveAndEnd", nil))
+	if err != nil || asked.SessionEnded || !asked.ConfirmNextStep {
+		t.Errorf("a question waiting did not ask first: ended %v asked %v err %v", asked.SessionEnded, asked.ConfirmNextStep, err)
+	}
+	if back, _ := c2.CancelNextStep(asked, regionCtx("cancelNextStep", nil)); back.ConfirmNextStep {
+		t.Error("Go back left the dialog open")
+	}
+	if got, err := c2.ApproveAndEnd(asked, regionCtx("approveAndEnd", map[string]interface{}{"anyway": "1"})); err != nil || !got.SessionApproved || got.ConfirmNextStep {
+		t.Errorf("anyway did not go on: approved %v err %v", got.SessionApproved, err)
 	}
 }
