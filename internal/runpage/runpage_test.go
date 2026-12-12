@@ -216,6 +216,29 @@ func TestRunPage_ApprovedReviewMovesOn(t *testing.T) {
 	}
 }
 
+// On the pull request the run waits on comments, then fixes them: the step
+// says which, so it does not read as stuck opening the pull request.
+func TestRunPage_PullRequestSaysWhatItDoes(t *testing.T) {
+	p := newPage(t)
+	r, err := p.store.Load(p.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.do("GET", "/?token=secret", "")
+	for stage, want := range map[execrun.Stage]string{execrun.StageWatch: "waiting for comments", execrun.StageFix: "fixing comments"} {
+		r.Stage = stage
+		if err := p.store.Save(r); err != nil {
+			t.Fatal(err)
+		}
+		_, _, body := p.do("GET", "/_run/", "")
+		_, rest, _ := strings.Cut(body, `<li class="now">`)
+		step, _, _ := strings.Cut(rest, "</li>")
+		if !strings.Contains(step, "Pull request") || !strings.Contains(step, want) || strings.Contains(step, "working") {
+			t.Errorf("at %s the current step reads:\n%s", stage, step)
+		}
+	}
+}
+
 // The stylesheets of a live review come from the review, which may be a newer
 // binary than this server; the timeline page uses this server's own.
 func TestRunPage_StylesheetsFollowTheReview(t *testing.T) {

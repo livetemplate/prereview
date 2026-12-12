@@ -264,6 +264,14 @@ type view struct {
 	Note     template.HTML // what the reviewer reads to answer the question
 }
 
+// stageNotes say what the run does in a step that holds more than one stage:
+// on a pull request it waits on the bots and people, then fixes what they
+// said, and "working" reads as stuck opening it.
+var stageNotes = map[execrun.Stage]string{
+	execrun.StageWatch: "waiting for comments",
+	execrun.StageFix:   "fixing comments",
+}
+
 var runFiles = map[string]string{"goal": "goal.md", "plan": "plan.md", "decisions": "decisions.md"}
 
 func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now review, live bool, problem string) {
@@ -313,6 +321,8 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 				sv.Note = "paused"
 			case live:
 				sv.Note = "waiting for you"
+			case stageNotes[run.Stage] != "":
+				sv.Note = stageNotes[run.Stage]
 			}
 		}
 		for _, st := range step.Stages {
