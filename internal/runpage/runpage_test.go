@@ -239,6 +239,37 @@ func TestRunPage_PullRequestSaysWhatItDoes(t *testing.T) {
 	}
 }
 
+// The checks run again after the code review is approved, before the commit:
+// the page shows the run past the review, not back at Checks.
+func TestRunPage_ChecksAfterApprovalAreTheCommit(t *testing.T) {
+	p := newPage(t)
+	r, err := p.store.Load(p.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.do("GET", "/?token=secret", "")
+	current := func() string {
+		_, _, body := p.do("GET", "/_run/", "")
+		_, rest, _ := strings.Cut(body, `<li class="now">`)
+		step, _, _ := strings.Cut(rest, "</li>")
+		return step
+	}
+	r.Stage = execrun.StageCheck
+	if err := p.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	if step := current(); !strings.Contains(step, "Checks") || !strings.Contains(step, "working") {
+		t.Errorf("the first checks read:\n%s", step)
+	}
+	r.CodeApproved = "tree"
+	if err := p.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	if step := current(); !strings.Contains(step, "Commit") || !strings.Contains(step, "running the checks") {
+		t.Errorf("the checks after the approval read:\n%s", step)
+	}
+}
+
 // The stylesheets of a live review come from the review, which may be a newer
 // binary than this server; the timeline page uses this server's own.
 func TestRunPage_StylesheetsFollowTheReview(t *testing.T) {

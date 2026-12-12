@@ -24,6 +24,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -302,6 +303,13 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 		}
 	}
 	at := execrun.StepOf(run)
+	note := stageNotes[run.Stage]
+	if run.Stage == execrun.StageCheck && slices.ContainsFunc(run.Repos(), func(st *execrun.RepoState) bool { return st.CodeApproved != "" }) {
+		// The checks run again on what the reviewer approved, before the
+		// commit: the run is past the code review, not back before it.
+		at = execrun.StepOf(&execrun.Run{Stage: execrun.StageCommit})
+		note = "running the checks"
+	}
 	if approvedStep(run) && at < len(execrun.Steps)-1 {
 		// The reviewer approved; the run is on to what that allowed (the push,
 		// the pull request) before it saves the next stage.
@@ -321,8 +329,8 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 				sv.Note = "paused"
 			case live:
 				sv.Note = "waiting for you"
-			case stageNotes[run.Stage] != "":
-				sv.Note = stageNotes[run.Stage]
+			case note != "":
+				sv.Note = note
 			}
 		}
 		for _, st := range step.Stages {
