@@ -593,7 +593,7 @@ func askAnswers(r *Run, answer func(step string) ([]string, string, error)) ([]s
 // anchorFile is a file in the review of the work so far to put the pause
 // question on: the first one the run changed, or any file when it changed none.
 func anchorFile(ctx context.Context, r *Run) (string, error) {
-	changed, err := changedFiles(ctx, r)
+	changed, err := changedFiles(ctx, r, r.from())
 	if err != nil {
 		return "", err
 	}

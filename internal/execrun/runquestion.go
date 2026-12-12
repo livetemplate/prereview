@@ -157,12 +157,14 @@ func sameSteps(a, b review.QuestionSet) bool {
 	return string(x) == string(y)
 }
 
-// nothingToReview reports whether a review of the run's work would show no
-// change: no repository's work differs from the commit its review starts at.
+// nothingToReview reports whether the run has no new work to show: no
+// repository holds a change it has not pushed, or, during a base merge, one
+// the merge git makes on its own does not have. A bot's fix pushed unseen
+// waits for the next code review or the merge page.
 func nothingToReview(ctx context.Context, r *Run) (bool, error) {
 	for i := range r.Repos() {
 		var files []string
-		if err := r.on(i, func() (err error) { files, err = changedFiles(ctx, r); return err }); err != nil {
+		if err := r.on(i, func() (err error) { files, err = changedFiles(ctx, r, r.unpushedFrom()); return err }); err != nil {
 			return false, err
 		}
 		if len(files) > 0 {

@@ -656,7 +656,7 @@ func TestGate_ChangedCommandsAreAskedAgain(t *testing.T) {
 // each changed path with the hash of what is on disk, or deleted. It reads the
 // disk, links followed, as the review server does.
 func workState(ctx context.Context, r *Run) (map[string]string, error) {
-	files, err := changedFiles(ctx, r)
+	files, err := changedFiles(ctx, r, r.from())
 	if err != nil {
 		return nil, err
 	}

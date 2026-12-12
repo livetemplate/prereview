@@ -173,6 +173,29 @@ func TestE2E_ExecWatch(t *testing.T) {
 // A run started with --max-rounds 1 pauses after one round of fixes. The
 // pause page offers to carry on with no limit; one tap, and the next bot
 // comment is fixed with no further pause.
+// A person's comment, and the agent's fix for it: the round's code review
+// lists only the file the fix changed, not the work approved before.
+func TestE2E_ExecFixRound(t *testing.T) {
+	w := toWatchedRun(t)
+	e, tools, r := w.e, w.tools, w.r
+	mustWrite(t, tools, "comments.json", `[[{"id":8,"body":"Say why it retries.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"sam","type":"User"}}]]`)
+	out := e.exec("next", e.id)
+	if !strings.Contains(out, "DO     fix") || !strings.Contains(out, "0 from bots and checks, 1 from people") {
+		t.Fatalf("no fix task:\n%s", out)
+	}
+	mustWrite(t, r.Worktree, "why.go", "package login\n\n// Why: the first try can fail.\n")
+	out = e.exec("next", e.id)
+	p, diag := e.review(out, "code-review.log")
+	e.open(p, `#files-drawer button.file-btn`, diag)
+	var files []string
+	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`[...document.querySelectorAll('#files-drawer button.file-btn')].map(b => b.textContent.trim())`, &files)); err != nil {
+		t.Fatalf("files: %v%s", err, diag())
+	}
+	if len(files) != 1 || !strings.Contains(files[0], "why.go") {
+		t.Errorf("the review lists %q, not only the round's why.go%s", files, diag())
+	}
+}
+
 func TestE2E_ExecRoundLimit(t *testing.T) {
 	w := toWatchedRun(t)
 	e, tools, r := w.e, w.tools, w.r

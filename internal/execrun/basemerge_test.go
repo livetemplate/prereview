@@ -142,7 +142,7 @@ func TestBaseMerge_ReviewShowsOnlyTheResolution(t *testing.T) {
 	if base := s.reviews.bases[len(s.reviews.bases)-1]; base != r.ReviewBase {
 		t.Errorf("the code review diffs against %q, not the automatic merge %q", base, r.ReviewBase)
 	}
-	files, err := changedFiles(context.Background(), r)
+	files, err := changedFiles(context.Background(), r, r.from())
 	if err != nil || strings.Join(files, ",") != "login.go" {
 		t.Errorf("the review lists %v (err %v), not only the resolved file", files, err)
 	}

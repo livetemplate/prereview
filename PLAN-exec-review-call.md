@@ -1,6 +1,6 @@
 # prereview exec: one clear call per review
 
-State: `Done: the plan, approved 2026-12-11 with all of E, A, B, C and D; Phase 1 (A), with the reviewer's later word: every review, End session in the Queue menu, a small button, ⌘/Ctrl+D. Phase 4 (E), moved ahead of 2 and 3 on the reviewer's word (2026-12-12). Next: Phase 2 (B).` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: the plan, approved 2026-12-11 with all of E, A, B, C and D; Phase 1 (A), with the reviewer's later word: every review, End session in the Queue menu, a small button, ⌘/Ctrl+D. Phase 4 (E), moved ahead of 2 and 3 on the reviewer's word (2026-12-12); Phase 2 (B). Next: Phase 3 (C).` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 Each review in a run should ask you one thing, and one tap should answer it. Today a fix round on #584 takes about six taps over two reviews, and most of them decide nothing.
 
@@ -48,7 +48,7 @@ flowchart LR
   alternative: a full-width row of its own, or a bar at the bottom of a phone screen. Each takes a row.
   alternative: the toolbar, which is full on a phone
   alternative: keep the commit question, and make picking it end the review (2 taps)
-- **B. A fix round shows what changed since your last approval.** The code review diffs against the last commit you approved (`r.Pushed`), not the base. The file list holds only this round's files; the run's whole change is one tap away (the base picker).
+- **B. A fix round shows what changed since your last approval.** The code review diffs against the last commit you approved (`r.Reviewed`), not the base, so a bot's fix pushed without your review is in it. The file list holds only this round's files; the run's whole change is one tap away (the base picker).
   alternative: none considered
 - **C. One review for a fix round, with the push in it.** After the first push, a fix round's code review also shows the commit message and any change to the pull request text. The agent writes both before the review. **Commit and push** sends it. The first send of a run keeps its own last review, with the quiz.
   alternative: keep the last review on every round. It is safer in one way: it shows the commit as made, not as planned.
@@ -112,7 +112,7 @@ These are screenshots of the real review page at 390px. The code review is the p
 - A review's answer can end it with no Approve and end, as the pause question already does (`pausedOn`, `internal/execrun/build.go:421`).
 - Which stops change nothing: list every `d.review(` call and what it shows, and sort each into E or A.
 - The run page can take an answer: it is served by `exec serve` with the run's token, and today it only shows.
-- `r.Pushed` is set on every fix round, so B has a base to diff against.
+- `r.Reviewed` is set on every reviewed push (`sent`), so B has a base to diff against.
 - The header shows on a phone without hiding the file list (the 390px bar is full; `pr303-per-file-stepper`).
 
 ## Phases
@@ -149,9 +149,14 @@ These are screenshots of the real review page at 390px. The code review is the p
 
 - **Implementation:** after the first push, a code review's base is a commit of the last tree you approved (`CodeApproved`), made with `commit-tree` as the base merge's review base is. A base merge keeps its own base. The header says how many files changed since you last approved.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestFixRound_ReviewBase`: the second code review lists only the round's files; a bot fix pushed with no review is in it
-  - [ ] Browser: a person's comment, its fix, and a code review listing only the fixed file
+  - [x] `/simplify` ✅ (`unpushedFrom` names the base a pause checks; done inline, the diff is small)
+  - [x] `TestFixRound_ReviewBase`: the second code review lists only the round's files; a bot fix pushed with no review is in it ✅
+  - [x] Browser: a person's comment, its fix, and a code review listing only the fixed file (`TestE2E_ExecFixRound`) ✅
+- **Learn:**
+  - Most of B was already built: after the first push, `from()` was `r.Pushed`, so a fix round already showed only what was new. The gap was a bot's fix pushed without a review, which moved `r.Pushed` and so never reached a code review. `from()` is now `r.Reviewed`, the last commit you approved, set by every reviewed push; no `commit-tree` is needed, since that commit holds exactly the approved tree.
+  - A pause still asks on the run page when only an unseen bot fix is new (`unpushedFrom`). The round-limit pause on #584 was this case. The fix shows at the next code review or on the merge page.
+  - `strayCommits` checks only the commits still to push (`commitsFrom`), as before.
+  - The header's count of files changed since your last approval moves to Phase 3, whose round summary lists the files.
 
 ### Phase 3 — C: commit and push in one review
 

@@ -1,6 +1,7 @@
 package execrun
 
 import (
+	"context"
 	"slices"
 
 	"errors"
@@ -68,6 +69,40 @@ func TestWatch_BotFixPushesWithoutReview(t *testing.T) {
 	}
 	if page := s.read(mergeFile); !strings.Contains(page, "Pushed without your review") || !strings.Contains(page, "+func Close() {}") {
 		t.Errorf("the merge page hides the unreviewed push:\n%s", page)
+	}
+}
+
+// A fix round's code review starts at the last commit the reviewer approved:
+// it lists the round's files and a bot's fix pushed unseen, and nothing the
+// reviewer approved before.
+func TestFixRound_ReviewBase(t *testing.T) {
+	s, r, _ := toWatch(t)
+	approved := r.Pushed
+	if r.Reviewed != approved {
+		t.Fatalf("reviewed %q, pushed %q", r.Reviewed, approved)
+	}
+	s.forge.info.Items = []PRItem{bot("c1")}
+	s.call(true)
+	work(t, r, "close.go", "package login\n\nfunc Close() {}\n")
+	commit(t, r, "Close the login")
+	if _, r, _ = s.call(true); r.Pushed == approved || r.Reviewed != approved {
+		t.Fatalf("the bot's fix: pushed %q reviewed %q", r.Pushed, r.Reviewed)
+	}
+	s.forge.info.Head = r.Pushed
+	s.forge.info.Items = append(s.forge.info.Items, PRItem{Key: "c2", Author: "sam", Body: "Say why it retries."})
+	if _, r, _ = s.call(true); r.Stage != StageFix || r.BotRound {
+		t.Fatalf("stage %q bot %v", r.Stage, r.BotRound)
+	}
+	work(t, r, "why.go", "package login\n\n// Why: the first try can fail.\n")
+	if _, r, _ = s.call(true); r.Stage != StageCodeReview {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	if base := s.reviews.bases[len(s.reviews.bases)-1]; base != approved {
+		t.Errorf("the review starts at %q, not the last approved commit %q", base, approved)
+	}
+	files, err := changedFiles(context.Background(), r, r.from())
+	if slices.Sort(files); err != nil || !slices.Equal(files, []string{"close.go", "why.go"}) {
+		t.Errorf("the review lists %v (%v), want the bot's fix and the round's file", files, err)
 	}
 }
 

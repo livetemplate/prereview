@@ -130,10 +130,21 @@ func unaskedCommit(ctx context.Context, r *Run) (string, error) {
 	return fmt.Sprintf("You committed in %s without the reviewer's approval. Undo it and keep the files as they are: `git reset --soft %s`. Commit only when a task tells you to.", r.Worktree, keep), nil
 }
 
-// from is the commit the work now under review starts at: the last one pushed,
-// or the one the run was cut from. A round on the pull request shows only what
-// is new.
+// from is the commit the work now under review starts at: the last one the
+// reviewer approved, else the one the run was cut from. A round on the pull
+// request shows only what is new to the reviewer, a bot's fix pushed without a
+// review included. A base merge has a base of its own.
 func (st *RepoState) from() string {
+	if st.ReviewBase == "" && st.Reviewed != "" {
+		return st.Reviewed
+	}
+	return st.unpushedFrom()
+}
+
+// unpushedFrom is the commit the work not yet on the pull request starts at:
+// the base merge's own base during one, else the last commit pushed, else the
+// one the run was cut from.
+func (st *RepoState) unpushedFrom() string {
 	if st.ReviewBase != "" {
 		return st.ReviewBase
 	}
@@ -163,13 +174,13 @@ func isStore(rel string) bool {
 }
 
 // changedFiles lists the files the run has added or changed since the commit
-// it started from, committed or not, review stores left out.
-func changedFiles(ctx context.Context, r *Run) ([]string, error) {
+// base, committed or not, review stores left out.
+func changedFiles(ctx context.Context, r *Run, base string) ([]string, error) {
 	var files []string
 	for _, args := range [][]string{
 		// quotepath off: a name with non-ASCII characters comes back as it is,
 		// not quoted and escaped, so it can be opened.
-		{"-c", "core.quotepath=off", "diff", "--name-only", r.from()},
+		{"-c", "core.quotepath=off", "diff", "--name-only", base},
 		{"-c", "core.quotepath=off", "ls-files", "--others", "--exclude-standard"},
 	} {
 		out, err := git(ctx, r.Worktree, args...)
@@ -755,13 +766,14 @@ func strayCommits(ctx context.Context, r *Run, commit string) (string, error) {
 	if r.MergeTip != "" {
 		return baseMergeCommit(ctx, r, commit)
 	}
-	span := r.from() + ".." + commit
+	// The commits still to push; those before were checked when they were.
+	span := r.commitsFrom() + ".." + commit
 	if merges, err := git(ctx, r.Worktree, "rev-list", "--merges", span); err != nil {
 		return "", err
 	} else if merges != "" {
 		return fmt.Sprintf("The branch %s holds a merge commit, which cannot be pushed as this run's work. Commit the approved work without one.", r.Branch), nil
 	}
-	approved, err := rawChanges(ctx, r, r.from(), r.CodeApproved)
+	approved, err := rawChanges(ctx, r, r.commitsFrom(), r.CodeApproved)
 	if err != nil {
 		return "", err
 	}
