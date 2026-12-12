@@ -743,9 +743,7 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 			page.Store = rv.Store
 			rv, r.ShownLink = page, page.Link()
 		}
-		d.printLinks(rv)
-		d.openReview(r, rv)
-		d.notifyReview(ctx, r, rv)
+		d.announce(ctx, r, rv)
 	}
 	data["Link"], data["Store"] = r.ReviewLink, r.ReviewStore
 	if r.ShownLink != "" {
@@ -815,11 +813,23 @@ func (d Deps) openReview(r *Run, rv Review) {
 	}
 }
 
-// printLinks prints a review's links the way a review prints them at launch.
+// announce tells the reviewer a stop waits for them at rv: its links, the
+// browser when it is on this machine, and the run's notifier.
+func (d Deps) announce(ctx context.Context, r *Run, rv Review) {
+	d.printLinks(rv)
+	d.openReview(r, rv)
+	d.notifyReview(ctx, r, rv)
+}
+
+// printLinks prints a review's links the way a review prints them at launch,
+// and its store when it has one: a question on the run's page has none.
 func (d Deps) printLinks(rv Review) {
 	fmt.Fprintf(d.Out, "READY  %s\n", rv.Ready)
 	for _, a := range rv.Alt {
 		fmt.Fprintf(d.Out, "ALT    %s\n", a)
+	}
+	if rv.Store == "" {
+		return
 	}
 	fmt.Fprintf(d.Out, "STORE  %s\n", rv.Store)
 }

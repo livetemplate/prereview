@@ -188,27 +188,41 @@ func TestE2E_ExecRoundLimit(t *testing.T) {
 		t.Fatalf("not pushed:\n%s", out)
 	}
 
-	// A second bot comment: the one round is used, so the run asks.
+	// A second bot comment: the one round is used, so the run asks. Everything
+	// is pushed, so there is nothing to review: the question is on the run's
+	// page, under the timeline, and no review opens.
 	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}},{"id":8,"body":"Name the error.","updated_at":"2026-12-07T11:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
-	out = e.exec("next", e.id)
-	if !strings.Contains(out, "DO     paused") || !strings.Contains(out, "1 round of fixes, the limit") {
-		t.Fatalf("no pause at the limit:\n%s", out)
+	ask, url := e.execAsking("next", e.id)
+	p, diag := e.runPage(url)
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844), chromedp.Navigate(url), chromedp.WaitVisible(`form.ask`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("no question on the run's page: %v%s", err, diag())
 	}
-	p, diag := e.review(out, "paused.log")
-	const card = `[id^="qs-exec-paused-"]`
-	e.open(p, card, diag)
-	var question string
-	if err := chromedp.Run(p.ctx, chromedp.Text(card, &question, chromedp.ByQuery)); err != nil {
-		t.Fatalf("read the question: %v%s", err, diag())
+	question := evalStr(t, p, `document.querySelector('form.ask').innerText`)
+	for _, want := range []string{"1 round of fixes, the limit", "Carry on, no round limit", "type it below"} {
+		if !strings.Contains(question, want) {
+			t.Errorf("the question does not show %q: %q%s", want, question, diag())
+		}
 	}
-	if !strings.Contains(question, "Carry on, no round limit") {
-		t.Fatalf("no way out of the limit: %q%s", question, diag())
+	if strings.Contains(question, "comment on the work") {
+		t.Errorf("the page asks for comments, and has nothing to comment on: %q", question)
 	}
-	tapIn(t, p, card+` .question-option-form:nth-of-type(2) button[name='pickQuestionOption']`, "pick no round limit", diag)
-	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(card+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the answer was not sent: %v%s", err, diag())
+	if _, err := os.Stat(filepath.Join(e.runs, e.id, "paused.log")); !os.IsNotExist(err) {
+		t.Errorf("a review opened for the pause: %v", err)
 	}
-	if out = e.exec("next", e.id); !strings.Contains(out, "DO     watch") {
+	// The form fits a phone, and reloads nothing under the reviewer.
+	if n := evalInt(t, p, `[...document.querySelectorAll('form.ask label, form.ask button')].filter(el => el.getBoundingClientRect().right > window.innerWidth).length`); n != 0 {
+		t.Errorf("%d part(s) of the form run off a phone's screen%s", n, diag())
+	}
+	if n := evalInt(t, p, `document.querySelectorAll('meta[http-equiv="refresh"]').length`); n != 0 {
+		t.Errorf("the page reloads itself while it asks%s", diag())
+	}
+	if err := chromedp.Run(p.ctx,
+		chromedp.Click(`form.ask input[value="Carry on, no round limit"]`, chromedp.ByQuery),
+		chromedp.Click(`form.ask button[type=submit]`, chromedp.ByQuery),
+		chromedp.WaitNotPresent(`form.ask`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("send the answer: %v%s", err, diag())
+	}
+	if out = ask.wait(); !strings.Contains(out, "DO     watch") {
 		t.Fatalf("not watching after the answer:\n%s%s", out, diag())
 	}
 	if out = e.exec("next", e.id); !strings.Contains(out, "DO     fix") {
@@ -217,7 +231,12 @@ func TestE2E_ExecRoundLimit(t *testing.T) {
 	if got := e.listed(); got.MaxRounds != "0" {
 		t.Errorf("the run's limit = %q", got.MaxRounds)
 	}
-	if err := chromedp.Run(p.ctx, chromedp.Poll(`document.body.innerText.includes('with no round limit')`, nil, chromedp.WithPollingTimeout(15*time.Second))); err != nil {
-		t.Errorf("the answer was not acknowledged on the page: %v%s", err, diag())
+	// The timeline reloads itself again, and says what the answer did.
+	var body string
+	if err := chromedp.Run(p.ctx, chromedp.Navigate(url), chromedp.WaitVisible(`main.rp ol`, chromedp.ByQuery), chromedp.Text(`body`, &body, chromedp.ByQuery)); err != nil || !strings.Contains(body, "with no round limit") {
+		t.Errorf("the answer was not acknowledged on the page: %v %q%s", err, body, diag())
+	}
+	if n := evalInt(t, p, `document.querySelectorAll('meta[http-equiv="refresh"]').length`); n != 1 {
+		t.Errorf("the timeline no longer reloads itself after the answer%s", diag())
 	}
 }

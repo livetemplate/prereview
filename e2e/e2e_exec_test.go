@@ -100,6 +100,76 @@ func (e *execRun) exec(args ...string) string {
 	return string(out)
 }
 
+// asking is an exec call that waits on a question on the run's page.
+type asking struct {
+	e    *execRun
+	out  *bytesBuf
+	done chan error
+}
+
+// execAsking starts an exec call that stops to ask on the run's page, and
+// returns once it asks, with the page's address.
+func (e *execRun) execAsking(args ...string) (*asking, string) {
+	e.t.Helper()
+	cmd := exec.Command(e.binary, append([]string{"exec"}, args...)...)
+	cmd.Env = e.env
+	a := &asking{e: e, out: newBytesBuf(), done: make(chan error, 1)}
+	cmd.Stdout, cmd.Stderr = a.out, a.out
+	if err := cmd.Start(); err != nil {
+		e.t.Fatal(err)
+	}
+	e.t.Cleanup(func() { _ = cmd.Process.Kill() })
+	go func() { a.done <- cmd.Wait() }()
+	ready := regexp.MustCompile(`(?s)ASK    on the run's page.*?\nREADY  (\S+)`)
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		if m := ready.FindStringSubmatch(a.out.String()); m != nil {
+			return a, m[1]
+		}
+		select {
+		case err := <-a.done:
+			e.t.Fatalf("prereview exec %v ended before it asked: %v\n%s", args, err, a.out)
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	e.t.Fatalf("prereview exec %v never asked on the run's page:\n%s", args, a.out)
+	return nil, ""
+}
+
+// wait is what the call printed, once the answer let it finish.
+func (a *asking) wait() string {
+	a.e.t.Helper()
+	select {
+	case err := <-a.done:
+		if err != nil {
+			a.e.t.Fatalf("prereview exec: %v\n%s", err, a.out)
+		}
+	case <-time.After(60 * time.Second):
+		a.e.t.Fatalf("prereview exec still waits after the answer:\n%s", a.out)
+	}
+	return a.out.String()
+}
+
+// runPage opens the run's page at url, with the page's console, socket frames
+// and HTML, and the page server's log, for diagnostics.
+func (e *execRun) runPage(url string) (*runningPrereview, func() string) {
+	e.t.Helper()
+	e.t.Cleanup(func() {
+		var page struct {
+			PID int `json:"pid"`
+		}
+		if b, err := os.ReadFile(filepath.Join(e.runs, e.id, "page.json")); err == nil && json.Unmarshal(b, &page) == nil && page.PID > 0 {
+			_ = syscall.Kill(page.PID, syscall.SIGKILL)
+		}
+	})
+	p := &runningPrereview{t: e.t, url: url, repo: filepath.Join(e.runs, e.id), binary: e.binary, stderr: newBytesBuf(), ctx: e.ctx}
+	page := captureDiag(e.t, p)
+	return p, func() string {
+		b, _ := os.ReadFile(filepath.Join(e.runs, e.id, "page.log"))
+		return page() + "\nrun page log:\n" + string(b)
+	}
+}
+
 var learnJob = regexp.MustCompile(`prereview learn finish (j[0-9a-f]+)`)
 
 // field is the first word after key at the start of a line of out.

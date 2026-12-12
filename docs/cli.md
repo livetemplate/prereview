@@ -639,6 +639,11 @@ so its own command limit does not cut a long check off.
    open until the run's next review opens. A paused run never restarts by
    itself.
 
+   When the work has no change to show, for example when everything was
+   pushed before a round limit, no review opens. The question is on the run's
+   page, under the timeline, with a box to type what the agent should do. The
+   page stops reloading while it asks, and `exec` waits for your answer.
+
 **Changing the goal.** An approved goal can be changed, only by your approval.
 The agent proposes with `prereview exec goal`, during the build or the code
 review, when the goal is wrong or you ask for a different one. `exec` shows one

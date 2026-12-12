@@ -390,19 +390,29 @@ func (d Deps) paused(ctx context.Context, r *Run) (next Stage, err error) {
 			break
 		}
 	}
+	// With nothing to review, the question is asked on the run's page.
+	onPage := false
+	if d.Page != nil && !(r.Handed && d.Next) {
+		if onPage, err = nothingToReview(ctx, r); err != nil {
+			return "", err
+		}
+	}
 	err = r.on(at, func() (err error) {
-		next, err = d.pausedOn(ctx, r)
+		next, err = d.pausedOn(ctx, r, onPage)
 		return err
 	})
 	return next, err
 }
 
-func (d Deps) pausedOn(ctx context.Context, r *Run) (Stage, error) {
+func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) {
 	var ask *review.QuestionSet
 	if !(r.Handed && d.Next) {
-		anchor, err := anchorFile(ctx, r)
-		if err != nil {
-			return "", err
+		anchor := ""
+		if !onPage {
+			var err error
+			if anchor, err = anchorFile(ctx, r); err != nil {
+				return "", err
+			}
 		}
 		// A new id for each pause: an answer to an earlier one must not rule on this.
 		id, err := randomID()
@@ -416,29 +426,45 @@ func (d Deps) pausedOn(ctx context.Context, r *Run) (Stage, error) {
 			// Only what this page shows can be allowed from it.
 			r.PausedFiles = slices.DeleteFunc(r.PausedFiles, func(f string) bool { return !strings.HasPrefix(f, r.Name+"/") })
 		}
-		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles, r.AgentAsk, d.atRoundLimit(r))
+		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles, r.AgentAsk, d.atRoundLimit(r), onPage)
 		ask = &q
 	}
-	// The answer decides, not an approval: the stop is over once the reviewer
-	// answers, and they need not end the review as well.
-	if _, err := d.review(ctx, r, d.workReview(r), ask, "paused", map[string]string{"Reason": r.PausedReason, "Cmd": Command, "Run": r.ID}, nil, true, ""); err != nil {
-		return "", err
-	}
-	// The run's own step decides; the agent's questions are answered beside it.
-	picked, typed, err := d.Reviews.StepAnswer(r.ReviewStore, r.AskedQuestion, pausedStep)
-	if err != nil {
-		return "", err
-	}
-	answers, err := d.askAnswers(r)
-	if err != nil {
-		return "", err
-	}
-	// The reviewer sees on the question's card what their answer did.
+	// The reviewer sees what their answer did: in the timeline, and on the
+	// question's card when a review asked it.
 	ack := func(what string) {
 		d.Store.record(r.ID, Entry{Note: what})
+		if onPage {
+			return
+		}
 		if err := d.Reviews.Acknowledge(ctx, r.ReviewStore, r.AskedQuestion, "Your answer is in. "+what); err != nil {
 			fmt.Fprintf(d.Out, "NOTE   the answer was not acknowledged on the review: %v\n", err)
 		}
+	}
+	var answer func(step string) ([]string, string, error)
+	if onPage {
+		a, err := d.askOnPage(ctx, r, *ask)
+		if err != nil {
+			return "", err
+		}
+		answer = func(step string) ([]string, string, error) { return a.Steps[step].Picked, a.Steps[step].Typed, nil }
+	} else {
+		// The answer decides, not an approval: the stop is over once the reviewer
+		// answers, and they need not end the review as well.
+		if _, err := d.review(ctx, r, d.workReview(r), ask, "paused", map[string]string{"Reason": r.PausedReason, "Cmd": Command, "Run": r.ID}, nil, true, ""); err != nil {
+			return "", err
+		}
+		answer = func(step string) ([]string, string, error) {
+			return d.Reviews.StepAnswer(r.ReviewStore, r.AskedQuestion, step)
+		}
+	}
+	// The run's own step decides; the agent's questions are answered beside it.
+	picked, typed, err := answer(pausedStep)
+	if err != nil {
+		return "", err
+	}
+	answers, err := askAnswers(r, answer)
+	if err != nil {
+		return "", err
 	}
 	switch {
 	case slices.Contains(picked, allowChange) && len(r.PausedFiles) > 0:
@@ -475,8 +501,10 @@ func (d Deps) pausedOn(ctx context.Context, r *Run) (Stage, error) {
 	case slices.Contains(picked, giveInstructions), typed != "":
 		ack("The agent is carrying on from where it stopped. You get a new link when the work is ready for review.")
 		r.SendBacks = 0
-		r.Notes = []string{"The run was paused. " + r.PausedReason,
-			"The reviewer's instructions are their comments in the review at " + r.ReviewStore + " (`" + Command + " comments --out` lists them)."}
+		r.Notes = []string{"The run was paused. " + r.PausedReason}
+		if !onPage {
+			r.Notes = append(r.Notes, "The reviewer's instructions are their comments in the review at "+r.ReviewStore+" (`"+Command+" comments --out` lists them).")
+		}
 		if typed != "" {
 			r.Notes = append(r.Notes, "The reviewer wrote: "+typed)
 		}
@@ -506,8 +534,15 @@ func randomID() (string, error) {
 //
 // asked is the agent's own questions (exec ask). They come first, and the
 // answers go to the agent with the next task.
-func pausedQuestionFor(id, file, reason string, protected []string, asked []review.QuestionStep, atRoundLimit bool) review.QuestionSet {
-	carryOn := "The agent carries on from where it stopped, as soon as you pick this. To tell it what to do, comment on the work first, or type it here instead."
+//
+// onPage: the question is on the run's page, with no work to comment on, so
+// what the agent should do is typed with the answer.
+func pausedQuestionFor(id, file, reason string, protected []string, asked []review.QuestionStep, atRoundLimit, onPage bool) review.QuestionSet {
+	tell := "To tell it what to do, comment on the work first, or type it here instead."
+	if onPage {
+		tell = "To tell it what to do, type it below."
+	}
+	carryOn := "The agent carries on from where it stopped, as soon as you pick this. " + tell
 	var options []review.QuestionOption
 	if len(protected) > 0 {
 		options = append(options, review.QuestionOption{Label: allowChange, Detail: "The change stays, and the goal no longer protects " + strings.Join(protected, ", ") + ". The rest of the goal is as you approved it."})
@@ -515,7 +550,7 @@ func pausedQuestionFor(id, file, reason string, protected []string, asked []revi
 	}
 	options = append(options, review.QuestionOption{Label: giveInstructions, Detail: carryOn})
 	if atRoundLimit {
-		options[len(options)-1].Detail = "The run goes on watching, with as many rounds of fixes again before it asks. To tell it what to do, comment on the work first, or type it here instead."
+		options[len(options)-1].Detail = "The run goes on watching, with as many rounds of fixes again before it asks. " + tell
 		options = append(options, review.QuestionOption{Label: noRoundLimit, Detail: "The run goes on watching and fixing what is said on the pull request, with no round limit for the rest of the run."})
 	}
 	options = append(options,
@@ -535,11 +570,11 @@ func pausedQuestionFor(id, file, reason string, protected []string, asked []revi
 const pausedStep = "next"
 
 // askAnswers is what the reviewer answered to the agent's questions, as notes
-// for its next task.
-func (d Deps) askAnswers(r *Run) ([]string, error) {
+// for its next task. answer reads one step's answer.
+func askAnswers(r *Run, answer func(step string) ([]string, string, error)) ([]string, error) {
 	var notes []string
 	for _, step := range r.AgentAsk {
-		picked, typed, err := d.Reviews.StepAnswer(r.ReviewStore, r.AskedQuestion, step.ID)
+		picked, typed, err := answer(step.ID)
 		if err != nil {
 			return nil, err
 		}

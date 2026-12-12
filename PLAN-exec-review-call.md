@@ -1,6 +1,6 @@
 # prereview exec: one clear call per review
 
-State: `Done: the plan, approved 2026-12-11 with all of E, A, B, C and D; Phase 1 (A), with the reviewer's later word: every review, End session in the Queue menu, a small button, ⌘/Ctrl+D. Next: Phase 2 (B).` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: the plan, approved 2026-12-11 with all of E, A, B, C and D; Phase 1 (A), with the reviewer's later word: every review, End session in the Queue menu, a small button, ⌘/Ctrl+D. Phase 4 (E), moved ahead of 2 and 3 on the reviewer's word (2026-12-12). Next: Phase 2 (B).` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 Each review in a run should ask you one thing, and one tap should answer it. Today a fix round on #584 takes about six taps over two reviews, and most of them decide nothing.
 
@@ -101,8 +101,8 @@ These are screenshots of the real review page at 390px. The code review is the p
 ## Files
 
 - `templates/runheader.tmpl`: the header's buttons (A)
-- `internal/runpage/page.html`, `internal/execrun/serve.go` (new? if the page has no answer route yet): the question under the timeline, and its answer (E)
-- `internal/review/` (new? a `runAnswer` action): records the answer and ends the review, as `approveAndEnd` does
+- `internal/runpage/page.html`, `internal/runpage/runpage.go`: the question under the timeline, and its answer route `/_run/answer` (E)
+- `internal/execrun/runquestion.go` (new): `question.json` and `answer.json` in the run's folder, `askOnPage`, `nothingToReview` (E)
 - `internal/execrun/ship.go`: no commit question; the review's base on a fix round (B); the commit message before the review (C)
 - `internal/execrun/build.go`: the pause's options as header buttons (A)
 - `e2e/`: the review tests tap the header instead of the card and the dialog
@@ -166,9 +166,14 @@ These are screenshots of the real review page at 390px. The code review is the p
 - **Audit:** which stops change nothing: a pause with no new work, a round with only a reply to post, a merge with unchanged text, the issue update. The run page's token and origin checks.
 - **Implementation:** the run page shows the question under the timeline as a plain form, posted to `exec serve`, which checks the run's token and the origin. It stops reloading itself while a question waits. The answer goes where the waiting `exec` reads it. No review opens for these stops.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestRunPage_Answer`: a posted answer moves the run on; a wrong token or origin is refused
-  - [ ] Browser: a pause with no new work is answered on the run page, with no review opened (`TestE2E_ExecRunPageQuestion`)
+  - [x] `/simplify` ✅ (one `announce` for links, notice and browser; one read per answer; `library.ReadJSON`)
+  - [x] `TestRunPage_Answer`: a posted answer is written for the run; no cookie, another or no origin, another question, or no pick is refused ✅
+  - [x] `TestPaused_NothingChangedAsksOnThePage`: no review opens, and the answer moves the run on with the agent's answers and the typed text ✅
+  - [x] Browser: the round-limit pause is answered on the run page, with no review opened (`TestE2E_ExecRoundLimit`) ✅
+- **Learn:**
+  - Only the pause can have nothing to show. The other stops open through `d.review` too, and each shows a page to approve: the goal, the plan, a goal change, the last review (where the issue update is already a question) and the merge.
+  - A review's wait is an agent task (`TaskReview` with `Until`); the page's question has no agent, and `exec` itself waits on `answer.json`. A question keeps its id while unanswered, so an answer given while `exec` was down still counts.
+  - "Nothing to show" is `changedFiles` empty in every repository, against the base the review would use; a changed protected file always shows, so Allow the change stays on a review.
 
 ### Phase 5 — docs and the browser suite
 

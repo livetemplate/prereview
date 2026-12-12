@@ -1,6 +1,7 @@
 package runpage
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	rq "github.com/livetemplate/prereview/internal/review"
 )
 
 // stop is a stand-in review: it answers with its name and records what posts.
@@ -231,5 +233,74 @@ func TestRunPage_StylesheetsFollowTheReview(t *testing.T) {
 		if _, _, body := p.do("GET", css, ""); body != "review "+css {
 			t.Errorf("with a live review, %s = %q", css, body)
 		}
+	}
+}
+
+// form posts an answer from the page, with the given Origin ("" for none).
+func (p *page) form(origin string, v url.Values) (int, string) {
+	req, _ := http.NewRequest("POST", p.url+"/_run/answer", strings.NewReader(v.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	res, err := p.c.Do(req)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(body)
+}
+
+// A question the run asks on its page: the timeline shows it as a form and
+// stops reloading; a sent answer is written for the run, and a post without
+// the run's cookie, from another origin, for another question, or with no
+// option picked is refused.
+func TestRunPage_Answer(t *testing.T) {
+	p := newPage(t)
+	q := rq.QuestionSet{ID: "exec-paused-1", Steps: []rq.QuestionStep{{ID: "next", Header: "Paused", Prompt: "The run is paused. What should happen?",
+		Options: []rq.QuestionOption{{Label: "Carry on"}, {Label: "Abandon the run"}}}}}
+	data, _ := json.Marshal(q)
+	if err := os.WriteFile(filepath.Join(p.store.Dir(p.id), execrun.QuestionFile), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	answer := url.Values{"id": {q.ID}, "s:next": {"Carry on"}}
+
+	// No cookie yet: refused.
+	if code, _ := p.form(p.url, answer); code != http.StatusForbidden {
+		t.Fatalf("a post with no token: %d", code)
+	}
+	code, _, body := p.do("GET", "/?token=secret", "")
+	if code != 200 || !strings.Contains(body, "The run is paused. What should happen?") || !strings.Contains(body, `value="Carry on"`) {
+		t.Fatalf("the timeline does not ask: %d %s", code, body)
+	}
+	if strings.Contains(body, `http-equiv="refresh"`) || strings.Contains(body, "checked") {
+		t.Errorf("a page that asks must not reload itself or pick for the reviewer:\n%s", body)
+	}
+	for name, origin := range map[string]string{"another origin": "http://elsewhere.example", "no origin": ""} {
+		if code, _ := p.form(origin, answer); code != http.StatusForbidden {
+			t.Errorf("%s: %d", name, code)
+		}
+	}
+	if code, body := p.form(p.url, url.Values{"id": {q.ID}}); code != http.StatusBadRequest || !strings.Contains(body, "pick an option or type an answer") {
+		t.Errorf("an empty answer: %d %s", code, body)
+	}
+	if code, _ := p.form(p.url, url.Values{"id": {"exec-paused-0"}, "s:next": {"Carry on"}}); code != http.StatusConflict {
+		t.Errorf("an answer to another question: %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(p.store.Dir(p.id), execrun.AnswerFile)); !os.IsNotExist(err) {
+		t.Fatalf("a refused post wrote an answer: %v", err)
+	}
+	if code, body := p.form(p.url, answer); code != 200 || strings.Contains(body, "What should happen?") {
+		t.Fatalf("the answer: %d %s", code, body)
+	}
+	var got execrun.PageAnswer
+	data, _ = os.ReadFile(filepath.Join(p.store.Dir(p.id), execrun.AnswerFile))
+	if json.Unmarshal(data, &got) != nil || got.ID != q.ID || len(got.Steps["next"].Picked) != 1 || got.Steps["next"].Picked[0] != "Carry on" {
+		t.Errorf("the answer written: %s", data)
+	}
+	// Sent once: the same form again is from an earlier step.
+	if code, _ := p.form(p.url, answer); code != http.StatusConflict {
+		t.Errorf("a second send: %d", code)
 	}
 }

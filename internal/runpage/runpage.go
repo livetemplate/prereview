@@ -29,6 +29,7 @@ import (
 	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/library"
 	"github.com/livetemplate/prereview/internal/proxy"
+	rq "github.com/livetemplate/prereview/internal/review"
 )
 
 // StateFile holds a run page's address, in the run's folder. It carries the
@@ -173,12 +174,14 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case path == answerPath && r.Method == http.MethodPost:
+		s.answer(w, r, run, now, live)
 	case strings.HasPrefix(path, "/_run/"):
 		if !reading {
 			http.Error(w, "Not allowed.", http.StatusMethodNotAllowed)
 			return
 		}
-		s.page(w, run, strings.TrimPrefix(path, "/_run/"), now, live)
+		s.page(w, run, strings.TrimPrefix(path, "/_run/"), now, live, "")
 	case path == "/":
 		if !reading {
 			http.Error(w, "This page is from an earlier step. Reload it.", http.StatusConflict)
@@ -188,7 +191,7 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/s/"+now.id+"/", http.StatusSeeOther)
 			return
 		}
-		s.page(w, run, "", now, false)
+		s.page(w, run, "", now, false, "")
 	case strings.HasPrefix(path, "/s/"):
 		id, rest, _ := strings.Cut(strings.TrimPrefix(path, "/s/"), "/")
 		if !live || id != now.id {
@@ -242,6 +245,10 @@ type stepView struct {
 }
 
 type view struct {
+	// Question is what the run asks on this page, when it waits on an answer
+	// here; Problem is what was wrong with the answer just sent.
+	Question *rq.QuestionSet
+	Problem  string
 	Scheme   string
 	Mode     string
 	Run      *execrun.Run
@@ -256,8 +263,13 @@ type view struct {
 
 var runFiles = map[string]string{"goal": "goal.md", "plan": "plan.md", "decisions": "decisions.md"}
 
-func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now review, live bool) {
-	v := view{Run: run, Title: s.title(run), Waiting: live}
+func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now review, live bool, problem string) {
+	v := view{Run: run, Title: s.title(run), Waiting: live, Problem: problem}
+	if !live && name == "" {
+		if q, ok := s.Store.PendingQuestion(run.ID); ok {
+			v.Question = &q
+		}
+	}
 	if live {
 		v.Open = "/s/" + now.id + "/"
 	}
@@ -312,7 +324,35 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	if problem != "" {
+		w.WriteHeader(http.StatusBadRequest)
+	}
 	_ = pageTemplate.Execute(w, v)
+}
+
+// answerPath takes the answer to the question the run asks on its page.
+const answerPath = "/_run/answer"
+
+// answer records the reviewer's answer, sent from the question's form: an
+// option for each step (field "s:<step>") or text typed instead ("t:<step>").
+// The form names its question, and an answer to any other is refused, as a
+// page from an earlier step is.
+func (s Server) answer(w http.ResponseWriter, r *http.Request, run *execrun.Run, now review, live bool) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "The answer could not be read.", http.StatusBadRequest)
+		return
+	}
+	err := s.Store.AnswerQuestion(run.ID, r.PostForm.Get("id"), func(step string) execrun.StepPick {
+		return execrun.StepPick{Picked: r.PostForm["s:"+step], Typed: r.PostForm.Get("t:" + step)}
+	})
+	switch {
+	case errors.Is(err, execrun.ErrStaleQuestion):
+		http.Error(w, "This question was answered or replaced. Reload the page.", http.StatusConflict)
+	case err != nil:
+		s.page(w, run, "", now, live, err.Error())
+	default:
+		http.Redirect(w, r, "/_run/", http.StatusSeeOther)
+	}
 }
 
 // approvedStep reports whether run r stands at a review the reviewer has

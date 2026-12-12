@@ -172,6 +172,7 @@ type session struct {
 	quizBlock bool     // the reviewer's quiz: block setting
 	trackers  []Tracker
 	check     func(name, text string) []string
+	page      bool // the run has a page, where a stop that changed nothing asks
 }
 
 func newSession(t *testing.T, input string, o Options) *session {
@@ -200,6 +201,9 @@ func (s *session) call(next bool) (string, *Run, error) {
 	s.out.Reset()
 	d := Deps{Store: s.store, Out: &s.out, Agent: Session{Out: &s.out}, Forge: s.forge, Reviews: s.reviews, Notifier: s.notes, Next: next, Poll: time.Millisecond, Quiet: s.quiet, Library: s.lib, Check: s.check, QuizBlock: s.quizBlock, Trackers: s.trackers,
 		StopReview: func(store string) { s.stopped = append(s.stopped, store) }}
+	if s.page {
+		d.Page = func(*Run) (Review, error) { return Review{Ready: "http://100.64.0.1:4000/?token=page"}, nil }
+	}
 	_, err := Machine{Store: s.store, Out: &s.out, Actions: Actions(d), Resume: d.ResumeCommand}.Drive(context.Background(), s.id)
 	saved, lerr := s.store.Load(s.id)
 	if lerr != nil {
@@ -675,8 +679,8 @@ func workState(ctx context.Context, r *Run) (map[string]string, error) {
 func TestReviewsBin_AskClosesTheRunsEarlierQuestions(t *testing.T) {
 	store := t.TempDir()
 	b := BinReviews{}
-	agents := pausedQuestionFor("an-agents-question", "a.txt", "why", nil, nil, false)
-	for _, q := range []review.QuestionSet{pausedQuestionFor(pausedQuestion+"one", "a.txt", "first", nil, nil, false), agents, pausedQuestionFor(pausedQuestion+"two", "a.txt", "second", nil, nil, false)} {
+	agents := pausedQuestionFor("an-agents-question", "a.txt", "why", nil, nil, false, false)
+	for _, q := range []review.QuestionSet{pausedQuestionFor(pausedQuestion+"one", "a.txt", "first", nil, nil, false, false), agents, pausedQuestionFor(pausedQuestion+"two", "a.txt", "second", nil, nil, false, false)} {
 		if err := b.Ask(store, q); err != nil {
 			t.Fatal(err)
 		}
