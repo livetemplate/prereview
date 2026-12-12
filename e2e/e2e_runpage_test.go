@@ -21,7 +21,7 @@ import (
 
 func TestE2E_RunPage(t *testing.T) {
 	e := newExecRun(t)
-	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- The login still works.\n"
+	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- The login still works.\n- `NewContext(request).WithTrustForwardedHeadersDisabledForTests()` keeps its name.\n"
 	// The reviewer's saved look, which the timeline must share with the review.
 	mustWrite(t, filepath.Dir(e.repo), "prereview-ui-prefs.json", `{"scheme_name":"catppuccin","theme_mode":"light"}`)
 	out := e.start("--repo", e.repo, "retry the login once")
@@ -152,6 +152,11 @@ func TestE2E_RunPage(t *testing.T) {
 	var source bool
 	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`document.body.innerText.includes('## Done when') || !document.querySelector('article.md-rendered li code')`, &source)); err != nil || source {
 		t.Errorf("the goal shows its Markdown source (%v)%s", err, full())
+	}
+	// A long code word wraps: nothing runs off a phone's screen.
+	var over int
+	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`document.documentElement.scrollWidth - window.innerWidth`, &over)); err != nil || over > 0 {
+		t.Errorf("the goal is %dpx wider than the phone (%v)%s", over, err, full())
 	}
 	shot("goal.png")
 	if err := chromedp.Run(p.ctx, chromedp.Click(`a[href="/_run/"]`, chromedp.ByQuery)); err != nil {
