@@ -278,6 +278,11 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 		}
 	}
 	at := execrun.StepOf(run)
+	if approvedStep(run) && at < len(execrun.Steps)-1 {
+		// The reviewer approved; the run is on to what that allowed (the push,
+		// the pull request) before it saves the next stage.
+		at++
+	}
 	for i, step := range execrun.Steps {
 		sv := stepView{Name: step.Name, Class: "todo", Mark: "○"}
 		switch {
@@ -308,6 +313,19 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = pageTemplate.Execute(w, v)
+}
+
+// approvedStep reports whether run r stands at a review the reviewer has
+// approved: its step is done, and the run works on the next. A pause or a
+// goal change stands inside another step, and is left to it.
+func approvedStep(r *execrun.Run) bool {
+	switch r.Stage {
+	case execrun.StageGoalReview, execrun.StagePlanReview, execrun.StageCodeReview, execrun.StagePushReview:
+	default:
+		return false
+	}
+	out, err := (execrun.BinReviews{}).Outcome(r.ReviewStore)
+	return err == nil && out.State == execrun.ReviewApproved
 }
 
 // title is the task in a line: the issue's heading, else the prompt.

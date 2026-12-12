@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -178,6 +179,38 @@ func TestRunPage_NoHost(t *testing.T) {
 	}
 	if _, _, body := p.do("GET", "/", ""); !strings.Contains(body, "The change is sent.") || strings.Contains(body, "pull request is open") {
 		t.Errorf("done with no pull request:\n%s", body)
+	}
+}
+
+// Once the reviewer approves a review, its step is done and the next one is
+// working, though the run saves the next stage only after the push and the
+// pull request. A review still open is the step waiting for the reviewer.
+func TestRunPage_ApprovedReviewMovesOn(t *testing.T) {
+	p := newPage(t)
+	r, err := p.store.Load(p.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Stage, r.ReviewStore = execrun.StagePushReview, t.TempDir()
+	if err := p.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	now := func() string {
+		_, _, body := p.do("GET", "/_run/", "")
+		_, rest, _ := strings.Cut(body, `<li class="now">`)
+		name, _, _ := strings.Cut(strings.TrimPrefix(rest, `<span class="m">●</span><div class="h"><b>`), "<")
+		return name
+	}
+	p.do("GET", "/?token=secret", "")
+	if got := now(); got != "Last review" {
+		t.Errorf("before the approval the current step is %q", got)
+	}
+	events := `{"event":"ready","seq":0}` + "\n" + `{"event":"end","seq":1,"approved":true}` + "\n"
+	if err := os.WriteFile(filepath.Join(r.ReviewStore, "events.jsonl"), []byte(events), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := now(); got != "Pull request" {
+		t.Errorf("after the approval the current step is %q", got)
 	}
 }
 
