@@ -4726,6 +4726,9 @@ html[data-edit-typing] .ann-nav { display: none; }
    in a slim bar of its own when the review has no run header. */
 .run-header-title-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .next-step { margin: 0; flex: 0 0 auto; }
+.next-step-confirm footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.next-step-confirm footer form { margin: 0; }
+.next-step-confirm footer button { width: auto; margin: 0; }
 .next-step-go { width: auto; margin: 0; padding: .2rem .75rem; font-size: .85rem; font-weight: 600; white-space: nowrap; } /* Pico's contrast button: readable in every scheme */
 .next-step-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .2rem .6rem; padding: .3rem .8rem; border-bottom: 1px solid var(--pico-muted-border-color); background: var(--surface); font-size: .85rem; }
 .queue-run-ready { padding: .5rem .7rem; font-weight: 600; border-bottom: 1px solid var(--pico-muted-border-color); }

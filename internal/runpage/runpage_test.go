@@ -65,9 +65,16 @@ func (p *page) stopsAt(stage execrun.Stage, s *stop, token string) {
 }
 
 func (p *page) do(method, path, origin string) (int, string, string) {
+	if origin == "" {
+		return p.doWith(method, path, nil)
+	}
+	return p.doWith(method, path, map[string]string{"Origin": origin})
+}
+
+func (p *page) doWith(method, path string, headers map[string]string) (int, string, string) {
 	req, _ := http.NewRequest(method, p.url+path, nil)
-	if origin != "" {
-		req.Header.Set("Origin", origin)
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 	res, err := p.c.Do(req)
 	if err != nil {
@@ -116,10 +123,18 @@ func TestRunPage_NeedsTheToken(t *testing.T) {
 		}
 	}
 	_, path, _ := p.do("GET", "/?token=secret", "")
-	for _, origin := range []string{"", "http://evil.example"} {
+	for _, origin := range []string{"", "http://evil.example", "null"} {
 		if code, _, _ := p.do("POST", path, origin); code != http.StatusForbidden || len(one.posts) != 0 {
 			t.Errorf("a post from origin %q: %d %v", origin, code, one.posts)
 		}
+	}
+	// A form the page posts itself, under its no-referrer policy, says
+	// "Origin: null"; the browser's Sec-Fetch-Site tells where it came from.
+	if code, _, _ := p.doWith("POST", path, map[string]string{"Origin": "null", "Sec-Fetch-Site": "cross-site"}); code != http.StatusForbidden || len(one.posts) != 0 {
+		t.Errorf("a null-origin post from another site: %d %v", code, one.posts)
+	}
+	if code, _, _ := p.doWith("POST", path, map[string]string{"Origin": "null", "Sec-Fetch-Site": "same-origin"}); code != 200 || len(one.posts) != 1 {
+		t.Errorf("the page's own form post: %d %v", code, one.posts)
 	}
 	u, _ := url.Parse(p.url)
 	if got := p.c.Jar.Cookies(u); len(got) != 1 {

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -69,8 +70,20 @@ func (c *PrereviewController) ApproveAndEnd(state PrereviewState, ctx *livetempl
 		return state, nil
 	}
 	state.ConfirmNextStep = false
-	return c.endSession(state, true)
+	state, err := c.endSession(state, true)
+	// A run's review hands over to the run's timeline, which opens the next
+	// review once there is one. The button posts a plain form for this
+	// (lvt-form:no-intercept); the shortcut's WebSocket action cannot
+	// redirect, and keeps the ended banner with its link.
+	if err == nil && state.RunStep != "" {
+		_ = ctx.Redirect(runTimeline, http.StatusSeeOther)
+	}
+	return state, err
 }
+
+// runTimeline is the address of a run's timeline, beside its reviews
+// (internal/runpage).
+const runTimeline = "/_run/"
 
 // CancelNextStep closes the dialog ApproveAndEnd opened, so the reviewer can
 // answer what still waits.

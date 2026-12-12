@@ -118,9 +118,14 @@ func (s Server) cookie() string { return "prereview-run-" + digest(s.Token) }
 func equal(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 
 // sameOrigin reports whether a request that changes something, or opens a
-// socket, comes from a page of this server.
+// socket, comes from a page of this server. A form a page posts itself, under
+// its no-referrer policy, carries "Origin: null": the browser's own
+// Sec-Fetch-Site, which no page can set, then says where it came from.
 func sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
+	if origin == "null" {
+		return r.Header.Get("Sec-Fetch-Site") == "same-origin"
+	}
 	if origin == "" {
 		return false
 	}

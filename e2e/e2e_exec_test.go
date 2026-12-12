@@ -177,7 +177,8 @@ func (e *execRun) end(p *runningPrereview, name string, want execrun.ReviewState
 }
 
 // approveOnHeader taps the next step's button on the run header, checks it
-// reads label, and waits for the review to end approved.
+// reads label, waits for the review to end approved, and for the page to
+// open the run's timeline.
 func (e *execRun) approveOnHeader(p *runningPrereview, label string, diag func() string) execrun.ReviewOutcome {
 	e.t.Helper()
 	const button = `.run-header .next-step button[name='approveAndEnd']`
@@ -189,7 +190,10 @@ func (e *execRun) approveOnHeader(p *runningPrereview, label string, diag func()
 	if strings.TrimSpace(text) != label {
 		e.t.Fatalf("the next step reads %q, not %q%s", text, label, diag())
 	}
-	return e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	out := e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	// The page hands over to the run's timeline.
+	waitJSDiag(e.t, p, `location.pathname === "/_run/" && !!document.querySelector("body")`, "the timeline after "+label, diag)
+	return out
 }
 
 // start begins a run and writes the files it is asked for (a plan first unless

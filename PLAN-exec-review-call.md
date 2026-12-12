@@ -69,6 +69,8 @@ flowchart LR
   alternative: only runs started on the new binary skip it (`Run.M6`, dropped)
 - **The run header is one row: the title and the button.** No note under it. When the button is tapped while something on the page still waits (a question, a fork, an edit not yet applied), a dialog says what, with **Go back** and **Commit anyway** (`ConfirmNextStep`, `NextStepWaitText`).
   alternative: a note under the title saying what waits (the reviewer: too much text)
+- **The next step opens the run's timeline.** In a run, the button posts a plain form (`lvt-form:no-intercept`) and the review answers with a redirect to `/_run/`, which opens the next review once there is one. The run page accepts the form's `Origin: null` only with `Sec-Fetch-Site: same-origin`. The ⌘/Ctrl+D shortcut goes over the socket, which cannot redirect: its ended banner links to the timeline instead.
+  alternative: the "Session ended, you can close this tab" banner (the reviewer: useless in a run)
 - **‹ › carry on across files.** Past a file's last open item, › opens the next file with open items, at its first item; ‹ at the first goes back. At the edge the bar names that file. The count stays per file. The reviewer asked for it on 2026-12-12: the dialog sends them to open questions that may sit in other files.
   alternative: a This file / Whole review switch in the Annotations filter, with a review-wide count
 - **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's words change.
@@ -125,6 +127,7 @@ These are screenshots of the real review page at 390px. The code review is the p
   - [x] `TestReviewRepo_FollowsTheWorktrees`, `TestReviewRepo_ApprovalPerRepository`: two repositories, no commit question, one approval commits both
   - [x] `make tmpl-check` and `TestTemplateRenderGolden` regenerated and read: the dialog loses Approve and end, the ended banner names the step
   - [x] Browser: `TestE2E_ExecCodeReview` (one tap on **Commit**, no commit question), `TestE2E_NextStep` (390px, every scheme's contrast, no approval in the dialog), `TestE2E_NextStepShortcut`, `TestE2E_NoNextStep`, `TestE2E_NextStepAsksFirst` (the dialog at 390px: Go back, then Commit anyway), `TestE2E_ExecTwoRepos` (one tap commits both), `TestE2E_RunPage` (header within 135px)
+  - [x] Every exec browser test that approves on the header lands on `/_run/` (`approveOnHeader`). `TestRunPage_NeedsTheToken`: a null-origin post passes only as same-origin.
 - **Learn:**
   - Blocking the step on an unanswered question brought back the extra tap the reviewer wanted gone: the goal review's checks question has a default. The step asks in a dialog instead, and one more tap goes on.
   - The accent fill failed 4.5:1 in Solarized; Pico's `contrast` button passes in every scheme.

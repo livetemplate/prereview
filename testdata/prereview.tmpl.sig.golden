@@ -1022,22 +1022,17 @@
   </a>
 </div>
 === nextStep ===
-{{if and .NextStep (not .SessionEnded)}}<form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go">{{.NextStep}}</button></form>{{end}}
+{{if and .NextStep (not .SessionEnded)}}<form method="POST" class="next-step"{{if and .RunStep (not .NextStepWaits)}} lvt-form:no-intercept{{end}}><button type="submit" name="approveAndEnd" class="contrast next-step-go">{{.NextStep}}</button></form>{{end}}
 === nextStepBar ===
 {{if and .NextStep (not .RunStep) (not .SessionEnded)}}<div class="next-step-bar">
   <span class="next-step-bar-text">When it reads right:</span>{{template "nextStep" $}}
 </div>{{end}}
 === nextStepDialog ===
-{{if and .ConfirmNextStep .NextStep (not .SessionEnded)}}<dialog id="confirm-next-step" open><article>
+{{if and .ConfirmNextStep .NextStep (not .SessionEnded)}}<dialog id="confirm-next-step" class="next-step-confirm" open><article>
   <header><strong>Still open: {{.NextStepWaitText}}</strong></header>
   <footer>
-    <form method="POST">
-      <input type="hidden" name="anyway" value="1">
-      <fieldset role="group">
-        <button type="submit" name="cancelNextStep" class="secondary">Go back</button>
-        <button type="submit" name="approveAndEnd" class="contrast">{{.NextStep}} anyway</button>
-      </fieldset>
-    </form>
+    <form method="POST"><button type="submit" name="cancelNextStep" class="secondary">Go back</button></form>
+    <form method="POST"{{if .RunStep}} lvt-form:no-intercept{{end}}><input type="hidden" name="anyway" value="1"><button type="submit" name="approveAndEnd" class="contrast">{{.NextStep}} anyway</button></form>
   </footer>
 </article></dialog>{{end}}
 === pastEndAnnotations ===
@@ -1685,7 +1680,7 @@
 
 {{if .SessionEnded}}
 <div class="banner-stopping" role="status">
-  {{if .SessionApproved}}{{with .NextStep}}{{.}}: the agent goes on. {{end}}{{end}}Session ended — Claude has been notified. You can close this tab.
+  {{if .RunStep}}{{if .SessionApproved}}{{.NextStep}}: the agent goes on. {{end}}<a href="/_run/">Open the run's timeline</a>{{else}}{{if .SessionApproved}}{{with .NextStep}}{{.}}: the agent goes on. {{end}}{{end}}Session ended — Claude has been notified. You can close this tab.{{end}}
 </div>
 {{end}}
 

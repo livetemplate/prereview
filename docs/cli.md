@@ -550,7 +550,8 @@ stop, and it works the same from your phone.
 
 - When something waits for you, the address opens that review. A header above
   it says which step it is, with the next step as one button, such as
-  **Commit**. **End session** is in the Queue menu.
+  **Commit**. Tapping it opens the run's timeline. **End session** is in the
+  Queue menu.
 - When nothing waits, it shows the run's timeline, with the goal, the plan and
   the agent's decisions. The timeline reloads itself and moves to the next
   review when there is one.
