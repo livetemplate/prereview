@@ -26,6 +26,7 @@ func newStop(t *testing.T, name string) *stop {
 		if r.Method == http.MethodPost {
 			s.posts = append(s.posts, r.URL.Path+" origin="+r.Header.Get("Origin"))
 		}
+		w.Header().Set("Referrer-Policy", "no-referrer") // as an older review did
 		_, _ = io.WriteString(w, name+" "+r.URL.Path)
 	}))
 	t.Cleanup(s.srv.Close)
@@ -100,6 +101,16 @@ func TestRunPage_AddressSurvivesStops(t *testing.T) {
 	}
 	if code, _, _ := p.do("POST", oldPath, p.url); code != 200 || len(one.posts) != 1 || !strings.Contains(one.posts[0], "origin="+one.srv.URL) {
 		t.Fatalf("a post on the current page: %d %v", code, one.posts)
+	}
+	// The run page's referrer policy is the page's only one, whatever the
+	// review sends: a form keeps its Origin only under "same-origin".
+	res, err := p.c.Get(p.url + oldPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if got := res.Header.Values("Referrer-Policy"); len(got) != 1 || got[0] != "same-origin" {
+		t.Errorf("the review page's referrer policy: %v", got)
 	}
 	p.stopsAt(execrun.StageCodeReview, two, "t2")
 	if code, _, _ := p.do("POST", oldPath, p.url); code != http.StatusConflict || len(two.posts) != 0 || len(one.posts) != 1 {

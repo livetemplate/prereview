@@ -223,6 +223,11 @@ func (s Server) forward(w http.ResponseWriter, r *http.Request, to review, path 
 			p.Out.Header.Set("Origin", "http://"+target.Host)
 		}
 		p.Out.AddCookie(&http.Cookie{Name: proxy.ServerCookiePrefix + digest(to.token), Value: to.token})
+	}, ModifyResponse: func(res *http.Response) error {
+		// This server's referrer policy is the page's only one: a review's
+		// own, from an older build, would otherwise come last and win.
+		res.Header.Del("Referrer-Policy")
+		return nil
 	}}
 	rp.ServeHTTP(w, r)
 }
