@@ -1118,7 +1118,8 @@
   <div class="ann-nav" role="navigation" aria-label="Open items">
     <form method="POST"><button type="submit" name="navPrev" class="outline ann-nav-step" aria-label="Previous open item" title="Previous open item (p)">{{template "iconChevronLeft"}}</button></form>
     <span class="ann-nav-label">{{$.NavLabel}}</span>
-    <form method="POST"><button type="submit" name="navNext" class="outline ann-nav-step" aria-label="Next open item" title="Next open item (n)">{{template "iconChevronRight"}}</button></form>
+    <form method="POST"><button type="submit" name="navNext" class="outline ann-nav-step" aria-label="Next open item" title="Next open item (n)">{{template "iconChevronRight"}}</button></form>{{with $.NavNextName}}
+    <span class="ann-nav-next" title="› opens {{$.NavNextFile}}">next: {{.}}</span>{{end}}
     {{template "annFilter" $}}
     <span class="ann-nav-actions">
       {{if $.HasQuiz}}<form method="POST"><input type="hidden" name="tab" value="quiz"><button type="submit" name="toggleUnderstand" class="outline" title="Open the quiz overview">Overview</button></form>{{end}}

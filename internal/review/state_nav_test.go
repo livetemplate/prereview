@@ -137,8 +137,61 @@ func TestOpenFile_ResetsTheStepper(t *testing.T) {
 	}
 	st.Files = append(st.Files, gitdiff.FileEntry{Path: "clean.go", Status: "M"})
 	c.openFile(&st, "clean.go", nil)
-	if st.NavSeen || st.ShowNav() {
-		t.Errorf("a file with nothing open shows no row: NavSeen=%v ShowNav=%v", st.NavSeen, st.ShowNav())
+	if st.NavSeen {
+		t.Error("a file with nothing open set NavSeen")
+	}
+	// Its row stays while other files have open items, so › can carry on.
+	if !st.ShowNav() || st.NavNextFile() != "b.go" {
+		t.Errorf("clean.go: ShowNav=%v next %q, want the row and b.go", st.ShowNav(), st.NavNextFile())
+	}
+	st.Comments = nil
+	st.Suggestions = nil
+	st.Quizzes = nil
+	if st.ShowNav() {
+		t.Error("nothing open anywhere shows no row")
+	}
+}
+
+// Past the open file's last item, › opens the next file with open items, in
+// drawer order, at its first item, and ‹ at the first item opens the previous
+// file at its last. The bar names the next file only at the edge. With one
+// file open, the stepper wraps within it.
+func TestNavStep_CarriesOnAcrossFiles(t *testing.T) {
+	st := navFixture() // b.go: c-bfile c-b5 s-b5; a.go: s-a2 q-a4 c-a9
+	items := st.NavItems()
+	st.NavAt = &items[1].Pos
+	if f := st.NavNextFile(); f != "" {
+		t.Errorf("mid-file names a next file: %q", f)
+	}
+	st.NavAt = &items[2].Pos
+	if f := st.NavNextFile(); f != "a.go" || st.NavNextName() != "a.go" {
+		t.Errorf("at b.go's last item the next file is %q", f)
+	}
+	if next := st.navStep(+1); next == nil || next.File != "a.go" || next.Pos.ID != "s-a2" {
+		t.Errorf("› past b.go's last = %+v, want a.go's s-a2", next)
+	}
+	st.NavAt = &items[0].Pos
+	if prev := st.navStep(-1); prev == nil || prev.Pos.ID != "c-a9" {
+		t.Errorf("‹ before b.go's first = %+v, want a.go's c-a9 (wrapping back)", prev)
+	}
+
+	// From a.go's last item, › wraps to b.go, the first file in the drawer.
+	st.SelectedFile, st.NavAt = "a.go", nil
+	a := st.NavItems()
+	st.NavAt = &a[2].Pos
+	if next := st.navStep(+1); next == nil || next.Pos.ID != "c-bfile" {
+		t.Errorf("› past a.go's last = %+v, want b.go's c-bfile", next)
+	}
+
+	// Nothing open in a.go: the stepper wraps within b.go.
+	st = navFixture()
+	st.Comments[0].Resolved = true
+	st.Suggestions = st.Suggestions[:1]
+	st.Quizzes = nil
+	items = st.NavItems()
+	st.NavAt = &items[len(items)-1].Pos
+	if next := st.navStep(+1); next == nil || next.Pos.ID != "c-bfile" || st.NavNextFile() != "" {
+		t.Errorf("one file open: › = %+v, next file %q", next, st.NavNextFile())
 	}
 }
 

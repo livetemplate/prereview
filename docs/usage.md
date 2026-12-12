@@ -79,6 +79,12 @@ every file, in file order. Each row jumps to its card on the file. The button's
 count reads open, then resolved ("1 +3"), with ⚠ when a comment lost its place in
 the file.
 
+**Step through what's open.** The **‹ ›** bar above a file (or <kbd>n</kbd> and
+<kbd>p</kbd>) steps through the file's open comments, suggestions and questions,
+and counts them ("2 / 3 open"). At the file's last open item, the bar names the
+next file with open items, and **›** opens it at its first item. **‹** at the
+first item goes back to the previous file.
+
 The page has its own Annotations filter, separate from each file's. Use it to
 list resolved items too, or to drop a kind. **Resolve all** resolves every listed
 comment that's still open, and its notice offers **Undo** until you close the

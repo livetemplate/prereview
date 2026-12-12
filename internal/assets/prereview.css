@@ -3861,6 +3861,8 @@ dialog#files-drawer .file-row > .viewed-changed {
 .ann-nav .ann-nav-step { display: inline-flex; align-items: center; padding: 0.15rem 0.35rem; }
 .ann-nav button[disabled] { opacity: 0.35; }
 .ann-nav-label { font-size: 0.78rem; color: var(--pico-muted-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The file › opens next, at the open file's last item: shrinks before the filter does. */
+.ann-nav-next { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--pico-muted-color); }
 .ann-nav ~ .ck-strip:not(.is-idle) { top: 2.2rem; } /* --ann-nav-h */
 .ann-filter-trigger { display: inline-flex; align-items: center; gap: 0.3rem; }
 .ann-filter-trigger svg { display: block; flex-shrink: 0; }

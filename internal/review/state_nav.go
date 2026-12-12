@@ -3,7 +3,9 @@ package review
 import (
 	"cmp"
 	"fmt"
+	"path"
 	"slices"
+	"strings"
 )
 
 // state_nav.go is the open-items stepper (#193): one ‹ N / M open › bar that walks
@@ -11,7 +13,8 @@ import (
 // order — unresolved comments, undecided suggestions, unanswered quiz questions,
 // and the agent's questions not yet submitted. n/p step the same list. It counts
 // the open file only: a review-wide "2 / 8" read as a miscount on a file showing
-// two cards. The file list and the Queue reach the other files.
+// two cards. Past the file's last item, › carries on into the next file with open
+// items (‹ into the previous), and the bar names that file.
 
 // Nav kinds: NavPos.Kind, and the kinds of the Annotations filter (annfilter.go).
 const (
@@ -79,28 +82,66 @@ func (s PrereviewState) navSurface() string {
 // NavItems is the stepper's stops in document order: every open item on the
 // surface it walks (navSurface) that the surface's filter shows.
 func (s PrereviewState) NavItems() []NavItem {
-	var out []NavItem
-	here := s.navSurface()
-	filter := s.annFilter(here)
+	return s.openItems()[s.navSurface()]
+}
+
+// openItems is every surface's open items, as that surface's filter shows them,
+// in review order.
+func (s PrereviewState) openItems() map[string][]NavItem {
+	out := map[string][]NavItem{}
+	filters := map[string]AnnFilter{}
 	for _, e := range s.annotations() {
 		// A request (Run judges, Quiz me) is the agent's work, not a reviewer's note.
-		if e.Surface == here && !e.Settled && !e.Request && filter.stops(e.Pos.Kind) {
-			out = append(out, e.NavItem)
+		if e.Settled || e.Request {
+			continue
+		}
+		f, ok := filters[e.Surface]
+		if !ok {
+			f = s.annFilter(e.Surface)
+			filters[e.Surface] = f
+		}
+		if f.stops(e.Pos.Kind) {
+			out[e.Surface] = append(out[e.Surface], e.NavItem)
 		}
 	}
-	sortByReview(s, out, func(it *NavItem) *NavItem { return it })
+	for _, items := range out {
+		sortByReview(s, items, func(it *NavItem) *NavItem { return it })
+	}
 	return out
 }
 
-// navStep picks the next (delta>0) or previous item relative to the cursor, wrapping.
-// Nil when the list is empty. With no cursor, next starts at the first item and
-// previous at the last.
+// navStep picks the next (delta>0) or previous item relative to the cursor.
+// Past the open file's last item it carries on into the next file with open
+// items (navOtherFile), and wraps within the file only when no other file has
+// any. Nil when nothing is open. With no cursor, next starts at the file's
+// first item and previous at its last.
 func (s PrereviewState) navStep(delta int) *NavItem {
-	items := s.NavItems()
+	open := s.openItems()
+	items := open[s.navSurface()]
+	if it := stepWithin(items, s.NavAt, delta); it != nil {
+		return it
+	}
+	if _, other := s.navOtherFile(open, delta); len(other) > 0 {
+		if delta > 0 {
+			return &other[0]
+		}
+		return &other[len(other)-1]
+	}
 	if len(items) == 0 {
 		return nil
 	}
-	if s.NavAt == nil {
+	if delta > 0 {
+		return &items[0]
+	}
+	return &items[len(items)-1]
+}
+
+// stepWithin is the item after (delta>0) or before at, or nil past the edge.
+func stepWithin(items []NavItem, at *NavPos, delta int) *NavItem {
+	if len(items) == 0 {
+		return nil
+	}
+	if at == nil {
 		if delta > 0 {
 			return &items[0]
 		}
@@ -108,18 +149,78 @@ func (s PrereviewState) navStep(delta int) *NavItem {
 	}
 	if delta > 0 {
 		for i := range items {
-			if items[i].Pos.compare(*s.NavAt) > 0 {
+			if items[i].Pos.compare(*at) > 0 {
 				return &items[i]
 			}
 		}
-		return &items[0]
+		return nil
 	}
 	for i := len(items) - 1; i >= 0; i-- {
-		if items[i].Pos.compare(*s.NavAt) < 0 {
+		if items[i].Pos.compare(*at) < 0 {
 			return &items[i]
 		}
 	}
-	return &items[len(items)-1]
+	return nil
+}
+
+// navOtherFile is the next (delta>0) or previous file in drawer order, wrapping,
+// that has open items, and those items; "" when no other file has any, or while
+// the live site shows, whose stepper stays on the site.
+func (s PrereviewState) navOtherFile(open map[string][]NavItem, delta int) (string, []NavItem) {
+	if s.LiveShowing() {
+		return "", nil
+	}
+	rank := s.fileRank()
+	type file struct {
+		rank int
+		path string
+	}
+	at := file{rank(s.SelectedFile), s.SelectedFile}
+	order := func(a, b file) int { return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.path, b.path)) }
+	var files []file
+	for surface := range open {
+		if surface != s.SelectedFile && !strings.HasPrefix(surface, liveKeyPrefix) {
+			files = append(files, file{rank(surface), surface})
+		}
+	}
+	if len(files) == 0 {
+		return "", nil
+	}
+	slices.SortFunc(files, order)
+	pick := files[0]
+	if delta > 0 {
+		if i := slices.IndexFunc(files, func(f file) bool { return order(f, at) > 0 }); i >= 0 {
+			pick = files[i]
+		}
+	} else {
+		pick = files[len(files)-1]
+		for i := len(files) - 1; i >= 0; i-- {
+			if order(files[i], at) < 0 {
+				pick = files[i]
+				break
+			}
+		}
+	}
+	return pick.path, open[pick.path]
+}
+
+// NavNextFile is the file › opens next, when the cursor is on the open file's
+// last item or the file has none open: the bar names it. "" otherwise.
+func (s PrereviewState) NavNextFile() string {
+	open := s.openItems()
+	if stepWithin(open[s.navSurface()], s.NavAt, +1) != nil {
+		return ""
+	}
+	f, _ := s.navOtherFile(open, +1)
+	return f
+}
+
+// NavNextName is NavNextFile's base name, short enough for a phone's bar.
+func (s PrereviewState) NavNextName() string {
+	if f := s.NavNextFile(); f != "" {
+		return path.Base(f)
+	}
+	return ""
 }
 
 // NavLabel is the bar's count: "3 / 12 open" while the cursor is on a live item,
@@ -148,7 +249,7 @@ func (s PrereviewState) navSlot() bool {
 // the last one leaves "0 open" rather than pulling the row out from under the
 // reviewer (#212's rule). It counts after the file's filter.
 func (s PrereviewState) ShowNav() bool {
-	return !s.NavDismissed && s.navSlot() && (s.NavSeen || len(s.NavItems()) > 0)
+	return !s.NavDismissed && s.navSlot() && (s.NavSeen || len(s.NavItems()) > 0 || s.NavNextFile() != "")
 }
 
 // NavCollapsed shows the row as a chip carrying the filter's label: the

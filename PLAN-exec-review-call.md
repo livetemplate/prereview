@@ -69,6 +69,8 @@ flowchart LR
   alternative: only runs started on the new binary skip it (`Run.M6`, dropped)
 - **The run header is one row: the title and the button.** No note under it. When the button is tapped while something on the page still waits (a question, a fork, an edit not yet applied), a dialog says what, with **Go back** and **Commit anyway** (`ConfirmNextStep`, `NextStepWaitText`).
   alternative: a note under the title saying what waits (the reviewer: too much text)
+- **‹ › carry on across files.** Past a file's last open item, › opens the next file with open items, at its first item; ‹ at the first goes back. At the edge the bar names that file. The count stays per file. The reviewer asked for it on 2026-12-12: the dialog sends them to open questions that may sit in other files.
+  alternative: a This file / Whole review switch in the Annotations filter, with a review-wide count
 - **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's words change.
   alternative: none considered
 
@@ -129,6 +131,14 @@ These are screenshots of the real review page at 390px. The code review is the p
   - Pico stretches a submit button to full width; the header's button needs `width: auto`.
   - The run page served its own stylesheets, so an older `exec serve` styled a newer review's markup with old CSS: the button rendered full width on the reviewer's phone. A live review's stylesheets now come from the review (`TestRunPage_StylesheetsFollowTheReview`).
   - After a binary swap, an older `exec` still driving a run reopens its review with the new prereview. Its header names no next step, so the page had no way to approve (#584, 2026-12-11). Resume a run on the new binary after a swap.
+
+### Phase 1b — ‹ › across files
+
+- **Implementation:** `navStep` steps within the file (`stepWithin`), then into the next or previous file with open items (`navOtherFile`, drawer order, wrapping), and wraps within the file only when no other file has any. `openItems` groups every surface's open items under its own filter. `NavNextFile` and `NavNextName` name the file at the edge; the bar shows while any file has open items.
+- **Acceptance:**
+  - [x] `TestNavStep_CarriesOnAcrossFiles`: › past the last item, ‹ before the first, wrap to the first file, one file open wraps within it; `TestOpenFile_ResetsTheStepper`: a file with nothing open keeps the bar while another file has items
+  - [x] Browser: `TestE2E_AnnotationNav` at 390px (the bar names folded.go and does not overflow, › opens it, ‹ comes back to app.go), with the other stepper tests (`e2e_nav_scroll`, `e2e_quiz`, `e2e_questions`)
+  - [x] `make tmpl-check` and `TestTemplateRenderGolden`: one new empty slot in the bar
 
 ### Phase 2 — B: a fix round shows its own change
 
