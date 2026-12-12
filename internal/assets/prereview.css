@@ -3864,7 +3864,8 @@ dialog#files-drawer .file-row > .viewed-changed {
 /* The file › opens next, at the open file's last item: shrinks before the filter does. */
 .ann-nav-next { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--pico-muted-color); }
 .ann-nav ~ .ck-strip:not(.is-idle) { top: 2.2rem; } /* --ann-nav-h */
-.ann-filter-trigger { display: inline-flex; align-items: center; gap: 0.3rem; }
+.ann-filter-trigger { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+.ann-nav .ann-filter { flex: 0 0 auto; } /* the next file's name shrinks, not the filter */
 .ann-filter-trigger svg { display: block; flex-shrink: 0; }
 .ann-filter .tb-dropdown-panel { left: 0; right: auto; min-width: 15rem; } /* opens rightward: the chip sits left of centre */
 .ann-filter-panel .menu-heading {

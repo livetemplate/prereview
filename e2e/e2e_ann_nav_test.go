@@ -104,6 +104,10 @@ func TestE2E_AnnotationNav(t *testing.T) {
 	if n := evalInt(t, p, `(()=>{const b=document.querySelector('.ann-nav'); return b.scrollWidth - b.clientWidth})()`); n > 1 {
 		t.Errorf("the bar overflows the phone by %dpx with the next file named%s", n, diag())
 	}
+	// The file's name shrinks first: the filter stays on one line.
+	if n := evalInt(t, p, `(()=>{const b=document.querySelector('.ann-nav .ann-filter-trigger').getBoundingClientRect(); return Math.round(b.height)})()`); n > 34 {
+		t.Errorf("the filter wrapped to %dpx tall beside the next file's name%s", n, diag())
+	}
 	navStep(t, p, "navNext", diag)
 	waitNavLabel(t, p, "1 / 2 open", "› carries on into folded.go", diag)
 	if got := evalStr(t, p, `document.querySelector('main.viewer .file-head-name')?.title || ''`); got != "folded.go" {
