@@ -268,6 +268,6 @@ func TestKeyBindings_NextStepOnly(t *testing.T) {
 		t.Error("a review with a next step does not bind ⌘/Ctrl+D")
 	}
 	if (PrereviewState{}).KeyHint()["approveAndEnd"] != "⌘/Ctrl + D" {
-		t.Error("the next step's button has no key hint")
+		t.Error("the shortcut is not in the keymap's hints")
 	}
 }

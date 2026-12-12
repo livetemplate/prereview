@@ -19,18 +19,7 @@ import (
 // the checks passing.
 func toCodeReview(t *testing.T) (*session, *Run) {
 	t.Helper()
-	return toCodeReviewOf(t, func(*Run) {})
-}
-
-// toCodeReviewOf is toCodeReview for a run that set changes first, such as one
-// started before milestone 6.
-func toCodeReviewOf(t *testing.T, set func(*Run)) (*session, *Run) {
-	t.Helper()
 	s, r := toBuild(t, buildGoal)
-	set(r)
-	if err := s.store.Save(r); err != nil {
-		t.Fatal(err)
-	}
 	work(t, r, "done.txt", "ok\n")
 	work(t, r, "login.go", "package login\n")
 	out, r, err := s.call(true)
@@ -110,14 +99,12 @@ func TestGate_UnaskedCommitGoesBack(t *testing.T) {
 	}
 }
 
-// Approving the work does not send it. With no answer, or "Not yet", nothing
-// is committed and the run stops; the question has no default. "Commit it"
-// lets the agent commit, and still pushes nothing: the commits go to a last
-// review, and only its approval pushes them.
+// Approving the work is tapping Commit: no question is asked, and a review
+// ended without it commits nothing. The commit still pushes nothing: the
+// commits go to a last review, and only its approval pushes them.
 func TestGate_CommitAndPushNeedTheReviewersWord(t *testing.T) {
-	// Since milestone 6 the word is the Commit button: no question is asked,
-	// and a review ended without it commits nothing.
 	s, r := toCodeReview(t)
+	bare := origin(t, r)
 	for _, q := range s.reviews.asked {
 		if strings.HasPrefix(q.ID, shipQuestion) {
 			t.Fatalf("the commit question was asked: %+v", q)
@@ -125,39 +112,16 @@ func TestGate_CommitAndPushNeedTheReviewersWord(t *testing.T) {
 	}
 	s.reviews.state = ReviewEndedUnapproved
 	if _, r, err := s.call(true); r.Stage != StageCodeReview || r.CodeApproved != "" || err == nil {
-		t.Fatalf("Not yet: stage %q err %v", r.Stage, err)
+		t.Fatalf("End session: stage %q err %v", r.Stage, err)
 	}
 	if head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD"); head != r.Base {
-		t.Error("Not yet: a commit was made")
+		t.Error("End session: a commit was made")
 	}
-	// Before it, approving needed the commit question's answer too.
-	for _, answer := range [][]string{{}, {shipNothing}} {
-		s, r := toCodeReviewOf(t, func(r *Run) { r.M6 = false })
-		bare := origin(t, r)
-		q := s.reviews.asked[len(s.reviews.asked)-1]
-		if !strings.HasPrefix(q.ID, shipQuestion) || q.Steps[0].Recommended != nil || len(q.Steps[0].Options) != 2 {
-			t.Fatalf("the code review's question = %+v", q)
-		}
-		s.reviews.picked = answer
-		s.approve()
-		var stop *StopError
-		_, r, err := s.call(true)
-		if !errors.As(err, &stop) || r.Stage != StageCodeReview || r.CodeApproved != "" || r.Ship != "" || !strings.Contains(stop.Reason, "did not say it may be committed") {
-			t.Fatalf("answer %v: stage %q err %v", answer, r.Stage, err)
-		}
-		if head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD"); head != r.Base {
-			t.Errorf("answer %v: a commit was made", answer)
-		}
-		if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
-			t.Errorf("answer %v: the branch was pushed", answer)
-		}
-		// A resume opens the review again, with a new question.
-		if _, r, _ = s.call(false); r.AskedQuestion == q.ID || r.AskedQuestion == "" {
-			t.Errorf("answer %v: the question was not asked again: %q", answer, r.AskedQuestion)
-		}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Error("End session: the branch was pushed")
 	}
 
-	s, r, bare := toPR(t)
+	s, r, bare = toPR(t)
 	commit(t, r, "Retry the login once")
 	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
 	head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD")

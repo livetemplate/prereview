@@ -26,6 +26,9 @@ type Reviews interface {
 	Open(ctx context.Context, o OpenRequest) (Review, error)
 	// Ask puts a question with options on the review, as `prereview ask` does.
 	Ask(store string, set review.QuestionSet) error
+	// Settle closes the run's questions in store, for a review that asks
+	// none: an earlier opening's question no longer waits.
+	Settle(store string) error
 	// Answer returns what the reviewer answered question set id with: the
 	// option labels they chose, and what they typed instead of choosing. Both
 	// are empty when they have not answered it.
@@ -202,30 +205,38 @@ func (BinReviews) Ask(store string, set review.QuestionSet) error {
 	if err := review.ValidateQuestionSet(set); err != nil {
 		return err
 	}
-	// A run asks one question at a time. Its earlier ones in this store are
-	// settled, whatever their answer: close them, so the page shows only the
-	// question that waits for the reviewer. A question that stands beside the
-	// others (besideQuestion: how pull requests are written, the ticket's)
-	// closes only earlier questions of its own family, and none closes it.
+	if err := closeEarlier(store, set.ID); err != nil {
+		return err
+	}
+	return review.AppendJSONL(filepath.Join(store, review.QuestionsFileName), set)
+}
+
+func (BinReviews) Settle(store string) error { return closeEarlier(store, "") }
+
+// closeEarlier closes the run's questions in store other than keep. A run asks
+// one question at a time. Its earlier ones are settled, whatever their answer:
+// close them, so the page shows only the question that waits for the reviewer.
+// A question that stands beside the others (besideQuestion: how pull requests
+// are written, the ticket's) closes only earlier questions of its own family,
+// and none closes it. keep "" closes the run's own questions, none beside.
+func closeEarlier(store, keep string) error {
 	statusPath := filepath.Join(store, review.QuestionStatusFileName)
 	closed, _ := os.ReadFile(statusPath)
-	beside := strings.HasPrefix(set.ID, besideQuestion)
+	beside := strings.HasPrefix(keep, besideQuestion)
 	family := func(id string) string { return id[:max(strings.LastIndex(id, "-"), 0)] }
 	var old []any
 	for _, q := range review.LoadQuestionSets(filepath.Join(store, review.CommentsFileName)) {
-		if strings.HasPrefix(q.ID, besideQuestion) != beside || (beside && family(q.ID) != family(set.ID)) {
+		if strings.HasPrefix(q.ID, besideQuestion) != beside || (beside && family(q.ID) != family(keep)) {
 			continue
 		}
-		if strings.HasPrefix(q.ID, ownQuestion) && q.ID != set.ID && !bytes.Contains(closed, []byte(`"`+q.ID+`"`)) {
+		if strings.HasPrefix(q.ID, ownQuestion) && q.ID != keep && !bytes.Contains(closed, []byte(`"`+q.ID+`"`)) {
 			old = append(old, review.QuestionStatus{SetID: q.ID, Resolved: true, At: time.Now().UnixNano()})
 		}
 	}
-	if len(old) > 0 {
-		if err := review.AppendJSONL(statusPath, old...); err != nil {
-			return err
-		}
+	if len(old) == 0 {
+		return nil
 	}
-	return review.AppendJSONL(filepath.Join(store, review.QuestionsFileName), set)
+	return review.AppendJSONL(statusPath, old...)
 }
 
 func (b BinReviews) Answer(store, id string) (picked []string, typed string, err error) {

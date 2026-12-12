@@ -43,7 +43,7 @@ flowchart LR
 
 - **E. Nothing changed: the question goes on the run page, with the timeline.** No file review opens. The run page (`/_run/`, `internal/runpage/page.html`) shows the timeline and the question under it. Your answer is final: it moves the run on, and there is nothing to approve. Stops of this kind: a pause with no new work, a merge whose pull request text did not change, and the issue update.
   alternative: a review with nothing in it to read, as today
-- **A. Every review shows its next step as one button, and Approve and end is gone.** Changed 2026-12-11, after the reviewer found "approve" too generic. The button names what the agent does next: **Commit** at the code review, **Push** at the last review, **Commit and push** on a fix round (C), **Start building** at a plan review. Tapping it ends the review approved (`approved: true` on `end`, as before). It is a small button on the run header's title line, so the header keeps its height; a review with no run header shows it in a slim bar under the toolbar. **End session** stays in the Queue menu, and its dialog keeps End session alone. ⌘/Ctrl+D (D for Done) takes the step; the page binds it only while a review has one, so the browser keeps its bookmark key everywhere else. This holds for every prereview review: an agent names its step with `--next`, and exec does for its own reviews. A review with no next step offers End session only. The server refuses the step while a question on the page waits (`ApproveAndEnd`, `NextStepBlocked`).
+- **A. Every review shows its next step as one button, and Approve and end is gone.** Changed 2026-12-11, after the reviewer found "approve" too generic. The button names what the agent does next: **Commit** at the code review, **Push** at the last review, **Commit and push** on a fix round (C), **Start building** at a plan review. Tapping it ends the review approved (`approved: true` on `end`, as before). It is a small button on the run header's title line, so the header keeps its height; a review with no run header shows it in a slim bar under the toolbar. **End session** stays in the Queue menu, and its dialog keeps End session alone. The Queue button loses its "your turn" mark: the header says it. ⌘/Ctrl+D (D for Done) takes the step; the page binds it only while a review has one, so the browser keeps its bookmark key everywhere else. This holds for every prereview review: an agent names its step with `--next`, and exec does for its own reviews. A review with no next step offers End session only. The server refuses the step while a question on the page waits (`ApproveAndEnd`, `NextStepBlocked`).
   alternative: exec reviews only, with Approve and end kept for plain reviews
   alternative: a full-width row of its own, or a bar at the bottom of a phone screen. Each takes a row.
   alternative: the toolbar, which is full on a phone
@@ -66,8 +66,8 @@ flowchart LR
 
 - **Several repositories keep a commit question for each.** One button cannot give one answer per repository. A run of several repositories keeps its commit cards, and its header button still reads **Commit**: it stays shut until the cards are answered.
   alternative: one button per repository on the header (crowds the phone header)
-- **Only runs started on the new binary skip the commit question.** `Run.M6` is set at `Create`, as `M3`, `M4` and `M5` were. Every run gets the header's next step, since the dialog no longer approves; an older run answers its commit question, then taps Commit.
-  alternative: none considered
+- **No one-repository run asks the commit question, old or new.** The reviewer saw it ask the same thing as the Commit button on #584. Only a run of several repositories keeps one question per repository (`asksCommit`). A review that asks no question closes the run's earlier ones in its store (`Settle`), so an old card does not linger.
+  alternative: only runs started on the new binary skip it (`Run.M6`, dropped)
 - **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's words change.
   alternative: none considered
 
@@ -113,11 +113,11 @@ These are screenshots of the real review page at 390px. The code review is the p
 ### Phase 1 — A: the next step as one button
 
 - **Audit:** every stage's `HeaderFor` text; the end dialog's actions (`approveAndEnd`, `endSession`, `internal/review/controller_snapshot.go`); the browser tests that tap the commit card or the dialog (about 60 calls in 13 files: `grep -c "qs-exec-ship\|approveAndEnd" e2e/*.go`).
-- **Implementation:** `--next` and the run header's `approve` set `NextStep`. `runheader.tmpl` renders it as one small `approveAndEnd` button on the title's line, or in a slim bar for a review with no run header. The dialog keeps End session alone, and ⌘/Ctrl+D is bound while a review has a next step. With `M6`, a one-repository code review asks no commit question (`asksCommit`). The skill and the docs tell agents to pass `--next`.
+- **Implementation:** `--next` and the run header's `approve` set `NextStep`. `runheader.tmpl` renders it as one small `approveAndEnd` button on the title's line, or in a slim bar for a review with no run header. The dialog keeps End session alone, and ⌘/Ctrl+D is bound while a review has a next step. A one-repository code review asks no commit question (`asksCommit`). The skill and the docs tell agents to pass `--next`.
 - **Acceptance:**
   - [x] `/simplify`: one header per review (`HeaderFor`, one switch); one rule for the commit question (`asksCommit`); no per-run Decline label; one `NextStepWaits`; the browser tests' approve goes through `e.end`
   - [x] `TestHeaderFor_Actions`: each stage's next step (Start building, Accept the goal, Commit, Push, Use the new goal, Merge), none at a pause
-  - [x] `TestGate_CommitAndPushNeedTheReviewersWord`: an M6 run asks no commit question and End session commits nothing; an older run still needs the answer
+  - [x] `TestGate_CommitAndPushNeedTheReviewersWord`: no commit question, and End session commits nothing; `TestReviewsBin_AskClosesTheRunsEarlierQuestions`: `Settle` closes the run's last question
   - [x] `TestApproveAndEnd_NeedsANextStep`, `TestKeyBindings_NextStepOnly`: no next step, no approval and no ⌘/Ctrl+D; an unanswered question does not hold the step
   - [x] `make tmpl-check` and `TestTemplateRenderGolden` regenerated and read: the dialog loses Approve and end, the ended banner names the step
   - [x] Browser: `TestE2E_ExecCodeReview` (one tap on **Commit**, no commit question), `TestE2E_NextStep` (390px, every scheme's contrast, no approval in the dialog), `TestE2E_NextStepShortcut`, `TestE2E_NoNextStep`, `TestE2E_RunPage` (header within 135px)
@@ -125,6 +125,7 @@ These are screenshots of the real review page at 390px. The code review is the p
   - Blocking the step on an unanswered question brought back the extra tap the reviewer wanted gone: the goal review's checks question has a default. The step warns instead, as the dialog did.
   - The accent fill failed 4.5:1 in Solarized; Pico's `contrast` button passes in every scheme.
   - Pico stretches a submit button to full width; the header's button needs `width: auto`.
+  - The run page served its own stylesheets, so an older `exec serve` styled a newer review's markup with old CSS: the button rendered full width on the reviewer's phone. A live review's stylesheets now come from the review (`TestRunPage_StylesheetsFollowTheReview`).
   - After a binary swap, an older `exec` still driving a run reopens its review with the new prereview. Its header names no next step, so the page had no way to approve (#584, 2026-12-11). Resume a run on the new binary after a swap.
 
 ### Phase 2 — B: a fix round shows its own change

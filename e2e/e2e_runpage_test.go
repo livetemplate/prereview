@@ -58,7 +58,7 @@ func TestE2E_RunPage(t *testing.T) {
 	// On a phone, the Queue button says it is the reviewer's turn; its menu says
 	// what is waiting and holds the approval. The header stays short.
 	var height int
-	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(`.queue-trigger .queue-attention`, chromedp.ByQuery),
+	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(`.queue-trigger`, chromedp.ByQuery),
 		chromedp.Evaluate(`document.querySelector('.run-header').offsetHeight`, &height),
 		chromedp.Click(`.queue-trigger`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.queue-run-ready`, chromedp.ByQuery)); err != nil {

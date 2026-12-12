@@ -49,6 +49,8 @@ func (f *fakeReviews) Ask(_ string, set review.QuestionSet) error {
 	return nil
 }
 
+func (f *fakeReviews) Settle(string) error { return nil }
+
 func (f *fakeReviews) Answer(string, string) ([]string, string, error) {
 	return f.picked, f.typed, nil
 }
@@ -686,6 +688,15 @@ func TestReviewsBin_AskClosesTheRunsEarlierQuestions(t *testing.T) {
 	data, _ := os.ReadFile(filepath.Join(store, review.QuestionStatusFileName))
 	if got := string(data); strings.Count(got, `"resolved":true`) != 1 || !strings.Contains(got, pausedQuestion+"one") {
 		t.Fatalf("closed: %q, want only the first pause question", got)
+	}
+	// A review that asks nothing settles the run's last question too; the
+	// agent's own stays.
+	if err := b.Settle(store); err != nil {
+		t.Fatal(err)
+	}
+	data, _ = os.ReadFile(filepath.Join(store, review.QuestionStatusFileName))
+	if got := string(data); strings.Count(got, `"resolved":true`) != 2 || !strings.Contains(got, pausedQuestion+"two") || strings.Contains(got, "an-agents-question") {
+		t.Fatalf("settled: %q", got)
 	}
 }
 

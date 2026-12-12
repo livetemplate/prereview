@@ -152,17 +152,24 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
-	// The run page's own stylesheets need nothing of the run.
-	if (path == "/pico.min.css" || path == "/prereview.css") && reading {
-		s.Files.ServeHTTP(w, r)
-		return
-	}
+	stylesheet := (path == "/pico.min.css" || path == "/prereview.css") && reading
 	run, err := s.Store.Load(s.ID)
-	if err != nil {
+	if err != nil && !stylesheet {
 		http.Error(w, "This run is gone.", http.StatusNotFound)
 		return
 	}
-	now, live := s.current(run)
+	var now review
+	live := false
+	if err == nil {
+		now, live = s.current(run)
+	}
+	// A live review's stylesheets are the review's own: this server may be an
+	// older binary than the review, and its copy would not style the review's
+	// markup. The timeline page uses this server's.
+	if stylesheet && !live {
+		s.Files.ServeHTTP(w, r)
+		return
+	}
 	switch {
 	case strings.HasPrefix(path, "/_run/"):
 		if !reading {

@@ -57,18 +57,7 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 		r.Notes = []string{unasked}
 		return StageBuild, nil
 	}
-	// Approving is tapping Commit. A review that asked the commit question
-	// also needs its answer: no answer means nothing is committed.
-	if r.asksCommit(nil) {
-		picked, _, err := d.Reviews.Answer(r.ReviewStore, r.AskedQuestion)
-		if err != nil {
-			return "", err
-		}
-		if !slices.Contains(picked, shipCommit) {
-			r.Ship = ""
-			return "", &StopError{Reason: "The reviewer approved the work but did not say it may be committed, so nothing was. The work is as it was in " + r.Worktree + ". `" + r.resume + "` opens the review again to ask."}
-		}
-	}
+	// Approving is tapping Commit: the reviewer's word for the commit.
 	r.Ship, r.CodeApproved = ShipCommit, tree
 	fmt.Fprintf(d.Out, "CODE   approved; %d file(s) changed; the reviewer allowed the commit\n", len(work))
 	return StageCheck, nil
@@ -81,7 +70,7 @@ func (d Deps) openWorkReview(ctx context.Context, r *Run, names []string, dir st
 	var ask *review.QuestionSet
 	o := d.workReview(r)
 	if !(r.Handed && d.Next) {
-		if r.asksCommit(names) {
+		if asksCommit(names) {
 			anchor, err := anchorFile(ctx, r)
 			if err != nil {
 				return ReviewOutcome{}, err
@@ -147,10 +136,10 @@ const (
 	shipNothing = "Not yet"
 )
 
-// asksCommit reports whether r's code review asks the commit question: for
-// each of names, in a review of several repositories, or for a run from
-// before milestone 6. Otherwise tapping Commit is the reviewer's word.
-func (r *Run) asksCommit(names []string) bool { return !r.M6 || len(names) > 0 }
+// asksCommit reports whether a code review asks the commit question: only for
+// each of names, in a review of several repositories, which one button cannot
+// answer. Otherwise tapping Commit is the reviewer's word.
+func asksCommit(names []string) bool { return len(names) > 0 }
 
 // shipQuestionFor asks the reviewer, on the work itself, whether it may be
 // committed once they approve. No option is recommended and none is the

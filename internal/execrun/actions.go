@@ -720,6 +720,8 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 				return ReviewOutcome{}, err
 			}
 			r.AskedQuestion = ask.ID
+		} else if err := d.Reviews.Settle(rv.Store); err != nil {
+			return ReviewOutcome{}, err
 		}
 		for _, q := range o.Also {
 			if err := d.Reviews.Ask(rv.Store, q); err != nil {

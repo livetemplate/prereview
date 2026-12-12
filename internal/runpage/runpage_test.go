@@ -153,3 +153,23 @@ func TestRunPage_NoHost(t *testing.T) {
 		t.Errorf("done with no pull request:\n%s", body)
 	}
 }
+
+// The stylesheets of a live review come from the review, which may be a newer
+// binary than this server; the timeline page uses this server's own.
+func TestRunPage_StylesheetsFollowTheReview(t *testing.T) {
+	p := newPage(t)
+	own := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "own "+r.URL.Path) })
+	srv := httptest.NewServer(Server{Store: p.store, ID: p.id, Token: "secret", Files: own})
+	t.Cleanup(srv.Close)
+	p.url = srv.URL
+	p.do("GET", "/?token=secret", "")
+	if _, _, body := p.do("GET", "/prereview.css", ""); body != "own /prereview.css" {
+		t.Errorf("with no review: %q", body)
+	}
+	p.stopsAt(execrun.StageCodeReview, newStop(t, "review"), "t1")
+	for _, css := range []string{"/prereview.css", "/pico.min.css"} {
+		if _, _, body := p.do("GET", css, ""); body != "review "+css {
+			t.Errorf("with a live review, %s = %q", css, body)
+		}
+	}
+}

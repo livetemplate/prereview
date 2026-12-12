@@ -124,9 +124,9 @@ func HeaderFor(r *Run) RunHeader {
 		h.Title, h.Note, h.Approve = "Review the plan", "Comment on a line to change it.", "Start building"
 	case StageCodeReview:
 		h.Title, h.Note, h.Approve = "Review the code", "You see the commits before anything is pushed.", "Commit"
-		if r.multi() || !r.M6 {
-			// One button cannot answer for each repository, nor for a run
-			// from before milestone 6: their commit questions do.
+		if r.multi() {
+			// One button cannot answer for each repository: their commit
+			// questions do.
 			h.Note = "Answer the commit question first. Nothing is pushed from this page."
 		}
 	case StagePushReview:

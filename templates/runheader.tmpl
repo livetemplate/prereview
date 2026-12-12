@@ -12,7 +12,7 @@
 {{/* The review's call: one small button named for the agent's next step
      (--next), which ends the review approved. A review with no next step has
      End session only, in the Queue menu. */}}
-{{define "nextStep"}}{{if and .NextStep (not .SessionEnded)}}<form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go">{{.NextStep}}{{with index $.KeyHint "approveAndEnd"}} <kbd class="kbd-hint" aria-hidden="true">{{.}}</kbd>{{end}}</button></form>{{end}}{{end}}
+{{define "nextStep"}}{{if and .NextStep (not .SessionEnded)}}<form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go">{{.NextStep}}</button></form>{{end}}{{end}}
 
 {{define "nextStepWaits"}}{{if and .NextStep .NextStepWaits (not .SessionEnded)}}
   <small class="next-step-wait">Some questions on the page are unanswered.</small>{{end}}{{end}}

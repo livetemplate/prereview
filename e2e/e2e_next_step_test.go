@@ -105,16 +105,16 @@ func TestE2E_NoNextStep(t *testing.T) {
 	}
 }
 
-// ⌘/Ctrl+D takes the next step: the button shows the key, and the chord ends
-// the review approved. (CDP cannot deliver a Ctrl chord, so the keydown is
+// ⌘/Ctrl+D takes the next step: the chord ends the review approved, and the
+// button stays one word, with the key in the ? help only. (CDP cannot deliver a Ctrl chord, so the keydown is
 // dispatched as the browser would.)
 func TestE2E_NextStepShortcut(t *testing.T) {
 	p := bootChromeAgainstPrereview(t, 1280, 900, "--agent", "--next", "Commit")
 	diag := captureDiag(t, p)
 	p.waitReadyAt(1280, 900)
 	const step = `.next-step-bar button[name='approveAndEnd']`
-	if hint := evalStr(t, p, `(document.querySelector("`+step+` .kbd-hint") || {textContent: ''}).textContent`); hint != "⌘/Ctrl + D" {
-		t.Errorf("the next step's key hint = %q%s", hint, diag())
+	if text := evalStr(t, p, `document.querySelector("`+step+`").textContent.trim()`); text != "Commit" {
+		t.Errorf("the next step's button reads %q%s", text, diag())
 	}
 	var prevented bool
 	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`(() => { const e = new KeyboardEvent('keydown', {key: 'd', ctrlKey: true, bubbles: true, cancelable: true}); window.dispatchEvent(e); return e.defaultPrevented })()`, &prevented)); err != nil {
