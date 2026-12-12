@@ -236,6 +236,10 @@ func TestE2E_ExecRoundLimit(t *testing.T) {
 	if n := evalInt(t, p, `[...document.querySelectorAll('form.ask label, form.ask button')].filter(el => el.getBoundingClientRect().right > window.innerWidth).length`); n != 0 {
 		t.Errorf("%d part(s) of the form run off a phone's screen%s", n, diag())
 	}
+	// Each option's words sit below its name, not over it.
+	if n := evalInt(t, p, `[...document.querySelectorAll('form.ask label small')].filter(s => s.getBoundingClientRect().top < s.closest('label').querySelector('input').getBoundingClientRect().bottom - 1).length`); n != 0 {
+		t.Errorf("%d option description(s) overlap their option's name%s", n, diag())
+	}
 	if n := evalInt(t, p, `document.querySelectorAll('meta[http-equiv="refresh"]').length`); n != 0 {
 		t.Errorf("the page reloads itself while it asks%s", diag())
 	}

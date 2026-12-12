@@ -295,6 +295,10 @@ func TestWatch_NothingIsDroppedSilently(t *testing.T) {
 	if _, r, _ = s.call(true); r.Stage != StagePaused || !strings.Contains(r.PausedReason, "left a point") {
 		t.Fatalf("a bot point left open: stage %q", r.Stage)
 	}
+	// The reviewer reads the note itself, not where it is kept.
+	if r.PausedNote != "- two designs; not chosen\n" || strings.Contains(r.PausedReason, "/") {
+		t.Errorf("note %q, reason %q", r.PausedNote, r.PausedReason)
+	}
 }
 
 // Untracked files are seen even where git is set to hide them, and a branch

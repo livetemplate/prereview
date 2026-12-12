@@ -28,7 +28,7 @@ html,body{margin:0;padding:0}
 .rp .ask fieldset{margin:0 0 1rem}
 .rp .ask legend{font-weight:600;margin-bottom:.5rem}
 .rp .ask label{display:block;margin:.4rem 0}
-.rp .ask label small{display:block;margin-left:1.8rem}
+.rp .ask label small{display:block;margin:.15rem 0 0 1.8rem}
 .rp .ask textarea{min-height:4rem}
 .rp .problem{color:var(--pr-del)}
 </style>
@@ -46,7 +46,8 @@ html,body{margin:0;padding:0}
 {{range .Steps}}<li class="{{.Class}}"><span class="m">{{.Mark}}</span><div class="h"><b>{{.Name}}</b><small>{{.Note}}</small></div></li>
 {{end}}</ol>
 {{if .Waiting}}<a role="button" href="{{.Open}}">Open what is waiting</a>
-{{else if .Question}}<form class="ask" method="POST" action="/_run/answer">
+{{else if .Question}}{{with .Note}}<article class="md-rendered">{{.}}</article>
+{{end}}<form class="ask" method="POST" action="/_run/answer">
 <input type="hidden" name="id" value="{{.Question.ID}}">
 {{range .Question.Steps}}<fieldset><legend>{{.Prompt}}</legend>
 {{$step := .}}{{range .Options}}<label><input type="{{if $step.Multi}}checkbox{{else}}radio{{end}}" name="s:{{$step.ID}}" value="{{.Label}}"> {{.Label}}{{with .Detail}}<small>{{.}}</small>{{end}}</label>
@@ -59,7 +60,7 @@ html,body{margin:0;padding:0}
 {{else if eq .Run.Stage "done"}}{{with .Run.PR}}<p>The pull request is open: <a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></p>{{else}}<p>The change is sent.</p>{{end}}
 {{else if eq .Run.Stage "abandoned"}}<p>This run was abandoned. Its branch and worktree are kept.</p>
 {{else}}<p><small>Nothing needs you. This page reloads itself.</small></p>{{end}}
-{{with .Last}}<p><small>Your last answer</small><br>{{.}}</p>{{end}}
+{{with .Last}}<p><small>Latest</small><br>{{.}}</p>{{end}}
 <nav><a href="/_run/goal">Goal</a><a href="/_run/plan">Plan</a><a href="/_run/decisions">Decisions</a></nav>
 {{end}}
 </main>

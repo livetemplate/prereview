@@ -383,7 +383,13 @@ func (d Deps) fixOne(ctx context.Context, r *Run) (Stage, error) {
 		st, serr := os.Stat(d.path(r, decisionsFile))
 		switch {
 		case serr == nil && st.Size() > r.Decisions:
-			return r.Pause("The agent left a point on the pull request to you. Its note is in " + d.path(r, decisionsFile) + "."), nil
+			note, err := readFrom(d.path(r, decisionsFile), r.Decisions)
+			if err != nil {
+				return "", err
+			}
+			stage := r.Pause("The agent left a point on the pull request to you, at the end of the run's " + decisionsFile + ".")
+			r.PausedNote = note
+			return stage, nil
 		case !hasReply && !r.BotRound:
 			return r.Pause("A person wrote on the pull request, and the agent changed nothing and drafted no reply. Their words are in " + d.path(r, commentsFile) + "."), nil
 		case !hasReply:
@@ -770,4 +776,13 @@ func onlyIgnored(status string) []string {
 		out = append(out[:4], "…")
 	}
 	return out
+}
+
+// readFrom is the file at path from byte offset on.
+func readFrom(path string, offset int64) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	return string(data[min(offset, int64(len(data))):]), nil
 }

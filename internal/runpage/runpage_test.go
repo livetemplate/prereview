@@ -264,6 +264,14 @@ func TestRunPage_Answer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(p.store.Dir(p.id), execrun.QuestionFile), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	r, err := p.store.Load(p.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.PausedNote = "## Left to you\n\n- Invert the `trust` field.\n"
+	if err := p.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
 	answer := url.Values{"id": {q.ID}, "s:next": {"Carry on"}}
 
 	// No cookie yet: refused.
@@ -273,6 +281,9 @@ func TestRunPage_Answer(t *testing.T) {
 	code, _, body := p.do("GET", "/?token=secret", "")
 	if code != 200 || !strings.Contains(body, "The run is paused. What should happen?") || !strings.Contains(body, `value="Carry on"`) {
 		t.Fatalf("the timeline does not ask: %d %s", code, body)
+	}
+	if !strings.Contains(body, "<h2") || !strings.Contains(body, "<code>trust</code>") || strings.Index(body, "Left to you") > strings.Index(body, `class="ask"`) {
+		t.Errorf("the agent's note is not shown, rendered, above the question:\n%s", body)
 	}
 	if strings.Contains(body, `http-equiv="refresh"`) || strings.Contains(body, "checked") {
 		t.Errorf("a page that asks must not reload itself or pick for the reviewer:\n%s", body)

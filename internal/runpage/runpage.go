@@ -261,6 +261,7 @@ type view struct {
 	Open     string
 	FileName string
 	FileHTML template.HTML // the file, rendered as Markdown
+	Note     template.HTML // what the reviewer reads to answer the question
 }
 
 var runFiles = map[string]string{"goal": "goal.md", "plan": "plan.md", "decisions": "decisions.md"}
@@ -270,6 +271,7 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 	if !live && name == "" {
 		if q, ok := s.Store.PendingQuestion(run.ID); ok {
 			v.Question = &q
+			v.Note = gitdiff.RenderMarkdownDoc([]byte(run.PausedNote))
 		}
 	}
 	if live {
