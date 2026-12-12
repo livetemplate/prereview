@@ -119,7 +119,7 @@ func TestGuardedHandler(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := serveCase(t, tc.h, tc.guardCase)
-			if rec.Header().Get("Referrer-Policy") != "no-referrer" {
+			if rec.Header().Get("Referrer-Policy") != "same-origin" {
 				t.Fatalf("no Referrer-Policy on %s", tc.target)
 			}
 		})

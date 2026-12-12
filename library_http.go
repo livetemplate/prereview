@@ -65,7 +65,7 @@ func guardLibraryRoute(h http.HandlerFunc) http.HandlerFunc {
 //
 // sameOriginNavigation alone refuses every link over plain http to a tailnet
 // name or address. A browser sends Sec-Fetch-Site only to https and localhost,
-// and this server's own Referrer-Policy (noReferrer) removes the Referer. A
+// and this server's own Referrer-Policy (noReferrer) removes a cross-site Referer. A
 // page of another site cannot read the key: it is in the page, which needs the
 // launch token's cookie.
 func carriesLinkKey(r *http.Request) bool {
