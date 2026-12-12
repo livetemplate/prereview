@@ -3,18 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-{{if not (or .FileName .Question)}}<meta http-equiv="refresh" content="5">{{end}}
+{{if not (or .FileName .Question)}}{{if .Waiting}}<meta http-equiv="refresh" content="5">{{else}}<meta http-equiv="refresh" content="5; url=/">{{end}}{{end}}
 <title>{{.Title}} · {{.Run.ID}}</title>
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/prereview.css">
+<link rel="stylesheet" href="/syntax.css">
 <style>
 html,body{margin:0;padding:0}
 .theme-root{display:block;min-height:100vh;background:var(--surface);color:var(--pico-color)}
 .rp{padding:1rem;max-width:34rem;margin:0 auto;font-size:15px}
 .rp h1{font-size:1.1rem;margin:0}
 .rp small{opacity:.7}
-.rp ol{list-style:none;padding:0;margin:1rem 0}
-.rp li{display:flex;gap:.7rem;list-style:none;padding:.55rem .7rem;margin:0;border-left:3px solid transparent}
+.rp>ol{list-style:none;padding:0;margin:1rem 0}
+.rp>ol>li{display:flex;gap:.7rem;list-style:none;padding:.55rem .7rem;margin:0;border-left:3px solid transparent}
 .rp .m{width:1.1rem;text-align:center}
 .rp .h{flex:1;display:flex;justify-content:space-between;gap:.5rem}
 .rp .ok .m{color:var(--pr-add)}
@@ -39,7 +40,7 @@ html,body{margin:0;padding:0}
 {{if .FileName}}
 <p><a href="/_run/">‹ Timeline</a></p>
 <h1>{{.FileName}}</h1>
-<pre>{{.FileText}}</pre>
+<article class="md-rendered">{{.FileHTML}}</article>
 {{else}}
 <ol>
 {{range .Steps}}<li class="{{.Class}}"><span class="m">{{.Mark}}</span><div class="h"><b>{{.Name}}</b><small>{{.Note}}</small></div></li>

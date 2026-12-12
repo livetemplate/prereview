@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/livetemplate/prereview/gitdiff"
 	"github.com/livetemplate/prereview/internal/assets"
 	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/netaddr"
@@ -63,6 +64,7 @@ func execServe(store execrun.Store, id string) error {
 	files := http.NewServeMux()
 	files.HandleFunc("/pico.min.css", serveBytes("text/css", assets.PicoCSS()))
 	files.HandleFunc("/prereview.css", serveBytes("text/css", assets.PrereviewCSS()))
+	files.HandleFunc("/syntax.css", serveBytes("text/css", []byte(gitdiff.HighlightCSS)))
 	// Open to anyone, as on a review: asked before any token is held.
 	mux := http.NewServeMux()
 	mux.HandleFunc(serverPIDRoute, serveServerPID)

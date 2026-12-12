@@ -144,6 +144,20 @@ func TestE2E_RunPage(t *testing.T) {
 		t.Errorf("the timeline's look is %q, want catppuccin/light (%v)%s", look, err, full())
 	}
 	shot("timeline.png")
+	// The run's files open as rendered Markdown, not as source.
+	if err := chromedp.Run(p.ctx, chromedp.Click(`a[href="/_run/goal"]`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("open the goal: %v%s", err, full())
+	}
+	see("the goal", `article.md-rendered h2`, "Done when", "The login still works.")
+	var source bool
+	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`document.body.innerText.includes('## Done when') || !document.querySelector('article.md-rendered li code')`, &source)); err != nil || source {
+		t.Errorf("the goal shows its Markdown source (%v)%s", err, full())
+	}
+	shot("goal.png")
+	if err := chromedp.Run(p.ctx, chromedp.Click(`a[href="/_run/"]`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("back to the timeline: %v%s", err, full())
+	}
+	see("the timeline again", `main.rp ol`, "Build")
 
 	r := e.listed()
 	if err := os.WriteFile(filepath.Join(r.Worktree, "done.txt"), []byte("ok\n"), 0o644); err != nil {

@@ -8,6 +8,7 @@
 package runpage
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -26,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/livetemplate/prereview/gitdiff"
 	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/library"
 	"github.com/livetemplate/prereview/internal/proxy"
@@ -75,7 +77,7 @@ type Server struct {
 	Store execrun.Store
 	ID    string
 	Token string
-	Files http.Handler // the stylesheets: /pico.min.css and /prereview.css
+	Files http.Handler // the stylesheets: /pico.min.css, /prereview.css and /syntax.css
 	// Theme gives the reviewer's saved scheme and mode ("" = System), read on
 	// each load so the page looks like their reviews; nil means the defaults.
 	Theme func() (scheme, mode string)
@@ -155,7 +157,7 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
-	stylesheet := (path == "/pico.min.css" || path == "/prereview.css") && reading
+	stylesheet := (path == "/pico.min.css" || path == "/prereview.css" || path == "/syntax.css") && reading
 	run, err := s.Store.Load(s.ID)
 	if err != nil && !stylesheet {
 		http.Error(w, "This run is gone.", http.StatusNotFound)
@@ -258,7 +260,7 @@ type view struct {
 	Waiting  bool
 	Open     string
 	FileName string
-	FileText string
+	FileHTML template.HTML // the file, rendered as Markdown
 }
 
 var runFiles = map[string]string{"goal": "goal.md", "plan": "plan.md", "decisions": "decisions.md"}
@@ -278,7 +280,7 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 		if errors.Is(err, os.ErrNotExist) {
 			data = []byte("Not written yet.")
 		}
-		v.FileName, v.FileText = file, string(data)
+		v.FileName, v.FileHTML = file, gitdiff.RenderMarkdownDoc(data)
 	}
 	reached := map[execrun.Stage]string{}
 	for _, e := range s.Store.Timeline(run.ID) {
@@ -322,12 +324,18 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 	if s.Theme != nil {
 		v.Scheme, v.Mode = s.Theme()
 	}
+	// Rendered whole first: a page that fails partway says so, not a blank 200.
+	var page bytes.Buffer
+	if err := pageTemplate.Execute(&page, v); err != nil {
+		http.Error(w, "The run's page could not be shown: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	if problem != "" {
 		w.WriteHeader(http.StatusBadRequest)
 	}
-	_ = pageTemplate.Execute(w, v)
+	_, _ = page.WriteTo(w)
 }
 
 // answerPath takes the answer to the question the run asks on its page.
