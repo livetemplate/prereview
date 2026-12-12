@@ -249,6 +249,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		CopyOf:    copyOf,
 	}
 	initial.NextStep = nextStep
+	initial.SessionName = sessionName(reviewName, tgt)
 	if runHeaderJSON != "" {
 		var h execrun.RunHeader
 		if err := json.Unmarshal([]byte(runHeaderJSON), &h); err != nil {

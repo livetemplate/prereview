@@ -32,7 +32,7 @@
   name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover"
 >
-<title>prereview · {{.RepoPath}}</title>
+<title>{{with .SessionName}}{{.}} · {{end}}prereview · {{.RepoPath}}</title>
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/livetemplate.css">
 <link rel="stylesheet" href="/syntax.css">

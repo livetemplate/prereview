@@ -1054,7 +1054,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>prereview · {{.RepoPath}}</title>
+<title>{{with .SessionName}}{{.}} · {{end}}prereview · {{.RepoPath}}</title>
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/livetemplate.css">
 <link rel="stylesheet" href="/syntax.css">
@@ -1772,7 +1772,8 @@
 </aside>
 {{end}}
 === toolbar ===
-<header class="bar" lvt-fx:url-hash="setURLHash" data-lvt-url-hash="{{.URLHash}}">
+<header class="bar" lvt-fx:url-hash="setURLHash" data-lvt-url-hash="{{.URLHash}}">{{with .SessionName}}
+  <span class="tb-session" title="{{.}}">{{.}}</span>{{end}}
   <form method="POST">
     <button type="submit" name="toggleFiles" class="hamburger outline contrast" aria-label="Toggle files">{{template "iconHamburger"}}</button>
   </form>

@@ -790,6 +790,12 @@ header.bar .title .title-main { min-width: 0; overflow: hidden; text-overflow: e
 /* The toolbar buttons (toolbarbuttons.tmpl) — only shown on desktop where the
    toolbar has room. Mobile users get the same controls in the ⋯ menu. */
 .toolbar-inline { display: none; align-items: center; gap: 0; flex-shrink: 0; }
+/* The review's short name (sessionName), first on the toolbar on a desktop. */
+.tb-session { display: none; }
+@media (min-width: 900px) {
+  /* Basis 0: it takes only spare room, so it never wraps the toolbar. */
+  .tb-session { display: block; flex: 1 1 0; min-width: 0; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; font-weight: 600; color: var(--pico-muted-color); }
+}
 /* .tb-group is the segment primitive: an inline cluster of buttons. Segments are visually separated by a thin
    vertical divider — supplied as the LEFT border of every group
    except the first. Same primitive applies to the nav arrows and the

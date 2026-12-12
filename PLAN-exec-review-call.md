@@ -73,6 +73,8 @@ flowchart LR
   alternative: the "Session ended, you can close this tab" banner (the reviewer: useless in a run)
 - **‹ › carry on across files.** Past a file's last open item, › opens the next file with open items, at its first item; ‹ at the first goes back. At the edge the bar names that file. The count stays per file. The reviewer asked for it on 2026-12-12: the dialog sends them to open questions that may sit in other files.
   alternative: a This file / Whole review switch in the Annotations filter, with a review-wide count
+- **Each review shows a short name.** `--name`, else the Claude Code session's title (`/rename`, else Claude's own, read from its transcript by `CLAUDE_CODE_SESSION_ID`), else the folder's or file's name. It is first on the desktop toolbar and starts the tab's title; a phone shows it in the title only. Asked for on 2026-12-12, with several reviews open at once (`TestSessionName`, `TestE2E_SessionName`).
+  alternative: `--name` only (the agent does not know the session's /rename name)
 - **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's words change.
   alternative: none considered
 

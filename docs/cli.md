@@ -200,6 +200,7 @@ Full event-schema and comment-field docs: [skill/reference.md](../skill/referenc
 |---|---|---|
 | `--base <ref>` | `HEAD` | Git ref to diff against: `HEAD~1`, `main`, `origin/master`, a tag, a SHA — any rev-spec. **Git mode only** (ignored for a non-git dir / single file). |
 | `--port <n>` | `0` | TCP port; `0` = OS-assigned random free port. |
+| `--name <text>` | the session's title | A short name for the review, first on the toolbar on a desktop and at the start of the tab's title, so several open reviews are told apart. Without it, a review launched from Claude Code uses that session's title (its `/rename` name, else Claude's own), and any other review uses the folder's or file's name. |
 | `--host <ip>` | `127.0.0.1` | Bind address — see [Binding](#binding--remote-access). |
 | `--public-url <url>` | — | The URL a browser outside this machine uses, such as a sandbox proxy's `https://vm.exe.xyz:4799`. Printed as `READY` and allowed as a WebSocket origin; the bind port defaults to the URL's port. Doesn't change the bind address, and can't be combined with `--external`. See [Behind a proxy or in a sandbox](#behind-a-proxy-or-in-a-sandbox). |
 | `--external <url>` | — | Annotate a **live local site**: reverse-proxies `<url>` on a second origin and overlays region annotation. With a directory `[path]` the session reviews it too, one queue for both; without one it's live-only, **requires `--out`** and ignores `--base`. See [External mode](#external-mode---external). |

@@ -3,7 +3,9 @@
   class="bar"
   lvt-fx:url-hash="setURLHash"
   data-lvt-url-hash="{{.URLHash}}"
->
+>{{with .SessionName}}{{/* Which review this is, among the reviewer's others
+     (desktop only; a phone has it in the tab's title). */}}
+  <span class="tb-session" title="{{.}}">{{.}}</span>{{end}}
   <form method="POST">
     <button
       type="submit"

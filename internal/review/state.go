@@ -424,6 +424,9 @@ type PrereviewState struct {
 	// session emits the terminating end event. Not persisted — the
 	// controller is the source of truth; Mount refreshes it every connect.
 	AgentMode bool `json:"agent_mode"`
+	// SessionName tells this review apart from the reviewer's others: the
+	// toolbar's first item on a desktop, and the tab's title. Set at launch.
+	SessionName string `json:"session_name,omitempty" lvt:"persist"`
 	// RunStep and RunTitle head a review `prereview exec` opened; both empty
 	// otherwise. Set once at launch.
 	RunStep  string `json:"run_step,omitempty" lvt:"persist"`
