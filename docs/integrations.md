@@ -86,9 +86,9 @@ In agent mode prereview emits one JSON object per line to stdout and to
   — reviewed files changed on disk under you (the reviewer edited them, or restored
   a version); re-read them before editing. `agent_watching:true` means none of the
   edits were yours.
-- `{"event":"end","seq":N}` — the reviewer clicked **End session** or the next
-  step's button (`--next`); the server exits. The **only** terminator. The next
-  step adds `"approved": true`: the reviewer approved the plan or change. Without it, ask
+- `{"event":"end","seq":N}` — the reviewer clicked **End session** or the approve
+  button (the next step, `--next`, or **Approve**); the server exits. The **only**
+  terminator. Approving adds `"approved": true`: the reviewer approved the plan or change. Without it, ask
   them before you go on.
 
 `watch` prints every event after `--since`, blocks for the next when caught up,
@@ -203,10 +203,10 @@ in `owned.json` in its library folder (`~/.config/prereview/skills/`).
 | 🟡 integration verified | the agent loads/runs our integration correctly, but a full review wasn't completed in the test env (model auth/entitlement unavailable) |
 | 🔶 documented | installs to the right place in the right format, built from the tool's current docs; not yet exercised (no credentials in the test env) |
 
-What was actually run (all keyless — opencode uses free hosted models, aider a
-local ollama model): **opencode** and **aider** passed end-to-end (each
-discovered the integration, read the comments, and fixed the file); Claude
-Code is the reference. **codex** loaded the skill from *both* candidate dirs and
+Every run was keyless: opencode used free hosted models, and aider a local
+ollama model. **opencode** and **aider** passed end-to-end: each discovered the
+integration, read the comments, and fixed the file. Claude Code is the
+reference. **codex** loaded the skill from *both* candidate dirs and
 attempted to act, but neither the test ChatGPT account (no entitlement) nor a
 small local model (can't drive codex's tool harness) completed the apply.
 **gemini** discovered and expanded `/prereview` in headless mode (the apply

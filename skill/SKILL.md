@@ -44,8 +44,9 @@ prereview --agent --next "Start building" "$(pwd)" > /tmp/prereview-$$.log 2>&1 
 **Name your next step with `--next`.** It is what you do once the reviewer is done,
 in a few words they would say: `Start building`, `Commit`, `Publish the docs`. The
 page shows it as one button (⌘/Ctrl+D), and tapping it is how the reviewer approves: the review
-ends and the `end` event carries `"approved": true`. Without `--next` the page offers
-only **End session**, and you ask the reviewer what comes next.
+ends and the `end` event carries `"approved": true`. Without `--next` the button reads
+**Approve**: it ends the review approved too, but the reviewer has not seen what you
+do next, so say it before you start.
 
 **Redirect stdout — don't leave it on a pipe nobody drains.** Snapshots stream to stdout
 for the whole session. If it is an undrained pipe, the OS buffer fills, the server's write
@@ -233,8 +234,9 @@ Track this as a checklist; run it until you see the `end` event.
    completes on its own). Never stop after a `snapshot` — the review is continuous.
 6. **Read how it ended (#278).** First handle anything still open in the batch's last
    `snapshot`. Then:
-   - **`"approved": true`** — the reviewer tapped your next step's button (`--next`):
-     they approved the plan or change under review. Go on with that step. Approval alone is not permission to push, merge or
+   - **`"approved": true`** — the reviewer tapped your next step's button (`--next`),
+     or **Approve** when you named none: they approved the plan or change under
+     review. Go on with that step, or with what they asked for. Approval alone is not permission to push, merge or
      release; ask for those as you normally would.
    - **no `approved`** — they chose **End session**. Ask them whether the plan or
      change is approved before going on, using your own options UI (in Claude Code,

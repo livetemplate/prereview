@@ -359,7 +359,7 @@
 
 
 
-<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops, and the agent asks you what comes next. This can't be undone.</small></p><footer>
+<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops, and the agent asks you what comes next. To approve instead, use <strong>Approve</strong>. This can't be undone.</small></p><footer>
     <form method="POST">
       <fieldset role="group">
         <button

@@ -92,7 +92,7 @@ var keyBindings = []KeyBinding{
 	{Keys: []string{"q"}, Display: "q", Action: "toggleAgentPause", Label: "Pause / resume the agent queue", StreamOnly: true},
 	// D for Done. The page takes the chord from the browser's bookmark key only
 	// while a review has a next step to take.
-	{Keys: []string{"Mod+d"}, Display: "⌘/Ctrl + D", Action: "approveAndEnd", Label: "Take the next step, such as Commit", NextStepOnly: true},
+	{Keys: []string{"Mod+d"}, Display: "⌘/Ctrl + D", Action: "approveAndEnd", Label: "Approve, or take the next step, such as Commit", NextStepOnly: true},
 	{Keys: []string{"."}, Display: ".", Action: "toggleFocusMode", Label: "Focus mode (hide side columns)"},
 	{Keys: []string{"?"}, Display: "?", Action: "toggleKeyboardHelp", Label: "Keyboard shortcuts"},
 	{Keys: []string{"Escape"}, Display: "Esc", Action: "", Button: "clearSelection", Label: "Cancel / close"},
@@ -107,7 +107,7 @@ var keyBindings = []KeyBinding{
 // row for the agent-queue Pause/Resume shortcut (there's no queue for them), and
 // LiveOnly rows outside a combined session (there's no live site to switch to).
 func (s PrereviewState) KeyBindings() []KeyBinding {
-	return keyBindingSets[boolIndex(s.AgentMode)][boolIndex(s.Combined())][boolIndex(s.NextStep != "")]
+	return keyBindingSets[boolIndex(s.AgentMode)][boolIndex(s.Combined())][boolIndex(s.ApproveLabel() != "")]
 }
 
 // keyBindingSets is the keymap filtered once per (agent mode, combined, next
