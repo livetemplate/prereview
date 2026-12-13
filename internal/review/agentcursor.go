@@ -48,7 +48,20 @@ var (
 	// reviewer is offered a refresh (#198). Long, because the measured gaps inside
 	// one agent burst reached 34s; a "done" write closes the window at once.
 	EditSettle = 45 * time.Second
+	// CopySettle is EditSettle for a review of a copy (--copy-of) once the
+	// agent wrote "done": an edit lands in the copy up to a second after the
+	// agent made it, so a change then is the tail of the batch it finished.
+	CopySettle = 3 * time.Second
 )
+
+// editSettle is how long edits must stay quiet, with the agent in state,
+// before they count as one finished change.
+func (c *PrereviewController) editSettle(state string) time.Duration {
+	if c.CopyOf != "" && state == LLMStateDone {
+		return CopySettle
+	}
+	return EditSettle
+}
 
 // ApplyAgentTimingEnv overrides the timing knobs from PREREVIEW_AGENT_HEARTBEAT,
 // PREREVIEW_AGENT_STALE, PREREVIEW_AGENT_STALL_AFTER and PREREVIEW_EDIT_SETTLE

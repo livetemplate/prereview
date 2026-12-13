@@ -26,25 +26,10 @@ var (
 // planGuards reads the section's table rows, under their header.
 func planGuards(plan string) []Guard {
 	var out []Guard
-	in, header := false, true
-	for _, line := range strings.Split(plan, "\n") {
-		if m := headingRE.FindStringSubmatch(line); m != nil {
-			in, header = strings.EqualFold(strings.TrimSuffix(m[1], ":"), "Guards"), true
-			continue
+	for _, c := range planTable(plan, "Guards") {
+		if len(c) >= 2 {
+			out = append(out, Guard{Promise: c[0], By: c[1]})
 		}
-		t := strings.TrimSpace(line)
-		if !in || !strings.HasPrefix(t, "|") {
-			continue
-		}
-		cells := strings.Split(strings.Trim(t, "|"), "|")
-		if len(cells) < 2 || strings.Trim(cells[0], " -:") == "" {
-			continue // the rule under the header
-		}
-		if header {
-			header = false
-			continue
-		}
-		out = append(out, Guard{Promise: strings.TrimSpace(cells[0]), By: strings.TrimSpace(cells[1])})
 	}
 	return out
 }

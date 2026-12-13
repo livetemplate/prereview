@@ -207,7 +207,7 @@ func (c *PrereviewController) ToggleViewed(state PrereviewState, ctx *livetempla
 	if state.ViewedFiles[path] {
 		return c.MarkUnread(state, ctx)
 	}
-	marks := loadFileMarks(c.viewedPath())
+	marks := LoadFileMarks(c.viewedPath())
 	if sha := c.fileSHA(path); sha != "" {
 		marks[path] = FileMark{SHA: sha, At: time.Now().UTC()}
 		delete(state.SinceLook, path) // viewing it settles what changed since

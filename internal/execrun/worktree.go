@@ -54,7 +54,7 @@ func addWorktree(ctx context.Context, st *RepoState, path, branch string) error 
 			if err != nil {
 				return err
 			}
-			st.Base = base
+			st.Base, st.BaseBranch = base, checkedOut(ctx, st.Repo)
 		}
 		st.Worktree, st.Branch = path, branch
 		return nil
@@ -71,8 +71,23 @@ func addWorktree(ctx context.Context, st *RepoState, path, branch string) error 
 	if _, err := git(ctx, st.Repo, "worktree", "add", "-b", branch, path, base); err != nil {
 		return err
 	}
-	st.Worktree, st.Branch, st.Base = path, branch, base
+	st.Worktree, st.Branch, st.Base, st.BaseBranch = path, branch, base, checkedOut(ctx, st.Repo)
 	return nil
+}
+
+// checkedOut is the name on the remote of the branch checked out in repo:
+// the branch it tracks, or its own name; "" for a detached HEAD.
+func checkedOut(ctx context.Context, repo string) string {
+	name, err := git(ctx, repo, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil || name == "" {
+		return ""
+	}
+	if merge, err := git(ctx, repo, "config", "--get", "branch."+name+".merge"); err == nil {
+		if tracked, ok := strings.CutPrefix(merge, "refs/heads/"); ok && tracked != "" {
+			return tracked
+		}
+	}
+	return name
 }
 
 func git(ctx context.Context, dir string, args ...string) (string, error) {

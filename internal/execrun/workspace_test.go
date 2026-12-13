@@ -197,22 +197,17 @@ func (s *session) nothingPushed(r *Run, remotes []string, when string) {
 	}
 }
 
-// Each repository has its own code review and commit answer; nothing is pushed
-// until the one last review is approved, which then pushes both, opens both
-// pull requests and links them.
+// One code review shows both repositories, with a commit answer for each;
+// nothing is pushed until the one last review is approved, which then pushes
+// both, opens both pull requests and links them.
 func TestMultiRepo_NothingPushedUntilAllApproved(t *testing.T) {
 	s, r, remotes := toTwoCodeReviews(t)
-	if got := s.reviews.outs[len(s.reviews.outs)-1]; !strings.HasSuffix(got, "work-client") {
-		t.Fatalf("first review: %s", got)
+	if got := s.reviews.targets[len(s.reviews.targets)-1]; got != filepath.Join(s.store.Dir(s.id), reviewDir) {
+		t.Fatalf("the review shows %s", got)
 	}
+	s.nothingPushed(r, remotes, "at the code review")
 	s.approve()
-	out, r, err := s.call(true)
-	if !errors.Is(err, ErrHandedOff) || r.Stage != StageCodeReview || r.At != 1 || !strings.HasSuffix(s.reviews.outs[len(s.reviews.outs)-1], "work-app") {
-		t.Fatalf("second review: stage %q at %d err %v\n%s", r.Stage, r.At, err, out)
-	}
-	s.nothingPushed(r, remotes, "after one approval")
-	s.approve()
-	out, r, _ = s.call(true)
+	out, r, _ := s.call(true)
 	if r.Stage != StageCommit || !strings.Contains(out, "client") || !strings.Contains(out, "pr-app.md") {
 		t.Fatalf("commit: stage %q\n%s", r.Stage, out)
 	}
@@ -232,7 +227,7 @@ func TestMultiRepo_NothingPushedUntilAllApproved(t *testing.T) {
 	}
 	s.nothingPushed(r, remotes, "while the last review is open")
 	s.approve()
-	out, r, err = s.call(true)
+	out, r, err := s.call(true)
 	if err != nil || r.Stage != StageDone || len(s.forge.prs) != 2 || len(s.forge.edits) != 2 {
 		t.Fatalf("stage %q err %v prs %d\n%s", r.Stage, err, len(s.forge.prs), out)
 	}
@@ -250,8 +245,6 @@ func TestMultiRepo_NothingPushedUntilAllApproved(t *testing.T) {
 // is missing and does not ask again.
 func TestMultiRepo_PartialPushResumes(t *testing.T) {
 	s, r, remotes := toTwoCodeReviews(t)
-	s.approve()
-	s.call(true)
 	s.approve()
 	_, r, _ = s.call(true)
 	for _, st := range r.Repos() {
@@ -342,8 +335,6 @@ func TestMultiRepo_MergeOrderAndBotFix(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.approve()
-	s.call(true)
-	s.approve()
 	_, r, _ = s.call(true)
 	for _, st := range r.Repos() {
 		commit(t, &Run{RepoState: *st}, "x")
@@ -383,10 +374,10 @@ func TestMultiRepo_MergeOrderAndBotFix(t *testing.T) {
 		if r.Stage != StageMerge {
 			t.Fatalf("merge %d: stage %q", n, r.Stage)
 		}
-		if page := s.read(mergeFile); !strings.Contains(page, "T "+name) {
+		if page := s.read("merge-" + name + ".md"); !strings.Contains(page, "T "+name) {
 			t.Fatalf("merge %d is not %s:\n%s", n, name, page)
 		}
-		s.approvePage(mergeFile)
+		s.approvePage("merge-" + name + ".md")
 		_, r, _ = s.call(true)
 		if n == 0 && (r.Stage != StageWatch || !r.Repos()[0].Merged || r.Repos()[1].Merged) {
 			t.Fatalf("after the first merge: stage %q", r.Stage)
@@ -408,8 +399,6 @@ func TestMultiRepo_ReplyIsOnThePage(t *testing.T) {
 	if err := s.store.Save(r); err != nil {
 		t.Fatal(err)
 	}
-	s.approve()
-	s.call(true)
 	s.approve()
 	_, r, _ = s.call(true)
 	for _, st := range r.Repos() {
@@ -515,5 +504,52 @@ func TestMultiRepo_LaterChecksDoNotBlockTheFirstMerge(t *testing.T) {
 	s.call(false)
 	if _, r, _ := s.call(true); r.Stage != StageMerge {
 		t.Fatalf("stage %q", r.Stage)
+	}
+}
+
+// A check that fails on the second pull request after the first merged asks
+// about that: what fails, after what, and options to update the dependency
+// or wait for a release, each doing what it says.
+func TestMultiRepo_CheckFailsAfterAMerge(t *testing.T) {
+	for pick, want := range map[string]Stage{updateDependency: StageBuild, waitForRelease: StageWatch} {
+		s, r, _ := toTwoCodeReviews(t)
+		r.Stage, r.Handed = StageWatch, false
+		for _, st := range r.Repos() {
+			st.PR = "https://github.com/a/b/pull/7"
+			st.Pushed = execruntest.Git(t, st.Worktree, "rev-parse", "HEAD")
+		}
+		first, second := r.Repos()[0], r.Repos()[1]
+		first.Merged = true
+		s.forge.byDir = map[string]PRInfo{
+			first.Worktree:  {State: "MERGED", Head: first.Pushed},
+			second.Worktree: {State: "OPEN", Head: second.Pushed, Failing: []string{"e2e"}},
+		}
+		if err := s.store.Save(r); err != nil {
+			t.Fatal(err)
+		}
+		s.call(false) // hands the watch to the agent
+		if _, r, _ = s.call(true); r.Stage != StagePaused || r.PausedRelease == nil {
+			t.Fatalf("no pause on the failing check: stage %q", r.Stage)
+		}
+		s.call(false) // opens the question in a review: this run has work to show
+		q := s.reviews.asked[len(s.reviews.asked)-1]
+		step := q.Steps[len(q.Steps)-1]
+		if !strings.Contains(step.Prompt, "e2e fails after "+first.Name+" merged") || step.Options[0].Label != updateDependency || step.Options[1].Label != waitForRelease {
+			t.Errorf("the question reads %q with %+v", step.Prompt, step.Options)
+		}
+		s.reviews.picked = []string{pick}
+		out, got, _ := s.call(true)
+		var next Stage
+		for _, e := range s.store.Timeline(s.id) {
+			if e.Stage != "" {
+				next = e.Stage
+			}
+		}
+		if next != want && got.Stage != want {
+			t.Errorf("%s: the run went to %q (now %s), want %s\n%s", pick, next, got.Stage, want, out)
+		}
+		if pick == updateDependency && !strings.Contains(out, "Make "+second.Name+" require the newest released version of "+first.Name) {
+			t.Errorf("the agent is not told to update the dependency:\n%s", out)
+		}
 	}
 }

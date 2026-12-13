@@ -163,6 +163,9 @@ func TestClaimServerLock_ReplaceRefusesUnconfirmed(t *testing.T) {
 			seedRecord(t, dir, serverRecord{PID: pid, Addr: pidServer(t, pid+1)})
 		},
 	}
+	// It waits for an unconfirmed pid to exit by itself; this one does not.
+	defer func(g time.Duration) { stopGrace = g }(stopGrace)
+	stopGrace = 300 * time.Millisecond
 	for name, seed := range cases {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -246,5 +249,24 @@ func TestStopServer_KillsAfterGrace(t *testing.T) {
 	}
 	if took := time.Since(start); took < stopGrace {
 		t.Errorf("killed after %v, before the %v grace", took, stopGrace)
+	}
+}
+
+// A server whose review just ended no longer answers, but exits by itself:
+// --replace waits for it, signals nothing, and takes the lock.
+func TestClaimServerLock_ReplaceWaitsForAnExitingServer(t *testing.T) {
+	dir := t.TempDir()
+	child := startChild(t, exec.Command("sleep", "1"))
+	seedRecord(t, dir, serverRecord{PID: child.Process.Pid}) // no address: cannot be confirmed
+	release, err := claimServerLock(dir, true)
+	if err != nil {
+		t.Fatalf("--replace over a server that was exiting: %v", err)
+	}
+	defer release()
+	if pid, _ := readServerPID(pidFile(dir)); pid != os.Getpid() {
+		t.Fatalf("server.pid = %d, want ours", pid)
+	}
+	if child.ProcessState == nil || !child.ProcessState.Exited() || child.ProcessState.ExitCode() != 0 {
+		t.Errorf("the server was not let finish by itself: %v", child.ProcessState)
 	}
 }

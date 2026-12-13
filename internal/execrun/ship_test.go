@@ -99,38 +99,29 @@ func TestGate_UnaskedCommitGoesBack(t *testing.T) {
 	}
 }
 
-// Approving the work does not send it. With no answer, or "Not yet", nothing
-// is committed and the run stops; the question has no default. "Commit it"
-// lets the agent commit, and still pushes nothing: the commits go to a last
-// review, and only its approval pushes them.
+// Approving the work is tapping Commit: no question is asked, and a review
+// ended without it commits nothing. The commit still pushes nothing: the
+// commits go to a last review, and only its approval pushes them.
 func TestGate_CommitAndPushNeedTheReviewersWord(t *testing.T) {
-	for _, answer := range [][]string{{}, {shipNothing}} {
-		s, r := toCodeReview(t)
-		bare := origin(t, r)
-		q := s.reviews.asked[len(s.reviews.asked)-1]
-		if !strings.HasPrefix(q.ID, shipQuestion) || q.Steps[0].Recommended != nil || len(q.Steps[0].Options) != 2 {
-			t.Fatalf("the code review's question = %+v", q)
-		}
-		s.reviews.picked = answer
-		s.approve()
-		var stop *StopError
-		_, r, err := s.call(true)
-		if !errors.As(err, &stop) || r.Stage != StageCodeReview || r.CodeApproved != "" || r.Ship != "" || !strings.Contains(stop.Reason, "did not say it may be committed") {
-			t.Fatalf("answer %v: stage %q err %v", answer, r.Stage, err)
-		}
-		if head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD"); head != r.Base {
-			t.Errorf("answer %v: a commit was made", answer)
-		}
-		if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
-			t.Errorf("answer %v: the branch was pushed", answer)
-		}
-		// A resume opens the review again, with a new question.
-		if _, r, _ = s.call(false); r.AskedQuestion == q.ID || r.AskedQuestion == "" {
-			t.Errorf("answer %v: the question was not asked again: %q", answer, r.AskedQuestion)
+	s, r := toCodeReview(t)
+	bare := origin(t, r)
+	for _, q := range s.reviews.asked {
+		if strings.HasPrefix(q.ID, shipQuestion) {
+			t.Fatalf("the commit question was asked: %+v", q)
 		}
 	}
+	s.reviews.state = ReviewEndedUnapproved
+	if _, r, err := s.call(true); r.Stage != StageCodeReview || r.CodeApproved != "" || err == nil {
+		t.Fatalf("End session: stage %q err %v", r.Stage, err)
+	}
+	if head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD"); head != r.Base {
+		t.Error("End session: a commit was made")
+	}
+	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
+		t.Error("End session: the branch was pushed")
+	}
 
-	s, r, bare := toPR(t)
+	s, r, bare = toPR(t)
 	commit(t, r, "Retry the login once")
 	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n")
 	head := execruntest.Git(t, r.Worktree, "rev-parse", "HEAD")
@@ -458,7 +449,7 @@ fi
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	work := t.TempDir()
 
-	url, err := GH{}.OpenPR(context.Background(), work, "exec/r-7f3a", "Retry once", "The body.\n")
+	url, err := GH{}.OpenPR(context.Background(), work, "", "exec/r-7f3a", "Retry once", "The body.\n")
 	if err != nil || url != "https://github.com/acme/app/pull/431" {
 		t.Fatalf("url %q err %v", url, err)
 	}
@@ -474,7 +465,7 @@ fi
 	if err := os.WriteFile(filepath.Join(dir, "exists"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if url, err := (GH{}).OpenPR(context.Background(), work, "exec/r-7f3a", "Retry once", "x"); err != nil || url != "https://github.com/acme/app/pull/431" {
+	if url, err := (GH{}).OpenPR(context.Background(), work, "", "exec/r-7f3a", "Retry once", "x"); err != nil || url != "https://github.com/acme/app/pull/431" {
 		t.Errorf("second call: url %q err %v", url, err)
 	}
 }
@@ -902,7 +893,7 @@ func TestPlainTransport(t *testing.T) {
 func TestBanner_SaysWhatIsReviewed(t *testing.T) {
 	s, r, _ := toPR(t)
 	goal := s.read(goalFile)
-	if !strings.HasPrefix(goal, "# Goal:") || !strings.Contains(goal, "**Approve and end** accepts it") || len(ParseGoal(goal).Done) == 0 || ParseGoal(goal).Validate() != nil {
+	if !strings.HasPrefix(goal, "# Goal:") || !strings.Contains(goal, "Tap **Accept the goal** when it reads right") || len(ParseGoal(goal).Done) == 0 || ParseGoal(goal).Validate() != nil {
 		t.Errorf("goal:\n%s", goal)
 	}
 	commit(t, r, "Retry the login once")

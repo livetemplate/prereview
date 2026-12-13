@@ -236,14 +236,18 @@ func Sync(env Env, ls []library.Learning) (Report, error) {
 			return err
 		}
 		rep.Pointers, rep.Changed = append(rep.Pointers, mems...), append(rep.Changed, changed...)
-		hook, changed, err := syncHook(o, env.Home, block != "")
-		if err != nil {
-			return err
+		// The checks hook follows the learned skills; the questions hook is on
+		// whenever Claude Code is set up (PREREVIEW_ASK=terminal turns it off).
+		for _, spec := range []hookSpec{checkHook, askHook} {
+			hook, changed, err := syncHook(o, env.Home, spec, spec.Always || block != "")
+			if err != nil {
+				return err
+			}
+			if hook != nil {
+				rep.Pointers = append(rep.Pointers, *hook)
+			}
+			rep.Changed = append(rep.Changed, changed...)
 		}
-		if hook != nil {
-			rep.Pointers = append(rep.Pointers, *hook)
-		}
-		rep.Changed = append(rep.Changed, changed...)
 		for p := range o.hashes { // what nothing asks for any more
 			if want[p] || !env.generated(p) {
 				continue

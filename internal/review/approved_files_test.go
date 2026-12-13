@@ -26,7 +26,7 @@ func TestApproveAndEnd_RecordsWhatWasApproved(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(c.RepoPath, "plan.md"), []byte("# Plan\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.ApproveAndEnd(PrereviewState{SingleFile: "plan.md"}, regionCtx("approveAndEnd", nil)); err != nil {
+	if _, err := c.ApproveAndEnd(PrereviewState{SingleFile: "plan.md", NextStep: "Start building"}, regionCtx("approveAndEnd", nil)); err != nil {
 		t.Fatal(err)
 	}
 	evs := decodeEvents(t, buf.Bytes())
@@ -86,7 +86,7 @@ func TestApproveAndEnd_StaleViewNamesNoFile(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(c.RepoPath, "plan.md"), []byte("# Plan\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		state := PrereviewState{SingleFile: "plan.md"}
+		state := PrereviewState{SingleFile: "plan.md", NextStep: "Start building"}
 		stale(c, &state)
 		if _, err := c.ApproveAndEnd(state, regionCtx("approveAndEnd", nil)); err != nil {
 			t.Fatal(err)

@@ -151,7 +151,7 @@ func TestClaudeHookMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	var changed bool
-	own(t, lib, func(o *Owner) (err error) { changed, err = o.writeHook(p, true); return })
+	own(t, lib, func(o *Owner) (err error) { changed, err = o.writeHook(p, checkHook, true); return })
 	got := readFile(t, p)
 	if !changed || !strings.Contains(got, HookCommand) {
 		t.Fatalf("hook not added:\n%s", got)
@@ -192,24 +192,24 @@ func TestClaudeHookMerge(t *testing.T) {
 		t.Fatal("the previous settings weren't kept beside it")
 	}
 
-	own(t, lib, func(o *Owner) (err error) { changed, err = o.writeHook(p, true); return })
+	own(t, lib, func(o *Owner) (err error) { changed, err = o.writeHook(p, checkHook, true); return })
 	if changed || strings.Count(readFile(t, p), HookMarker) != 1 {
 		t.Fatal("adding it twice changed the file or added a second entry")
 	}
 
-	own(t, lib, func(o *Owner) error { _, err := o.writeHook(p, false); return err })
+	own(t, lib, func(o *Owner) error { _, err := o.writeHook(p, checkHook, false); return err })
 	if !reflect.DeepEqual(unmarshal(t, readFile(t, p)), unmarshal(t, settingsFixture)) {
 		t.Fatalf("removing it didn't give your settings back:\n%s", readFile(t, p))
 	}
 
 	// You edit prereview's entry: it is left.
-	own(t, lib, func(o *Owner) error { _, err := o.writeHook(p, true); return err })
+	own(t, lib, func(o *Owner) error { _, err := o.writeHook(p, checkHook, true); return err })
 	edited := strings.Replace(readFile(t, p), `"timeout": 30`, `"timeout": 90`, 1)
 	if err := os.WriteFile(p, []byte(edited), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	for _, on := range []bool{true, false} {
-		if err := Own(lib, func(o *Owner) error { _, err := o.writeHook(p, on); return err }); !errors.Is(err, ErrEdited) {
+		if err := Own(lib, func(o *Owner) error { _, err := o.writeHook(p, checkHook, on); return err }); !errors.Is(err, ErrEdited) {
 			t.Fatalf("on=%v over an edited entry: err = %v, want ErrEdited", on, err)
 		}
 	}
@@ -219,7 +219,7 @@ func TestClaudeHookMerge(t *testing.T) {
 
 	// A missing file is created; settings that aren't an object are never written.
 	np := filepath.Join(dir, "new.json")
-	own(t, lib, func(o *Owner) error { _, err := o.writeHook(np, true); return err })
+	own(t, lib, func(o *Owner) error { _, err := o.writeHook(np, checkHook, true); return err })
 	if v := unmarshal(t, readFile(t, np)); len(v["hooks"].(map[string]any)["PostToolUse"].([]any)) != 1 {
 		t.Fatalf("new settings: %v", v)
 	}
@@ -227,7 +227,7 @@ func TestClaudeHookMerge(t *testing.T) {
 		if err := os.WriteFile(p, []byte(bad), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := Own(lib, func(o *Owner) error { _, err := o.writeHook(p, true); return err }); !errors.Is(err, errSettingsShape) {
+		if err := Own(lib, func(o *Owner) error { _, err := o.writeHook(p, checkHook, true); return err }); !errors.Is(err, errSettingsShape) {
 			t.Fatalf("%s: err = %v, want errSettingsShape", bad, err)
 		}
 		if readFile(t, p) != bad {
@@ -277,7 +277,7 @@ func TestSync_AgentPointers(t *testing.T) {
 	for _, r := range rep.Pointers {
 		states[r.Label] = r.State
 	}
-	want := map[string]string{"Claude Code memory": Added, "Codex memory": Added, "Gemini CLI memory": NotSetUp, "opencode memory": NotSetUp, "Claude Code checks after each edit": Added}
+	want := map[string]string{"Claude Code memory": Added, "Codex memory": Added, "Gemini CLI memory": NotSetUp, "opencode memory": NotSetUp, "Claude Code checks after each edit": Added, "Claude Code questions on the review page": Added}
 	if !reflect.DeepEqual(states, want) {
 		t.Fatalf("pointers %v, want %v", states, want)
 	}
@@ -303,5 +303,9 @@ func TestSync_AgentPointers(t *testing.T) {
 	}
 	if readFile(t, claudeMD) != mine || strings.Contains(readFile(t, filepath.Join(home, claudeSettings)), HookMarker) {
 		t.Fatal("with no skills left, the block or the hook stayed")
+	}
+	// The questions hook has nothing to do with learnings: it stays.
+	if !strings.Contains(readFile(t, filepath.Join(home, claudeSettings)), AskHookCommand) {
+		t.Fatal("with no skills left, the questions hook went too")
 	}
 }

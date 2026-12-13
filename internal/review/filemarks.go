@@ -40,8 +40,9 @@ func (c *PrereviewController) lastLookPath() string {
 	return filepath.Join(filepath.Dir(c.CSVPath), LastLookFileName)
 }
 
-// loadFileMarks reads a marks file; missing or unreadable is empty.
-func loadFileMarks(path string) map[string]FileMark {
+// LoadFileMarks reads a marks file (viewed.json, last-look.json); missing or
+// unreadable is empty.
+func LoadFileMarks(path string) map[string]FileMark {
 	out := map[string]FileMark{}
 	if b, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(b, &out)
@@ -79,7 +80,7 @@ func (c *PrereviewController) fileSHA(path string) string {
 // Refresh reuses), so the drawer agrees with the diff on screen.
 func (c *PrereviewController) applyViewed(state *PrereviewState) {
 	state.ViewedFiles, state.ChangedSinceViewed = map[string]bool{}, map[string]bool{}
-	for path, m := range loadFileMarks(c.viewedPath()) {
+	for path, m := range LoadFileMarks(c.viewedPath()) {
 		if c.fileSHA(path) == m.SHA {
 			state.ViewedFiles[path] = true
 		} else {
@@ -106,7 +107,7 @@ func (c *PrereviewController) recordLook(state *PrereviewState) {
 	if err != nil || sha == "" {
 		return
 	}
-	marks := loadFileMarks(c.lastLookPath())
+	marks := LoadFileMarks(c.lastLookPath())
 	prev := marks[file]
 	switch base, held := state.SinceLook[file]; {
 	case held && base.SHA == sha:

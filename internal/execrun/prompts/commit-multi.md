@@ -7,6 +7,7 @@ would need their review again.
   and nothing else. Then write {{.Output}}. Its first line is the pull
   request's title; after a blank line, what changed and why, and how it was
   checked.{{with .Guide}}
+  {{.}}{{end}}{{with .Merge}}
   {{.}}{{end}}
 {{end}}
 Leave out any .prereview folder. Let each repository's commit hooks run: do not

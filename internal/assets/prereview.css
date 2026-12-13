@@ -790,6 +790,12 @@ header.bar .title .title-main { min-width: 0; overflow: hidden; text-overflow: e
 /* The toolbar buttons (toolbarbuttons.tmpl) — only shown on desktop where the
    toolbar has room. Mobile users get the same controls in the ⋯ menu. */
 .toolbar-inline { display: none; align-items: center; gap: 0; flex-shrink: 0; }
+/* The review's short name (sessionName), first on the toolbar on a desktop. */
+.tb-session { display: none; }
+@media (min-width: 900px) {
+  /* Basis 0: it takes only spare room, so it never wraps the toolbar. */
+  .tb-session { display: block; flex: 1 1 0; min-width: 0; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8rem; font-weight: 600; color: var(--pico-muted-color); }
+}
 /* .tb-group is the segment primitive: an inline cluster of buttons. Segments are visually separated by a thin
    vertical divider — supplied as the LEFT border of every group
    except the first. Same primitive applies to the nav arrows and the
@@ -3861,8 +3867,11 @@ dialog#files-drawer .file-row > .viewed-changed {
 .ann-nav .ann-nav-step { display: inline-flex; align-items: center; padding: 0.15rem 0.35rem; }
 .ann-nav button[disabled] { opacity: 0.35; }
 .ann-nav-label { font-size: 0.78rem; color: var(--pico-muted-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* The file › opens next, at the open file's last item: shrinks before the filter does. */
+.ann-nav-next { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; color: var(--pico-muted-color); }
 .ann-nav ~ .ck-strip:not(.is-idle) { top: 2.2rem; } /* --ann-nav-h */
-.ann-filter-trigger { display: inline-flex; align-items: center; gap: 0.3rem; }
+.ann-filter-trigger { display: inline-flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+.ann-nav .ann-filter { flex: 0 0 auto; } /* the next file's name shrinks, not the filter */
 .ann-filter-trigger svg { display: block; flex-shrink: 0; }
 .ann-filter .tb-dropdown-panel { left: 0; right: auto; min-width: 15rem; } /* opens rightward: the chip sits left of centre */
 .ann-filter-panel .menu-heading {
@@ -3909,7 +3918,7 @@ dialog#files-drawer .file-row > .viewed-changed {
    header's space-between. */
 .inline-comment .question-card > header { justify-content: flex-start; font-weight: 400; }
 .question-card.is-resolved { opacity: 0.7; border-left-color: var(--pico-muted-color); }
-.question-prompt { font-weight: 600; margin: 0.2rem 0 0.45rem; color: var(--text-strong); }
+.question-prompt { font-weight: 600; margin: 0.2rem 0 0.45rem; color: var(--text-strong); white-space: pre-line; }
 .question-hint { font-weight: 400; color: var(--pico-muted-color); }
 .question-options { display: flex; flex-direction: column; gap: 0.35rem; }
 .question-option-form, .question-inline { margin: 0; }
@@ -4719,8 +4728,15 @@ html[data-edit-typing] .ann-nav { display: none; }
 /* The header of a review a `prereview exec` run opened. */
 .run-header { display: flex; flex-direction: column; gap: .1rem; padding: .45rem .8rem; border-bottom: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); font-size: .85rem; flex: 0 0 auto; }
 .run-header-step { font-size: .75rem; }
-.run-header-note { opacity: .85; }
-.queue-attention { display: inline-flex; align-items: center; justify-content: center; width: 1.05rem; height: 1.05rem; margin-left: .25rem; border-radius: 50%; background: var(--accent); color: var(--surface); font-size: .75rem; font-weight: 700; line-height: 1; }
+/* The next step's button (--next): small, on the run header's title line, or
+   in a slim bar of its own when the review has no run header. */
+.run-header-title-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.next-step { margin: 0; flex: 0 0 auto; }
+.next-step-confirm footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.next-step-confirm footer form { margin: 0; }
+.next-step-confirm footer button { width: auto; margin: 0; }
+.next-step-go { width: auto; margin: 0; padding: .2rem .75rem; font-size: .85rem; font-weight: 600; white-space: nowrap; } /* Pico's contrast button: readable in every scheme */
+.next-step-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .2rem .6rem; padding: .3rem .8rem; border-bottom: 1px solid var(--pico-muted-border-color); background: var(--surface); font-size: .85rem; }
 .queue-run-ready { padding: .5rem .7rem; font-weight: 600; border-bottom: 1px solid var(--pico-muted-border-color); }
 .question-noted { display: block; opacity: .8; }
 .queue-end-btn.is-run { margin: 0 0 .5rem; padding: .55rem .6rem; font-size: .9rem; font-weight: 600; border-color: var(--accent); background: var(--accent); color: var(--pico-primary-inverse, var(--surface)); }

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -21,26 +22,30 @@ import (
 )
 
 const execUsage = `Usage:
-  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <d>] <prompt or issue URL>
+  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <d>] [--max-rounds <n>] <prompt or issue URL>
   prereview exec next <run-id>            (an agent: the task it was given is done)
   prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
+  prereview exec ask <run-id> --file <questions.json>   (an agent: it needs the reviewer's choice)
   prereview exec goal <run-id> --file <f> --reason "…"   (an agent: propose a new goal)
   prereview exec stack <run-id> [--for 30m]   (an agent: start the dev or test stack the reviewer chose)
   prereview exec resume [--agent] <run-id>   (also: --resume <run-id>)
   prereview exec list [--json]
   prereview exec abandon <run-id>
 
-Drives an agent from a prompt or an issue link towards a pull request, in a
-worktree of its own, and stops where your judgment is needed.
+Takes a task, a prompt or an issue link, to a change sent for review the way
+your team sends changes: a GitHub pull request, a pushed branch, or commands
+you confirm. The agent works in a worktree of its own, and the run stops where
+your judgment is needed. In a folder that is not a git repository, the agent
+first asks you whether to make it one.
 
 With --agent the agent that runs the command does the work: each call prints
 one task (a DO line) and the agent runs "prereview exec next <run-id>" when it
 is done.
 
 Without it, exec starts Claude Code itself for each task ("claude -p") and
-keeps running until the pull request is open or the run needs you. Each run of
-the agent is limited to 45 minutes and 5 USD. PREREVIEW_EXEC_CLAUDE names
-another claude binary.
+keeps running until the change is sent or the run needs you. It uses the
+account Claude Code is signed in with, and has no time or spend limit.
+PREREVIEW_EXEC_CLAUDE names another claude binary.
 
 One of the goal's check commands may run for an hour; --check-timeout changes
 that, also on next and resume.
@@ -101,6 +106,9 @@ func runExec(args []string, stdout io.Writer) error {
 	if len(args) > 1 && args[0] == "pause" && execrun.IsRunID(args[1]) {
 		return execPause(store, args[1:], stdout)
 	}
+	if len(args) > 1 && args[0] == "ask" && execrun.IsRunID(args[1]) {
+		return execAsk(store, args[1:], stdout)
+	}
 	if len(args) == 2 && args[0] == "serve" && execrun.IsRunID(args[1]) {
 		return execServe(store, args[1])
 	}
@@ -119,6 +127,7 @@ func runExec(args []string, stdout io.Writer) error {
 	notify := fs.String("notify", "", "webhook to POST to at each stop")
 	noPlan := fs.Bool("no-plan", false, "skip the plan review")
 	checkLimit := fs.String("check-timeout", "", "how long one of the goal's check commands may run, e.g. 90m or 3h; 0 for no limit (default 1h)")
+	maxRounds := fs.String("max-rounds", "", "rounds of fixes on the pull request before the run asks you; 0 for no limit (default 5)")
 	noWatch := fs.Bool("no-watch", false, "end the run at the open pull request")
 	noOpen := fs.Bool("no-open", false, "do not open a review in this machine's browser")
 	host := fs.String("host", "", "address the run's reviews bind on, as for `prereview --host` (default: prereview chooses)")
@@ -131,12 +140,15 @@ func runExec(args []string, stdout io.Writer) error {
 	if err := validCheckLimit(*checkLimit); err != nil {
 		return err
 	}
+	if err := validMaxRounds(*maxRounds); err != nil {
+		return err
+	}
 	input := strings.TrimSpace(strings.Join(fs.Args(), " "))
 	switch {
 	case *resume != "" && input != "":
 		return errors.New("--resume continues an existing run; it takes no prompt")
 	case *resume != "":
-		return execDrive(store, *resume, stdout, driveMode{agent: *agent, checkLimit: *checkLimit})
+		return execDrive(store, *resume, stdout, driveMode{agent: *agent, checkLimit: *checkLimit, maxRounds: *maxRounds})
 	case input == "":
 		fmt.Fprint(os.Stderr, execUsage)
 		return errors.New("give a prompt or an issue URL")
@@ -151,8 +163,27 @@ func runExec(args []string, stdout io.Writer) error {
 	// A task can span the repositories beside this one. Which of them it needs
 	// is the plan's to say, so a run without a plan stays in one.
 	workspace, root, err := execrun.FindWorkspace(context.Background(), dir)
+	var none *execrun.NoRepository
+	if errors.As(err, &none) {
+		// Not a stop: the user decides whether the folder becomes a repository.
+		// In a session the agent asks them; headless, nobody can.
+		again := shellCommand(append([]string{execrun.Command, "exec"}, args...))
+		if !*agent {
+			return fmt.Errorf("%s is not a git repository, and a run needs one. Make it one (git init, a .gitignore, a first commit), then run %s. From an agent session, exec asks you first", none.Dir, again)
+		}
+		fmt.Fprintf(stdout, "NOREPO %s is not a git repository\nDO     make-repository\n", none.Dir)
+		for _, line := range strings.Split(execrun.NoRepositoryTask(none.Dir, again), "\n") {
+			fmt.Fprintln(stdout, strings.TrimRight("       "+line, " "))
+		}
+		return nil
+	}
 	if err != nil {
 		return err
+	}
+	if root != "" {
+		if _, herr := exec.Command("git", "-C", root, "rev-parse", "--verify", "-q", "HEAD").Output(); herr != nil {
+			return fmt.Errorf("%s has no commit yet; a run starts from one. Commit the files, then run exec again", root)
+		}
 	}
 	if *noPlan || (root != "" && len(execrun.Repositories(workspace)) < 2) {
 		if root == "" {
@@ -160,7 +191,7 @@ func runExec(args []string, stdout io.Writer) error {
 		}
 		workspace = ""
 	}
-	r, err := store.Create(root, input, execrun.Options{Workspace: workspace, NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, NoWatch: *noWatch, CheckLimit: *checkLimit})
+	r, err := store.Create(root, input, execrun.Options{Workspace: workspace, NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, NoWatch: *noWatch, CheckLimit: *checkLimit, MaxRounds: *maxRounds})
 	if err != nil {
 		return err
 	}
@@ -171,8 +202,11 @@ func runExec(args []string, stdout io.Writer) error {
 // flags, and at most one run id.
 func onlyFlagsOrOneID(rest []string) bool {
 	ids := 0
-	for _, a := range rest {
+	for i := 0; i < len(rest); i++ {
+		a := rest[i]
 		switch {
+		case valueFlags[strings.TrimLeft(a, "-")]:
+			i++ // its value, in the next word
 		case strings.HasPrefix(a, "-"):
 		case execrun.IsRunID(a):
 			ids++
@@ -182,6 +216,10 @@ func onlyFlagsOrOneID(rest []string) bool {
 	}
 	return ids <= 1
 }
+
+// valueFlags are the subcommands' flags that take a value, which may come as
+// the next word: `exec next <id> --max-rounds 10`.
+var valueFlags = map[string]bool{"check-timeout": true, "max-rounds": true}
 
 // execContinue is `exec resume <id>` and `exec next <id>`.
 func execContinue(store execrun.Store, verb string, args []string, stdout io.Writer) error {
@@ -193,6 +231,7 @@ func execContinue(store execrun.Store, verb string, args []string, stdout io.Wri
 		fs.BoolVar(&mode.agent, "agent", false, "print the run's current task for the calling agent")
 	}
 	fs.StringVar(&mode.checkLimit, "check-timeout", "", "how long one check command may run from now on; 0 for no limit")
+	fs.StringVar(&mode.maxRounds, "max-rounds", "", "rounds of fixes on the pull request before the run asks you, from now on; 0 for no limit")
 	if err := parseInterspersed(fs, args); err != nil {
 		return err
 	}
@@ -228,12 +267,57 @@ func execPause(store execrun.Store, args []string, stdout io.Writer) error {
 	return err
 }
 
+// execAsk implements `exec ask <run-id> [--file <f>|-]`: the agent cannot go
+// on without the reviewer's choice. The run pauses as with `exec pause`, and
+// the paused question asks the agent's questions first.
+func execAsk(store execrun.Store, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("exec ask", flag.ContinueOnError)
+	file := fs.String("file", "-", `the questions as JSON: {"steps": [{"prompt", "header", "options": [{"label", "detail"}], "recommended", "multi"}]}; "-" for stdin`)
+	if err := parseInterspersed(fs, args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("ask takes one run id and --file <questions.json>")
+	}
+	raw, err := readPayload(*file)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Steps []review.QuestionStep `json:"steps"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return fmt.Errorf("reading the questions: %w", err)
+	}
+	if err := store.RequestAsk(fs.Arg(0), in.Steps); err != nil {
+		return err
+	}
+	err = execDrive(store, fs.Arg(0), stdout, driveMode{agent: true, next: true})
+	if errors.Is(err, execrun.ErrActive) {
+		fmt.Fprintln(stdout, "ASK    recorded. Stop working now: the run pauses when you stop, the reviewer answers, and the answer comes with your next task.")
+		return nil
+	}
+	return err
+}
+
 // driveMode is how one call works on a run: agent picks the session path, and
 // next means the calling agent says the task it was handed is done.
 type driveMode struct {
 	agent, next bool
-	// checkLimit, when set, replaces the run's check limit before it is driven.
-	checkLimit string
+	// checkLimit and maxRounds, when set, replace the run's limits before it
+	// is driven.
+	checkLimit, maxRounds string
+}
+
+// validMaxRounds accepts a whole number, 0 for no limit, or nothing.
+func validMaxRounds(s string) error {
+	if s == "" {
+		return nil
+	}
+	if n, err := strconv.Atoi(s); err != nil || n < 0 {
+		return fmt.Errorf("--max-rounds %q is not a whole number (0 for no limit)", s)
+	}
+	return nil
 }
 
 // validCheckLimit accepts a duration, "0", or nothing.
@@ -258,6 +342,14 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 			return err
 		}
 		if err := store.SetCheckLimit(id, mode.checkLimit); err != nil {
+			return err
+		}
+	}
+	if mode.maxRounds != "" {
+		if err := validMaxRounds(mode.maxRounds); err != nil {
+			return err
+		}
+		if err := store.SetMaxRounds(id, mode.maxRounds); err != nil {
 			return err
 		}
 	}
@@ -458,4 +550,13 @@ func execStack(store execrun.Store, args []string, stdout io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return execrun.RunStack(ctx, store, args[0], stdout, *limit)
+}
+
+// shellCommand is args as one command a POSIX shell runs as given.
+func shellCommand(args []string) string {
+	out := make([]string, len(args))
+	for i, a := range args {
+		out[i] = execrun.ShellQuote(a)
+	}
+	return strings.Join(out, " ")
 }

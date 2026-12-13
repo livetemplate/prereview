@@ -45,6 +45,10 @@ type KeyBinding struct {
 	// LiveOnly limits a binding to a combined session (#114), the one that has
 	// both files and a live site to switch between; filtered like StreamOnly.
 	LiveOnly bool
+
+	// NextStepOnly limits a binding to a review with a next step (--next), so
+	// the browser keeps its own chord everywhere else; filtered like StreamOnly.
+	NextStepOnly bool
 }
 
 // editCommentKey is how the help and the editor's menu show the comment chord.
@@ -86,6 +90,9 @@ var keyBindings = []KeyBinding{
 	{Keys: []string{"v"}, Display: "v", Action: "toggleRawView", Label: "Switch a Markdown or HTML file between Preview and Raw"},
 	{Keys: []string{"u"}, Display: "u", Action: "markUnread", Label: "Mark this file unread"},
 	{Keys: []string{"q"}, Display: "q", Action: "toggleAgentPause", Label: "Pause / resume the agent queue", StreamOnly: true},
+	// D for Done. The page takes the chord from the browser's bookmark key only
+	// while a review has a next step to take.
+	{Keys: []string{"Mod+d"}, Display: "⌘/Ctrl + D", Action: "approveAndEnd", Label: "Take the next step, such as Commit", NextStepOnly: true},
 	{Keys: []string{"."}, Display: ".", Action: "toggleFocusMode", Label: "Focus mode (hide side columns)"},
 	{Keys: []string{"?"}, Display: "?", Action: "toggleKeyboardHelp", Label: "Keyboard shortcuts"},
 	{Keys: []string{"Escape"}, Display: "Esc", Action: "", Button: "clearSelection", Label: "Cancel / close"},
@@ -100,19 +107,21 @@ var keyBindings = []KeyBinding{
 // row for the agent-queue Pause/Resume shortcut (there's no queue for them), and
 // LiveOnly rows outside a combined session (there's no live site to switch to).
 func (s PrereviewState) KeyBindings() []KeyBinding {
-	return keyBindingSets[boolIndex(s.AgentMode)][boolIndex(s.Combined())]
+	return keyBindingSets[boolIndex(s.AgentMode)][boolIndex(s.Combined())][boolIndex(s.NextStep != "")]
 }
 
-// keyBindingSets is the keymap filtered once per (agent mode, combined) pair, so
-// the per-render KeyBindings call returns a shared slice.
-var keyBindingSets = func() (sets [2][2][]KeyBinding) {
+// keyBindingSets is the keymap filtered once per (agent mode, combined, next
+// step) triple, so the per-render KeyBindings call returns a shared slice.
+var keyBindingSets = func() (sets [2][2][2][]KeyBinding) {
 	for agent := range 2 {
 		for combined := range 2 {
-			for _, b := range keyBindings {
-				if (b.StreamOnly && agent == 0) || (b.LiveOnly && combined == 0) {
-					continue
+			for next := range 2 {
+				for _, b := range keyBindings {
+					if (b.StreamOnly && agent == 0) || (b.LiveOnly && combined == 0) || (b.NextStepOnly && next == 0) {
+						continue
+					}
+					sets[agent][combined][next] = append(sets[agent][combined][next], b)
 				}
-				sets[agent][combined] = append(sets[agent][combined], b)
 			}
 		}
 	}

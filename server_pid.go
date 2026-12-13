@@ -54,11 +54,17 @@ func claimServerLock(prereviewDir string, replace bool) (release func(), err err
 		if !replace {
 			return nil, fmt.Errorf("prereview is already running for this store (pid %d); pass --replace to take over", rec.PID)
 		}
-		if !confirmServer(rec) {
+		switch {
+		case confirmServer(rec):
+			if err := stopServer(rec.PID); err != nil {
+				return nil, err
+			}
+		case waitExit(rec.PID, stopGrace):
+			// A server whose review just ended closes its HTTP before it exits, so
+			// it no longer answers: it is let finish, and nothing is signalled to
+			// a pid that could not be confirmed.
+		default:
 			return nil, fmt.Errorf("--replace: can't confirm pid %d is the prereview server for this store, so it was not stopped; stop that server yourself, or delete %s if it has exited", rec.PID, pidPath)
-		}
-		if err := stopServer(rec.PID); err != nil {
-			return nil, err
 		}
 	}
 

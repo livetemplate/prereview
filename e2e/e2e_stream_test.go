@@ -163,10 +163,44 @@ func endSession(t *testing.T, p *runningPrereview, diag func() string) {
 	endSessionWith(t, p, "endSession", diag)
 }
 
+// tapNextStep taps the next step's button. When something on the page still
+// waits on the reviewer the button asks first; anyway goes on from that
+// dialog, and reports whether it opened.
+func tapNextStep(t *testing.T, p *runningPrereview, anyway bool, diag func() string) bool {
+	t.Helper()
+	tapIn(t, p, `.next-step button[name='approveAndEnd']`, "tap the next step", diag)
+	const dialog = `#confirm-next-step[open]`
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		var state string
+		if err := chromedp.Run(p.ctx, chromedp.Evaluate(`document.querySelector("`+dialog+`") ? "dialog" : (document.querySelector(".next-step") ? "" : "gone")`, &state)); err != nil {
+			t.Fatalf("read the page after the next step: %v%s", err, diag())
+		}
+		switch state {
+		case "gone":
+			return false
+		case "dialog":
+			if anyway {
+				tapIn(t, p, dialog+` button[name='approveAndEnd']`, "go on anyway", diag)
+			}
+			return true
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	// The session may end and the page stay as it was; the caller checks the
+	// outcome.
+	return false
+}
+
 // endSessionWith is endSession with the dialog button named: endSession, or
 // approveAndEnd (#278).
 func endSessionWith(t *testing.T, p *runningPrereview, button string, diag func() string) {
 	t.Helper()
+	if button == "approveAndEnd" {
+		// Approving is the next step's button, on the page; the dialog only ends.
+		tapNextStep(t, p, true, diag)
+		return
+	}
 	if err := chromedp.Run(p.ctx,
 		chromedp.Click(`.queue-dropdown .queue-trigger`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.queue-panel button[commandfor='confirm-end-session']`, chromedp.ByQuery),

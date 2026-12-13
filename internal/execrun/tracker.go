@@ -42,6 +42,10 @@ type Tracker interface {
 
 // Ticket is a ticket as a tracker reads it.
 type Ticket struct {
+	// Title and Body are the ticket's text, read when a run starts from its
+	// link; a tracker that cannot read them leaves them empty.
+	Title    string          `json:"title,omitempty"`
+	Body     string          `json:"body,omitempty"`
 	State    string          `json:"state"`
 	Labels   []string        `json:"labels,omitempty"`
 	Comments []TicketComment `json:"comments,omitempty"`
@@ -322,11 +326,13 @@ func (g GitHubIssues) Note(ctx context.Context, u, text string) error {
 }
 
 func (g GitHubIssues) Read(ctx context.Context, u string) (Ticket, error) {
-	out, err := g.gh(ctx, "", "issue", "view", u, "--json", "state,labels,comments")
+	out, err := g.gh(ctx, "", "issue", "view", u, "--json", "title,body,state,labels,comments")
 	if err != nil {
 		return Ticket{}, err
 	}
 	var v struct {
+		Title  string `json:"title"`
+		Body   string `json:"body"`
 		State  string `json:"state"`
 		Labels []struct {
 			Name string `json:"name"`
@@ -341,7 +347,7 @@ func (g GitHubIssues) Read(ctx context.Context, u string) (Ticket, error) {
 	if err := json.Unmarshal(out, &v); err != nil {
 		return Ticket{}, err
 	}
-	t := Ticket{State: strings.ToLower(v.State)}
+	t := Ticket{Title: v.Title, Body: v.Body, State: strings.ToLower(v.State)}
 	for _, l := range v.Labels {
 		t.Labels = append(t.Labels, l.Name)
 	}
@@ -354,14 +360,14 @@ func (g GitHubIssues) Read(ctx context.Context, u string) (Ticket, error) {
 func (GitHubIssues) Restore(u string, before Ticket, moved string) string {
 	if moved == "closed" {
 		if before.State == "open" {
-			return "gh issue reopen " + shellQuote(u)
+			return "gh issue reopen " + ShellQuote(u)
 		}
 		return ""
 	}
 	if slices.Contains(before.Labels, moved) {
 		return ""
 	}
-	return "gh issue edit " + shellQuote(u) + " --remove-label " + shellQuote(moved)
+	return "gh issue edit " + ShellQuote(u) + " --remove-label " + ShellQuote(moved)
 }
 
 // CommandTracker is a tracker the user sets up in their library, by host:
@@ -471,7 +477,7 @@ func (c CommandTracker) Restore(u string, before Ticket, _ string) string {
 	if !ok || before.State == "" || cmds.Move == "" {
 		return ""
 	}
-	return ticketURLVar + "=" + shellQuote(u) + " " + ticketStateVar + "=" + shellQuote(before.State) + " " + withVars(cmds.Move)
+	return ticketURLVar + "=" + ShellQuote(u) + " " + ticketStateVar + "=" + ShellQuote(before.State) + " " + withVars(cmds.Move)
 }
 
 // nonEmptyLines is out's lines, blank ones left out. A state name can hold
@@ -480,9 +486,15 @@ func nonEmptyLines(out []byte) []string {
 	return slices.DeleteFunc(strings.Split(strings.TrimSpace(string(out)), "\n"), func(s string) bool { return strings.TrimSpace(s) == "" })
 }
 
-// shellQuote quotes s as one word for a POSIX shell, for a command printed for
-// the reviewer to run.
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+// ShellQuote is s as one word for a POSIX shell: as it is when it holds only
+// characters a shell reads as themselves, else in single quotes. For commands
+// printed for the reviewer to run.
+func ShellQuote(s string) string {
+	if s != "" && strings.Trim(s, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:=@") == "" {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
 
 // ticketNoteLine is the banner line for what changed on the ticket that exec
 // did not send; empty when nothing did.

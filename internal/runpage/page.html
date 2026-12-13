@@ -3,18 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-{{if not .FileName}}<meta http-equiv="refresh" content="5">{{end}}
+{{if not (or .FileName .Question)}}{{if .Waiting}}<meta http-equiv="refresh" content="5">{{else}}<meta http-equiv="refresh" content="5; url=/">{{end}}{{end}}
 <title>{{.Title}} · {{.Run.ID}}</title>
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/prereview.css">
+<link rel="stylesheet" href="/syntax.css">
 <style>
 html,body{margin:0;padding:0}
 .theme-root{display:block;min-height:100vh;background:var(--surface);color:var(--pico-color)}
 .rp{padding:1rem;max-width:34rem;margin:0 auto;font-size:15px}
 .rp h1{font-size:1.1rem;margin:0}
 .rp small{opacity:.7}
-.rp ol{list-style:none;padding:0;margin:1rem 0}
-.rp li{display:flex;gap:.7rem;list-style:none;padding:.55rem .7rem;margin:0;border-left:3px solid transparent}
+.rp>ol{list-style:none;padding:0;margin:1rem 0}
+.rp>ol>li{display:flex;gap:.7rem;list-style:none;padding:.55rem .7rem;margin:0;border-left:3px solid transparent}
 .rp .m{width:1.1rem;text-align:center}
 .rp .h{flex:1;display:flex;justify-content:space-between;gap:.5rem}
 .rp .ok .m{color:var(--pr-add)}
@@ -24,6 +25,12 @@ html,body{margin:0;padding:0}
 .rp nav{display:flex;gap:1.2rem;margin:.8rem 0}
 .rp pre{white-space:pre-wrap;padding:.8rem;font-size:13px}
 .rp a[role=button]{display:block;width:100%;text-align:center}
+.rp .ask fieldset{margin:0 0 1rem}
+.rp .ask legend{font-weight:600;margin-bottom:.5rem}
+.rp .ask label{display:block;margin:.4rem 0}
+.rp .ask label small{display:block;margin:.15rem 0 0 1.8rem}
+.rp .ask textarea{min-height:4rem}
+.rp .problem{color:var(--pr-del)}
 </style>
 </head>
 <body>
@@ -31,18 +38,31 @@ html,body{margin:0;padding:0}
 <main class="rp">
 <header><h1>{{.Title}}</h1><small>{{.Run.ID}} · branch {{.Run.Branch}}</small></header>
 {{if .FileName}}
-<p><a href="/_run/">‹ Timeline</a></p>
+<p><a href="/_run/">‹ Timeline</a>{{if .Waiting}} · <a href="{{.Open}}">Back to the review</a>{{end}}</p>
 <h1>{{.FileName}}</h1>
-<pre>{{.FileText}}</pre>
+<article class="md-rendered">{{.FileHTML}}</article>
 {{else}}
 <ol>
 {{range .Steps}}<li class="{{.Class}}"><span class="m">{{.Mark}}</span><div class="h"><b>{{.Name}}</b><small>{{.Note}}</small></div></li>
 {{end}}</ol>
 {{if .Waiting}}<a role="button" href="{{.Open}}">Open what is waiting</a>
-{{else if eq .Run.Stage "done"}}<p>The pull request is open: <a href="{{.Run.PR}}" target="_blank" rel="noopener noreferrer">{{.Run.PR}}</a></p>
+{{else if .Question}}{{with .Note}}<article class="md-rendered">{{.}}</article>
+{{end}}<form class="ask" method="POST" action="/_run/answer">
+<input type="hidden" name="id" value="{{.Question.ID}}">
+{{range .Question.Steps}}<fieldset><legend>{{.Prompt}}</legend>
+{{$step := .}}{{range .Options}}<label><input type="{{if $step.Multi}}checkbox{{else}}radio{{end}}" name="s:{{$step.ID}}" value="{{.Label}}"> {{.Label}}{{with .Detail}}<small>{{.}}</small>{{end}}</label>
+{{end}}<label>Or type your answer<textarea name="t:{{.ID}}"></textarea></label>
+</fieldset>
+{{end}}{{with .Problem}}<p class="problem">{{.}}</p>
+{{end}}<button type="submit">Send</button>
+<button type="submit" name="review" value="1" class="secondary outline">Review the code</button>
+<small>Opens this question beside the branch's code. Comments you leave there are the agent's instructions.</small>
+</form>
+{{else if and (eq .Run.Stage "watch") (not .Run.PR)}}<p>No host: the branch is pushed, and the run waits for someone to put the change on {{or .Run.BaseBranch "its base branch"}}. The run never merges it.</p>
+{{else if eq .Run.Stage "done"}}{{with .Run.PR}}<p>The pull request is open: <a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></p>{{else}}<p>The change is sent.</p>{{end}}
 {{else if eq .Run.Stage "abandoned"}}<p>This run was abandoned. Its branch and worktree are kept.</p>
 {{else}}<p><small>Nothing needs you. This page reloads itself.</small></p>{{end}}
-{{with .Last}}<p><small>Your last answer</small><br>{{.}}</p>{{end}}
+{{with .Last}}<p><small>Latest</small><br>{{.}}</p>{{end}}
 <nav><a href="/_run/goal">Goal</a><a href="/_run/plan">Plan</a><a href="/_run/decisions">Decisions</a></nav>
 {{end}}
 </main>

@@ -249,3 +249,25 @@ func TestClearFlash_Clears(t *testing.T) {
 		t.Errorf("ClearFlash should empty Flash, got %q", st.Flash)
 	}
 }
+
+// ⌘/Ctrl+D takes the next step, and only a review with one binds it: anywhere
+// else the browser keeps the chord.
+func TestKeyBindings_NextStepOnly(t *testing.T) {
+	bound := func(s PrereviewState) bool {
+		for _, b := range s.KeyBindings() {
+			if b.Action == "approveAndEnd" && b.Keys[0] == "Mod+d" {
+				return true
+			}
+		}
+		return false
+	}
+	if bound(PrereviewState{AgentMode: true}) {
+		t.Error("a review with no next step binds ⌘/Ctrl+D")
+	}
+	if !bound(PrereviewState{AgentMode: true, NextStep: "Commit"}) {
+		t.Error("a review with a next step does not bind ⌘/Ctrl+D")
+	}
+	if (PrereviewState{}).KeyHint()["approveAndEnd"] != "⌘/Ctrl + D" {
+		t.Error("the shortcut is not in the keymap's hints")
+	}
+}

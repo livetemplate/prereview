@@ -86,9 +86,9 @@ In agent mode prereview emits one JSON object per line to stdout and to
   — reviewed files changed on disk under you (the reviewer edited them, or restored
   a version); re-read them before editing. `agent_watching:true` means none of the
   edits were yours.
-- `{"event":"end","seq":N}` — the reviewer clicked **End session** or **Approve
-  and end**; the server exits. The **only** terminator. Approve and end adds
-  `"approved": true`: the reviewer approved the plan or change. Without it, ask
+- `{"event":"end","seq":N}` — the reviewer clicked **End session** or the next
+  step's button (`--next`); the server exits. The **only** terminator. The next
+  step adds `"approved": true`: the reviewer approved the plan or change. Without it, ask
   them before you go on.
 
 `watch` prints every event after `--since`, blocks for the next when caught up,

@@ -175,8 +175,8 @@ hand-written CSV parser:
     "seq":N,"files":[…],"version":V,"cause":"edit"|"rollback"}`. It adds
     `"agent_watching":true` when a blocking `watch` was attached for every edit
     (so none were the agent's own). The agent re-reads the listed files.
-  - **`end`** — once, on **End session** or **Approve and end**; the only
-    terminator. The server shuts down right after. Approve and end adds
+  - **`end`** — once, on **End session** or the next step's button (`--next`);
+    the only terminator. The server shuts down right after. The next step adds
     `"approved": true`.
   Every event carries a monotonic `seq`. The CSV stays the authoritative store;
   the stream is a convenience layer over it. Works in repo, no-git, and
@@ -200,6 +200,7 @@ Full event-schema and comment-field docs: [skill/reference.md](../skill/referenc
 |---|---|---|
 | `--base <ref>` | `HEAD` | Git ref to diff against: `HEAD~1`, `main`, `origin/master`, a tag, a SHA — any rev-spec. **Git mode only** (ignored for a non-git dir / single file). |
 | `--port <n>` | `0` | TCP port; `0` = OS-assigned random free port. |
+| `--name <text>` | the session's title | A short name for the review, first on the toolbar on a desktop and at the start of the tab's title, so several open reviews are told apart. Without it, a review launched from Claude Code uses that session's title (its `/rename` name, else Claude's own), and any other review uses the folder's or file's name. |
 | `--host <ip>` | `127.0.0.1` | Bind address — see [Binding](#binding--remote-access). |
 | `--public-url <url>` | — | The URL a browser outside this machine uses, such as a sandbox proxy's `https://vm.exe.xyz:4799`. Printed as `READY` and allowed as a WebSocket origin; the bind port defaults to the URL's port. Doesn't change the bind address, and can't be combined with `--external`. See [Behind a proxy or in a sandbox](#behind-a-proxy-or-in-a-sandbox). |
 | `--external <url>` | — | Annotate a **live local site**: reverse-proxies `<url>` on a second origin and overlays region annotation. With a directory `[path]` the session reviews it too, one queue for both; without one it's live-only, **requires `--out`** and ignores `--base`. See [External mode](#external-mode---external). |
@@ -395,12 +396,48 @@ prereview check     [--json] <file>...
 `prereview exec` takes a prompt or an issue link and starts a **run**: work on
 one change, in a git worktree of its own, on its own branch. Your checkout is
 left alone: no branch switch and no file write. The run stops where your
-judgment is needed, starting with the goal.
+judgment is needed, starting with the goal. It ends with the change sent for
+review the way your team sends changes.
+
+**A folder with no git repository.** A run needs one. From an agent session,
+`exec` hands the agent a task instead of stopping: ask you whether to make the
+folder a git repository, and make it only if you agree. `exec` never makes one
+itself.
+
+**How the change is sent.** The first time a run uses a repository, the plan
+says how this team sends a change for review, found by reading its
+contributing guide, remotes, CI files and tools. The goal's page asks you to
+confirm it: the plan's commands, a pull request, or the branch pushed on its
+own. The research also reads any skill or script that makes a change request,
+and the agent asks you what it cannot find out, such as a project key. The
+answer is kept. After the last review, `exec` sends the change exactly that
+way, from a fresh clone of the approved commit.
+
+**The git host.** `exec` needs git and nothing else. The first time a run sends
+from a repository, the plan also says what serves its git host. It is one of:
+the gh CLI (github.com or GitHub Enterprise), a small program the agent writes
+around a CLI your team already has, the agent itself through an MCP server, or
+no host.
+The goal's page asks you to confirm it, and the answer is kept. With a host,
+the run watches the pull request, fixes what is said on it and offers the
+merge. With no host, it pushes the branch, watches it with git, and ends when
+someone puts the change on the base branch. The run never merges it. See
+[exec-hosts.md](exec-hosts.md).
+
+**House rules.** Every plan lists the rules and skills the team works by, in a
+"House rules" table. They are found by reading CLAUDE.md and AGENTS.md files,
+contributing and style guides, review checklists, and the agent's skills. Each row says when it
+applies: while building, before the code review, or before sending. You confirm
+the list when you approve the plan, and it is kept for the next plan in that
+repository. A check skill, such as a team's code checks, runs before the code
+review: the agent records what each found and fixed, and `exec` takes the work
+to you only once that record names every one.
 
 ```
-prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <duration>] <prompt or issue URL>
+prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <duration>] [--max-rounds <n>] <prompt or issue URL>
 prereview exec next <run-id>
 prereview exec pause <run-id> --reason "<why>"
+prereview exec ask <run-id> --file <questions.json>
 prereview exec goal <run-id> --file <new goal> --reason "<why>"
 prereview exec stack <run-id> [--for 30m]
 prereview exec resume [--agent] <run-id>
@@ -428,15 +465,31 @@ checkouts while planning and changes nothing in them.
   `<workspace>/exec-<run-id>/`, under its own name. A relative path such as
   `../client` then reaches the run's copy. Go modules there get a `go.work`.
 - The goal's commands run from that folder: `cd client && npm test`.
-- Each changed repository has its own code review. One last review shows all
-  the commits and texts, and its approval pushes them and opens the pull
-  requests, which link to each other.
+- One code review shows every changed repository, each under its name
+  (`client/x.go`). It shows a copy that `exec` keeps in step with the worktrees
+  within a second. The copy is read-only, so Edit is off there; **Edit in IDE**
+  opens the file in the worktree. Your approval counts for each repository's
+  work as it is in its worktree, and one tap on **Commit** commits them all.
+- One last review shows all the commits and texts, and its approval pushes
+  them and opens the pull requests, which link to each other.
 - Merges come one at a time, in the plan's order.
 - A line that links one repository to another by a folder on your machine, such
   as a `replace ../client` in `go.mod`, goes back to the agent before review.
 
-`exec` releases nothing and raises no version. So a later repository's checks
-can fail until the earlier one is released; the run waits, then asks you.
+A later repository's checks can fail until an earlier one is released. The
+goal's page asks once how each earlier repository is released, and the answer
+is kept. Its merge review then asks **Release it** or **Not now**, with the
+exact command. On **Release it**, `exec` runs the command in a fresh clone of
+the remote's default branch, only if that branch's last commit is the approved
+change. Your checkout is never used. Then it waits until a check you give says
+the release is out, and reruns the later pull requests' failed checks.
+
+If a later check fails after an earlier pull request merged, the run pauses and
+names both. **Update the dependency** has the agent make the later repository
+require the newest release, then the checks and a code review. Release the
+earlier repository first. **Wait for a release** goes on watching; re-run the
+check on the host once the release is out.
+
 `--no-plan` works on the current repository alone.
 
 ### After the pull request
@@ -449,17 +502,37 @@ ends it at the open pull request instead.
   protected file changed. It also needs every change committed, and no decision
   or reply from the agent. A change to a CI or hook file always comes to you.
   Every such push is on the run page and in a `--notify` message.
-- **A person.** The agent fixes and drafts a reply. You see the change, then the
-  last review with the reply on it. Nothing is pushed or posted before you
-  approve.
+- **A person.** The agent fixes the code, drafts a reply, and writes the
+  commit message. The code review shows the change, with a card,
+  **To be committed and pushed**: the message, whether the pull request text
+  changes, and the reply. One tap on **Commit and push** runs the checks,
+  commits with that message and pushes. Your repository's commit hooks run, and
+  a hook that fails sends the work back. **Change it** on the card sends it back
+  too. Nothing is pushed or posted before you approve. Without a message from
+  the agent, the round goes through **Commit** and the last review instead.
 - **Nothing left to answer.** `exec` opens a merge review with the pull
-  request's text. **Approve and end** updates the text, squash-merges that
-  commit, and removes the run's branch and worktree. A worktree that holds a
-  file in no commit is kept. **End session** leaves the pull request open.
+  request's text. Under the text it lists comments not dealt with yet and
+  checks still running. **Merge** merges with those in view: only something
+  new, or a new push, sends the run back to watching. It updates the text,
+  squash-merges that commit, and removes the run's branch and worktree. A
+  worktree that holds a file in no commit is kept. **End session** leaves the
+  pull request open.
+
+When the agent stops on the pull request, the run's page asks about the pull
+request. It shows one status line, such as
+`Paused on #597 · no comment waits for a change · checks still running`. The
+options are **Merge when checks pass**, **Merge now**, **Change the goal** and
+**Abandon the run**. A choice the agent asks about comes first, with
+**Leave it as it is** among its options. Picking one of its designs, or typing
+an instruction, is work for the agent, which then goes through the checks and a
+code review.
 
 A bot is an account GitHub marks as one. `exec` reads the pull request every two
 minutes. It asks you after five rounds of fixes, or after three days with
-nothing new. In a session the agent runs the waiting command in the background.
+nothing new. At the round limit, **Carry on** gives the run five more rounds and
+**Carry on, no round limit** lets it fix for as long as it watches.
+`--max-rounds 10` sets the limit, and `--max-rounds 0` removes it. It is
+accepted when the run starts, and on `exec next` and `exec resume`. In a session the agent runs the waiting command in the background.
 `exec abandon` stops a watching run and leaves the pull request open.
 
 The CI and hook files that are always reviewed: anything under `.github/`,
@@ -467,16 +540,51 @@ The CI and hook files that are always reviewed: anything under `.github/`,
 `.pre-commit-config.yaml`, `lefthook.yml`, `.goreleaser.yml`, `.travis.yml`,
 `azure-pipelines.yml` and `Jenkinsfile`.
 
+### An agent's questions
+
+Claude Code's options UI asks in the agent's terminal, where the review page
+cannot see it. So prereview adds a hook to Claude Code that asks on the page
+too, and you answer wherever you are:
+
+- **A review shows the agent's folder:** the question becomes a card on that
+  review, on the file you looked at last, and the terminal prints it with its
+  options. Tap an option on the page, or type your answer in the terminal. The
+  agent takes the first answer and closes the other.
+- **An exec run is building there:** the run pauses, and the paused question
+  asks the agent's questions first. The terminal prints them and says to answer
+  on the run's page. Your answers go to the agent with its next task.
+- **Neither:** the picker opens in the terminal, as before.
+
+The terminal shows the question as text, not as a picker: a picker could not
+be closed once you answered on the page.
+
+A headless run has no options UI. Its agent writes the questions to a file and
+runs `prereview exec ask <run-id> --file <questions.json>`, which pauses the run
+the same way. The file holds `{"steps": [...]}`, in the shape of
+`prereview ask`'s steps.
+
+The hook is an entry in `~/.claude/settings.json` that runs
+`prereview check --ask-hook` before each question. `PREREVIEW_ASK=terminal`
+keeps every question in the terminal.
+
 ### The run page
 
 Each run has one address, kept for its whole life. `exec` prints it at every
 stop, and it works the same from your phone.
 
 - When something waits for you, the address opens that review. A header above
-  it says which step it is and what **Approve and end** will do.
+  it says which step it is, with the next step as one button, such as
+  **Commit**. Tapping it opens the run's timeline. **End session** is in the
+  Queue menu.
 - When nothing waits, it shows the run's timeline, with the goal, the plan and
-  the agent's decisions. The timeline reloads itself and moves to the next
-  review when there is one.
+  the agent's decisions. Each step shows when it started. The timeline reloads
+  itself and moves to the next review when there is one.
+- A question with nothing new to review is asked on the timeline itself (see
+  *Paused*). **Review the code** opens the same question beside the branch's
+  code, where your comments are the agent's instructions.
+- A question too long for a card keeps one short line on it, with
+  **Read it in full**. The link opens the whole text on the run's page, which
+  links back to the review.
 - A tab left open on an earlier step can no longer act: reload it.
 
 `exec` starts the page by itself and it stays up until an hour after the run
@@ -519,7 +627,7 @@ with what to fix. The stages so far:
    (`--no-open` turns that off). From another device, use the printed link or
    `--notify`. On the page you see the commands `exec` will run to check the
    work (each "Done when" line that opens with a command in backticks) and can
-   answer **Run nothing**. Only **Approve and end** moves the run on. Your
+   answer **Run nothing**. Only **Start building** moves the run on. Your
    approval locks the goal. The agent may change the plan while it builds, and
    it notes each change as a decision for you.
 
@@ -541,8 +649,10 @@ so its own command limit does not cut a long check off.
    pauses the run.
 5. **Paused.** A run pauses when a check fails twice, when the goal or a
    protected file changed, or when the agent reaches one of the goal's "Stop and
-   ask when" conditions and runs `prereview exec pause`. `exec` opens a review
-   of the work so far with the reason and one question:
+   ask when" conditions and runs `prereview exec pause`. It also pauses when
+   the agent needs your choice and runs `prereview exec ask` (see *An agent's
+   questions* below). `exec` opens a review of the work so far with the reason
+   and one question, after any the agent asked:
    - **Allow the change**: offered when the work has changed a file the goal
      protects. The change stays and the goal stops protecting
      that file. Carrying on then means the agent puts the file back.
@@ -558,11 +668,16 @@ so its own command limit does not cut a long check off.
    open until the run's next review opens. A paused run never restarts by
    itself.
 
+   When the work has no change to show, for example when everything was
+   pushed before a round limit, no review opens. The question is on the run's
+   page, under the timeline, with a box to type what the agent should do. The
+   page stops reloading while it asks, and `exec` waits for your answer.
+
 **Changing the goal.** An approved goal can be changed, only by your approval.
 The agent proposes with `prereview exec goal`, during the build or the code
 review, when the goal is wrong or you ask for a different one. `exec` shows one
 page: why, the lines that differ, files that stop being protected, and the new
-goal. **Approve and end** accepts it; **End session** keeps the old one. The
+goal. **Use the new goal** accepts it; **End session** keeps the old one. The
 run then goes on from where it was: the checks run again, and an approval of
 the code under the old goal no longer counts.
 
@@ -610,17 +725,14 @@ code review only after the stack has run on the last change to the code.
 
 6. **Code review.** When the checks pass, `exec` opens a review of the work:
    the worktree against the commit the run started from. The agent answers
-   your comments there, as in any review. **Approve and end** approves the files
-   as your page shows them: if the agent edited one after you last refreshed,
-   the approval does not count and the review opens again.
+   your comments there, as in any review. **Commit** approves the files as
+   your page shows them and allows the commit; nothing is pushed yet. If the
+   agent edited a file after you last refreshed, the approval does not count
+   and the review opens again. **End session** leaves the work uncommitted and
+   stops the run. On a round on the pull request, the button is
+   **Commit and push** (see *After the pull request*).
 
-   Approving does not commit or push anything. The review asks one question,
-   with no answer chosen for you: may the agent commit the work once you
-   approve.
-   - **Commit it**: the run goes on to step 7.
-   - **Not yet**, or no answer: the work stays uncommitted and the run stops.
-
-   If you allowed the commit, `exec` first runs the checks once more on what
+   Once you tap Commit, `exec` first runs the checks once more on what
    you approved. A failure goes back to the agent, and the fixed work comes
    back to you.
 
@@ -633,7 +745,7 @@ code review only after the stack has run on the last change to the code.
 8. **Last review.** `exec` opens one more review, of one page. It shows the
    pull request's title and description, each commit's message, and the change
    the commits make. Comment on the text to have the agent change it.
-   **Approve and end** pushes the branch `exec/<run-id>` and opens the pull
+   **Push** pushes the branch `exec/<run-id>` and opens the pull
    request with the `gh` CLI. Ending the review any other way pushes nothing,
    and `prereview exec resume` opens it again.
 
@@ -660,8 +772,6 @@ code review only after the stack has run on the last change to the code.
    refuses a branch with a merge commit, or with a commit that holds anything
    else, even something a later commit removes.
 
-Your answer to that question is what sends the work: there is no further stop before the push.
-
 ### Without `--agent` (headless)
 
 Without `--agent`, `exec` starts the agent itself, with no session open. It
@@ -672,8 +782,8 @@ and stops only where you are needed, so start it somewhere it can keep running:
 ```console
 $ prereview exec --notify https://ntfy.sh/my-topic "sign the user out when a token refresh fails"
 RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a
-AGENT  goal-draft   started (read-only, at most 45m0s and $5.00)
-AGENT  goal-draft   finished in 41s: 6 turn(s), $0.52
+AGENT  goal-draft   started (read-only)
+AGENT  goal-draft   finished in 41s: 6 turn(s), $0.52 at API prices
 READY  http://100.64.0.7:41873/?token=…
 ```
 
@@ -689,9 +799,11 @@ The stages and the reviews are the same as in a session. What differs:
 - **The build is a Claude Code goal run**: `/goal` with your approved goal as
   its condition. `exec` still decides whether the work is done by running the
   goal's commands itself.
-- **Each run of the agent has two limits**: 45 minutes and 5 USD
-  (`--max-budget-usd`). The goal carries the third, a turn limit. A build that
-  fails or reaches a limit pauses the run, and you rule on the work so far.
+- **The agent has no time or spend limit.** It uses the account Claude Code is
+  signed in with, so on a subscription a build costs no money. The dollar
+  figure is Claude Code's estimate at API prices. The goal carries a turn
+  limit. A build that fails or reaches that limit pauses the run, and you rule
+  on the work so far.
 - **`exec` waits at each review** and shows as connected on the review page.
   When you hand over comments, it starts an agent for that batch. While a run
   is paused your comments are kept as instructions for the next build.
@@ -847,6 +959,7 @@ second, random port. prereview refuses `--external` with `--public-url`.
 | `PREREVIEW_PUBLIC_URL` | Same as `--public-url`; the flag wins when both are set. |
 | `PREREVIEW_CHECKS_DIR` | Override the checks rule folder (default `~/.config/prereview/checks`). |
 | `PREREVIEW_LIBRARY_DIR` | Override the per-user library folder: learnings, sessions, the first-launch answer, and the default `checks`, `prompts`, `quizzes` and `explain` folders inside it (default `~/.config/prereview`). |
+| `PREREVIEW_ASK=terminal` | An agent's question in Claude Code's options UI stays in its terminal, instead of going to the review page or the exec run (see *An agent's questions*). |
 | `PREREVIEW_EXEC_CLAUDE` | The Claude Code binary a headless `prereview exec` starts (default `claude` on your `PATH`). |
 | `PREREVIEW_EXEC_POLL` | How often `prereview exec` reads an open pull request (default `2m`). |
 | `PREREVIEW_EXEC_NO_PAGE` | Set to any value to give each review of a run its own address, with no run page. |

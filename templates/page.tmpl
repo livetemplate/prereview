@@ -32,7 +32,7 @@
   name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover"
 >
-<title>prereview · {{.RepoPath}}</title>
+<title>{{with .SessionName}}{{.}} · {{end}}prereview · {{.RepoPath}}</title>
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/livetemplate.css">
 <link rel="stylesheet" href="/syntax.css">
@@ -94,7 +94,7 @@
      banner, .layout into the backdrop) and rebuild .layout, which detached the
      view under the pointer and lost the click on it. display:contents keeps the
      banners flex children of <body>. */}}
-<div class="banner-slot" data-key="banners">{{template "runHeader" $}}{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
+<div class="banner-slot" data-key="banners">{{template "runHeader" $}}{{template "nextStepBar" $}}{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
 
 {{/* Backdrop is rendered when the drawer is open on mobile. Any tap submits
      CloseFiles via lvt-on:click — simpler and more reliable than a form-wrapped
@@ -155,6 +155,9 @@
     <form method="POST"><button type="submit" name="navPrev" class="outline ann-nav-step" aria-label="Previous open item" title="Previous open item (p)">{{template "iconChevronLeft"}}</button></form>
     <span class="ann-nav-label">{{$.NavLabel}}</span>
     <form method="POST"><button type="submit" name="navNext" class="outline ann-nav-step" aria-label="Next open item" title="Next open item (n)">{{template "iconChevronRight"}}</button></form>
+    {{- with $.NavNextName}}
+    <span class="ann-nav-next" title="› opens {{$.NavNextFile}}">next: {{.}}</span>
+    {{- end}}
     {{template "annFilter" $}}
     <span class="ann-nav-actions">
       {{if $.HasQuiz}}<form method="POST"><input type="hidden" name="tab" value="quiz"><button type="submit" name="toggleUnderstand" class="outline" title="Open the quiz overview">Overview</button></form>{{end}}
@@ -331,7 +334,7 @@
      top level — outside every <form> — so the toolbar/overflow/external triggers
      can all open them by id. End session shows in agent mode; Quit in standalone.
      Hidden until a trigger fires command="show-modal". */}}
-{{if .AgentMode}}{{template "endSessionDialog" .}}{{end}}
+{{if .AgentMode}}{{template "endSessionDialog" .}}{{template "nextStepDialog" .}}{{end}}
 {{if not .AgentMode}}{{template "quitDialog" .}}{{end}}
 
 </div>{{/* .theme-root */}}

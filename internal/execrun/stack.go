@@ -124,7 +124,10 @@ type StackRecord struct {
 	Log     string `json:"log"`
 	Started string `json:"started"`
 	Stopped string `json:"stopped,omitempty"`
-	Exit    string `json:"exit,omitempty"`
+	// Tree is the work's tree when the stack started (workTrees): the gate
+	// asks whether the stack ran on the work as it is, not when.
+	Tree string `json:"tree,omitempty"`
+	Exit string `json:"exit,omitempty"`
 }
 
 // RunStack starts run id's stack, as `prereview exec stack` does, and keeps it
@@ -150,7 +153,11 @@ func RunStack(ctx context.Context, s Store, id string, out io.Writer, limit time
 		return err
 	}
 	defer logFile.Close()
-	rec := StackRecord{Command: r.Stack, Log: filepath.Base(logPath), Started: started.Format(time.RFC3339Nano)}
+	tree, err := workTrees(ctx, r, filepath.Join(s.Dir(id), "stack.index"))
+	if err != nil {
+		return err
+	}
+	rec := StackRecord{Command: r.Stack, Log: filepath.Base(logPath), Started: started.Format(time.RFC3339Nano), Tree: tree}
 	if err := library.Append(filepath.Join(dir, stackRecords), rec); err != nil {
 		return err
 	}
@@ -177,46 +184,45 @@ func RunStack(ctx context.Context, s Store, id string, out io.Writer, limit time
 	return runErr
 }
 
-// stackRan reports whether the run's stack was started at or after t.
-func stackRan(runDir string, t time.Time) bool {
+// stackRan reports whether the run's stack was started on the work tree.
+func stackRan(runDir, tree string) bool {
 	for _, rec := range readJSONLines[StackRecord](filepath.Join(runDir, recordsDir, stackRecords)) {
-		if at, err := time.Parse(time.RFC3339Nano, rec.Started); err == nil && !at.Before(t) {
+		if rec.Tree != "" && rec.Tree == tree {
 			return true
 		}
 	}
 	return false
 }
 
-// lastChange is when the work last changed: the newest file git shows as
-// changed or new in the run's worktrees.
-func lastChange(ctx context.Context, r *Run) time.Time {
-	var last time.Time
-	for _, dir := range worktrees(r) {
-		out, err := gitRaw(ctx, dir, nil, "status", "--porcelain", "-z", "--untracked-files=all")
+// workTrees names the work as git would commit it, in every repository of the
+// run: the same content gives the same name, whatever the files' times.
+// index is a scratch index in the run's folder, apart from the approval's:
+// a stack in the background can run while the run checks an approval.
+func workTrees(ctx context.Context, r *Run, index string) (string, error) {
+	var parts []string
+	for i := range r.Repos() {
+		err := r.on(i, func() error {
+			tree, err := workTree(ctx, index, r)
+			if err != nil {
+				return err
+			}
+			parts = append(parts, r.Name+":"+tree)
+			return nil
+		})
 		if err != nil {
-			continue
-		}
-		entries := strings.Split(string(out), "\x00")
-		for i := 0; i < len(entries); i++ {
-			e := entries[i]
-			if len(e) < 4 {
-				continue
-			}
-			if e[0] == 'R' || e[0] == 'C' {
-				i++ // a rename's next entry is the path it had
-			}
-			if fi, err := os.Stat(filepath.Join(dir, e[3:])); err == nil && fi.ModTime().After(last) {
-				last = fi.ModTime()
-			}
+			return "", err
 		}
 	}
-	return last
+	return strings.Join(parts, ";"), nil
 }
 
 // stackProblem is why the work cannot go on to the code review yet: the
 // reviewer chose a stack and it has not run on the work as it is now.
 func (d Deps) stackProblem(ctx context.Context, r *Run) string {
-	if r.Stack == "" || stackRan(d.Store.Dir(r.ID), lastChange(ctx, r)) {
+	if r.Stack == "" {
+		return ""
+	}
+	if tree, err := workTrees(ctx, r, d.path(r, "stack-gate.index")); err == nil && stackRan(d.Store.Dir(r.ID), tree) {
 		return ""
 	}
 	return fmt.Sprintf("The reviewer chose to try the change in a dev or test stack, and it has not run since the last change to the code. Start it with `%s exec stack %s` as a background command, try the change in it, and save what you saw (screenshots, notes) to %s. Stop it when you are done.",

@@ -424,11 +424,25 @@ type PrereviewState struct {
 	// session emits the terminating end event. Not persisted — the
 	// controller is the source of truth; Mount refreshes it every connect.
 	AgentMode bool `json:"agent_mode"`
-	// RunStep, RunTitle and RunNote head a review `prereview exec` opened; all
-	// empty otherwise. Set once at launch.
+	// SessionName tells this review apart from the reviewer's others: the
+	// toolbar's first item on a desktop, and the tab's title. Set at launch.
+	SessionName string `json:"session_name,omitempty" lvt:"persist"`
+	// RunStep and RunTitle head a review `prereview exec` opened; both empty
+	// otherwise. Set once at launch.
 	RunStep  string `json:"run_step,omitempty" lvt:"persist"`
 	RunTitle string `json:"run_title,omitempty" lvt:"persist"`
-	RunNote  string `json:"run_note,omitempty" lvt:"persist"`
+	// NextStep names what the agent does once the reviewer is done, such as
+	// "Commit" or "Start building" (--next, or exec's header). Its button is
+	// the one way to approve: tapping it ends the review approved. Empty
+	// offers End session only, and the agent asks what comes next.
+	NextStep string `json:"next_step,omitempty" lvt:"persist"`
+	// ConfirmNextStep shows the dialog that asks before the next step while
+	// something on the page still waits on the reviewer (NextStepWaits).
+	ConfirmNextStep bool `json:"confirm_next_step,omitempty"`
+	// CopyOf is the folder the reviewed files are a copy of, kept in step by
+	// `prereview exec` (--copy-of); empty otherwise. The files are edited
+	// there, never here.
+	CopyOf string `json:"copy_of,omitempty" lvt:"persist"`
 
 	// SkillNotice is the launch's skill sync results (#208), mirrored from the
 	// controller at Mount: the banner that says which agents' prereview skill was

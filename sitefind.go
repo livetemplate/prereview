@@ -68,10 +68,13 @@ func findRunningSites(ctx context.Context, repo string) []*url.URL {
 	return out
 }
 
-// within reports whether dir is root or inside it.
+// within reports whether dir is root or inside it, symlinks resolved in both.
 func within(root, dir string) bool {
 	if d, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = d
+	}
+	if r, err := filepath.EvalSymlinks(root); err == nil {
+		root = r
 	}
 	rel, err := filepath.Rel(root, dir)
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))

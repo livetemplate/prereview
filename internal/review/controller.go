@@ -27,6 +27,10 @@ type PrereviewController struct {
 	RepoPath string
 	Base     string
 	CSVPath  string
+	// CopyOf is the folder the reviewed files are a copy of (--copy-of). A
+	// change on disk is then the copy catching up with the agent's edit, never
+	// the reviewer's own.
+	CopyOf string
 
 	// UIPrefsPath is the per-user view-prefs file (see uiprefs.go): the durable
 	// home for theme/mode/focus/file-view/raw/show-resolved so they survive a

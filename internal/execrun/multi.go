@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/livetemplate/prereview/internal/library"
@@ -29,6 +30,19 @@ func (r *Run) on(i int, f func() error) error {
 	return f()
 }
 
+// onNamed runs f with each repository named in names as the embedded one.
+func (r *Run) onNamed(names []string, f func() error) error {
+	for i, st := range r.Repos() {
+		if !slices.Contains(names, st.Name) {
+			continue
+		}
+		if err := r.on(i, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // exchange swaps repository i with the embedded one.
 func (r *Run) exchange(i int) {
 	other := r.More[i-1]
@@ -39,7 +53,7 @@ func (r *Run) exchange(i int) {
 // swapped: what is written to disk must never depend on where in the code the
 // write happens.
 func (r *Run) inOrder() *Run {
-	if len(r.swapped) == 0 {
+	if len(r.swapped) == 0 && r.held == nil {
 		return r
 	}
 	c := *r
@@ -52,6 +66,9 @@ func (r *Run) inOrder() *Run {
 		c.exchange(r.swapped[i])
 	}
 	c.swapped = nil
+	if r.held != nil {
+		c.RepoState, c.held = *r.held, nil
+	}
 	return &c
 }
 
@@ -72,7 +89,7 @@ func (d Deps) changed(ctx context.Context, r *Run) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	was, err := git(ctx, r.Worktree, "rev-parse", r.from()+"^{tree}")
+	was, err := git(ctx, r.Worktree, "rev-parse", r.commitsFrom()+"^{tree}")
 	return tree != was, err
 }
 
@@ -81,6 +98,9 @@ func (d Deps) changed(ctx context.Context, r *Run) (bool, error) {
 func (d Deps) codeReviews(ctx context.Context, r *Run) (Stage, error) {
 	if !r.multi() {
 		return d.codeReview(ctx, r)
+	}
+	if r.oneReview() {
+		return d.codeReviewAll(ctx, r)
 	}
 	if d.pendingChange(r) {
 		r.At = 0
@@ -157,25 +177,40 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 	if !r.multi() {
 		return d.openPR(ctx, r)
 	}
-	type one struct{ Name, Dir, Output, Guide string }
+	type one struct{ Name, Dir, Output, Guide, Merge string }
 	var list []one
 	var at []int
+	if sendNames(r) != nil && !d.sendStill(r) {
+		return StageCodeReview, nil
+	}
 	for i, st := range r.Repos() {
+		if st.CodeApproved != "" && st.Ship == ShipPush {
+			// exec commits with the message the card showed, and the text is
+			// the one sent.
+			var next Stage
+			if err := r.on(i, func() (err error) { next, err = d.commitApproved(ctx, r); return err }); err != nil || next != "" {
+				return next, err
+			}
+			at = append(at, i)
+			continue
+		}
 		if st.CodeApproved != "" && st.Ship != "" {
 			name := ""
 			_ = r.on(i, func() error { name = d.path(r, d.prName(r)); return nil })
 			guide := ""
 			_ = r.on(i, func() error { guide = d.guideFor(ctx, r); return nil })
-			list = append(list, one{st.Name, st.Worktree, name, guide})
+			list = append(list, one{st.Name, st.Worktree, name, guide, st.mergeNote()})
 			at = append(at, i)
 		}
 	}
-	if list == nil {
+	if at == nil {
 		return StageCodeReview, nil
 	}
-	err := d.do(ctx, r, Task{Kind: TaskWork, Text: prompt("commit-multi", map[string]any{"Repos": list, "GoalPath": d.path(r, goalFile), "InputPath": d.path(r, inputFile), "Skills": d.skillsFor(prFile)})})
-	if err != nil {
-		return "", err
+	if list != nil {
+		err := d.do(ctx, r, Task{Kind: TaskWork, Text: prompt("commit-multi", map[string]any{"Repos": list, "GoalPath": d.path(r, goalFile), "InputPath": d.path(r, inputFile), "Skills": d.skillsFor(prFile)})})
+		if err != nil {
+			return "", err
+		}
 	}
 	for _, i := range at {
 		var next Stage
@@ -185,22 +220,22 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 			title, _, _ := strings.Cut(strings.TrimSpace(string(text)), "\n")
 			if err != nil || strings.TrimSpace(strings.TrimLeft(title, "# ")) == "" {
 				stop = true
-				next, err = again(r, "There is no pull request text for "+r.Name+" at "+d.path(r, d.prName(r))+".")
+				next, err = againText(r, "There is no pull request text for "+r.Name+" at "+d.path(r, d.prName(r))+".")
 				return err
 			}
 			if problem := hiddenText(string(text)); problem != "" {
 				stop = true
-				next, err = again(r, r.Name+": "+problem)
+				next, err = againText(r, r.Name+": "+problem)
 				return err
 			}
 			if found := d.checkDraft(r, d.prName(r), prFile, string(text)); found != nil {
 				stop = true
-				next, err = again(r, found...)
+				next, err = againText(r, found...)
 				return err
 			}
 			if styled, found := d.prTextProblem(ctx, r, d.prName(r), string(text)); found != nil {
 				stop = true
-				next, err = again(r, found...)
+				next, err = againText(r, found...)
 				return err
 			} else if styled != string(text) {
 				if err := library.WriteFileAtomic(d.path(r, d.prName(r)), []byte(strings.TrimSpace(styled)+"\n"), 0o600); err != nil {
@@ -209,6 +244,9 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 			}
 			commit, to, err := d.approvedCommit(ctx, r)
 			if commit == "" {
+				if to == StageCommit && r.Ship == ShipPush {
+					r.Ship = ShipCommit // the agent puts it right, as on the first send
+				}
 				stop, next = true, to
 				return err
 			}
@@ -234,7 +272,7 @@ func repoHeading(name string) string { return "# Repository: " + name + " (headi
 
 func multiBanner(r *Run, text string) string {
 	return withBanner("Last review: before anything is pushed",
-		"You are reviewing what run "+r.ID+" will push, repository by repository. **Approve and end** pushes all of it and opens a pull request in each, with the others' links added to its text. Nothing is pushed any other way."+r.quizNote()+r.ticketNoteLine()+r.stillFound(), text)
+		"You are reviewing what run "+r.ID+" will send, repository by repository. **"+nextStepAt(r, StagePushReview)+"** sends each the way you confirmed ("+r.SendWords+"); a pull request carries the others' links added to its text. Nothing is pushed any other way."+r.quizNote()+r.ticketNoteLine()+r.stillFound(), text)
 }
 
 // shipping is the repositories with a commit waiting to be pushed.
@@ -254,6 +292,17 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 	if !r.multi() {
 		return d.pushReview(ctx, r)
 	}
+	var ways []string
+	for i := range r.Repos() {
+		_ = r.on(i, func() error {
+			if !(r.Handed && d.Next) && r.PushApproved == "" {
+				d.fixSend(ctx, r) // fixed as the page is built
+			}
+			ways = append(ways, r.Name+": "+sendWords(r.SendWay))
+			return nil
+		})
+	}
+	r.SendWords = strings.Join(ways, "; ")
 	file := d.path(r, pushFile)
 	data, _ := os.ReadFile(file)
 	at := shipping(r)
@@ -269,7 +318,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 		approvedText = string(data) // approved; a push then failed
 	} else {
 		r.PushApproved = ""
-		if !(r.Handed && d.Next) {
+		if !(r.Handed && d.Next) || quickSend(r) {
 			var page strings.Builder
 			for k, i := range at {
 				if err := r.on(i, func() error {
@@ -282,8 +331,9 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 						return err
 					}
 					body := strings.TrimSpace(string(text))
-					// What an earlier round of this review left stands.
-					if _, section, found := strings.Cut(string(data), repoHeading(r.Name)); found {
+					// What an earlier round of this review left stands, but not on
+					// Commit and push: what is sent is what the card showed.
+					if _, section, found := strings.Cut(string(data), repoHeading(r.Name)); found && !quickSend(r) {
 						if top, _, found := strings.Cut(section, pushMarker); found && strings.TrimSpace(top) != "" {
 							body, _, _ = strings.Cut(strings.TrimSpace(top), replyHeading)
 							body = strings.TrimSpace(body)
@@ -300,17 +350,27 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 					return "", err
 				}
 			}
-			if err := library.WriteFileAtomic(file, []byte(multiBanner(r, page.String())), 0o600); err != nil {
+			doc := multiBanner(r, page.String())
+			if err := library.WriteFileAtomic(file, []byte(doc), 0o600); err != nil {
 				return "", err
 			}
+			if quickSend(r) {
+				// Sent as built, not read back from the file.
+				if !d.sendStill(r) {
+					return StageCodeReview, nil
+				}
+				approvedText = doc
+			}
 		}
-		var err error
-		approvedText, err = d.lastReviewStage(ctx, r, file, "the pull request texts and the commits to be pushed",
-			"Their comments can change a pull request's text: under its repository's heading, above the line `"+pushMarker+"`. Edit only that. Keep every heading and marker line. Change no file in the worktrees and make no commit.")
-		if err != nil {
-			return "", err
+		if approvedText == "" {
+			var err error
+			approvedText, err = d.lastReviewStage(ctx, r, file, "the pull request texts and the commits to be pushed",
+				"Their comments can change a pull request's text: under its repository's heading, above the line `"+pushMarker+"`. Edit only that. Keep every heading and marker line. Change no file in the worktrees and make no commit.")
+			if err != nil {
+				return "", err
+			}
+			r.PushApproved = hashBytes([]byte(approvedText))
 		}
-		r.PushApproved = hashBytes([]byte(approvedText))
 	}
 	altered := func() (Stage, error) {
 		r.PushApproved = ""
@@ -381,7 +441,8 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			return next, nil
 		}
 	}
-	if d.quizHold(ctx, r) {
+	// The quiz is the first send's: a round on the pull request has none.
+	if !quickSend(r) && d.quizHold(ctx, r) {
 		return StagePushReview, nil
 	}
 	var links []string
@@ -391,18 +452,30 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 				links = append(links, r.PR)
 				return nil
 			}
+			if r.SendWay != "" && r.SendWay != sendGitHub {
+				if r.Pushed == r.Committed {
+					return nil // sent by an earlier attempt
+				}
+				target, shown, err := d.sendOther(ctx, r, r.Committed, texts[i].title, texts[i].body)
+				if err != nil {
+					return &StopError{Reason: fmt.Sprintf("%s could not be sent: %v. The others that were sent stay. Run `%s` once it can.", r.Name, err, r.resume)}
+				}
+				r.sent(r.Committed, target)
+				fmt.Fprintf(d.Out, "SENT   %s %s\n", r.Name, shown)
+				return nil
+			}
 			target, err := d.push(ctx, r, r.Committed)
 			if err != nil {
 				return &StopError{Reason: fmt.Sprintf("%s could not be pushed: %v. The others that were pushed stay. Run `%s` once it can.", r.Name, err, r.resume)}
 			}
 			if r.PR == "" {
-				url, err := d.Forge.OpenPR(ctx, r.Worktree, r.Branch, texts[i].title, texts[i].body)
+				url, err := d.openWithHost(ctx, r, target, texts[i].title, texts[i].body)
 				if err != nil {
 					return &StopError{Reason: fmt.Sprintf("%s is pushed, but its pull request could not be opened: %v. Run `%s` once it can.", r.Name, err, r.resume)}
 				}
 				r.PR = url
 			}
-			r.Pushed, r.PushURL, r.Reviewed = r.Committed, target, r.Committed
+			r.sent(r.Committed, target)
 			links = append(links, r.PR)
 			fmt.Fprintf(d.Out, "PR     %s %s\n", r.Name, r.PR)
 			return nil
@@ -417,7 +490,10 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			continue
 		}
 		st := r.Repos()[i]
-		key, err := d.Forge.Comment(ctx, st.Worktree, st.PR, texts[i].reply)
+		if st.PR == "" {
+			continue // sent another way: there is no pull request to reply on
+		}
+		key, err := d.prHost(ctx, st).Comment(ctx, st.Worktree, st.PR, texts[i].reply)
 		if err != nil {
 			return "", &StopError{Reason: fmt.Sprintf("The reply could not be posted: %v. Run `%s` once it can.", err, r.resume)}
 		}
@@ -433,10 +509,17 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			if len(links) > 1 {
 				body += "\n\n" + together + "\n- " + strings.Join(links, "\n- ")
 			}
-			if err := library.WriteFileAtomic(d.path(r, d.prName(r)), []byte(texts[i].title+"\n\n"+body+"\n"), 0o600); err != nil {
+			sentText := []byte(texts[i].title + "\n\n" + body + "\n")
+			if err := library.WriteFileAtomic(d.path(r, d.prName(r)), sentText, 0o600); err != nil {
 				return err
 			}
-			if err := d.Forge.EditPR(ctx, r.Worktree, r.PR, texts[i].title, body); err != nil {
+			r.SentText = hashBytes(sentText)
+			_ = os.Remove(d.path(r, commitMsgName(r)))
+			if r.PR == "" {
+				r.CodeApproved, r.Ship = "", ""
+				return nil
+			}
+			if err := d.prHost(ctx, &r.RepoState).EditPR(ctx, r.Worktree, r.PR, texts[i].title, body); err != nil {
 				fmt.Fprintf(d.Out, "NOTE   %s: the pull request's text was not updated: %v\n", r.Name, err)
 			}
 			r.CodeApproved, r.Ship = "", ""
@@ -446,7 +529,16 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 		}
 	}
 	_ = os.Remove(file)
-	r.PushApproved = ""
+	r.PushApproved, r.SendCard = "", ""
+	if len(links) == 0 {
+		d.notify(ctx, r, "The changes are sent.", "", "")
+		if !r.NoWatch && slices.ContainsFunc(r.Repos(), r.watched) {
+			fmt.Fprintln(d.Out, "WATCH  no host: each change is watched with git until its base holds it")
+			return StageWatch, nil
+		}
+		fmt.Fprintln(d.Out, "DONE   every repository's change is sent")
+		return StageDone, nil
+	}
 	d.notify(ctx, r, "The pull requests are open.", links[0], "")
 	if r.NoWatch {
 		fmt.Fprintf(d.Out, "DONE   %s\n", strings.Join(links, " "))

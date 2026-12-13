@@ -1,10 +1,15 @@
 package execrun
 
 import (
+	"context"
+	"slices"
+
 	"errors"
+	"github.com/livetemplate/prereview/internal/review"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/livetemplate/prereview/internal/execrun/execruntest"
 )
@@ -65,6 +70,40 @@ func TestWatch_BotFixPushesWithoutReview(t *testing.T) {
 	}
 	if page := s.read(mergeFile); !strings.Contains(page, "Pushed without your review") || !strings.Contains(page, "+func Close() {}") {
 		t.Errorf("the merge page hides the unreviewed push:\n%s", page)
+	}
+}
+
+// A fix round's code review starts at the last commit the reviewer approved:
+// it lists the round's files and a bot's fix pushed unseen, and nothing the
+// reviewer approved before.
+func TestFixRound_ReviewBase(t *testing.T) {
+	s, r, _ := toWatch(t)
+	approved := r.Pushed
+	if r.Reviewed != approved {
+		t.Fatalf("reviewed %q, pushed %q", r.Reviewed, approved)
+	}
+	s.forge.info.Items = []PRItem{bot("c1")}
+	s.call(true)
+	work(t, r, "close.go", "package login\n\nfunc Close() {}\n")
+	commit(t, r, "Close the login")
+	if _, r, _ = s.call(true); r.Pushed == approved || r.Reviewed != approved {
+		t.Fatalf("the bot's fix: pushed %q reviewed %q", r.Pushed, r.Reviewed)
+	}
+	s.forge.info.Head = r.Pushed
+	s.forge.info.Items = append(s.forge.info.Items, PRItem{Key: "c2", Author: "sam", Body: "Say why it retries."})
+	if _, r, _ = s.call(true); r.Stage != StageFix || r.BotRound {
+		t.Fatalf("stage %q bot %v", r.Stage, r.BotRound)
+	}
+	work(t, r, "why.go", "package login\n\n// Why: the first try can fail.\n")
+	if _, r, _ = s.call(true); r.Stage != StageCodeReview {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	if base := s.reviews.bases[len(s.reviews.bases)-1]; base != approved {
+		t.Errorf("the review starts at %q, not the last approved commit %q", base, approved)
+	}
+	files, err := changedFiles(context.Background(), r, r.from())
+	if slices.Sort(files); err != nil || !slices.Equal(files, []string{"close.go", "why.go"}) {
+		t.Errorf("the review lists %v (%v), want the bot's fix and the round's file", files, err)
 	}
 }
 
@@ -155,6 +194,35 @@ func TestWatch_RoundLimitAndOthersCommits(t *testing.T) {
 		t.Fatalf("stage %q %s", r.Stage, r.PausedReason)
 	}
 
+	// The pause at the limit offers to carry on with no limit; picked, the run
+	// watches again and keeps fixing past the old limit.
+	q := s.reviews.asked[len(s.reviews.asked)-1].Steps[0]
+	if !slices.ContainsFunc(q.Options, func(o review.QuestionOption) bool { return o.Label == noRoundLimit }) || q.Recommended != nil {
+		t.Fatalf("no way out of the limit: %+v", q)
+	}
+	s.reviews.picked = []string{noRoundLimit}
+	if _, r, _ = s.call(true); r.MaxRounds != "0" || r.Stage == StagePaused {
+		t.Fatalf("no limit: stage %q max %q %s", r.Stage, r.MaxRounds, r.PausedReason)
+	}
+	if (Deps{}).atRoundLimit(&Run{PausedAt: StageWatch, Rounds: 100, MaxRounds: "0"}) {
+		t.Error("a run with no limit is at it")
+	}
+
+	// --max-rounds sets the run's own limit.
+	s, r, _ = toWatch(t)
+	if err := s.store.SetMaxRounds(s.id, "1"); err != nil {
+		t.Fatal(err)
+	}
+	r, _ = s.store.Load(s.id)
+	r.Rounds, r.Seen = 1, []string{"c1"}
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	s.forge.info.Items = []PRItem{bot("c1"), bot("c2")}
+	if _, r, _ = s.call(true); r.Stage != StagePaused || !strings.Contains(r.PausedReason, "1 round of fixes, the limit") {
+		t.Fatalf("--max-rounds 1: stage %q %s", r.Stage, r.PausedReason)
+	}
+
 	s, r, _ = toWatch(t)
 	s.forge.info.Head = "0123456789abcdef"
 	var stop *StopError
@@ -198,6 +266,39 @@ func TestMerge_OnlyWhenApprovedThenCleansUp(t *testing.T) {
 	}
 }
 
+// Merge now opens the merge page while a comment waits and checks run: the
+// page lists them, and an approval merges, as the reviewer chose with them in
+// view. Only something the page did not list sends the run back to watch.
+func TestMerge_WhatThePageListedDoesNotStopIt(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		s, r, _ := toWatch(t)
+		r.Stage, r.Handed = StageMerge, false // as Merge now on the run page leaves it
+		if err := s.store.Save(r); err != nil {
+			t.Fatal(err)
+		}
+		// The second comment tries to hide the lines after it on the page.
+		s.forge.info.Items, s.forge.info.Pending = []PRItem{{Key: "c0", Author: "mallory", Body: "<!-- `x`"}, bot("c1")}, true
+		if _, r, _ = s.call(true); r.Stage != StageMerge {
+			t.Fatalf("no merge page: stage %q", r.Stage)
+		}
+		page := s.read(mergeFile)
+		if !strings.Contains(page, "Not dealt with yet") || !strings.Contains(page, "`claude[bot]`: `The login leaks.`") || !strings.Contains(page, "`mallory`: `<!-- 'x'`") || !strings.Contains(page, "still running") {
+			t.Fatalf("the merge page does not list what waits:\n%s", page)
+		}
+		if late {
+			s.forge.info.Items = append(s.forge.info.Items, PRItem{Key: "c2", Author: "sam", Body: "Wait."})
+		}
+		s.approvePage(mergeFile)
+		out, r, _ := s.call(true)
+		switch {
+		case !late && (r.Stage != StageDone || len(s.forge.merged) != 1):
+			t.Errorf("listed only: stage %q merged %v\n%s", r.Stage, s.forge.merged, out)
+		case late && (len(s.forge.merged) != 0 || !strings.Contains(out, "something new")):
+			t.Errorf("a comment after the page: stage %q merged %v\n%s", r.Stage, s.forge.merged, out)
+		}
+	}
+}
+
 // A worktree holding a file that is in no commit is kept.
 func TestMerge_KeepsAWorktreeWithOtherFiles(t *testing.T) {
 	s, r, _ := toWatch(t)
@@ -227,6 +328,83 @@ func TestWatch_NothingIsDroppedSilently(t *testing.T) {
 	s.write(decisionsFile, "- two designs; not chosen\n")
 	if _, r, _ = s.call(true); r.Stage != StagePaused || !strings.Contains(r.PausedReason, "left a point") {
 		t.Fatalf("a bot point left open: stage %q", r.Stage)
+	}
+	// The reviewer reads the note itself, not where it is kept.
+	if r.PausedNote != "- two designs; not chosen\n" || strings.Contains(r.PausedReason, "/") {
+		t.Errorf("note %q, reason %q", r.PausedNote, r.PausedReason)
+	}
+	// The pause on the pull request says how it stands, and each answer does
+	// what its option says: keep watching, merge, or work for the agent when
+	// the reviewer typed or picked one of the agent's own choices.
+	s.page = true
+	for _, c := range []struct {
+		name  string
+		pick  string
+		typed string
+		agent string // the pick on the agent's own question; "" when it asked none
+		want  Stage
+	}{
+		{"keep watching", keepWatching, "", "", StageWatch},
+		{"merge now", mergeNow, "", "", StageMerge},
+		{"typed", keepWatching, "take design 2", "", StageBuild},
+		{"the agent's choice", keepWatching, "", "Invert the field", StageBuild},
+		{"the agent's choice declined", keepWatching, "", leaveAsIs, StageWatch},
+	} {
+		s.write(decisionsFile, "- two designs; not chosen\n- "+c.name+"\n")
+		r.Stage, r.PausedAt, r.PausedReason, r.AgentAsk = StagePaused, StageFix, "The agent left a point.", nil
+		if c.agent != "" {
+			r.AgentAsk = []review.QuestionStep{{ID: "agent-1", Header: "Design", Prompt: "Which design?", Options: []review.QuestionOption{{Label: "Invert the field"}, {Label: "Change WithHTTP"}}}}
+		}
+		if err := s.store.Save(r); err != nil {
+			t.Fatal(err)
+		}
+		var q review.QuestionSet
+		before := len(s.store.Timeline(s.id))
+		answered := make(chan error, 1)
+		go func() {
+			deadline := time.Now().Add(10 * time.Second)
+			for time.Now().Before(deadline) {
+				var ok bool
+				if q, ok = s.store.PendingQuestion(s.id); ok {
+					answered <- s.store.AnswerQuestion(s.id, q.ID, func(step string) StepPick {
+						if step == pausedStep {
+							return StepPick{Picked: []string{c.pick}, Typed: c.typed}
+						}
+						return StepPick{Picked: []string{c.agent}}
+					})
+					return
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
+			answered <- errors.New("the run never asked on its page")
+		}()
+		out, got, _ := s.call(false)
+		if err := <-answered; err != nil {
+			t.Fatalf("%s: %v (stage %s)\n%s", c.name, err, got.Stage, out)
+		}
+		// The first stage the run records after the answer.
+		var next Stage
+		for _, e := range s.store.Timeline(s.id)[before:] {
+			if e.Stage != "" && e.Stage != StagePaused {
+				next = e.Stage
+				break
+			}
+		}
+		if next != c.want {
+			t.Errorf("%s: the run went to %q, want %s (now %s)\n%s", c.name, next, c.want, got.Stage, out)
+		}
+		step := q.Steps[len(q.Steps)-1]
+		var labels []string
+		for _, o := range step.Options {
+			labels = append(labels, o.Label)
+		}
+		if !strings.HasPrefix(step.Prompt, "Paused on "+prName(r.PR)+" · no comment waits for a change · checks pass.") || strings.Join(labels, "|") != strings.Join([]string{keepWatching, mergeNow, changeGoal, abandonRun}, "|") {
+			t.Errorf("%s: the question reads %q with %q", c.name, step.Prompt, labels)
+		}
+		if c.agent != "" && q.Steps[0].Options[len(q.Steps[0].Options)-1].Label != leaveAsIs {
+			t.Errorf("%s: the agent's question cannot be declined: %+v", c.name, q.Steps[0].Options)
+		}
+		r = got
 	}
 }
 
@@ -258,5 +436,68 @@ func TestForgeItems_ChecksAndEditedReviews(t *testing.T) {
 	two, _ := parseItems("v", []byte(`[[{"id":3,"body":"b","submitted_at":"t","user":{"login":"x","type":"Bot"}}]]`))
 	if two[0].Key == one[0].Key || !two[0].Bot {
 		t.Errorf("an edited review keeps its key: %q", two[0].Key)
+	}
+}
+
+// Review the code on the page's question opens the same question in a review
+// of the whole branch, where Carry on hands the reviewer's comments to the
+// agent, and the merge options say comments are not acted on.
+func TestPausedOnPR_ReviewTheCode(t *testing.T) {
+	for pick, want := range map[string]Stage{giveInstructions: StageBuild, mergeNow: StageMerge} {
+		t.Run(pick, func(t *testing.T) { reviewTheCode(t, pick, want) })
+	}
+}
+
+func reviewTheCode(t *testing.T, pick string, want Stage) {
+	s, r, _ := toWatch(t)
+	s.forge.info.Items = []PRItem{bot("c1")}
+	s.call(true)
+	s.write(decisionsFile, "- two designs; not chosen\n")
+	if _, r, _ = s.call(true); r.Stage != StagePaused {
+		t.Fatalf("no pause: stage %q", r.Stage)
+	}
+	s.page = true
+	opened := len(s.reviews.bases)
+	asked := make(chan error, 1)
+	go func() {
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			if q, ok := s.store.PendingQuestion(s.id); ok {
+				asked <- s.store.ReviewQuestion(s.id, q.ID)
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		asked <- errors.New("the run never asked on its page")
+	}()
+	out, got, _ := s.call(false)
+	if err := <-asked; err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if len(s.reviews.bases) != opened+1 || s.reviews.bases[opened] != r.Base {
+		t.Fatalf("the review of the code was not opened on the branch's base %s: %v\n%s", r.Base, s.reviews.bases[opened:], out)
+	}
+	q := s.reviews.asked[len(s.reviews.asked)-1]
+	var labels []string
+	for _, o := range q.Steps[len(q.Steps)-1].Options {
+		labels = append(labels, o.Label)
+	}
+	if strings.Join(labels, "|") != strings.Join([]string{giveInstructions, keepWatching, mergeNow, abandonRun}, "|") {
+		t.Errorf("the review's question offers %q", labels)
+	}
+	if got.Stage != StagePaused || !got.PausedOnPR {
+		t.Fatalf("the run does not wait on the review's answer: stage %s\n%s", got.Stage, out)
+	}
+	// The answer is read on the next call, after the hand-off.
+	s.reviews.picked = []string{pick}
+	out, got, err := s.call(true)
+	if err != nil && !errors.Is(err, ErrHandedOff) {
+		t.Fatalf("the answer: %v\n%s", err, out)
+	}
+	if got.Stage != want || (want == StageBuild && !strings.Contains(out, "comments --out")) {
+		t.Errorf("%s in the review: stage %s, want %s\n%s", pick, got.Stage, want, out)
+	}
+	if got.PausedOnPR {
+		t.Error("the pause's pull request mark outlived the pause")
 	}
 }

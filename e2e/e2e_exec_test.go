@@ -77,7 +77,13 @@ func (e *execRun) exec(args ...string) string {
 	cmd.Env = e.env
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		e.t.Fatalf("prereview exec %v: %v\n%s", args, err, out)
+		// A review that failed to start names its log: show it.
+		var logs string
+		if m := regexp.MustCompile(`see (\S+\.log)`).FindStringSubmatch(string(out)); m != nil {
+			b, _ := os.ReadFile(m[1])
+			logs = "\n--- " + m[1] + " ---\n" + string(b)
+		}
+		e.t.Fatalf("prereview exec %v: %v\n%s%s", args, err, out, logs)
 	}
 	// After an approval exec hands out learning from that review. The test is
 	// the agent: it finishes the job, as `prereview learn finish` would after
@@ -92,6 +98,76 @@ func (e *execRun) exec(args ...string) string {
 		return string(out) + e.exec("next", e.id)
 	}
 	return string(out)
+}
+
+// asking is an exec call that waits on a question on the run's page.
+type asking struct {
+	e    *execRun
+	out  *bytesBuf
+	done chan error
+}
+
+// execAsking starts an exec call that stops to ask on the run's page, and
+// returns once it asks, with the page's address.
+func (e *execRun) execAsking(args ...string) (*asking, string) {
+	e.t.Helper()
+	cmd := exec.Command(e.binary, append([]string{"exec"}, args...)...)
+	cmd.Env = e.env
+	a := &asking{e: e, out: newBytesBuf(), done: make(chan error, 1)}
+	cmd.Stdout, cmd.Stderr = a.out, a.out
+	if err := cmd.Start(); err != nil {
+		e.t.Fatal(err)
+	}
+	e.t.Cleanup(func() { _ = cmd.Process.Kill() })
+	go func() { a.done <- cmd.Wait() }()
+	ready := regexp.MustCompile(`(?s)ASK    on the run's page.*?\nREADY  (\S+)`)
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		if m := ready.FindStringSubmatch(a.out.String()); m != nil {
+			return a, m[1]
+		}
+		select {
+		case err := <-a.done:
+			e.t.Fatalf("prereview exec %v ended before it asked: %v\n%s", args, err, a.out)
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	e.t.Fatalf("prereview exec %v never asked on the run's page:\n%s", args, a.out)
+	return nil, ""
+}
+
+// wait is what the call printed, once the answer let it finish.
+func (a *asking) wait() string {
+	a.e.t.Helper()
+	select {
+	case err := <-a.done:
+		if err != nil {
+			a.e.t.Fatalf("prereview exec: %v\n%s", err, a.out)
+		}
+	case <-time.After(60 * time.Second):
+		a.e.t.Fatalf("prereview exec still waits after the answer:\n%s", a.out)
+	}
+	return a.out.String()
+}
+
+// runPage opens the run's page at url, with the page's console, socket frames
+// and HTML, and the page server's log, for diagnostics.
+func (e *execRun) runPage(url string) (*runningPrereview, func() string) {
+	e.t.Helper()
+	e.t.Cleanup(func() {
+		var page struct {
+			PID int `json:"pid"`
+		}
+		if b, err := os.ReadFile(filepath.Join(e.runs, e.id, "page.json")); err == nil && json.Unmarshal(b, &page) == nil && page.PID > 0 {
+			_ = syscall.Kill(page.PID, syscall.SIGKILL)
+		}
+	})
+	p := &runningPrereview{t: e.t, url: url, repo: filepath.Join(e.runs, e.id), binary: e.binary, stderr: newBytesBuf(), ctx: e.ctx}
+	page := captureDiag(e.t, p)
+	return p, func() string {
+		b, _ := os.ReadFile(filepath.Join(e.runs, e.id, "page.log"))
+		return page() + "\nrun page log:\n" + string(b)
+	}
 }
 
 var learnJob = regexp.MustCompile(`prereview learn finish (j[0-9a-f]+)`)
@@ -170,6 +246,26 @@ func (e *execRun) end(p *runningPrereview, name string, want execrun.ReviewState
 	}
 }
 
+// approveOnHeader taps the next step's button on the run header, checks it
+// reads label, waits for the review to end approved, and for the page to
+// open the run's timeline.
+func (e *execRun) approveOnHeader(p *runningPrereview, label string, diag func() string) execrun.ReviewOutcome {
+	e.t.Helper()
+	const button = `.run-header .next-step button[name='approveAndEnd']`
+	var text string
+	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(button, chromedp.ByQuery),
+		chromedp.Evaluate(`document.querySelector("`+button+`").firstChild.textContent`, &text)); err != nil {
+		e.t.Fatalf("no next step on the header: %v%s", err, diag())
+	}
+	if strings.TrimSpace(text) != label {
+		e.t.Fatalf("the next step reads %q, not %q%s", text, label, diag())
+	}
+	out := e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	// The page hands over to the run's timeline.
+	waitJSDiag(e.t, p, `location.pathname === "/_run/" && !!document.querySelector("body")`, "the timeline after "+label, diag)
+	return out
+}
+
 // start begins a run and writes the files it is asked for (a plan first unless
 // --no-plan, then the goal); it returns what the call that opens the approval
 // review printed.
@@ -223,7 +319,7 @@ func TestE2E_ExecPlanGoalReview(t *testing.T) {
 	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery), chromedp.Text(checksCard, &question, chromedp.ByQuery)); err != nil {
 		t.Fatalf("read the page: %v%s", err, diag())
 	}
-	if goal, plan := strings.Index(body, "Must stay true"), strings.Index(body, "Retry inside the refresh call."); goal < 0 || plan < goal || !strings.Contains(body, "Approve and end accepts them") || !strings.Contains(body, "The goal (locked when you approve") {
+	if goal, plan := strings.Index(body, "Must stay true"), strings.Index(body, "Retry inside the refresh call."); goal < 0 || plan < goal || !strings.Contains(body, "Start building") || !strings.Contains(body, "The goal (locked when you approve") {
 		t.Errorf("the page does not show the goal above the plan, saying what approving does%s", diag())
 	}
 	if !strings.Contains(body, "Must stay true") || !strings.Contains(body, "Stop and ask when") {
@@ -377,6 +473,7 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	bare := filepath.Join(tools, "origin.git")
 	runCmd(t, tools, "git", "init", "-q", "--bare", bare)
 	runCmd(t, e.repo, "git", "remote", "add", "origin", bare)
+	e.sendsByPR(bare)
 	runCmd(t, e.repo, "git", "config", "user.name", "t")
 	runCmd(t, e.repo, "git", "config", "user.email", "t@example.com")
 	gh := "#!/bin/sh\necho \"$*\" >> \"" + filepath.Join(tools, "gh-calls") + "\"\n" +
@@ -447,25 +544,20 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	); err != nil {
 		t.Fatalf("refresh to see the agent's change: %v%s", err, diag())
 	}
-	// Approving alone sends nothing. The review asks what may be done with the
-	// work, with no option chosen for them; the reviewer allows the commit and
-	// the push.
-	const shipCard = `[id^="qs-exec-ship-"]`
+	// The header is one row: the title and the call, one tap named for what
+	// it allows. No note under it, and no commit question.
 	p.clickFile("done.txt")
-	var question string
-	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard, chromedp.ByQuery), chromedp.Text(shipCard, &question, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the commit-and-push question is not on the review: %v%s", err, diag())
+	var header string
+	if err := chromedp.Run(ctx, chromedp.Text(`.run-header`, &header, chromedp.ByQuery)); err != nil {
+		t.Fatalf("read the header: %v%s", err, diag())
 	}
-	for _, want := range []string{"Nothing is committed unless you choose it here", "Nothing is pushed before", "Commit it", "Not yet"} {
-		if !strings.Contains(question, want) {
-			t.Errorf("the question has no %q: %q", want, question)
-		}
+	if lines := strings.Fields(strings.ReplaceAll(header, " ", "_")); len(lines) != 3 || !strings.HasSuffix(header, "Commit") {
+		t.Errorf("the header should be the step, the title and Commit: %q", header)
 	}
-	tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit", diag)
-	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the answer was not sent: %v%s", err, diag())
+	if n := evalInt(t, p, `document.querySelectorAll('[id^="qs-exec-ship-"]').length`); n != 0 {
+		t.Errorf("the commit question is still asked (%d)%s", n, diag())
 	}
-	if ended := e.end(p, "approveAndEnd", execrun.ReviewApproved, diag); ended.Files["login.go"] == "" {
+	if ended := e.approveOnHeader(p, "Commit", diag); ended.Files["login.go"] == "" {
 		t.Fatalf("the approval names no login.go: %v%s", ended.Files, diag())
 	}
 
@@ -579,6 +671,7 @@ func TestE2E_ExecHeadless(t *testing.T) {
 	bare := filepath.Join(tools, "origin.git")
 	runCmd(t, tools, "git", "init", "-q", "--bare", bare)
 	runCmd(t, e.repo, "git", "remote", "add", "origin", bare)
+	e.sendsByPR(bare)
 	runCmd(t, e.repo, "git", "config", "user.name", "t")
 	runCmd(t, e.repo, "git", "config", "user.email", "t@example.com")
 	gh := "#!/bin/sh\necho \"$*\" >> \"" + filepath.Join(tools, "gh-calls") + "\"\n" +
@@ -689,7 +782,6 @@ esac
 	waitFor("AGENT  code-review   finished", 1)
 	ctx, cancel := within(p, 30*time.Second)
 	defer cancel()
-	const shipCard = `[id^="qs-exec-ship-"]`
 	if err := chromedp.Run(ctx,
 		chromedp.WaitVisible(`button[name='refreshDiff']`, chromedp.ByQuery),
 		chromedp.Click(`button[name='refreshDiff']`, chromedp.ByQuery),
@@ -698,14 +790,7 @@ esac
 		t.Fatalf("refresh to see the agent's change: %v%s", err, diag())
 	}
 	p.clickFile("done.txt")
-	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the commit-and-push question is not on the review: %v%s", err, diag())
-	}
-	tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit", diag)
-	if err := chromedp.Run(ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("the answer was not sent: %v%s", err, diag())
-	}
-	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	e.approveOnHeader(p, "Commit", diag)
 
 	// The agent commits. Nothing is pushed until the reviewer approves the
 	// last review; then exec pushes, opens the pull request, and ends.
@@ -779,6 +864,14 @@ func answerGoalQuestion(t *testing.T, p *runningPrereview, checks int, diag func
 // lastQuiz is the quiz the test, as the agent, writes on a last review.
 const lastQuiz = `{"id":"last","file":"push.md","questions":[{"id":"why","kind":"line","probe":"rationale","prompt":"Why does the login retry only once?","options":["A second failure means the token is bad","Retries are slow"],"answer":0,"why":"One retry covers a refresh race; a second failure is real.","from_line":1,"to_line":1,"side":"new"}]}`
 
+// sendsByPR keeps, in the test's library, the reviewer's answer that changes
+// to remote are sent as a pull request. A local remote is on no host, so
+// with no answer kept a run pushes its branch.
+func (e *execRun) sendsByPR(remote string) {
+	e.t.Helper()
+	keepRepo(e.t, e.repo, remote, "send", "github")
+}
+
 // submitQuiz submits lastQuiz to the review at store, as the agent does with
 // prereview quiz.
 func (e *execRun) submitQuiz(store string) {
@@ -806,5 +899,57 @@ func answerQuiz(t *testing.T, p *runningPrereview, diag func() string) {
 	tapIn(t, p, answer, "answer the quiz", diag)
 	if err := chromedp.Run(ctx, chromedp.WaitVisible(`.quiz-card.is-answered`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("the answer was not taken: %v%s", err, diag())
+	}
+}
+
+// TestE2E_ExecLongQuestion: the agent's notes are too long for a card. The
+// code review's card keeps a short line and links to the run's page, which
+// shows the notes in full and links back to the review.
+func TestE2E_ExecLongQuestion(t *testing.T) {
+	e := newExecRun(t)
+	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- `a.txt` stays as it is.\n"
+	out := e.start("--no-watch", "--no-plan", "--repo", e.repo, "retry the login once")
+	p, diag := e.review(out, "goal-review.log")
+	e.open(p, checksCard, diag)
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     build") {
+		t.Fatalf("build not handed out:\n%s", out)
+	}
+	r := e.listed()
+	mustWrite(t, r.Worktree, "done.txt", "ok\n")
+	mustWrite(t, r.Worktree, "login.go", "package login\n\nfunc Login() {}\n")
+	long := "Left: make test fails in its ./e2e package when E2E_BASE_URL is unset. " + strings.Repeat("Those tests then load the staging site, which does not serve this branch. ", 4)
+	mustWrite(t, filepath.Join(e.runs, e.id), "decisions.md", "- Kept Login small. login.go:3\n- "+long+"\n")
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     code-review") {
+		t.Fatalf("code review not opened:\n%s", out)
+	}
+	p, diag = e.review(out, "code-review.log")
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844)); err != nil {
+		t.Fatal(err)
+	}
+	const link = `a.question-doc`
+	e.open(p, `#files-drawer button.file-btn`, diag)
+	p.clickFile("login.go")
+	e.open(p, link, diag)
+	prompt := evalStr(t, p, `document.querySelector('a.question-doc').closest('.question-prompt').innerText`)
+	if !strings.HasPrefix(prompt, "More for you to judge. Fine as is?") || strings.Contains(prompt, "staging site") {
+		t.Errorf("the card's prompt = %q%s", prompt, diag())
+	}
+	// The card fits a phone's screen without the notes.
+	if h := evalInt(t, p, `Math.round(document.querySelector('a.question-doc').closest('[id^="qs-"]').getBoundingClientRect().height)`); h > 500 {
+		t.Errorf("the card is %dpx tall on a phone%s", h, diag())
+	}
+	var body string
+	if err := chromedp.Run(p.ctx, chromedp.Click(link, chromedp.ByQuery),
+		chromedp.WaitVisible(`article.md-rendered`, chromedp.ByQuery),
+		chromedp.Text(`main.rp`, &body, chromedp.ByQuery)); err != nil {
+		t.Fatalf("open the notes: %v%s", err, diag())
+	}
+	if !strings.Contains(body, "questions.md") || !strings.Contains(body, "does not serve this branch") || !strings.Contains(body, "Back to the review") {
+		t.Errorf("the run's page = %q%s", body, diag())
+	}
+	if err := chromedp.Run(p.ctx, chromedp.Click(`//a[normalize-space()="Back to the review"]`, chromedp.BySearch),
+		chromedp.WaitVisible(link, chromedp.ByQuery)); err != nil {
+		t.Errorf("back to the review: %v%s", err, diag())
 	}
 }

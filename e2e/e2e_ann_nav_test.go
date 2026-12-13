@@ -94,36 +94,47 @@ func TestE2E_AnnotationNav(t *testing.T) {
 	waitNavLabel(t, p, "2 / 2 open", "second step", diag)
 	expectInView(t, p, `.inline-suggestion[data-key="sg-near"]`, "the suggestion on line 4", diag)
 
-	// Deciding the current item drops it from the count; › stays in app.go.
+	// Deciding the current item drops it from the count. With nothing after it
+	// in app.go, the bar names the next file with open items, and › opens it.
 	if err := chromedp.Run(p.ctx, chromedp.Click(`.inline-suggestion[data-key="sg-near"] button[name="rejectSuggestion"]`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("reject: %v%s", err, diag())
 	}
 	waitNavLabel(t, p, "1 open", "the decided suggestion leaves the count", diag)
-	navStep(t, p, "navNext", diag)
-	waitNavLabel(t, p, "1 / 1 open", "› wraps within app.go", diag)
-	if got := evalStr(t, p, `document.querySelector('main.viewer .file-head-name')?.title || ''`); got != "app.go" {
-		t.Errorf("› left the open file for %q%s", got, diag())
+	waitJSDiag(t, p, `(document.querySelector('.ann-nav .ann-nav-next')||{}).textContent === 'next: folded.go'`, "the bar names the next file", diag)
+	if n := evalInt(t, p, `(()=>{const b=document.querySelector('.ann-nav'); return b.scrollWidth - b.clientWidth})()`); n > 1 {
+		t.Errorf("the bar overflows the phone by %dpx with the next file named%s", n, diag())
 	}
-
-	// Another file starts the count over with its own items.
-	p.clickFile("folded.go")
-	waitNavLabel(t, p, "2 open", "folded.go counts its own two items", diag)
+	// The file's name shrinks first: the filter stays on one line.
+	if n := evalInt(t, p, `(()=>{const b=document.querySelector('.ann-nav .ann-filter-trigger').getBoundingClientRect(); return Math.round(b.height)})()`); n > 34 {
+		t.Errorf("the filter wrapped to %dpx tall beside the next file's name%s", n, diag())
+	}
+	navStep(t, p, "navNext", diag)
+	waitNavLabel(t, p, "1 / 2 open", "› carries on into folded.go", diag)
+	if got := evalStr(t, p, `document.querySelector('main.viewer .file-head-name')?.title || ''`); got != "folded.go" {
+		t.Errorf("› opened %q, want folded.go%s", got, diag())
+	}
+	expectInView(t, p, `.quiz-card[data-key="quiz-qn"] .quiz-card-head`, "the folded.go question", diag)
+	if n := evalInt(t, p, `document.querySelectorAll('.ann-nav .ann-nav-next').length`); n != 0 {
+		t.Errorf("mid-file, the bar still names a next file%s", diag())
+	}
 	// n is the keyboard twin of ›.
 	if err := chromedp.Run(p.ctx, chromedp.KeyEvent("n")); err != nil {
 		t.Fatalf("press n: %v", err)
 	}
-	waitNavLabel(t, p, "1 / 2 open", "n steps like ›", diag)
-	expectInView(t, p, `.quiz-card[data-key="quiz-qn"] .quiz-card-head`, "the folded.go question", diag)
-	navStep(t, p, "navNext", diag)
-	waitNavLabel(t, p, "2 / 2 open", "second folded.go step", diag)
+	waitNavLabel(t, p, "2 / 2 open", "n steps like ›", diag)
 	expectInView(t, p, `.inline-suggestion[data-key="sg-far"]`, "the folded.go suggestion, inside a fold", diag)
 	navStep(t, p, "navPrev", diag)
 	waitNavLabel(t, p, "1 / 2 open", "‹ steps back", diag)
+	// ‹ at folded.go's first item goes back to app.go's last.
+	navStep(t, p, "navPrev", diag)
+	waitNavLabel(t, p, "1 / 1 open", "‹ carries back into app.go", diag)
+	if got := evalStr(t, p, `document.querySelector('main.viewer .file-head-name')?.title || ''`); got != "app.go" {
+		t.Errorf("‹ opened %q, want app.go%s", got, diag())
+	}
+	expectInView(t, p, `.inline-comment`, "app.go's comment", diag)
 
 	// The Annotations filter is per file: Comments off on app.go hides its
 	// comment card and drops it as a stop; folded.go's items stay stops.
-	p.clickFile("app.go")
-	waitNavLabel(t, p, "1 open", "back on app.go", diag)
 	p.clickFilterRow("toggleAnnKind", "comment")
 	waitNavLabel(t, p, "0 open", "app.go's comment is no longer a stop", diag)
 	if n := evalInt(t, p, `document.querySelectorAll('.inline-comment').length`); n != 0 {

@@ -38,6 +38,9 @@ type Deps struct {
 	// run before they are. Zero means the default.
 	Poll, Quiet time.Duration
 	MaxRounds   int
+	// AgentPoll is how often a host the agent serves is read: each read is a
+	// model call. Zero means DefaultAgentPoll.
+	AgentPoll time.Duration
 	// Page is the run's one address, when it has a run page: reviews then bind
 	// to this machine only and are reached through it. Nil prints each
 	// review's own address.
@@ -97,6 +100,7 @@ const (
 	ownQuestion    = "exec-"
 	checksQuestion = ownQuestion + "checks-"
 	runNothing     = "Run nothing"
+	runThem        = "Run them"
 )
 
 // Actions is what each stage does. A stage with no action here stops the run.
@@ -126,6 +130,21 @@ func Actions(d Deps) map[Stage]Action {
 
 func (d Deps) path(r *Run, name string) string { return filepath.Join(d.Store.Dir(r.ID), name) }
 
+// readInput is the title and text of the ticket or pull request the run's
+// input links to: read by the tracker that owns the link, and otherwise by
+// the built-in host adapter, which also reads a pull request.
+func (d Deps) readInput(ctx context.Context, r *Run) (title, body string, err error) {
+	if t, _, ok := d.tracker(r); ok {
+		if tk, err := t.Read(ctx, r.Input); err == nil && tk.Title != "" {
+			return tk.Title, tk.Body, nil
+		}
+	}
+	if d.Forge == nil {
+		return "", "", fmt.Errorf("nothing here can read %s; paste the text as the prompt", r.Input)
+	}
+	return d.Forge.Issue(ctx, r.Input)
+}
+
 // input gives the run its worktree and writes the task to a file the agent
 // reads: the prompt as given, or the issue a link points at.
 func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
@@ -138,7 +157,7 @@ func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
 	}
 	text := r.Input + "\n"
 	if IsURL(r.Input) {
-		title, body, err := d.Forge.Issue(ctx, r.Input)
+		title, body, err := d.readInput(ctx, r)
 		if err != nil {
 			return "", err
 		}
@@ -213,6 +232,19 @@ func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind T
 		"Skills": d.skillsFor(name),
 		// How this repository's pull requests are written (the commit task).
 		"Guide": d.guideFor(ctx, r),
+		// Whether the plan must find out how changes are sent here.
+		"SendResearch": d.sendResearch(ctx, r),
+		// Whether the plan must find the git host's adapter, and its contract.
+		"HostResearch": d.hostResearch(ctx, r), "HostContract": hostContractDoc,
+		// Whether the plan lists the house rules, and those kept from earlier runs.
+		"HouseRules": "", "KnownRules": "",
+		// The approved rules for writing the change request (the commit task).
+		"SendRules": r.rulesFor(whenSend),
+		// A base merge in progress, which the commit task finishes.
+		"Merge": r.mergeNote(),
+	}
+	if r.M4 && promptName == "plan-draft" {
+		fill["HouseRules"], fill["KnownRules"] = "yes", d.knownRules(ctx, r)
 	}
 	if r.PlanFirst {
 		fill["PlanPath"] = d.path(r, planFile)
@@ -251,7 +283,7 @@ func (d Deps) goalDraft(ctx context.Context, r *Run) (Stage, error) {
 			next = "build"
 		}
 		g = ParseGoal(withBanner("Goal: what must be true when the work is done",
-			"You are reviewing the goal of run "+r.ID+". **Approve and end** accepts it, and the agent goes on to "+next+". Comment on a line to change it."+r.stillFound(), g.Text))
+			"You are reviewing the goal of run "+r.ID+". Tap **"+nextStepAt(r, StageGoalReview)+"** when it reads right, and the agent goes on to "+next+". Comment on a line to change it."+r.stillFound(), g.Text))
 	}
 	if err := library.WriteFileAtomic(d.path(r, goalFile), []byte(g.Text), 0o600); err != nil {
 		return "", err
@@ -304,24 +336,18 @@ func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal, asked *review.Ques
 	// they approved names different ones (it was edited during the review),
 	// they have not been shown that list: open the review again, which asks
 	// about the new one. Its id differs, so the old answer does not carry over.
-	r.SkipChecks = false
+	// A step left unanswered keeps what the run has: an earlier "Run nothing"
+	// is not overturned by a later review nobody answered.
 	if q := asked; q != nil {
 		if q.ID != r.AskedQuestion {
 			return &StopError{Reason: "The commands in the goal changed during its review, so the reviewer has not been shown the list that would run. `" + r.resume + "` opens the review again with the new list."}
 		}
-		picked, _, err := d.Reviews.Answer(r.ReviewStore, q.ID)
+		skip, stack, err := d.checksAnswer(r, q)
 		if err != nil {
 			// Not knowing the answer must not turn into running the commands.
 			return err
 		}
-		r.SkipChecks = slices.Contains(picked, runNothing)
-		if slices.ContainsFunc(q.Steps, func(s review.QuestionStep) bool { return s.ID == stackStep }) {
-			picked, typed, err := d.Reviews.StepAnswer(r.ReviewStore, q.ID, stackStep)
-			if err != nil {
-				return err
-			}
-			r.Stack = stackFrom(picked, typed)
-		}
+		r.SkipChecks, r.Stack = skip, stack
 	}
 	if r.Stack != "" {
 		fmt.Fprintf(d.Out, "STACK  the change is tried in `%s` before the code review\n", r.Stack)
@@ -382,6 +408,16 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 	}
 	ticketQs := d.ticketQuestions(ctx, r)
 	also = append(also, ticketQs...)
+	sendQs, sendKeys, sendProps := d.sendWayQuestion(ctx, r, planText)
+	if sendQs != nil {
+		also = append(also, *sendQs)
+	}
+	hostQs, hostAsks := d.hostQuestion(ctx, r, planText)
+	if hostQs != nil {
+		also = append(also, *hostQs)
+	}
+	releaseQs, releaseKeys := d.releaseQuestions(ctx, r, planText)
+	also = append(also, releaseQs...)
 	approved, _, err := d.reviewWith(ctx, r, path, "the goal and the plan", ask,
 		"The goal is above the heading `"+planMarker+"` and the plan below it. Keep that heading, and the banner at the top.", false, also)
 	if err != nil {
@@ -425,7 +461,24 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 		fmt.Fprintf(d.Out, "NOTE   the pull request styles were not kept: %v\n", err)
 	}
 	d.keepTicketAnswers(ctx, r, r.ReviewStore, ticketQs)
+	if err := d.keepSend(r.ReviewStore, sendQs, sendKeys, sendProps); err != nil {
+		fmt.Fprintf(d.Out, "NOTE   how the changes are sent was not kept: %v\n", err)
+	}
+	// From the plan as approved: an adapter program is kept as the reviewer
+	// saw it, not as the agent first wrote it.
+	if err := d.keepHost(r.ReviewStore, hostQs, hostAsks, plan); err != nil {
+		fmt.Fprintf(d.Out, "NOTE   the git host was not kept: %v\n", err)
+	}
+	if err := d.keepRelease(r.ReviewStore, releaseQs, releaseKeys); err != nil {
+		fmt.Fprintf(d.Out, "NOTE   how the repositories are released was not kept: %v\n", err)
+	}
 	d.ticketStep(ctx, r, r.ReviewStore, stepStarted, nil)
+	if r.M4 {
+		r.Rules = planRules(plan)
+		if err := d.keepRules(ctx, r); err != nil {
+			fmt.Fprintf(d.Out, "NOTE   the house rules were not kept: %v\n", err)
+		}
+	}
 	for name, text := range map[string]string{goalFile: goal, planFile: strings.TrimSpace(plan) + "\n"} {
 		if err := library.WriteFileAtomic(d.path(r, name), []byte(text), 0o600); err != nil {
 			return "", err
@@ -435,6 +488,29 @@ func (d Deps) approvePlanAndGoal(ctx context.Context, r *Run) (Stage, error) {
 }
 
 // checksQuestionFor is the commands part alone: a goal change asks only that.
+// checksAnswer is what the reviewer's answer to the goal's question q makes of
+// the run's commands and stack. A step they left unanswered keeps the run's.
+func (d Deps) checksAnswer(r *Run, q *review.QuestionSet) (skip bool, stack string, err error) {
+	skip, stack = r.SkipChecks, r.Stack
+	for _, step := range q.Steps {
+		picked, typed, err := d.Reviews.StepAnswer(r.ReviewStore, q.ID, step.ID)
+		if err != nil {
+			return false, "", err
+		}
+		if len(picked) == 0 && typed == "" {
+			continue
+		}
+		switch step.ID {
+		case "run":
+			// Only "Run them" runs commands: typed words alone are not consent.
+			skip = !slices.Contains(picked, runThem)
+		case stackStep:
+			stack = stackFrom(picked, typed)
+		}
+	}
+	return skip, stack, nil
+}
+
 func checksQuestionFor(g Goal) *review.QuestionSet { return goalQuestion(&Run{}, g) }
 
 // goalQuestion is the question on the goal's "Done when" line: which commands
@@ -450,7 +526,7 @@ func goalQuestion(r *Run, g Goal) *review.QuestionSet {
 			Prompt: "After each round of work, prereview will run these commands on this machine to check the goal: `" +
 				strings.Join(checks, "`, `") + "`. Run them?",
 			Options: []review.QuestionOption{
-				{Label: "Run them", Detail: "The work reaches you only when they pass."},
+				{Label: runThem, Detail: "The work reaches you only when they pass."},
 				{Label: runNothing, Detail: "No command is run. You judge the work at the code review."},
 			},
 			Recommended: &rec,
@@ -504,7 +580,7 @@ func (d Deps) planDraft(ctx context.Context, r *Run) (Stage, error) {
 		return again(r, found...)
 	}
 	text = withBanner("Plan: how the agent will do the work",
-		"You are reviewing the plan of run "+r.ID+". **Approve and end** accepts it, and the agent starts building. Comment on a line to change it."+r.upToAgent()+r.stillFound(), text)
+		"You are reviewing the plan of run "+r.ID+". Tap **"+nextStepAt(r, StagePlanReview)+"** when it reads right. Comment on a line to change it."+r.upToAgent()+r.stillFound(), text)
 	if err := library.WriteFileAtomic(d.path(r, planFile), []byte(text), 0o600); err != nil {
 		return "", err
 	}
@@ -555,7 +631,7 @@ func (d Deps) reviewWith(ctx context.Context, r *Run, file, what string, ask *re
 		quizPage = filepath.Base(file)
 	}
 	out, err := d.review(ctx, r, OpenRequest{Target: file, Also: also}, ask, "review", map[string]string{"What": what, "Output": file, "Extra": extra},
-		map[string]string{"Where": file, "Code": ""}, false, quizPage)
+		map[string]string{"Where": file, "Copy": "", "Code": ""}, false, quizPage)
 	if err != nil {
 		return "", ReviewOpen, err
 	}
@@ -622,10 +698,13 @@ func (e *LookAgain) Error() string {
 func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.QuestionSet, promptName string, data, batch map[string]string, answerEnds bool, quizPage string) (ReviewOutcome, error) {
 	if !(r.Handed && d.Next) {
 		o.Host, o.Log = r.Host, d.path(r, string(r.Stage)+".log")
+		// The header carries the next step's button, so it is there with or
+		// without the run page.
+		h := HeaderFor(r)
+		o.Header = &h
 		if d.Page != nil {
 			// The run page is the only way in, so the review stays on loopback.
-			h := HeaderFor(r)
-			o.Host, o.Header = "127.0.0.1", &h
+			o.Host = "127.0.0.1"
 		}
 		rv, err := d.Reviews.Open(ctx, o)
 		if err != nil {
@@ -636,11 +715,24 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 			d.stopReview(r.ReviewStore)
 		}
 		r.ReviewStore, r.ReviewLink, r.AskedQuestion, r.ShownLink = rv.Store, rv.Link(), "", ""
+		if d.Page != nil {
+			// A long prompt moves to a page of the run, which only the run's
+			// page serves.
+			sets := []*review.QuestionSet{ask}
+			for i := range o.Also {
+				sets = append(sets, &o.Also[i])
+			}
+			if err := d.fitQuestions(r, sets...); err != nil {
+				return ReviewOutcome{}, err
+			}
+		}
 		if ask != nil {
 			if err := d.Reviews.Ask(rv.Store, *ask); err != nil {
 				return ReviewOutcome{}, err
 			}
 			r.AskedQuestion = ask.ID
+		} else if err := d.Reviews.Settle(rv.Store); err != nil {
+			return ReviewOutcome{}, err
 		}
 		for _, q := range o.Also {
 			if err := d.Reviews.Ask(rv.Store, q); err != nil {
@@ -662,9 +754,7 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 			page.Store = rv.Store
 			rv, r.ShownLink = page, page.Link()
 		}
-		d.printLinks(rv)
-		d.openReview(r, rv)
-		d.notifyReview(ctx, r, rv)
+		d.announce(ctx, r, rv)
 	}
 	data["Link"], data["Store"] = r.ReviewLink, r.ReviewStore
 	if r.ShownLink != "" {
@@ -734,11 +824,23 @@ func (d Deps) openReview(r *Run, rv Review) {
 	}
 }
 
-// printLinks prints a review's links the way a review prints them at launch.
+// announce tells the reviewer a stop waits for them at rv: its links, the
+// browser when it is on this machine, and the run's notifier.
+func (d Deps) announce(ctx context.Context, r *Run, rv Review) {
+	d.printLinks(rv)
+	d.openReview(r, rv)
+	d.notifyReview(ctx, r, rv)
+}
+
+// printLinks prints a review's links the way a review prints them at launch,
+// and its store when it has one: a question on the run's page has none.
 func (d Deps) printLinks(rv Review) {
 	fmt.Fprintf(d.Out, "READY  %s\n", rv.Ready)
 	for _, a := range rv.Alt {
 		fmt.Fprintf(d.Out, "ALT    %s\n", a)
+	}
+	if rv.Store == "" {
+		return
 	}
 	fmt.Fprintf(d.Out, "STORE  %s\n", rv.Store)
 }

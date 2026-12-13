@@ -48,7 +48,9 @@ func TestE2E_SkillsAgentPointers(t *testing.T) {
 	ctx, cancel := within(p, 60*time.Second)
 	defer cancel()
 
-	pills := `.lib-pointers .lc-agents`
+	// The pills the switch sets; the questions hook has its own line.
+	pills := `.lib-pointers .lc-agents:not(.lib-always)`
+	always := `.lib-pointers .lib-always`
 	if err := chromedp.Run(ctx,
 		chromedp.Click(`.library-trigger`, chromedp.ByQuery),
 		chromedp.Click(learnAct(id, "accept"), chromedp.ByQuery),
@@ -85,6 +87,10 @@ func TestE2E_SkillsAgentPointers(t *testing.T) {
 	}
 	if got := textOf(t, p, pills); strings.Contains(got, "✓") {
 		t.Errorf("switched off, pills still show ✓: %q", got)
+	}
+	// The questions hook is not this switch's, and says so.
+	if got := textOf(t, p, always); !strings.Contains(got, "Claude Code questions on the review page ✓") || !strings.Contains(got, "PREREVIEW_ASK=terminal") {
+		t.Errorf("the questions hook's line = %q%s", got, diag())
 	}
 
 	if err := chromedp.Run(ctx,

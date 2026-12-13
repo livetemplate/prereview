@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -54,11 +55,41 @@ func (c *PrereviewController) EndSession(state PrereviewState, ctx *livetemplate
 	return c.endSession(state, false)
 }
 
-// ApproveAndEnd ends the session as EndSession does, telling the agent the
-// reviewer approved the plan or change (#278): the `end` event carries
-// approved:true.
+// ApproveAndEnd is the next step's button: it ends the session as EndSession
+// does, telling the agent to go on with that step (#278): the `end` event
+// carries approved:true. A review with no next step has nothing to approve.
 func (c *PrereviewController) ApproveAndEnd(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
-	return c.endSession(state, true)
+	if state.NextStep == "" {
+		state.Flash = "This review has no next step to take. End session, and the agent asks you what comes next."
+		return state, nil
+	}
+	// Something still waits on the reviewer: ask first. The dialog's
+	// "anyway" button goes on.
+	if state.NextStepWaits() && ctx.GetString("anyway") == "" {
+		state.ConfirmNextStep = true
+		return state, nil
+	}
+	state.ConfirmNextStep = false
+	state, err := c.endSession(state, true)
+	// A run's review hands over to the run's timeline, which opens the next
+	// review once there is one. The button posts a plain form for this
+	// (lvt-form:no-intercept); the shortcut's WebSocket action cannot
+	// redirect, and keeps the ended banner with its link.
+	if err == nil && state.RunStep != "" {
+		_ = ctx.Redirect(runTimeline, http.StatusSeeOther)
+	}
+	return state, err
+}
+
+// runTimeline is the address of a run's timeline, beside its reviews
+// (internal/runpage).
+const runTimeline = "/_run/"
+
+// CancelNextStep closes the dialog ApproveAndEnd opened, so the reviewer can
+// answer what still waits.
+func (c *PrereviewController) CancelNextStep(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+	state.ConfirmNextStep = false
+	return state, nil
 }
 
 // endSession is EndSession and ApproveAndEnd: final snapshot, then the one `end`.

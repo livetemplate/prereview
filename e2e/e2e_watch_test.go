@@ -21,7 +21,32 @@ import (
 	"github.com/livetemplate/prereview/internal/execrun"
 )
 
-func TestE2E_ExecWatch(t *testing.T) {
+// watchedRun is an exec run through its goal, code and push reviews, whose
+// pull request the run now watches. A fake gh plays GitHub: it reports the
+// pull request as merged once the file merged exists in tools.
+type watchedRun struct {
+	e                  *execRun
+	tools, bare, calls string
+	r                  execrun.Run
+	p                  *runningPrereview
+	diag               func() string
+	out                string // what exec printed once watching
+}
+
+func toWatchedRun(t *testing.T) watchedRun {
+	t.Helper()
+	w := toSentRun(t, func(e *execRun, _, bare string) { e.sendsByPR(bare) })
+	if !strings.Contains(w.out, "https://github.com/acme/app/pull/431") {
+		t.Fatalf("no pull request:\n%s", w.out)
+	}
+	return w
+}
+
+// toSentRun is an exec run through its goal, code and push reviews, sent and
+// watched. setup runs once the remote exists, before the run starts: it
+// keeps what the reviewer would have answered about the repository.
+func toSentRun(t *testing.T, setup func(e *execRun, tools, bare string)) watchedRun {
+	t.Helper()
 	e := newExecRun(t)
 	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- The login works.\n"
 	tools := t.TempDir()
@@ -54,6 +79,7 @@ esac
 		t.Fatal(err)
 	}
 	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"), "PREREVIEW_EXEC_POLL=200ms")
+	setup(e, tools, bare)
 
 	out := e.start("--no-plan", "--repo", e.repo, "retry the login once")
 	p, diag := e.review(out, "goal-review.log")
@@ -68,15 +94,7 @@ esac
 	p, diag = e.review(out, "code-review.log")
 	e.open(p, `#files-drawer button.file-btn`, diag)
 	p.clickFile("done.txt")
-	const shipCard = `[id^="qs-exec-ship-"]`
-	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(shipCard, chromedp.ByQuery)); err != nil {
-		t.Fatalf("no commit question: %v%s", err, diag())
-	}
-	tapIn(t, p, shipCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "allow the commit", diag)
-	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(shipCard+`.is-sent`, chromedp.ByQuery)); err != nil {
-		t.Fatalf("answer not sent: %v%s", err, diag())
-	}
-	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	e.approveOnHeader(p, "Commit", diag)
 	e.exec("next", e.id)
 	runCmd(t, r.Worktree, "git", "add", "-A")
 	runCmd(t, r.Worktree, "git", "commit", "-q", "-m", "Retry the login once")
@@ -88,9 +106,17 @@ esac
 	answerQuiz(t, p, diag)
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
 	out = e.exec("next", e.id)
-	if !strings.Contains(out, "DO     watch") || !strings.Contains(out, "https://github.com/acme/app/pull/431") {
+	if !strings.Contains(out, "DO     watch") {
 		t.Fatalf("not watching:\n%s", out)
 	}
+
+	return watchedRun{e, tools, bare, calls, r, p, diag, out}
+}
+
+func TestE2E_ExecWatch(t *testing.T) {
+	w := toWatchedRun(t)
+	e, tools, bare, calls, r, p, diag := w.e, w.tools, w.bare, w.calls, w.r, w.p, w.diag
+	var out string
 
 	// A bot speaks. Its fix is committed by the agent and pushed with no review.
 	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
@@ -123,13 +149,10 @@ esac
 	}
 	p, diag = e.review(out, "merge.log")
 	e.open(p, `.run-header`, diag)
-	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery)); err != nil || !strings.Contains(body, "Approve and end merges the pull request") {
-		t.Errorf("the merge page does not say what approving does: %v%s", err, diag())
-	}
 	if c, _ := os.ReadFile(calls); strings.Contains(string(c), "pr merge") {
 		t.Fatal("merged before the approval")
 	}
-	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	e.approveOnHeader(p, "Merge", diag)
 	out = e.exec("next", e.id)
 	if !strings.Contains(out, "MERGE  ") || !strings.Contains(out, "removed the worktree and the branch") {
 		t.Fatalf("after the merge approval:\n%s%s", out, diag())
@@ -144,5 +167,165 @@ esac
 	}
 	if got := e.listed(); got.Stage != execrun.StageDone {
 		t.Errorf("run = %+v", got)
+	}
+}
+
+// A run started with --max-rounds 1 pauses after one round of fixes. The
+// pause page offers to carry on with no limit; one tap, and the next bot
+// comment is fixed with no further pause.
+// A person's comment, and the agent's fix for it: the round's code review
+// lists only the file the fix changed, not the work approved before. A card
+// shows the agent's commit message, and one tap on Commit and push commits
+// and pushes the fix, with no last review.
+func TestE2E_ExecFixRound(t *testing.T) {
+	w := toWatchedRun(t)
+	e, tools, r, bare := w.e, w.tools, w.r, w.bare
+	mustWrite(t, tools, "comments.json", `[[{"id":8,"body":"Say why it retries.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"sam","type":"User"}}]]`)
+	out := e.exec("next", e.id)
+	if !strings.Contains(out, "DO     fix") || !strings.Contains(out, "0 from bots and checks, 1 from people") || !strings.Contains(out, "commit.txt") {
+		t.Fatalf("no fix task, or no place for its message:\n%s", out)
+	}
+	mustWrite(t, r.Worktree, "why.go", "package login\n\n// Why: the first try can fail.\n")
+	mustWrite(t, filepath.Join(e.runs, e.id), "commit.txt", "Say why the login retries\n")
+	out = e.exec("next", e.id)
+	p, diag := e.review(out, "code-review.log")
+	e.open(p, `#files-drawer button.file-btn`, diag)
+	var files []string
+	if err := chromedp.Run(p.ctx, chromedp.Evaluate(`[...document.querySelectorAll('#files-drawer button.file-btn')].map(b => b.textContent.trim())`, &files)); err != nil {
+		t.Fatalf("files: %v%s", err, diag())
+	}
+	if len(files) != 1 || !strings.Contains(files[0], "why.go") {
+		t.Errorf("the review lists %q, not only the round's why.go%s", files, diag())
+	}
+	p.clickFile("why.go")
+	card := evalStr(t, p, `[...document.querySelectorAll('.question-prompt')].map(e => e.innerText).find(t => t.startsWith('To be committed and pushed')) || ''`)
+	if !strings.Contains(card, "Commit: Say why the login retries") {
+		t.Errorf("no card with the commit message: %q%s", card, diag())
+	}
+	e.approveOnHeader(p, "Commit and push", diag)
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     watch") || strings.Contains(out, "DO     commit") || strings.Contains(out, "DO     push-review") {
+		t.Fatalf("not pushed in one tap:\n%s%s", out, diag())
+	}
+	if msg, err := exec.Command("git", "-C", bare, "log", "-1", "--format=%s", "exec/"+e.id).Output(); err != nil || strings.TrimSpace(string(msg)) != "Say why the login retries" {
+		t.Errorf("the remote's last commit = %q (%v)", msg, err)
+	}
+}
+
+func TestE2E_ExecRoundLimit(t *testing.T) {
+	w := toWatchedRun(t)
+	e, tools, r := w.e, w.tools, w.r
+
+	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
+	out := e.exec("next", e.id, "--max-rounds", "1")
+	if !strings.Contains(out, "DO     fix") {
+		t.Fatalf("no first round:\n%s", out)
+	}
+	mustWrite(t, r.Worktree, "login.go", "package login\n\nfunc Close() {}\n")
+	runCmd(t, r.Worktree, "git", "commit", "-qam", "Close the login")
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     watch") {
+		t.Fatalf("not pushed:\n%s", out)
+	}
+
+	// A second bot comment: the one round is used, so the run asks. Everything
+	// is pushed, so there is nothing to review: the question is on the run's
+	// page, under the timeline, and no review opens.
+	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}},{"id":8,"body":"Name the error.","updated_at":"2026-12-07T11:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
+	ask, url := e.execAsking("next", e.id)
+	p, diag := e.runPage(url)
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844), chromedp.Navigate(url), chromedp.WaitVisible(`form.ask`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("no question on the run's page: %v%s", err, diag())
+	}
+	question := evalStr(t, p, `document.querySelector('form.ask').innerText`)
+	for _, want := range []string{"1 round of fixes, the limit", "Carry on, no round limit", "type it below"} {
+		if !strings.Contains(question, want) {
+			t.Errorf("the question does not show %q: %q%s", want, question, diag())
+		}
+	}
+	if strings.Contains(question, "comment on the work") {
+		t.Errorf("the page asks for comments, and has nothing to comment on: %q", question)
+	}
+	if _, err := os.Stat(filepath.Join(e.runs, e.id, "paused.log")); !os.IsNotExist(err) {
+		t.Errorf("a review opened for the pause: %v", err)
+	}
+	// The form fits a phone, and reloads nothing under the reviewer.
+	if n := evalInt(t, p, `[...document.querySelectorAll('form.ask label, form.ask button')].filter(el => el.getBoundingClientRect().right > window.innerWidth).length`); n != 0 {
+		t.Errorf("%d part(s) of the form run off a phone's screen%s", n, diag())
+	}
+	// Each option's words sit below its name, not over it.
+	if n := evalInt(t, p, `[...document.querySelectorAll('form.ask label small')].filter(s => s.getBoundingClientRect().top < s.closest('label').querySelector('input').getBoundingClientRect().bottom - 1).length`); n != 0 {
+		t.Errorf("%d option description(s) overlap their option's name%s", n, diag())
+	}
+	if n := evalInt(t, p, `document.querySelectorAll('meta[http-equiv="refresh"]').length`); n != 0 {
+		t.Errorf("the page reloads itself while it asks%s", diag())
+	}
+	if err := chromedp.Run(p.ctx,
+		chromedp.Click(`form.ask input[value="Carry on, no round limit"]`, chromedp.ByQuery),
+		chromedp.Click(`form.ask button[type=submit]`, chromedp.ByQuery),
+		chromedp.WaitNotPresent(`form.ask`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("send the answer: %v%s", err, diag())
+	}
+	if out = ask.wait(); !strings.Contains(out, "DO     watch") {
+		t.Fatalf("not watching after the answer:\n%s%s", out, diag())
+	}
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     fix") {
+		t.Fatalf("no fix past the old limit:\n%s%s", out, diag())
+	}
+	if got := e.listed(); got.MaxRounds != "0" {
+		t.Errorf("the run's limit = %q", got.MaxRounds)
+	}
+	// The timeline reloads itself again, and says what the answer did.
+	var body string
+	if err := chromedp.Run(p.ctx, chromedp.Navigate(url), chromedp.WaitVisible(`main.rp ol`, chromedp.ByQuery), chromedp.Text(`body`, &body, chromedp.ByQuery)); err != nil || !strings.Contains(body, "with no round limit") {
+		t.Errorf("the answer was not acknowledged on the page: %v %q%s", err, body, diag())
+	}
+	if n := evalInt(t, p, `document.querySelectorAll('meta[http-equiv="refresh"]').length`); n != 1 {
+		t.Errorf("the timeline no longer reloads itself after the answer%s", diag())
+	}
+}
+
+// Review the code on the run page's question opens the same question in a
+// review of the branch's code: the timeline reloads into it, the branch's
+// change is there to comment on, and the question asks for comments.
+func TestE2E_ExecReviewTheCode(t *testing.T) {
+	w := toWatchedRun(t)
+	e, tools, r := w.e, w.tools, w.r
+
+	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
+	if out := e.exec("next", e.id, "--max-rounds", "1"); !strings.Contains(out, "DO     fix") {
+		t.Fatalf("no first round:\n%s", out)
+	}
+	mustWrite(t, r.Worktree, "login.go", "package login\n\nfunc Close() {}\n")
+	runCmd(t, r.Worktree, "git", "commit", "-qam", "Close the login")
+	if out := e.exec("next", e.id); !strings.Contains(out, "DO     watch") {
+		t.Fatalf("not pushed:\n%s", out)
+	}
+	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}},{"id":8,"body":"Name the error.","updated_at":"2026-12-07T11:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
+	ask, url := e.execAsking("next", e.id)
+	p, diag := e.runPage(url)
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844), chromedp.Navigate(url), chromedp.WaitVisible(`form.ask button[name=review]`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("no Review the code on the question: %v%s", err, diag())
+	}
+	if n := evalInt(t, p, `[...document.querySelectorAll('form.ask button')].filter(el => el.getBoundingClientRect().right > window.innerWidth).length`); n != 0 {
+		t.Errorf("%d button(s) run off a phone's screen%s", n, diag())
+	}
+	// No pick: the button asks for the review, not an answer.
+	if err := chromedp.Run(p.ctx, chromedp.Click(`form.ask button[name=review]`, chromedp.ByQuery), chromedp.WaitNotPresent(`form.ask`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("tap Review the code: %v%s", err, diag())
+	}
+	out := ask.wait()
+	if !strings.Contains(out, "DO     paused") {
+		t.Fatalf("no review of the code after the tap:\n%s%s", out, diag())
+	}
+	// The timeline reloads into the review, which shows the branch's change and
+	// the question, now asking for comments on the work.
+	const card = `[id^="qs-exec-paused-"]`
+	var question, files string
+	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(card, chromedp.ByQuery),
+		chromedp.Text(card, &question, chromedp.ByQuery),
+		chromedp.Evaluate(`document.body.innerHTML.includes('login.go') ? 'login.go' : ''`, &files)); err != nil {
+		t.Fatalf("the timeline did not open the review: %v%s", err, diag())
+	}
+	if !strings.Contains(question, "comment on the work") || files == "" {
+		t.Errorf("the review does not show the branch with the question: %q, file %q%s", question, files, diag())
 	}
 }

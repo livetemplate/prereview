@@ -32,7 +32,7 @@ The review path is the **positional argument** (defaults to the current director
 
 ```bash
 cd <repo>
-prereview --agent "$(pwd)" > /tmp/prereview-$$.log 2>&1 &
+prereview --agent --next "Start building" "$(pwd)" > /tmp/prereview-$$.log 2>&1 &
 # stdout:
 #   READY http://127.0.0.1:PORT/?token=…        (canonical URL; Tailscale IP on a remote box)
 #   ALT   http://host.tailnet.ts.net:PORT/?token=…   (0+ friendlier equivalents; only on a tailnet)
@@ -40,6 +40,12 @@ prereview --agent "$(pwd)" > /tmp/prereview-$$.log 2>&1 &
 #   STORE /abs/path/to/this/review/s/store   (the --out for every subcommand)
 #   {"event":"ready","seq":0,...}       (events mirror to stdout too; consume with `prereview watch`)
 ```
+
+**Name your next step with `--next`.** It is what you do once the reviewer is done,
+in a few words they would say: `Start building`, `Commit`, `Publish the docs`. The
+page shows it as one button (⌘/Ctrl+D), and tapping it is how the reviewer approves: the review
+ends and the `end` event carries `"approved": true`. Without `--next` the page offers
+only **End session**, and you ask the reviewer what comes next.
 
 **Redirect stdout — don't leave it on a pipe nobody drains.** Snapshots stream to stdout
 for the whole session. If it is an undrained pipe, the OS buffer fills, the server's write
@@ -107,7 +113,8 @@ where a `[url](url)` link is one tap and a bare URL can't be tapped:
 > (hostname: [http://host.tailnet.ts.net:PORT/?token=…](http://host.tailnet.ts.net:PORT/?token=…))
 > Just leave comments as you go — I'll pick them up automatically and address them.
 > Hit **⏸ Pause** to batch a few first, **▶ Resume** to release them, and
-> **End session** when you're done (**Approve and end** if it's good to go).
+> When it reads right, tap **Start building** (the next step's button);
+> **End session** ends without it.
 
 When an `ALT` MagicDNS hostname is present, make **that** the headline link
 (stable and readable); otherwise use the `READY` URL. Always wrap as `[url](url)`.
@@ -226,9 +233,8 @@ Track this as a checklist; run it until you see the `end` event.
    completes on its own). Never stop after a `snapshot` — the review is continuous.
 6. **Read how it ended (#278).** First handle anything still open in the batch's last
    `snapshot`. Then:
-   - **`"approved": true`** — the reviewer chose **Approve and end**: they approved
-     the plan or change under review. Go on with the next step they asked for (for
-     a plan, start building it). Approval alone is not permission to push, merge or
+   - **`"approved": true`** — the reviewer tapped your next step's button (`--next`):
+     they approved the plan or change under review. Go on with that step. Approval alone is not permission to push, merge or
      release; ask for those as you normally would.
    - **no `approved`** — they chose **End session**. Ask them whether the plan or
      change is approved before going on, using your own options UI (in Claude Code,
@@ -554,6 +560,13 @@ just do it. At most one fork per comment, and about two per batch.
 - **Submit them as one group** (see
   [reference.md → Proposing alternatives](./reference.md#suggested-edits)), with ids
   `<comment-id>-a` and `-b`, each `note` opening with the same one-line question.
+- **Not your options tool.** Your own options UI (in Claude Code, AskUserQuestion)
+  asks in your terminal, which the reviewer on the page does not see. While a
+  review shows your folder, a hook prereview adds asks it in both places instead:
+  a card on the review, and the question as text in the terminal. Take the first
+  answer: the user's reply in the terminal, or the card's answers in a snapshot.
+  If they answer in the terminal, close the card with `prereview done`, as the
+  hook's message says.
 - **Park the comment** with `reply --answered` (see *Answered with no edit?*): "Two ways:
   <question>. Pick a card." Leave those lines alone while the fork is open. A later
   comment on them folds in: re-submit the alternatives under the same ids to reflect it,
@@ -929,14 +942,25 @@ about a reviewed file: then give that file and no quote.
 
 ## Drive a change from a prompt (`prereview exec`)
 
-When the user asks you to take a task or an issue link through to a pull request
-with prereview ("exec this", "prereview exec …"), start a run:
+When the user asks you to take a task or an issue link through to a reviewed
+change with prereview ("exec this", "prereview exec …"), start a run. It ends
+with the change sent for review the way the team sends changes: a GitHub pull
+request, a pushed branch, or commands the user confirms. Start it in any
+folder:
 
 ```bash
 prereview exec --agent "<the task in the user's words, or the issue URL>"
 ```
 
-`exec` makes a git worktree for the run and prints one task for you:
+When you draft the plan, the task asks for a "House rules" table: the rules and
+skills this team works by, found by reading, each with when it applies. Find
+them honestly, for any user and folder; do not guess where you are. Follow the
+approved ones the later tasks hand you.
+
+If the folder is not a git repository, `exec` prints a `make-repository` task
+instead: ask the user first, as it says, and make the repository only if they
+agree. Otherwise `exec` makes a git worktree for the run and prints one task for
+you:
 
 ```
 RUN    r-7f3a   worktree /home/u/app-r-7f3a   branch exec/r-7f3a

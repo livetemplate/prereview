@@ -236,3 +236,23 @@ func TestScopeShrinkStillNudges(t *testing.T) {
 	}
 	h.waitFor("the removal to nudge", 2*time.Second, func() bool { return h.c.reviewedGen.Load() == 1 })
 }
+
+// A review of a copy settles a change that lands after the agent's done at
+// once: it is the copy catching up with the batch the agent finished. Any
+// other review, and a copy before done, waits EditSettle.
+func TestEditSettle_CopyAfterDone(t *testing.T) {
+	plain, copied := &PrereviewController{}, &PrereviewController{CopyOf: "/work"}
+	for _, c := range []struct {
+		ctl   *PrereviewController
+		state string
+		want  time.Duration
+	}{
+		{plain, LLMStateDone, EditSettle},
+		{copied, LLMStateDone, CopySettle},
+		{copied, "", EditSettle},
+	} {
+		if got := c.ctl.editSettle(c.state); got != c.want {
+			t.Errorf("copy %q, state %q: %s, want %s", c.ctl.CopyOf, c.state, got, c.want)
+		}
+	}
+}

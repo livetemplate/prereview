@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,6 +112,14 @@ func TestExecCmd_ResumeContinuesTheSameRun(t *testing.T) {
 	if got := onlyRun(t); got.Worktree != r.Worktree || got.Stage != execrun.StagePlanDraft {
 		t.Errorf("after resume: %+v", got)
 	}
+	// A limit's value may be the next word; it is not read as a new prompt.
+	out = execOut(t, "resume", r.ID, "--max-rounds", "0", "--check-timeout", "2h")
+	if got := onlyRun(t); got.ID != r.ID || got.MaxRounds != "0" || got.CheckLimit != "2h" {
+		t.Errorf("resume with limits: %+v\n%s", got, out)
+	}
+	if err := runExec([]string{"resume", r.ID, "--max-rounds", "-1"}, io.Discard); err == nil || !strings.Contains(err.Error(), "whole number") {
+		t.Errorf("a bad round limit: %v", err)
+	}
 }
 
 func TestExecCmd_Errors(t *testing.T) {
@@ -126,7 +135,7 @@ func TestExecCmd_Errors(t *testing.T) {
 		"abandon unknown":    {[]string{"abandon", "r-0000"}, "no such run"},
 		"abandon without id": {[]string{"abandon"}, "exactly one run id"},
 		"resume without id":  {[]string{"resume"}, "exactly one run id"},
-		"not a repository":   {[]string{"--repo", notRepo, "fix it"}, "not in a git repository"},
+		"not a repository":   {[]string{"--repo", notRepo, "fix it"}, "is not a git repository, and a run needs one"},
 		"mistyped flag":      {[]string{"--repo", repo, "--no-pln", "fix it"}, "not defined"},
 		"dash prompt":        {[]string{"-x"}, "cannot start with a dash"},
 	} {

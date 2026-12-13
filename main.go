@@ -65,6 +65,15 @@ var templatesFS embed.FS
 // runHeaderJSON is --run-header, read when the review's first state is built.
 var runHeaderJSON string
 
+// nextStep is --next: what the agent does once the reviewer is done.
+var nextStep string
+
+// reviewName is --name: the short name the toolbar shows (sessionName).
+var reviewName string
+
+// copyOf is --copy-of: the folder the reviewed one is a copy of.
+var copyOf string
+
 // templateOrder is the canonical parse order: page.tmpl MUST be first — it is
 // livetemplate's main template (its top-level markup becomes "prereview") and the
 // only file that may carry body text; every other file contributes only {{define}}
@@ -260,7 +269,7 @@ func main() {
 	// printed findings are the message, so a failure adds no error line.
 	if len(os.Args) > 1 && os.Args[1] == "check" {
 		if err := runCheck(os.Args[2:], os.Stdout); err != nil {
-			if errors.Is(err, errHookFindings) {
+			if errors.Is(err, errHookFindings) || errors.Is(err, errHookAsked) {
 				os.Exit(2) // the hook: Claude reads stderr only on exit 2
 			}
 			if !errors.Is(err, errChecksFailed) {
@@ -342,7 +351,10 @@ func main() {
 	doUninstall := flag.Bool("uninstall", false, "remove the prereview binary from disk, then exit (your review comments in each repo's .prereview/ are left untouched)")
 	noUpdate := flag.Bool("no-update", false, "never run the on-launch update check, even with PREREVIEW_AUTO_UPDATE=1 (also PREREVIEW_NO_UPDATE=1). The check is off unless PREREVIEW_AUTO_UPDATE=1 is set")
 	replace := flag.Bool("replace", false, "if a prereview server is already running for THIS review's store, stop it and take over (otherwise launch errors). Reviews of different single files are different stores and never disturb each other.")
+	flag.StringVar(&reviewName, "name", "", "a short name for this review on the toolbar and the tab; default: the Claude Code session's title, else the folder's or file's name")
+	flag.StringVar(&nextStep, "next", "", `the agent's next step once the review is done, such as "Start building": its button is how the reviewer approves`)
 	flag.StringVar(&runHeaderJSON, "run-header", "", "used by `prereview exec`: the header of a run's review, as JSON")
+	flag.StringVar(&copyOf, "copy-of", "", "used by `prereview exec`: the reviewed folder is a copy of this one, kept in step; edits go there")
 	_ = parseInterspersed(flag.CommandLine, os.Args[1:]) // ExitOnError: a bad flag exits inside
 
 	// --agent is the single agent-mode flag. --skill/--stream are kept as

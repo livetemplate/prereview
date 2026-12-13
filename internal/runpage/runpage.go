@@ -8,6 +8,7 @@
 package runpage
 
 import (
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -23,12 +24,15 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/livetemplate/prereview/gitdiff"
 	"github.com/livetemplate/prereview/internal/execrun"
 	"github.com/livetemplate/prereview/internal/library"
 	"github.com/livetemplate/prereview/internal/proxy"
+	rq "github.com/livetemplate/prereview/internal/review"
 )
 
 // StateFile holds a run page's address, in the run's folder. It carries the
@@ -74,7 +78,7 @@ type Server struct {
 	Store execrun.Store
 	ID    string
 	Token string
-	Files http.Handler // the stylesheets: /pico.min.css and /prereview.css
+	Files http.Handler // the stylesheets: /pico.min.css, /prereview.css and /syntax.css
 	// Theme gives the reviewer's saved scheme and mode ("" = System), read on
 	// each load so the page looks like their reviews; nil means the defaults.
 	Theme func() (scheme, mode string)
@@ -118,7 +122,9 @@ func (s Server) cookie() string { return "prereview-run-" + digest(s.Token) }
 func equal(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 
 // sameOrigin reports whether a request that changes something, or opens a
-// socket, comes from a page of this server.
+// socket, comes from a page of this server. The pages' "same-origin"
+// referrer policy keeps the Origin on a form they post: "no-referrer" made it
+// "null", and over plain http to a tailnet name no Sec-Fetch-Site is sent.
 func sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
@@ -129,7 +135,7 @@ func sameOrigin(r *http.Request) bool {
 }
 
 func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Referrer-Policy", "same-origin")
 	reading := r.Method == http.MethodGet || r.Method == http.MethodHead
 	upgrade := r.Header.Get("Upgrade") != ""
 	if c, err := r.Cookie(s.cookie()); err != nil || !equal(c.Value, s.Token) {
@@ -152,24 +158,33 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
-	// The run page's own stylesheets need nothing of the run.
-	if (path == "/pico.min.css" || path == "/prereview.css") && reading {
-		s.Files.ServeHTTP(w, r)
-		return
-	}
+	stylesheet := (path == "/pico.min.css" || path == "/prereview.css" || path == "/syntax.css") && reading
 	run, err := s.Store.Load(s.ID)
-	if err != nil {
+	if err != nil && !stylesheet {
 		http.Error(w, "This run is gone.", http.StatusNotFound)
 		return
 	}
-	now, live := s.current(run)
+	var now review
+	live := false
+	if err == nil {
+		now, live = s.current(run)
+	}
+	// A live review's stylesheets are the review's own: this server may be an
+	// older binary than the review, and its copy would not style the review's
+	// markup. The timeline page uses this server's.
+	if stylesheet && !live {
+		s.Files.ServeHTTP(w, r)
+		return
+	}
 	switch {
+	case path == answerPath && r.Method == http.MethodPost:
+		s.answer(w, r, run, now, live)
 	case strings.HasPrefix(path, "/_run/"):
 		if !reading {
 			http.Error(w, "Not allowed.", http.StatusMethodNotAllowed)
 			return
 		}
-		s.page(w, run, strings.TrimPrefix(path, "/_run/"), now, live)
+		s.page(w, run, strings.TrimPrefix(path, "/_run/"), now, live, "")
 	case path == "/":
 		if !reading {
 			http.Error(w, "This page is from an earlier step. Reload it.", http.StatusConflict)
@@ -179,7 +194,7 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/s/"+now.id+"/", http.StatusSeeOther)
 			return
 		}
-		s.page(w, run, "", now, false)
+		s.page(w, run, "", now, false, "")
 	case strings.HasPrefix(path, "/s/"):
 		id, rest, _ := strings.Cut(strings.TrimPrefix(path, "/s/"), "/")
 		if !live || id != now.id {
@@ -214,6 +229,11 @@ func (s Server) forward(w http.ResponseWriter, r *http.Request, to review, path 
 			p.Out.Header.Set("Origin", "http://"+target.Host)
 		}
 		p.Out.AddCookie(&http.Cookie{Name: proxy.ServerCookiePrefix + digest(to.token), Value: to.token})
+	}, ModifyResponse: func(res *http.Response) error {
+		// This server's referrer policy is the page's only one: a review's
+		// own, from an older build, would otherwise come last and win.
+		res.Header.Del("Referrer-Policy")
+		return nil
 	}}
 	rp.ServeHTTP(w, r)
 }
@@ -228,6 +248,10 @@ type stepView struct {
 }
 
 type view struct {
+	// Question is what the run asks on this page, when it waits on an answer
+	// here; Problem is what was wrong with the answer just sent.
+	Question *rq.QuestionSet
+	Problem  string
 	Scheme   string
 	Mode     string
 	Run      *execrun.Run
@@ -237,13 +261,28 @@ type view struct {
 	Waiting  bool
 	Open     string
 	FileName string
-	FileText string
+	FileHTML template.HTML // the file, rendered as Markdown
+	Note     template.HTML // what the reviewer reads to answer the question
 }
 
-var runFiles = map[string]string{"goal": "goal.md", "plan": "plan.md", "decisions": "decisions.md"}
+// stageNotes say what the run does in a step that holds more than one stage:
+// on a pull request it waits on the bots and people, then fixes what they
+// said, and "working" reads as stuck opening it.
+var stageNotes = map[execrun.Stage]string{
+	execrun.StageWatch: "waiting for comments",
+	execrun.StageFix:   "fixing comments",
+}
 
-func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now review, live bool) {
-	v := view{Run: run, Title: s.title(run), Waiting: live}
+var runFiles = map[string]string{"goal": "goal.md", "plan": "plan.md", "decisions": "decisions.md", "questions": "questions.md"}
+
+func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now review, live bool, problem string) {
+	v := view{Run: run, Title: s.title(run), Waiting: live, Problem: problem}
+	if !live && name == "" {
+		if q, ok := s.Store.PendingQuestion(run.ID); ok {
+			v.Question = &q
+			v.Note = gitdiff.RenderMarkdownDoc([]byte(run.PausedNote))
+		}
+	}
 	if live {
 		v.Open = "/s/" + now.id + "/"
 	}
@@ -252,18 +291,28 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 		if errors.Is(err, os.ErrNotExist) {
 			data = []byte("Not written yet.")
 		}
-		v.FileName, v.FileText = file, string(data)
+		v.FileName, v.FileHTML = file, gitdiff.RenderMarkdownDoc(data)
 	}
-	reached := map[execrun.Stage]string{}
-	for _, e := range s.Store.Timeline(run.ID) {
-		if e.Stage != "" {
-			reached[e.Stage] = e.At.Local().Format("15:04")
-		}
+	timeline := s.Store.Timeline(run.ID)
+	for _, e := range timeline {
 		if e.Note != "" {
 			v.Last = e.Note
 		}
 	}
+	started := stepTimes(timeline)
 	at := execrun.StepOf(run)
+	note := stageNotes[run.Stage]
+	if run.Stage == execrun.StageCheck && slices.ContainsFunc(run.Repos(), func(st *execrun.RepoState) bool { return st.CodeApproved != "" }) {
+		// The checks run again on what the reviewer approved, before the
+		// commit: the run is past the code review, not back before it.
+		at = execrun.StepOf(&execrun.Run{Stage: execrun.StageCommit})
+		note = "running the checks"
+	}
+	if approvedStep(run) && at < len(execrun.Steps)-1 {
+		// The reviewer approved; the run is on to what that allowed (the push,
+		// the pull request) before it saves the next stage.
+		at++
+	}
 	for i, step := range execrun.Steps {
 		sv := stepView{Name: step.Name, Class: "todo", Mark: "○"}
 		switch {
@@ -278,12 +327,12 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 				sv.Note = "paused"
 			case live:
 				sv.Note = "waiting for you"
+			case note != "":
+				sv.Note = note
 			}
 		}
-		for _, st := range step.Stages {
-			if t := reached[st]; t != "" && sv.Note == "" && sv.Class == "ok" {
-				sv.Note = t
-			}
+		if t := started[i]; !t.IsZero() && sv.Note == "" && sv.Class == "ok" {
+			sv.Note = clock(t, time.Now())
 		}
 		v.Steps = append(v.Steps, sv)
 	}
@@ -291,9 +340,106 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 	if s.Theme != nil {
 		v.Scheme, v.Mode = s.Theme()
 	}
+	// Rendered whole first: a page that fails partway says so, not a blank 200.
+	var page bytes.Buffer
+	if err := pageTemplate.Execute(&page, v); err != nil {
+		http.Error(w, "The run's page could not be shown: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = pageTemplate.Execute(w, v)
+	if problem != "" {
+		w.WriteHeader(http.StatusBadRequest)
+	}
+	_, _ = page.WriteTo(w)
+}
+
+// answerPath takes the answer to the question the run asks on its page.
+const answerPath = "/_run/answer"
+
+// answer records the reviewer's answer, sent from the question's form: an
+// option for each step (field "s:<step>") or text typed instead ("t:<step>").
+// The form names its question, and an answer to any other is refused, as a
+// page from an earlier step is.
+func (s Server) answer(w http.ResponseWriter, r *http.Request, run *execrun.Run, now review, live bool) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "The answer could not be read.", http.StatusBadRequest)
+		return
+	}
+	var err error
+	if r.PostForm.Get("review") != "" {
+		// Not an answer: the question opens in a review of the code.
+		err = s.Store.ReviewQuestion(run.ID, r.PostForm.Get("id"))
+	} else {
+		err = s.Store.AnswerQuestion(run.ID, r.PostForm.Get("id"), func(step string) execrun.StepPick {
+			return execrun.StepPick{Picked: r.PostForm["s:"+step], Typed: r.PostForm.Get("t:" + step)}
+		})
+	}
+	switch {
+	case errors.Is(err, execrun.ErrStaleQuestion):
+		http.Error(w, "This question was answered or replaced. Reload the page.", http.StatusConflict)
+	case err != nil:
+		s.page(w, run, "", now, live, err.Error())
+	default:
+		http.Redirect(w, r, "/_run/", http.StatusSeeOther)
+	}
+}
+
+// approvedStep reports whether run r stands at a review the reviewer has
+// approved: its step is done, and the run works on the next. A pause or a
+// goal change stands inside another step, and is left to it.
+func approvedStep(r *execrun.Run) bool {
+	switch r.Stage {
+	case execrun.StageGoalReview, execrun.StagePlanReview, execrun.StageCodeReview, execrun.StagePushReview:
+	default:
+		return false
+	}
+	out, err := (execrun.BinReviews{}).Outcome(r.ReviewStore)
+	return err == nil && out.State == execrun.ReviewApproved
+}
+
+// stepTimes is when each step last started, read from the timeline in order.
+// A move back to an earlier step clears the times after it, as those steps
+// run again, so the times read in order down the page. The checks that follow
+// an approved code review are the commit's, as the page shows them.
+func stepTimes(timeline []execrun.Entry) []time.Time {
+	times := make([]time.Time, len(execrun.Steps))
+	commit := execrun.StepOf(&execrun.Run{Stage: execrun.StageCommit})
+	var prev execrun.Stage
+	for _, e := range timeline {
+		i := stepIndex(e.Stage)
+		if i < 0 {
+			continue
+		}
+		if e.Stage == execrun.StageCheck && prev == execrun.StageCodeReview {
+			i = commit
+		}
+		clear(times[i+1:])
+		times[i] = e.At
+		prev = e.Stage
+	}
+	return times
+}
+
+// stepIndex is the index in execrun.Steps of the step that holds stage, or -1
+// for a stage that belongs to no one step, such as a pause.
+func stepIndex(stage execrun.Stage) int {
+	for i, step := range execrun.Steps {
+		if slices.Contains(step.Stages, stage) {
+			return i
+		}
+	}
+	return -1
+}
+
+// clock is t as the page shows it: the time, with the date when it is not
+// today.
+func clock(t, now time.Time) string {
+	t, now = t.Local(), now.Local()
+	if t.YearDay() == now.YearDay() && t.Year() == now.Year() {
+		return t.Format("15:04")
+	}
+	return t.Format("Jan 2 15:04")
 }
 
 // title is the task in a line: the issue's heading, else the prompt.
