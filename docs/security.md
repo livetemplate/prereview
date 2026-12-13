@@ -151,5 +151,11 @@ Two of them are linked but never used at runtime. `minisign` comes in with `mini
 - **Learnings can reach your skills without a click.** With "Accept automatically" on (the default), what the background learner proposes for a learning job is accepted at once and installed in every agent's `learned-*` skills. The learner reads review stores, which also hold text agents wrote, so a misleading record can become an instruction. Only a job's learnings skip the click, and only from the stores the job names; imported learnings always wait. The notice that announces them has Undo, and turning the option off makes each one wait for you.
 - **The hook runs whatever `prereview` is first on your `PATH`.** Claude Code runs it after every Write or Edit, in every project. Something that can put a `prereview` ahead of yours on `PATH` already runs as you.
 - **Command checks run with your environment** on every file they check. Only rules you or prereview wrote can run one.
+- **A LAN counts as a private network.** When your SSH session came in over a LAN address, the review binds that address, and everyone on the LAN can reach its port. The launch token still refuses them. The connection is plain HTTP, though, so someone who can read that network's traffic can read the token. On a network you share with people you don't trust, pass `--host 127.0.0.1` and forward the port over SSH:
+
+  ```sh
+  prereview --host 127.0.0.1 --port 4799
+  ssh -L 4799:127.0.0.1:4799 you@remote-box   # on your own machine, then open http://127.0.0.1:4799
+  ```
 - **There is no TLS.** A VPN encrypts the connection itself. On a LAN, or anywhere else, it is plain HTTP, and the cookie has no `Secure` flag. `--host 0.0.0.0` puts the review on every network the machine is on.
 - **Older versions are exposed.** Before v0.29.0, any web page could run a review action over HTTP, because only the WebSocket checked the origin. Before v0.29.1, a link inside the repo with an allowed name could serve a file that would otherwise be refused. Upgrade to v0.29.1 or later.
