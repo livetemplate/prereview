@@ -301,26 +301,39 @@ func Compact(dir string) error {
 // a reader never sees it half-written. A file that already exists keeps its mode;
 // a new one gets mode.
 func WriteFileAtomic(path string, data []byte, mode os.FileMode) error {
+	_, err := WriteFileAtomicInfo(path, data, mode)
+	return err
+}
+
+// WriteFileAtomicInfo is WriteFileAtomic, and returns the size and time of the
+// file it wrote. They are read before the rename, from a file no other program
+// knows, so they are this write's even when another program replaces path
+// straight after. A stat of path after the write cannot promise that.
+func WriteFileAtomicInfo(path string, data []byte, mode os.FileMode) (os.FileInfo, error) {
 	if fi, err := os.Stat(path); err == nil {
 		mode = fi.Mode().Perm()
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer os.Remove(tmp.Name()) // a no-op after the rename
 	if err := tmp.Chmod(mode); err != nil {
 		tmp.Close()
-		return err
+		return nil, err
 	}
 	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
-		return err
+		return nil, err
 	}
 	if err := tmp.Close(); err != nil {
-		return err
+		return nil, err
 	}
-	return os.Rename(tmp.Name(), path)
+	fi, err := os.Stat(tmp.Name())
+	if err != nil {
+		return nil, err
+	}
+	return fi, os.Rename(tmp.Name(), path)
 }
 
 // compactSlack is how many superseded lines the log may carry before Compact
