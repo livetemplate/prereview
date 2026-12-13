@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/livetemplate/handcar/internal/names"
+	"github.com/livetemplate/handcar/internal/update"
 )
 
 // runAsOldName handles a binary started as `prereview`, the tool's old name.
@@ -22,9 +23,14 @@ func runAsOldName(arg0 string, stderr io.Writer) {
 	if commandName(arg0) != names.OldCommand {
 		return
 	}
+	exe, _ := update.ResolveExecutablePath()
+	if pm, ok := update.DetectPackageManager(exe); ok {
+		// The package manager owns the folder: it installs handcar itself.
+		fmt.Fprintf(stderr, "%s is now called %s. Install it with %s (`%s`); this name keeps working for now.\n", names.OldCommand, names.Command, pm.Name, pm.Install)
+		return
+	}
 	fmt.Fprintf(stderr, "%s is now called %s: run `%s` instead. This name keeps working for now.\n", names.OldCommand, names.Command, names.Command)
-	exe, err := os.Executable()
-	if err != nil || commandName(exe) != names.OldCommand {
+	if exe == "" || commandName(exe) != names.OldCommand {
 		return
 	}
 	if made, err := addNewName(exe); err != nil {

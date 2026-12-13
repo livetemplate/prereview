@@ -45,7 +45,7 @@ var (
 
 const (
 	GithubAPIBase  = "https://api.github.com"
-	updateRepoPath = "/repos/livetemplate/prereview/releases/latest"
+	updateRepoPath = "/repos/livetemplate/handcar/releases/latest"
 	checkInterval  = 1 * time.Hour
 	checksumsName  = "checksums.txt"
 )
@@ -193,6 +193,7 @@ type PkgManager struct {
 	Name      string // display name, e.g. "Homebrew"
 	Upgrade   string // e.g. "brew upgrade handcar"
 	Uninstall string // e.g. "brew uninstall handcar"
+	Install   string // e.g. "brew install handcar": how a prereview install gets the new name
 }
 
 // DetectPackageManager reports whether the binary at exePath was installed
@@ -205,13 +206,19 @@ type PkgManager struct {
 // ARM (/opt/homebrew/Cellar) layouts; Scoop installs live under a "scoop"
 // directory. ok is false for binaries placed by curl, `go install`, or a
 // manual download.
+// The package is named after the binary: a Scoop install made as prereview
+// before the rename is still the prereview package.
 func DetectPackageManager(exePath string) (pm PkgManager, ok bool) {
+	pkg := names.Command
+	if strings.TrimSuffix(path.Base(strings.ReplaceAll(exePath, `\`, "/")), ".exe") == names.OldCommand {
+		pkg = names.OldCommand
+	}
 	switch {
 	case strings.Contains(exePath, "/Cellar/"):
-		return PkgManager{"Homebrew", "brew upgrade handcar", "brew uninstall handcar"}, true
+		return PkgManager{"Homebrew", "brew upgrade " + pkg, "brew uninstall " + pkg, "brew install " + names.Command}, true
 	case strings.Contains(exePath, "/scoop/"),
 		strings.Contains(exePath, `\scoop\`):
-		return PkgManager{"Scoop", "scoop update handcar", "scoop uninstall handcar"}, true
+		return PkgManager{"Scoop", "scoop update " + pkg, "scoop uninstall " + pkg, "scoop install " + names.Command}, true
 	default:
 		return PkgManager{}, false
 	}
@@ -344,7 +351,7 @@ func checkForUpdate(ctx context.Context, client *http.Client, apiBase, current s
 		return tag, "", "", false, nil
 	}
 
-	wantArchive := fmt.Sprintf("prereview_%s_%s_%s.%s", tagVer, runtime.GOOS, runtime.GOARCH, archiveExt())
+	wantArchive := fmt.Sprintf("%s_%s_%s_%s.%s", names.Command, tagVer, runtime.GOOS, runtime.GOARCH, archiveExt())
 	for _, a := range rel.Assets {
 		switch a.Name {
 		case wantArchive:

@@ -98,13 +98,13 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then
             brew update
           fi
-          brew tap livetemplate/prereview https://github.com/livetemplate/prereview
-          brew install livetemplate/prereview/prereview
-          bin="$(brew --prefix)/bin/prereview"
+          brew tap livetemplate/handcar https://github.com/livetemplate/handcar
+          brew install livetemplate/handcar/handcar
+          bin="$(brew --prefix)/bin/handcar"
           "$bin" --version
           out="$("$bin" --uninstall)"
           echo "$out"
-          echo "$out" | grep -q 'brew uninstall prereview' || {
+          echo "$out" | grep -q 'brew uninstall handcar' || {
             echo "FAIL: expected Homebrew defer message"
             exit 1
           }
@@ -112,7 +112,7 @@ jobs:
             echo "FAIL: gate must NOT delete a brew-managed binary"
             exit 1
           }
-          brew uninstall livetemplate/prereview/prereview
+          brew uninstall livetemplate/handcar/handcar
           echo "homebrew smoke OK"
 
   smoke-scoop:
@@ -131,17 +131,17 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          scoop bucket add prereview https://github.com/livetemplate/prereview
-          scoop install prereview/prereview
-          $exe = "$env:USERPROFILE\scoop\shims\prereview.exe"
+          scoop bucket add handcar https://github.com/livetemplate/handcar
+          scoop install handcar/handcar
+          $exe = "$env:USERPROFILE\scoop\shims\handcar.exe"
           & $exe --version
           $out = (& $exe --uninstall | Out-String)
           Write-Host $out
-          if ($out -notmatch 'scoop uninstall prereview') {
+          if ($out -notmatch 'scoop uninstall handcar') {
             Write-Error 'FAIL: expected Scoop defer message'
           }
           if (-not (Test-Path $exe)) {
             Write-Error 'FAIL: gate must NOT remove a scoop-managed binary'
           }
-          scoop uninstall prereview
+          scoop uninstall handcar
           Write-Host 'scoop smoke OK'

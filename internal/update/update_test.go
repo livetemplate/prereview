@@ -33,7 +33,7 @@ func releaseArchive(t *testing.T, tag, binContent string) (assetName string, dat
 	if len(tagVer) > 0 && tagVer[0] == 'v' {
 		tagVer = tagVer[1:]
 	}
-	assetName = fmt.Sprintf("prereview_%s_%s_%s.%s", tagVer, runtime.GOOS, runtime.GOARCH, archiveExt())
+	assetName = fmt.Sprintf("handcar_%s_%s_%s.%s", tagVer, runtime.GOOS, runtime.GOARCH, archiveExt())
 
 	var buf bytes.Buffer
 	if archiveExt() == "zip" {
@@ -92,7 +92,7 @@ func releaseServer(t *testing.T, tag, binContent string, opts serverOpts) (srv *
 	releasesHits = &hits
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/repos/livetemplate/prereview/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/repos/livetemplate/handcar/releases/latest", func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		body := ghRelease{TagName: tag}
 		body.Assets = []struct {
@@ -205,18 +205,20 @@ func TestAutoUpdateNotice(t *testing.T) {
 }
 
 func TestDetectPackageManager(t *testing.T) {
-	brew := PkgManager{"Homebrew", "brew upgrade handcar", "brew uninstall handcar"}
-	scoop := PkgManager{"Scoop", "scoop update handcar", "scoop uninstall handcar"}
+	brew := PkgManager{"Homebrew", "brew upgrade handcar", "brew uninstall handcar", "brew install handcar"}
+	scoop := PkgManager{"Scoop", "scoop update handcar", "scoop uninstall handcar", "scoop install handcar"}
 	cases := []struct {
 		name    string
 		exePath string
 		wantPM  PkgManager
 		wantOK  bool
 	}{
-		{"homebrew arm", "/opt/homebrew/Cellar/prereview/0.3.6/bin/prereview", brew, true},
-		{"homebrew intel", "/usr/local/Cellar/prereview/0.3.6/bin/prereview", brew, true},
+		{"homebrew arm", "/opt/homebrew/Cellar/handcar/0.3.6/bin/handcar", brew, true},
+		{"homebrew intel", "/usr/local/Cellar/handcar/0.3.6/bin/handcar", brew, true},
 		{"scoop windows", `C:\Users\me\scoop\apps\handcar\current\handcar.exe`, scoop, true},
-		{"scoop posix-sep", "/c/Users/me/scoop/apps/prereview/current/prereview.exe", scoop, true},
+		{"scoop posix-sep", "/c/Users/me/scoop/apps/handcar/current/handcar.exe", scoop, true},
+		// A Scoop install made before the rename is still the prereview package.
+		{"scoop, old name", `C:\Users\me\scoop\apps\prereview\current\prereview.exe`, PkgManager{"Scoop", "scoop update prereview", "scoop uninstall prereview", "scoop install handcar"}, true},
 		{"system bin", "/usr/local/bin/prereview", PkgManager{}, false},
 		{"go install bin", "/home/me/go/bin/prereview", PkgManager{}, false},
 	}
@@ -545,5 +547,18 @@ func TestReleaseVersion(t *testing.T) {
 				t.Errorf("releaseVersion(%q, …) = %q, want %q", c.ldflag, got, c.want)
 			}
 		})
+	}
+}
+
+// TestCheckForUpdate_FollowsRename: GitHub answers a renamed repository's API
+// path with a 301 to the repository's new address. The update check must
+// follow it to the release, as every binary from before the rename relies on.
+func TestCheckForUpdate_FollowsRename(t *testing.T) {
+	srv, _, _, _ := releaseServer(t, "v0.0.2", "x", serverOpts{})
+	moved := httptest.NewServer(http.RedirectHandler(srv.URL+updateRepoPath, http.StatusMovedPermanently))
+	t.Cleanup(moved.Close)
+	_, archiveURL, _, newer, err := checkForUpdate(context.Background(), moved.Client(), moved.URL, "0.0.1")
+	if err != nil || !newer || archiveURL == "" {
+		t.Fatalf("after the redirect: newer %v, archive %q, err %v", newer, archiveURL, err)
 	}
 }
