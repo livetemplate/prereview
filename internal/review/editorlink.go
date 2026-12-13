@@ -10,7 +10,7 @@ import (
 // Editors for "Open in editor". Each is a URL scheme the OS hands to the
 // installed app; prereview ships no editor of its own. With an SSH host set,
 // the link opens the file on this machine over the editor's remote-SSH support,
-// which is the case when the browser is on another device (the tailnet use).
+// which is the case when the browser is on another device (reviewing over a private network).
 const (
 	EditorVSCode = "vscode"
 	EditorCursor = "cursor"

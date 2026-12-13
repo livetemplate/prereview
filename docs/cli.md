@@ -21,7 +21,7 @@ same holds for every subcommand; a bare `--` ends flag parsing.
 | `[path]` | `.` | current directory |
 | `--base` | `HEAD` | working tree vs last commit (git mode only) |
 | `--port` | `0` | OS-assigned random free port |
-| `--host` | `127.0.0.1` | auto-resolves to the Tailscale IP on a remote box |
+| `--host` | `127.0.0.1` | auto-resolves to the VPN address on a remote box |
 | `--out` | the review path | the directory whose `.prereview/` holds the store |
 | `--agent` | off | UI shows **Quit**; with `--agent`, a **Queue** + **End session** UI |
 
@@ -95,8 +95,8 @@ Makefile or `package.json`.
 To keep the app's own root-relative URLs (`/api/…`, its framework client, its
 websockets) working with **zero rewriting**, external mode boots **two servers**.
 One is the normal prereview UI, the other a reverse proxy on its own port: a
-separate origin the UI iframes. Both bind the same `--host`, so both are tailnet-reachable
-on a remote box. Stdout gains an extra `PROXY <url>` line (the proxy origin) after
+separate origin the UI iframes. Both bind the same `--host`, so both are reachable over
+the private network on a remote box. Stdout gains an extra `PROXY <url>` line (the proxy origin) after
 the `ALT` lines and before `REPO`/`STORE`; `READY` is still the UI url.
 
 Pass a path as well and one session reviews both: the path as usual, and the live
@@ -849,8 +849,8 @@ The stages and the reviews are the same as in a session. What differs:
 
   The notice names the stop and nothing from the work: no code, no comment, no
   check output. A review's link holds its access token, so `url` is sent only
-  when the review is on `127.0.0.1` or your tailnet, where nobody else can open
-  it. Otherwise the notice says to run `prereview links`.
+  when the review is on `127.0.0.1` or on a VPN address, where nobody else can
+  open it. A LAN address does not count: other people may share that network. Otherwise the notice says to run `prereview links`.
 - **A run's reviews keep their comments with the run**, under its folder, not
   in the worktree, so they are never part of the pull request.
 
@@ -871,14 +871,42 @@ composes with any path and base.
 
 ## Binding & remote access
 
-`--host` defaults to `127.0.0.1` and is smart on remote boxes. On an SSH host
-with a tailnet, prereview binds the host's **Tailscale IP**, so you can open the
-review from your phone over the tailnet and never the public internet. A remote box
-with no tailnet stays on `127.0.0.1` and prints a stderr warning telling you to
-pass an explicit `--host`. Passing `--host` explicitly is an absolute override
-(never auto-rebound). **Avoid `0.0.0.0`**: it exposes the source diff on every
-interface, including any public IP. The first stdout line is `READY <url>`; extra
-`ALT <url>` lines (e.g. the MagicDNS hostname) may follow.
+`--host` defaults to `127.0.0.1`. On a remote box prereview finds the network
+for you, and it does not assume which VPN you use.
+
+Your SSH session records the address of the remote box that your device
+connected to. What prereview does depends on the network that address is on:
+
+| Your SSH session came in over | prereview binds | Why |
+|---|---|---|
+| A VPN | That VPN address | Only your own devices reach it, so the review opens from your phone and is never on the public internet. |
+| A LAN | `127.0.0.1`, with a warning | Everyone on an office or a cafe network reaches a LAN address. You choose to bind it. |
+| A public address | `127.0.0.1`, with a warning | Nothing private is known to be reachable. |
+
+prereview tells a VPN from a LAN by the kind of network interface, so any VPN
+works and none is named.
+
+The warning goes to stderr and names the address to pass. Over a LAN:
+
+```
+prereview: this SSH session came in over 192.168.1.20, a LAN address that everyone on that network can reach, so the review is bound to 127.0.0.1, which another device cannot open. Pass --host 192.168.1.20 to bind it anyway, or forward the port over SSH
+```
+
+```sh
+prereview --host 192.168.1.20
+```
+
+Over a public address, on a box that also has a VPN address:
+
+```
+prereview: this SSH session did not come in over a private network, so the review is bound to 127.0.0.1, which another device cannot open. This machine has the private address 10.8.0.1: pass --host 10.8.0.1 if your device can reach it
+```
+
+An explicit `--host` is always used as given. **Avoid `0.0.0.0`**: it exposes
+the source diff on every interface, including any public IP.
+
+The first stdout line is `READY <url>`. An `ALT <url>` line follows when the box
+has a name on the private network, which is easier to tap than an address.
 
 Every printed URL carries `?token=…`, a secret made fresh at each launch. Opening
 it sets a cookie for that server and drops the token from the address bar; a
@@ -900,7 +928,7 @@ prereview --agent --public-url https://<vm>.exe.xyz:4799
 - **The bind port comes from the URL** (4799 above). A URL with no port of its
   own, such as Codespaces' `https://<name>-4799.app.github.dev`, needs `--port
   4799` as well.
-- **The bind address doesn't change.** It stays `127.0.0.1`, or the Tailscale IP
+- **The bind address doesn't change.** It stays `127.0.0.1`, or the VPN address
   on a remote box. If the proxy reaches the machine on its network address
   rather than on loopback, add `--host 0.0.0.0`. Do this only behind a private
   proxy: anyone who has the printed link can drive the review.

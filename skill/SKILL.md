@@ -21,9 +21,9 @@ Markdown/HTML block, a region of an image, or a box on a live local site
 builds up a **queue** of comments in the browser; you consume that queue as a JSON
 event stream and apply the fixes.
 
-Binding is automatic: `127.0.0.1` on a local machine, and — on a remote (SSH) box —
-this host's **Tailscale IP**, so the user can reach it from a phone over the tailnet
-without exposing it publicly (`--host` overrides).
+Binding is automatic: `127.0.0.1` on a local machine. On a remote (SSH) box it is
+the **VPN address** the SSH session came in on, whichever VPN that is. The user can
+then reach it from a phone without exposing it publicly (`--host` overrides).
 
 ## Launch
 
@@ -34,8 +34,8 @@ The review path is the **positional argument** (defaults to the current director
 cd <repo>
 prereview --agent --next "Start building" "$(pwd)" > /tmp/prereview-$$.log 2>&1 &
 # stdout:
-#   READY http://127.0.0.1:PORT/?token=…        (canonical URL; Tailscale IP on a remote box)
-#   ALT   http://host.tailnet.ts.net:PORT/?token=…   (0+ friendlier equivalents; only on a tailnet)
+#   READY http://127.0.0.1:PORT/?token=…        (canonical URL; the VPN address on a remote box)
+#   ALT   http://HOSTNAME:PORT/?token=…         (0+ friendlier equivalents; only on a private network)
 #   REPO  /abs/dir/the/reviewed/files/are/under
 #   STORE /abs/path/to/this/review/s/store   (the --out for every subcommand)
 #   {"event":"ready","seq":0,...}       (events mirror to stdout too; consume with `prereview watch`)
@@ -105,18 +105,18 @@ reviewer to stop it, then relaunch.
 ## Tell the user — with a clickable link
 
 The first stdout line is `READY <url>`. Zero or more `ALT <url>` lines may follow
-with friendlier equivalents (notably the MagicDNS hostname). Present the URL as a
+with friendlier equivalents (notably the machine's name on the private network). Present the URL as a
 **Markdown link**, never bare text — the user is often on the mobile Claude app,
 where a `[url](url)` link is one tap and a bare URL can't be tapped:
 
-> I've opened a review session — tap to open: **[http://100.x.y.z:PORT/?token=…](http://100.x.y.z:PORT/?token=…)**
-> (hostname: [http://host.tailnet.ts.net:PORT/?token=…](http://host.tailnet.ts.net:PORT/?token=…))
+> I've opened a review session — tap to open: **[http://ADDRESS:PORT/?token=…](http://ADDRESS:PORT/?token=…)**
+> (hostname: [http://HOSTNAME:PORT/?token=…](http://HOSTNAME:PORT/?token=…))
 > Just leave comments as you go — I'll pick them up automatically and address them.
 > Hit **⏸ Pause** to batch a few first, **▶ Resume** to release them, and
 > When it reads right, tap **Start building** (the next step's button);
 > **End session** ends without it.
 
-When an `ALT` MagicDNS hostname is present, make **that** the headline link
+When an `ALT` line with a hostname is present, make **that** the headline link
 (stable and readable); otherwise use the `READY` URL. Always wrap as `[url](url)`.
 
 Every printed URL ends in `?token=…`, a secret made fresh at each launch. Show the
@@ -1044,8 +1044,10 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
 - Non-git targets (single file or non-git directory) show every file as added (`[A]`);
   there is no diff and no base. Everything else works identically.
 - **Never pass `--host 0.0.0.0`** as a "make it reachable" shortcut — it binds every
-  interface, including any public IP. On a remote box with no tailnet, prereview stays
-  on `127.0.0.1` and prints a warning telling you to pass an explicit `--host`.
+  interface, including any public IP. When a remote box was reached over a LAN or a public address,
+  prereview stays on `127.0.0.1` and prints a warning that names the address to pass.
+  Relay it to the user and let them choose the `--host`: a LAN address answers
+  everyone on that network.
 - The store's `comments.csv` is the on-disk source of truth (rewritten atomically);
   you never need to parse it by hand — use `prereview comments --json`. Column details
   are in [reference.md → CSV schema](./reference.md#csv-schema).

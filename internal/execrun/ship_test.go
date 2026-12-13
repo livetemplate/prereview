@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	"github.com/livetemplate/prereview/internal/netaddr"
 )
 
 // toCodeReview takes a session to the open code review, with the work done and
@@ -400,18 +402,32 @@ func TestNotifyWebhook_Body(t *testing.T) {
 // TestNotify_LinkOnlyForPrivateAddress: a review's link holds its token, so it
 // leaves the machine only when the address answers nobody else.
 func TestNotify_LinkOnlyForPrivateAddress(t *testing.T) {
+	// This machine is on a VPN at 100.123.67.113, where it goes by devbox.vpn.example.
+	t.Cleanup(netaddr.Stub(netaddr.Sources{
+		Env:     func(string) string { return "" },
+		Addrs:   func() []netaddr.Addr { return []netaddr.Addr{{IP: net.ParseIP("100.123.67.113"), Iface: "vpn0"}} },
+		Reverse: func(context.Context, string) []string { return nil },
+		Forward: func(_ context.Context, name string) []string {
+			if name == "devbox.vpn.example" {
+				return []string{"100.123.67.113"}
+			}
+			return nil
+		},
+		ClientName: func(context.Context, string) string { return "devbox.vpn.example" },
+	}))
 	for link, private := range map[string]bool{
-		"http://127.0.0.1:4100/?token=t":                true,
-		"http://localhost:4100/?token=t":                true,
-		"http://[::1]:4100/?token=t":                    true,
-		"http://100.123.67.113:4100/?token=t":           true,
-		"http://devbox.tail262784.ts.net:4100/?token=t": true,
-		"http://192.168.1.20:4100/?token=t":             false, // a shared network
-		"http://203.0.113.9:4100/?token=t":              false,
-		"https://vm.exe.xyz:4799/?token=t":              false,
-		"http://100.63.255.255:4100/?token=t":           false, // just outside the tailnet range
-		"http://evil.example/?x=.ts.net":                false,
-		"::not a url":                                   false,
+		"http://127.0.0.1:4100/?token=t":            true,
+		"http://localhost:4100/?token=t":            true,
+		"http://[::1]:4100/?token=t":                true,
+		"http://100.123.67.113:4100/?token=t":       true,
+		"http://devbox.vpn.example:4100/?token=t":   true,
+		"http://other.vpn.example:4100/?token=t":    false, // a name that is not this machine's
+		"http://192.168.1.20:4100/?token=t":         false, // a shared network
+		"http://203.0.113.9:4100/?token=t":          false,
+		"https://vm.exe.xyz:4799/?token=t":          false,
+		"http://100.63.255.255:4100/?token=t":       false, // just outside the shared range
+		"http://evil.example/?x=devbox.vpn.example": false,
+		"::not a url": false,
 	} {
 		if PrivateLink(link) != private {
 			t.Errorf("PrivateLink(%q) = %v, want %v", link, !private, private)
@@ -718,8 +734,8 @@ func TestReview_OpensTheBrowserOnlyOnThisMachine(t *testing.T) {
 		{"http://localhost:4100/?token=t", false, true},
 		{"http://[::1]:4100/?token=t", false, true},
 		{"http://127.0.0.1:4100/?token=t", true, false},
-		{"http://100.123.67.113:4100/?token=t", false, false}, // the tailnet: another device
-		{"http://devbox.tail262784.ts.net:4100/?token=t", false, false},
+		{"http://100.123.67.113:4100/?token=t", false, false}, // a private network: another device
+		{"http://devbox.vpn.example:4100/?token=t", false, false},
 		{"http://192.168.1.20:4100/?token=t", false, false},
 		{"::not a url", false, false},
 	} {

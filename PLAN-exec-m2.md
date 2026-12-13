@@ -12,7 +12,7 @@ What you will run and see:
 
 ```text
 $ prereview exec --agent https://github.com/acme/app/issues/412
-RUN    r-7f3a   page http://devbox.ts.net:4180/?token=…     (this address stays)
+RUN    r-7f3a   page http://devbox.example:4180/?token=…     (this address stays)
 PLAN   drafted, with its goal. Review both on the run page.
 ...
 PR     https://github.com/acme/app/pull/431
@@ -184,7 +184,7 @@ flowchart TD
 - **Learn:**
   - A1 holds (probed 2026-12-07, probe deleted). One address served two reviews in turn, and a refresh after the switch opened a new socket that worked.
   - No review server needs changing. The run server checks its own token, then adds the current review's cookie to what it forwards, and the review is started with `--public-url` set to the run's address, as `TestE2E_PublicURLBehindProxy` already covers.
-  - A review bound to loopback still prints tailnet addresses as alternates, which is meant for people behind their own proxy. The page reaches a review by the address it is bound to.
+  - A review bound to loopback still prints private-network addresses as alternates, which is meant for people behind their own proxy. The page reaches a review by the address it is bound to.
   - Not built: **Change the goal** as a button on the run page. A change still comes from the agent's proposal or a pause, because something has to drive the run when the button is pressed.
   - The banners on the goal, plan and last review pages stay, though the run header now says the same above them. Removing them reopens code the security reviews checked.
   - `/simplify` left two things. The run page repeats the review's token and cookie rules, which would move to a shared package. And it uses one color scheme, not the reviewer's saved one.
@@ -224,7 +224,7 @@ flowchart TD
 - No commit or push without the reviewer's approval, except the bot rule above.
 - The unreviewed push for a bot keeps every other guard: checks, goal lock, no stray commit, no force push over commits `exec` did not make, address as first approved.
 - `exec` still calls no model. The reviewer's checkout is never touched.
-- The run server binds like a review does: loopback or the tailnet, never public.
+- The run server binds like a review does: loopback or the private network, never public.
 - A run started on milestone 1 can still be resumed or abandoned.
 
 ## Known gaps
@@ -244,4 +244,4 @@ flowchart TD
 ## Risks
 
 - **Prompt injection through a comment.** Comment text reaches an agent that can edit and, for any bot, push any file. The bounds are the goal's checks and its locked files. Checks cannot see a weakened test, so one can reach the remote unreviewed. CI and hook files are excluded, because a pushed workflow can use the repository's secrets. A bot that quotes a stranger's text carries it in, and on a public repository anyone can write text for a bot to quote.
-- **A long-lived address is a long-lived token.** It dies with the run, and only listens on loopback or the tailnet.
+- **A long-lived address is a long-lived token.** It dies with the run, and only listens on loopback or the private network.

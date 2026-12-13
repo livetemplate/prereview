@@ -201,9 +201,9 @@ func startPrereviewStdout(t *testing.T, binary, repo string, afterPreamble func(
 	t.Helper()
 	// --host 127.0.0.1 is explicit ON PURPOSE — do NOT delete as a
 	// "redundant default". It forces netaddr.ResolveBindHost's operator-override
-	// path so e2e stays hermetic: without it, on an SSH+tailnet machine
+	// path so e2e stays hermetic: without it, on a machine reached by SSH over a private network
 	// (this dev box, or CI reached over SSH) the binary auto-rebinds to
-	// the Tailscale IP and every test starts depending on tailscaled
+	// that network's address and every test starts depending on it
 	// being up. The flag default being 127.0.0.1 is irrelevant here —
 	// what matters is that the flag is *explicitly set*.
 	// The review path is a positional arg now, so it must come AFTER every

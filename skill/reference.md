@@ -28,7 +28,7 @@ this file is the lookup for **what every value means**.
 | `--agent` | `false` | yes (for agent use) | Run under a coding agent: stream the review queue as JSON events (consume with `prereview watch`) and show the Queue (⏸ Pause / ▶ Resume) + **End session** UI. `--skill` and `--stream` are **deprecated aliases** of `--agent` — they still enable agent mode but print a deprecation warning; use `--agent`. |
 | `--base` | `HEAD` | no | Git base for diff comparison. `HEAD` = working tree vs last commit; `main` = branch-vs-trunk; `HEAD~3` = last-3-commits view; any rev-spec git accepts works. **Ignored in no-git mode** (single file / non-git dir — there is no base). |
 | `--port` | `0` | no | TCP port to listen on. `0` = OS-assigned (random free port — what the agent should normally use to avoid collisions). |
-| `--host` | `127.0.0.1` | no | Host/IP to bind on. **Auto-resolved when not set explicitly:** a remote (SSH) box with a tailnet binds its Tailscale IP (phone-reachable, never public); a remote box with no tailnet stays `127.0.0.1` and prints a stderr warning; local stays `127.0.0.1`. An explicit value is an absolute override and is never auto-rebound — avoid `0.0.0.0`, which exposes the source diff on every interface including any public IP. |
+| `--host` | `127.0.0.1` | no | Host/IP to bind on. **Auto-resolved when not set explicitly.** A remote (SSH) box binds the VPN address the SSH session came in on (phone-reachable, never public). When the session came in over a LAN or a public address it stays `127.0.0.1` and prints a stderr warning that names the address to pass. Local stays `127.0.0.1`. An explicit value is an absolute override and is never auto-rebound — avoid `0.0.0.0`, which exposes the source diff on every interface including any public IP. |
 | `--external` | — | no | Annotate a live local website: reverse-proxies the URL on a second origin and overlays region annotation. With a directory `[path]` the session reviews it too, one queue for both; without one it's live-only, requires `--out` and ignores `--base`. See [External mode](#external-mode). |
 | `--out` | the review path | with `--external` and no path | Directory to create the store under (its `.prereview/` holds `comments.csv`). Defaults to the review path; required with `--external` and no path. The resolved store is printed as the `STORE` line — that, not this, is the `--out <STORE>` argument the [agent subcommands](#agent-subcommands) take. |
 | `--version` | — | no | Print build version and exit. |
@@ -69,18 +69,18 @@ On startup, prereview prints these lines to stdout, in order:
 
 ```
 READY http://<host>:<port>/?token=<token>
-ALT   http://<host>:<port>/?token=<token>     (zero or more; only when on a tailnet)
+ALT   http://<host>:<port>/?token=<token>     (zero or more; only on a private network)
 PROXY http://<host>:<port>     (when a live site is in the review; the proxy origin the UI frames)
 REPO  <absolute review-root directory>
 STORE <absolute store directory>
 ```
 
 `READY` is the **first line** and carries the canonical, always-reachable URL
-(loopback locally; the Tailscale IP on a remote box). Its `token` is made fresh at
+(loopback locally; the VPN address on a remote box). Its `token` is made fresh at
 each launch, and a page opened without it answers 403, so pass the URL on whole. It is the only line the skill and
 the e2e harness machine-parse — match the literal prefix `READY ` and take the rest.
-Zero or more `ALT` lines follow with additional reachable forms (chiefly the MagicDNS
-hostname); they are purely additive and parsers may ignore them. When a live site is
+Zero or more `ALT` lines follow with additional reachable forms (chiefly the machine's
+name on the private network); they are purely additive and parsers may ignore them. When a live site is
 in the review, one extra `PROXY <url>` line follows the `ALT` lines (before `REPO`) —
 additive too; `READY` remains the canonical UI url. A site the repo declares or has
 running can join after launch; its `PROXY` line then prints later, among the events.
@@ -96,8 +96,8 @@ The last two lines carry the two paths, and they are **not** the same thing:
   review and a per-target subdirectory of it for a single-file one (#199) — so pass
   the printed line through rather than constructing it.
 
-All other output is slog-formatted and goes to stderr — including the "remote box, no
-tailnet" fallback warning.
+All other output is slog-formatted and goes to stderr — including the warning that a remote box
+was not reached over a VPN.
 
 In **agent mode** (`--agent`), after the preamble prereview emits one JSON object per
 line (JSONL) to stdout — a `ready` event, a `snapshot` per queue mutation, then a

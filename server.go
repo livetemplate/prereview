@@ -137,22 +137,23 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	defer cleanup()
 
 	// Decide what to actually bind to. On a remote (SSH) box with no
-	// explicit --host, prefer this host's Tailscale IP: reachable from
-	// the user's phone over the tailnet, never exposed to the public
-	// internet the way --host 0.0.0.0 would. Locally, unchanged: the
-	// historical 127.0.0.1 default. Resolved before the template so a
+	// explicit --host, prefer the VPN address the session came in on:
+	// the reviewer's device has already reached it, and it is never the
+	// public internet the way --host 0.0.0.0 would be. Locally, unchanged:
+	// the historical 127.0.0.1 default. Resolved before the template so a
 	// --public-url origin list (#65) can name the bind URL.
-	tsIP, magicDNS := netaddr.TailscaleIPv4()
-	bindHost, warn := netaddr.ResolveBindHost(explicitHost, host, netaddr.IsRemoteBox(), tsIP)
+	reach := netaddr.Reached()
+	privIP, privName := reach.IP, reach.Name
+	bindHost, warn := netaddr.ResolveBindHost(explicitHost, host, netaddr.IsRemoteBox(), reach, netaddr.Private())
 	switch {
 	case publicURL != "" && !explicitHost:
-		// The tailnet hint doesn't apply behind a proxy; this one does.
+		// The private-network hint doesn't apply behind a proxy; this one does.
 		fmt.Fprintf(os.Stderr, "prereview: bound %s for --public-url; if the proxy can't reach it there, pass --host (e.g. 0.0.0.0 behind a private proxy)\n", bindHost)
 	case warn != "" && publicURL == "":
 		fmt.Fprintf(os.Stderr, "prereview: %s\n", warn)
 	}
 
-	tmpl, err := newTemplate(tmplFiles, netaddr.AllowedOrigins(publicURL, bindHost, tsIP, magicDNS, port))
+	tmpl, err := newTemplate(tmplFiles, netaddr.AllowedOrigins(publicURL, bindHost, privIP, privName, port))
 	if err != nil {
 		return fmt.Errorf("livetemplate.New: %w", err)
 	}
@@ -297,7 +298,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// READY is the canonical, machine-parsed line: the skill and the e2e
 	// harness read the first `READY ` line and nothing else. It now
 	// already points at a reachable address — loopback locally, the
-	// Tailscale IP on a remote box — so the skill only has to render it
+	// private-network address on a remote box — so the skill only has to render it
 	// as a clickable link.
 	// With --public-url (#65) READY is that URL, the one a browser outside the
 	// box can open, and the local bind URL drops to the first ALT line.
@@ -309,9 +310,10 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		links.Ready = token.url(url)
 	}
 	// ALT lines are additive, human-facing alternatives the harness
-	// ignores by contract: chiefly the MagicDNS hostname, far nicer to
-	// tap on a phone than a 100.x octet string. Same format, one per line.
-	for _, alt := range netaddr.AltURLs(bindHost, tsIP, magicDNS, actual.Port) {
+	// ignores by contract: chiefly this machine's name on the private
+	// network, far nicer to tap on a phone than an address. Same format,
+	// one per line.
+	for _, alt := range netaddr.AltURLs(bindHost, privIP, privName, actual.Port) {
 		links.Alt = append(links.Alt, token.url(alt))
 	}
 	printLinks(os.Stdout, links)
@@ -563,8 +565,9 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 		return fmt.Errorf("livetemplate.New: %w", err)
 	}
 
-	tsIP, magicDNS := netaddr.TailscaleIPv4()
-	bindHost, warn := netaddr.ResolveBindHost(explicitHost, host, netaddr.IsRemoteBox(), tsIP)
+	reach := netaddr.Reached()
+	privIP, privName := reach.IP, reach.Name
+	bindHost, warn := netaddr.ResolveBindHost(explicitHost, host, netaddr.IsRemoteBox(), reach, netaddr.Private())
 	if warn != "" {
 		fmt.Fprintf(os.Stderr, "prereview: %s\n", warn)
 	}
@@ -622,7 +625,7 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 
 	uiURL := fmt.Sprintf("http://%s:%d", bindHost, uiPort)
 	links := runningRecord{PID: os.Getpid(), Store: store, Target: externalURL, Ready: token.url(uiURL), StartedAt: time.Now().UTC()}
-	for _, alt := range netaddr.AltURLs(bindHost, tsIP, magicDNS, uiPort) {
+	for _, alt := range netaddr.AltURLs(bindHost, privIP, privName, uiPort) {
 		links.Alt = append(links.Alt, token.url(alt))
 	}
 	printLinks(os.Stdout, links)
@@ -806,7 +809,7 @@ func agentHome() string {
 // newTemplate builds the page template for both modes. Diff payloads are
 // large, highly repetitive HTML (1000+ `<div class="line-row"><button…`
 // rows); permessage-deflate compresses them ~10x on the wire, the dominant
-// win on the phone-over-Tailscale path. origins, when set, is the WebSocket
+// win when a phone reaches the review over a private network. origins, when set, is the WebSocket
 // origin allow-list (#65); nil keeps livetemplate's same-origin check. Never
 // DevMode or a permissive check: the origin check is the CSWSH guard.
 func newTemplate(files []string, origins []string) (*livetemplate.Template, error) {

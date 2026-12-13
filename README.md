@@ -135,8 +135,8 @@ again, and a file the agent edited since you last opened it marks the new lines.
 Moved code is labelled at both ends, and whitespace-only changes can be hidden.
 
 **Search, themes and your phone.** <kbd>⌘K</kbd> searches file names and contents.
-Three colour schemes come in light and dark. On a remote box prereview binds your
-Tailscale address, so the same review works from your phone.
+Three colour schemes come in light and dark. On a remote box prereview binds the
+VPN address you reached it on, so the same review works from your phone.
 
 <p align="center"><img src="docs/search.gif" alt="The search palette matching text across files and jumping to a hit" width="760"></p>
 

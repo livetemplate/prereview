@@ -126,7 +126,7 @@ func (t launchToken) filesHandler(files http.Handler) http.Handler {
 // noReferrer keeps any URL (and so a token in one) out of the Referer header
 // of requests the page makes to another site. Its own requests keep theirs,
 // and so their Origin: under "no-referrer" a form the page posts says
-// "Origin: null", and over plain http to a tailnet name no Sec-Fetch-Site
+// "Origin: null", and over plain http to a private-network name no Sec-Fetch-Site
 // says where it came from either.
 func noReferrer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

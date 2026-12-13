@@ -20,6 +20,7 @@ import (
 
 	"github.com/livetemplate/prereview/gitdiff"
 	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/prereview/internal/netaddr"
 	"github.com/livetemplate/prereview/internal/review"
 	"github.com/livetemplate/prereview/internal/skills"
 )
@@ -63,7 +64,7 @@ func guardLibraryRoute(h http.HandlerFunc) http.HandlerFunc {
 // carriesLinkKey admits a request whose query holds the key the Library page
 // puts in its own links (review.LibraryLinkKey), on a host that is this machine.
 //
-// sameOriginNavigation alone refuses every link over plain http to a tailnet
+// sameOriginNavigation alone refuses every link over plain http to a private-network
 // name or address. A browser sends Sec-Fetch-Site only to https and localhost,
 // and this server's own Referrer-Policy (noReferrer) removes a cross-site Referer. A
 // page of another site cannot read the key: it is in the page, which needs the
@@ -109,16 +110,17 @@ func sameOriginNavigation(r *http.Request) bool {
 }
 
 // trustedHost reports a Host header naming this machine: localhost, an IP literal
-// (loopback, or the address the request arrived on) or a Tailscale MagicDNS name
-// — never an arbitrary domain that merely resolves here.
+// (loopback, or the address the request arrived on) or the name this machine
+// goes by at that address (netaddr.OwnName) — never an arbitrary domain that
+// merely resolves here.
 func trustedHost(r *http.Request) bool {
 	host := strings.TrimSuffix(strings.ToLower(hostOnly(r.Host)), ".")
-	if host == "localhost" || strings.HasSuffix(host, ".ts.net") {
+	if host == "localhost" {
 		return true
 	}
 	ip := net.ParseIP(host)
 	if ip == nil {
-		return false
+		return netaddr.OwnName(host, localIP(r))
 	}
 	return ip.IsLoopback() || net.ParseIP(localIP(r)).Equal(ip)
 }
