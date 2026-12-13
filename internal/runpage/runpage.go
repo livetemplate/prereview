@@ -124,7 +124,7 @@ func equal(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []by
 // sameOrigin reports whether a request that changes something, or opens a
 // socket, comes from a page of this server. The pages' "same-origin"
 // referrer policy keeps the Origin on a form they post: "no-referrer" made it
-// "null", and over plain http to a tailnet name no Sec-Fetch-Site is sent.
+// "null", and over plain http to a private-network name no Sec-Fetch-Site is sent.
 func sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {

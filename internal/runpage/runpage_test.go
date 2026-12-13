@@ -144,7 +144,7 @@ func TestRunPage_NeedsTheToken(t *testing.T) {
 		}
 	}
 	// "null" is refused even beside Sec-Fetch-Site, which plain http to a
-	// tailnet name never carries: the pages' "same-origin" referrer policy
+	// private-network name never carries: the pages' "same-origin" referrer policy
 	// keeps the real Origin on their own form posts.
 	if code, _, _ := p.doWith("POST", path, map[string]string{"Origin": "null", "Sec-Fetch-Site": "same-origin"}); code != http.StatusForbidden || len(one.posts) != 0 {
 		t.Errorf("a null-origin post: %d %v", code, one.posts)
