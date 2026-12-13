@@ -427,13 +427,8 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 			r.PausedFiles = slices.DeleteFunc(r.PausedFiles, func(f string) bool { return !strings.HasPrefix(f, r.Name+"/") })
 		}
 		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles, r.AgentAsk, d.atRoundLimit(r), onPage)
-		if watchOnCarryOn(r, onPage) {
-			step := &q.Steps[len(q.Steps)-1]
-			for i := range step.Options {
-				if step.Options[i].Label == giveInstructions {
-					step.Options[i].Detail = "The run goes on watching the pull request. To have the agent change something first, type it below: that work goes through the checks and a code review."
-				}
-			}
+		if onPullRequest(r, onPage) {
+			d.prQuestion(ctx, r, &q)
 		}
 		ask = &q
 	}
@@ -474,6 +469,14 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 	if err != nil {
 		return "", err
 	}
+	// On the pull request, a choice made on the agent's own question is work
+	// for the agent, whichever of the run's options was picked with it.
+	asked := false
+	if onPullRequest(r, onPage) {
+		if asked, err = changeAsked(r, answer); err != nil {
+			return "", err
+		}
+	}
 	switch {
 	case slices.Contains(picked, allowChange) && len(r.PausedFiles) > 0:
 		// The reviewer saw the changes in this review and let them stand: the
@@ -493,7 +496,12 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 		ack("You get the link to the goal: comment on what to change. This page closes when it opens.")
 		// No passed stage is repeated: only the goal is put to the reviewer.
 		return d.changeGoalFrom(r, StagePaused), nil
-	case watchOnCarryOn(r, onPage) && slices.Contains(picked, giveInstructions) && typed == "":
+	case onPullRequest(r, onPage) && typed == "" && !asked && slices.Contains(picked, mergeNow):
+		ack("The merge review opens next.")
+		r.Notes = answers
+		return StageMerge, nil
+	case onPullRequest(r, onPage) && typed == "" && !asked && slices.Contains(picked, keepWatching):
+		// The agent's points stay as they are: back to watching, not to Build.
 		ack("The run goes on watching the pull request.")
 		r.Notes = answers
 		return StageWatch, nil
@@ -510,7 +518,7 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 		r.Rounds = 0
 		r.Notes = answers
 		return StageWatch, nil
-	case slices.Contains(picked, giveInstructions), typed != "":
+	case slices.Contains(picked, giveInstructions), typed != "", asked:
 		ack("The agent is carrying on from where it stopped. You get a new link when the work is ready for review.")
 		r.SendBacks = 0
 		r.Notes = []string{"The run was paused. " + r.PausedReason}
@@ -524,14 +532,6 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 		return StageBuild, nil
 	}
 	return "", &StopError{Reason: "The reviewer ended the review without saying what should happen to the paused run. Ask them. `" + r.resume + "` opens the review again."}
-}
-
-// watchOnCarryOn: the run paused while it fixed comments on the pull request,
-// asked on the run's page with no work to comment on, and nothing protected
-// changed. Carrying on with nothing typed then leaves the agent's points as
-// they are, and the run goes back to watching, not to Build.
-func watchOnCarryOn(r *Run, onPage bool) bool {
-	return r.PausedAt == StageFix && onPage && len(r.PausedFiles) == 0
 }
 
 // randomID is a short random id for a question that must not share one with

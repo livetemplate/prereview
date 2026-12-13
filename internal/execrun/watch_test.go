@@ -300,29 +300,45 @@ func TestWatch_NothingIsDroppedSilently(t *testing.T) {
 	if r.PausedNote != "- two designs; not chosen\n" || strings.Contains(r.PausedReason, "/") {
 		t.Errorf("note %q, reason %q", r.PausedNote, r.PausedReason)
 	}
-	// Carry on with nothing typed leaves the point and goes back to watching
-	// the pull request, not back to Build; typed instructions are work to build.
+	// The pause on the pull request says how it stands, and each answer does
+	// what its option says: keep watching, merge, or work for the agent when
+	// the reviewer typed or picked one of the agent's own choices.
 	s.page = true
 	for _, c := range []struct {
+		name  string
+		pick  string
 		typed string
+		agent string // the pick on the agent's own question; "" when it asked none
 		want  Stage
-	}{{"", StageWatch}, {"take design 2", StageBuild}} {
-		if c.typed != "" {
-			s.write(decisionsFile, "- two designs; not chosen\n- still open\n")
-			r.Stage, r.PausedAt, r.PausedReason = StagePaused, StageFix, "The agent left a point."
-			if err := s.store.Save(r); err != nil {
-				t.Fatal(err)
-			}
+	}{
+		{"keep watching", keepWatching, "", "", StageWatch},
+		{"merge now", mergeNow, "", "", StageMerge},
+		{"typed", keepWatching, "take design 2", "", StageBuild},
+		{"the agent's choice", keepWatching, "", "Invert the field", StageBuild},
+		{"the agent's choice declined", keepWatching, "", leaveAsIs, StageWatch},
+	} {
+		s.write(decisionsFile, "- two designs; not chosen\n- "+c.name+"\n")
+		r.Stage, r.PausedAt, r.PausedReason, r.AgentAsk = StagePaused, StageFix, "The agent left a point.", nil
+		if c.agent != "" {
+			r.AgentAsk = []review.QuestionStep{{ID: "agent-1", Header: "Design", Prompt: "Which design?", Options: []review.QuestionOption{{Label: "Invert the field"}, {Label: "Change WithHTTP"}}}}
 		}
-		var detail string
+		if err := s.store.Save(r); err != nil {
+			t.Fatal(err)
+		}
+		var q review.QuestionSet
 		before := len(s.store.Timeline(s.id))
 		answered := make(chan error, 1)
 		go func() {
 			deadline := time.Now().Add(10 * time.Second)
 			for time.Now().Before(deadline) {
-				if q, ok := s.store.PendingQuestion(s.id); ok {
-					detail = q.Steps[len(q.Steps)-1].Options[0].Detail
-					answered <- s.store.AnswerQuestion(s.id, q.ID, func(string) StepPick { return StepPick{Picked: []string{giveInstructions}, Typed: c.typed} })
+				var ok bool
+				if q, ok = s.store.PendingQuestion(s.id); ok {
+					answered <- s.store.AnswerQuestion(s.id, q.ID, func(step string) StepPick {
+						if step == pausedStep {
+							return StepPick{Picked: []string{c.pick}, Typed: c.typed}
+						}
+						return StepPick{Picked: []string{c.agent}}
+					})
 					return
 				}
 				time.Sleep(5 * time.Millisecond)
@@ -331,7 +347,7 @@ func TestWatch_NothingIsDroppedSilently(t *testing.T) {
 		}()
 		out, got, _ := s.call(false)
 		if err := <-answered; err != nil {
-			t.Fatalf("%v (stage %s)\n%s", err, got.Stage, out)
+			t.Fatalf("%s: %v (stage %s)\n%s", c.name, err, got.Stage, out)
 		}
 		// The first stage the run records after the answer.
 		var next Stage
@@ -342,10 +358,18 @@ func TestWatch_NothingIsDroppedSilently(t *testing.T) {
 			}
 		}
 		if next != c.want {
-			t.Errorf("typed %q: the run went to %q, want %s (now %s)\n%s", c.typed, next, c.want, got.Stage, out)
+			t.Errorf("%s: the run went to %q, want %s (now %s)\n%s", c.name, next, c.want, got.Stage, out)
 		}
-		if !strings.Contains(detail, "goes on watching the pull request") {
-			t.Errorf("Carry on says %q", detail)
+		step := q.Steps[len(q.Steps)-1]
+		var labels []string
+		for _, o := range step.Options {
+			labels = append(labels, o.Label)
+		}
+		if !strings.Contains(step.Prompt, "paused on "+r.PR) || !strings.Contains(step.Prompt, "Its checks pass.") || strings.Join(labels, "|") != strings.Join([]string{keepWatching, mergeNow, changeGoal, abandonRun}, "|") {
+			t.Errorf("%s: the question reads %q with %q", c.name, step.Prompt, labels)
+		}
+		if c.agent != "" && q.Steps[0].Options[len(q.Steps[0].Options)-1].Label != leaveAsIs {
+			t.Errorf("%s: the agent's question cannot be declined: %+v", c.name, q.Steps[0].Options)
 		}
 		r = got
 	}

@@ -75,6 +75,8 @@ flowchart LR
   alternative: a This file / Whole review switch in the Annotations filter, with a review-wide count
 - **Each review shows a short name.** `--name`, else the Claude Code session's title (`/rename`, else Claude's own, read from its transcript by `CLAUDE_CODE_SESSION_ID`), else the folder's or file's name. It is first on the desktop toolbar and starts the tab's title; a phone shows it in the title only. Asked for on 2026-12-12, with several reviews open at once (`TestSessionName`, `TestE2E_SessionName`).
   alternative: `--name` only (the agent does not know the session's /rename name)
+- **A pause on the pull request asks about the pull request.** The agent can stop while it fixes what was said on the pull request. The question then says how the pull request stands: new comments, failing or running checks. Its options are **Keep watching**, **Merge now** (opens the merge review), **Change the goal** and **Abandon the run**. A design choice the agent leaves is its own question (`exec ask` in `fix-bot.md`), one option per design and **Leave it as it is**. A pick of a design, or typed text, is work for the agent, which goes through the checks and a code review (`prQuestion`, `onPullRequest`, `TestWatch_NothingIsDroppedSilently`). The reviewer asked on 2026-12-13: "Carry on" under the agent's notes did not say what it would do.
+  alternative: the generic Carry on, which sent the run back to Build
 - **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's words change.
   alternative: none considered
 
