@@ -365,7 +365,7 @@ func TestWatch_NothingIsDroppedSilently(t *testing.T) {
 		for _, o := range step.Options {
 			labels = append(labels, o.Label)
 		}
-		if !strings.Contains(step.Prompt, "paused on "+r.PR) || !strings.Contains(step.Prompt, "Its checks pass.") || strings.Join(labels, "|") != strings.Join([]string{keepWatching, mergeNow, changeGoal, abandonRun}, "|") {
+		if !strings.HasPrefix(step.Prompt, "Paused on "+prName(r.PR)+" · no comment waits for a change · checks pass.") || strings.Join(labels, "|") != strings.Join([]string{keepWatching, mergeNow, changeGoal, abandonRun}, "|") {
 			t.Errorf("%s: the question reads %q with %q", c.name, step.Prompt, labels)
 		}
 		if c.agent != "" && q.Steps[0].Options[len(q.Steps[0].Options)-1].Label != leaveAsIs {

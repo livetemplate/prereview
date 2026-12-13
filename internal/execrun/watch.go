@@ -387,7 +387,8 @@ func (d Deps) fixOne(ctx context.Context, r *Run) (Stage, error) {
 			if err != nil {
 				return "", err
 			}
-			stage := r.Pause("The agent left a point on the pull request to you, at the end of the run's " + decisionsFile + ".")
+			// The note itself is shown with the question.
+			stage := r.Pause("The agent left a point for you.")
 			r.PausedNote = note
 			return stage, nil
 		case !hasReply && !r.BotRound:

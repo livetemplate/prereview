@@ -16,9 +16,10 @@ question to a file and run:
 The file holds one to three questions. Each has two or three options:
 
   {"steps": [{"prompt": "...", "header": "...", "options": [{"label": "...", "detail": "..."}]}]}
-Give each design an option, and say in its detail what it changes for a user
-of the code and what it costs. prereview adds "Leave it as it is" to each
-question. Then stop.
+
+Keep the prompt to one line on what is open. Give each design an option, with
+a one-line detail: what it changes for a user of the code, and what it costs.
+prereview adds "Leave it as it is" to each question. Then stop.
 
 If a point is not a real problem, leave the code as it is. Write no reply and
 post nothing.
