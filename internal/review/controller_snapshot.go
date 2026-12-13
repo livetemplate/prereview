@@ -55,12 +55,13 @@ func (c *HandcarController) EndSession(state HandcarState, ctx *livetemplate.Con
 	return c.endSession(state, false)
 }
 
-// ApproveAndEnd is the next step's button: it ends the session as EndSession
-// does, telling the agent to go on with that step (#278): the `end` event
-// carries approved:true. A review with no next step has nothing to approve.
+// ApproveAndEnd is the approve button (ApproveLabel): it ends the session as
+// EndSession does, telling the agent to go on with its next step, or to go on
+// as approved when it named none (#278): the `end` event carries
+// approved:true. A review no agent waits on has nothing to approve.
 func (c *HandcarController) ApproveAndEnd(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
-	if state.NextStep == "" {
-		state.Flash = "This review has no next step to take. End session, and the agent asks you what comes next."
+	if state.ApproveLabel() == "" {
+		state.Flash = "No agent waits on this review, so there is nothing to approve."
 		return state, nil
 	}
 	// Something still waits on the reviewer: ask first. The dialog's

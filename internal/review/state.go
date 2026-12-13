@@ -433,8 +433,8 @@ type HandcarState struct {
 	RunTitle string `json:"run_title,omitempty" lvt:"persist"`
 	// NextStep names what the agent does once the reviewer is done, such as
 	// "Commit" or "Start building" (--next, or exec's header). Its button is
-	// the one way to approve: tapping it ends the review approved. Empty
-	// offers End session only, and the agent asks what comes next.
+	// the way to approve: tapping it ends the review approved. Empty, the
+	// button reads Approve while an agent waits (ApproveLabel).
 	NextStep string `json:"next_step,omitempty" lvt:"persist"`
 	// ConfirmNextStep shows the dialog that asks before the next step while
 	// something on the page still waits on the reviewer (NextStepWaits).

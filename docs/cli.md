@@ -175,9 +175,9 @@ hand-written CSV parser:
     "seq":N,"files":[…],"version":V,"cause":"edit"|"rollback"}`. It adds
     `"agent_watching":true` when a blocking `watch` was attached for every edit
     (so none were the agent's own). The agent re-reads the listed files.
-  - **`end`** — once, on **End session** or the next step's button (`--next`);
-    the only terminator. The server shuts down right after. The next step adds
-    `"approved": true`.
+  - **`end`** — once, on **End session** or the approve button (the next step,
+    `--next`, or **Approve** without one); the only terminator. The server shuts
+    down right after. Approving adds `"approved": true`.
   Every event carries a monotonic `seq`. The CSV stays the authoritative store;
   the stream is a convenience layer over it. Works in repo, no-git, and
   `--external` modes.

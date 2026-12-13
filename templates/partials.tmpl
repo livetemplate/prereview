@@ -271,7 +271,7 @@
   {{- /* */ -}}
   <header><strong>End session?</strong></header>
   {{- /* */ -}}
-  <p><small>Your agent stops watching and handcar stops, and the agent asks you what comes next.{{with .NextStep}} To go on with the next step instead, use <strong>{{.}}</strong>.{{end}} This can't be undone.</small></p>
+  <p><small>Your agent stops watching and handcar stops, and the agent asks you what comes next.{{with .NextStep}} To go on with the next step instead, use <strong>{{.}}</strong>.{{else}} To approve instead, use <strong>Approve</strong>.{{end}} This can't be undone.</small></p>
   {{- /* #171: accepting an edit only records a verdict — handcar never writes your files;
          the agent applies it and acks with `handcar applied`. End the session with accepts
          outstanding and nothing ever applies them: the document is left inconsistent with the
