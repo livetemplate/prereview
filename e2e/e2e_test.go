@@ -715,11 +715,16 @@ func (p *runningPrereview) clickLine(oldNum, newNum int) {
 func (p *runningPrereview) peekRow(line int) {
 	p.t.Helper()
 	row := fmt.Sprintf(`.line-row:has(.line[data-line="%d"][data-side="new"])`, line)
-	if err := chromedp.Run(p.ctx,
+	// Bounded: a badge that never appears must fail this test, not hang the suite.
+	ctx, cancel := context.WithTimeout(p.ctx, 20*time.Second)
+	defer cancel()
+	if err := chromedp.Run(ctx,
 		chromedp.Click(row+` .line-marks`, chromedp.ByQuery),
 		chromedp.WaitVisible(row+`.row-toggled .inline-suggestion, `+row+`.row-toggled .inline-comment`, chromedp.ByQuery),
 	); err != nil {
-		p.t.Fatalf("peekRow %d: %v", line, err)
+		var html string
+		_ = chromedp.Run(p.ctx, chromedp.OuterHTML(`.code`, &html, chromedp.ByQuery))
+		p.t.Fatalf("peekRow %d: %v\n--- server ---\n%s\n--- diff html ---\n%.6000s", line, err, p.stderr.String(), html)
 	}
 }
 
