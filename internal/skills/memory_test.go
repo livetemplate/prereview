@@ -188,7 +188,7 @@ func TestClaudeHookMerge(t *testing.T) {
 	if fi, _ := os.Stat(p); fi.Mode().Perm() != 0o600 {
 		t.Fatalf("mode = %v, want 0600 kept", fi.Mode().Perm())
 	}
-	if readFile(t, p+".prereview-bak") != settingsFixture {
+	if readFile(t, p+".handcar-bak") != settingsFixture {
 		t.Fatal("the previous settings weren't kept beside it")
 	}
 
@@ -307,5 +307,43 @@ func TestSync_AgentPointers(t *testing.T) {
 	// The questions hook has nothing to do with learnings: it stays.
 	if !strings.Contains(readFile(t, filepath.Join(home, claudeSettings)), AskHookCommand) {
 		t.Fatal("with no skills left, the questions hook went too")
+	}
+}
+
+// TestClaudeHook_MigratesOldMarker: the entry prereview wrote is replaced by
+// handcar's, never kept beside it.
+func TestClaudeHook_MigratesOldMarker(t *testing.T) {
+	for _, spec := range []hookSpec{checkHook, askHook} {
+		dir, lib := t.TempDir(), t.TempDir()
+		p := filepath.Join(dir, "settings.json")
+		old := `{"hooks":{"` + spec.Event + `":[{"matcher":"` + spec.Matcher + `","hooks":[{"type":"command","command":"command -v prereview >/dev/null 2>&1 || exit 0; ` + spec.OldMarker + `","timeout":30}]}]}}`
+		if err := os.WriteFile(p, []byte(old), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		own(t, lib, func(o *Owner) error { _, err := o.writeHook(p, spec, true); return err })
+		got := readFile(t, p)
+		if strings.Contains(got, spec.OldMarker) || strings.Count(got, spec.Marker) != 1 {
+			t.Fatalf("%s: want one handcar entry and no prereview one:\n%s", spec.Region, got)
+		}
+		if n := len(unmarshal(t, got)["hooks"].(map[string]any)[spec.Event].([]any)); n != 1 {
+			t.Fatalf("%s: %d entries, want 1", spec.Region, n)
+		}
+	}
+}
+
+// TestMemoryBlock_MigratesOldMarker: a block prereview wrote is replaced by
+// handcar's, and the rest of the file is kept.
+func TestMemoryBlock_MigratesOldMarker(t *testing.T) {
+	dir, lib := t.TempDir(), t.TempDir()
+	p := filepath.Join(dir, "CLAUDE.md")
+	mine := "# My notes\n\nKeep these.\n"
+	if err := os.WriteFile(p, []byte(mine+"\n"+oldBlockStart+"\nold text\n"+oldBlockEnd+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	block := MemoryBlock(nil)
+	own(t, lib, func(o *Owner) error { _, err := o.writeBlock(p, block); return err })
+	got := readFile(t, p)
+	if strings.Contains(got, oldBlockStart) || strings.Count(got, blockStart) != 1 || !strings.HasPrefix(got, mine) {
+		t.Fatalf("want your notes then one handcar block:\n%s", got)
 	}
 }

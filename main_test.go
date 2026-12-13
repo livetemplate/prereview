@@ -40,7 +40,7 @@ func TestInstallSkill(t *testing.T) {
 	}
 	path := paths[0]
 
-	wantPath := filepath.Join(home, ".claude", "skills", "prereview", "SKILL.md")
+	wantPath := filepath.Join(home, ".claude", "skills", "handcar", "SKILL.md")
 	if path != wantPath {
 		t.Errorf("returned path = %q, want %q", path, wantPath)
 	}
@@ -51,7 +51,7 @@ func TestInstallSkill(t *testing.T) {
 	if _, err := os.Stat(wantPath); err != nil {
 		t.Fatalf("SKILL.md not written: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "prereview", "skill.md")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "handcar", "skill.md")); !os.IsNotExist(err) {
 		t.Errorf("a lowercase skill.md must NOT be created (got err=%v)", err)
 	}
 
@@ -63,7 +63,7 @@ func TestInstallSkill(t *testing.T) {
 		t.Errorf("SKILL.md content doesn't match the embedded skill")
 	}
 
-	ref, err := os.ReadFile(filepath.Join(home, ".claude", "skills", "prereview", "reference.md"))
+	ref, err := os.ReadFile(filepath.Join(home, ".claude", "skills", "handcar", "reference.md"))
 	if err != nil {
 		t.Fatalf("read reference.md: %v", err)
 	}

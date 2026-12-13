@@ -12,6 +12,7 @@ import (
 
 	"github.com/livetemplate/handcar/internal/checks"
 	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // Imported skills (checks M4b) are yours: prereview reads them by reference —
@@ -41,7 +42,7 @@ func Discover(env Env) []Found {
 		}
 		dirs, _ := os.ReadDir(filepath.Join(env.Home, t.Root))
 		for _, d := range dirs {
-			if !d.IsDir() || d.Name() == "prereview" || strings.HasPrefix(d.Name(), IDPrefix) {
+			if !d.IsDir() || d.Name() == names.UserDirName || d.Name() == names.OldUserDirName || strings.HasPrefix(d.Name(), IDPrefix) {
 				continue
 			}
 			p := filepath.Join(env.Home, t.Root, d.Name(), "SKILL.md")

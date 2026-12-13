@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/livetemplate/handcar/internal/skills"
@@ -25,11 +26,8 @@ import (
 func syncInstalledSkills(home, lib string) []skills.ClientSync {
 	var installed []clientTarget
 	for _, t := range clientTargets() {
-		for _, f := range t.files {
-			if _, err := os.Stat(clientPath(home, f)); err == nil {
-				installed = append(installed, t)
-				break
-			}
+		if slices.ContainsFunc(t.files, func(f clientFile) bool { return exists(clientPath(home, f)) || exists(oldClientPath(home, f)) }) {
+			installed = append(installed, t)
 		}
 	}
 	if len(installed) == 0 {
@@ -56,15 +54,26 @@ func syncInstalledSkills(home, lib string) []skills.ClientSync {
 func syncTarget(o *skills.Owner, home string, t clientTarget) skills.ClientSync {
 	r := skills.ClientSync{Client: t.id, Name: t.name()}
 	for _, f := range t.files {
-		path := clientPath(home, f)
-		if _, err := os.Stat(filepath.Dir(path)); err != nil {
-			continue // that copy's folder is gone: don't recreate it
+		path, old := clientPath(home, f), oldClientPath(home, f)
+		// A copy prereview installed moves to the new path, so its folder is
+		// made; otherwise a copy whose folder is gone is not recreated.
+		moving := exists(old)
+		if !exists(filepath.Dir(path)) && !moving {
+			continue
 		}
 		changed, err := o.Update(path, []byte(f.body), f.fileMode())
 		if errors.Is(err, skills.ErrForeign) {
 			// Installs made before the ownership record have no entry. The path
-			// is prereview's own name for its integration, so take it over once.
+			// is the tool's own name for its integration, so take it over once.
 			changed, err = adopt(o, path, f)
+		}
+		if err == nil && moving {
+			var gone bool
+			gone, err = o.Remove(old)
+			changed = changed || gone
+			if errors.Is(err, skills.ErrEdited) {
+				path = old // report the copy that was left
+			}
 		}
 		state, msg := "", ""
 		switch {
@@ -85,6 +94,14 @@ func syncTarget(o *skills.Owner, home string, t clientTarget) skills.ClientSync 
 		}
 	}
 	return r
+}
+
+func exists(p string) bool {
+	if p == "" {
+		return false
+	}
+	_, err := os.Stat(p)
+	return err == nil
 }
 
 // adopt records an unrecorded install file as prereview's, writing this

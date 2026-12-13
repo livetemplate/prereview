@@ -52,8 +52,8 @@ func TestInstallClientCodexWritesBothDirs(t *testing.T) {
 		t.Fatalf("installClient(codex): %v", err)
 	}
 	for _, rel := range []string{
-		".codex/skills/prereview/SKILL.md",
-		".agents/skills/prereview/SKILL.md",
+		".codex/skills/handcar/SKILL.md",
+		".agents/skills/handcar/SKILL.md",
 	} {
 		if _, err := os.Stat(filepath.Join(home, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("expected codex to write %s: %v", rel, err)
@@ -165,9 +165,9 @@ func TestYAMLFrontmatterDescriptionQuoted(t *testing.T) {
 	home := t.TempDir()
 	// id → relative path of the file whose frontmatter carries the description.
 	yamlClients := map[string]string{
-		"codex":    ".codex/skills/prereview/SKILL.md",
-		"opencode": ".config/opencode/commands/prereview.md",
-		"cursor":   ".cursor/rules/prereview.mdc",
+		"codex":    ".codex/skills/handcar/SKILL.md",
+		"opencode": ".config/opencode/commands/handcar.md",
+		"cursor":   ".cursor/rules/handcar.mdc",
 	}
 	for id, rel := range yamlClients {
 		if _, err := installClient(home, libFor(home), id); err != nil {
@@ -252,15 +252,15 @@ func TestClientContentShape(t *testing.T) {
 	if _, err := installClient(home, libFor(home), "gemini"); err != nil {
 		t.Fatal(err)
 	}
-	toml, _ := os.ReadFile(filepath.Join(home, ".gemini/commands/prereview.toml"))
+	toml, _ := os.ReadFile(filepath.Join(home, ".gemini/commands/handcar.toml"))
 	if !strings.Contains(string(toml), "description = ") || !strings.Contains(string(toml), `prompt = """`) {
 		t.Errorf("gemini TOML missing required keys:\n%s", toml)
 	}
 
 	for _, tc := range []struct{ id, rel, prefix string }{
-		{"codex", ".codex/skills/prereview/SKILL.md", "---\nname: prereview"},
-		{"opencode", ".config/opencode/commands/prereview.md", "---\ndescription:"},
-		{"cursor", ".cursor/rules/prereview.mdc", "---\ndescription:"},
+		{"codex", ".codex/skills/handcar/SKILL.md", "---\nname: handcar"},
+		{"opencode", ".config/opencode/commands/handcar.md", "---\ndescription:"},
+		{"cursor", ".cursor/rules/handcar.mdc", "---\ndescription:"},
 	} {
 		if _, err := installClient(home, libFor(home), tc.id); err != nil {
 			t.Fatal(err)

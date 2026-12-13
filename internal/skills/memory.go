@@ -39,9 +39,13 @@ var Memories = []Memory{
 }
 
 // The block's markers. Everything outside them is yours and never touched.
+// The old markers are the ones prereview, the tool's old name, wrote: a block
+// between them is replaced by the new one.
 const (
-	blockStart = "<!-- prereview:learned-skills -->"
-	blockEnd   = "<!-- /prereview:learned-skills -->"
+	blockStart    = "<!-- handcar:learned-skills -->"
+	blockEnd      = "<!-- /handcar:learned-skills -->"
+	oldBlockStart = "<!-- prereview:learned-skills -->"
+	oldBlockEnd   = "<!-- /prereview:learned-skills -->"
 )
 
 // MemoryBlock is the block that tells an agent to use the generated skills.
@@ -81,19 +85,22 @@ type PointerReport struct {
 // findBlock locates the block in data: [start, end) spans the markers and the
 // newline after the end marker; ok is false when there's no complete block.
 func findBlock(data []byte) (start, end int, ok bool) {
-	start = bytes.Index(data, []byte(blockStart))
-	if start < 0 {
-		return 0, 0, false
+	for _, m := range [][2]string{{blockStart, blockEnd}, {oldBlockStart, oldBlockEnd}} {
+		start = bytes.Index(data, []byte(m[0]))
+		if start < 0 {
+			continue
+		}
+		rel := bytes.Index(data[start:], []byte(m[1]))
+		if rel < 0 {
+			continue
+		}
+		end = start + rel + len(m[1])
+		if end < len(data) && data[end] == '\n' {
+			end++
+		}
+		return start, end, true
 	}
-	rel := bytes.Index(data[start:], []byte(blockEnd))
-	if rel < 0 {
-		return 0, 0, false
-	}
-	end = start + rel + len(blockEnd)
-	if end < len(data) && data[end] == '\n' {
-		end++
-	}
-	return start, end, true
+	return 0, 0, false
 }
 
 // writeBlock puts block in the memory file at path, or removes it when block
