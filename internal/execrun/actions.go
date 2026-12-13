@@ -715,6 +715,17 @@ func (d Deps) review(ctx context.Context, r *Run, o OpenRequest, ask *review.Que
 			d.stopReview(r.ReviewStore)
 		}
 		r.ReviewStore, r.ReviewLink, r.AskedQuestion, r.ShownLink = rv.Store, rv.Link(), "", ""
+		if d.Page != nil {
+			// A long prompt moves to a page of the run, which only the run's
+			// page serves.
+			sets := []*review.QuestionSet{ask}
+			for i := range o.Also {
+				sets = append(sets, &o.Also[i])
+			}
+			if err := d.fitQuestions(r, sets...); err != nil {
+				return ReviewOutcome{}, err
+			}
+		}
 		if ask != nil {
 			if err := d.Reviews.Ask(rv.Store, *ask); err != nil {
 				return ReviewOutcome{}, err

@@ -901,3 +901,55 @@ func answerQuiz(t *testing.T, p *runningPrereview, diag func() string) {
 		t.Fatalf("the answer was not taken: %v%s", err, diag())
 	}
 }
+
+// TestE2E_ExecLongQuestion: the agent's notes are too long for a card. The
+// code review's card keeps a short line and links to the run's page, which
+// shows the notes in full and links back to the review.
+func TestE2E_ExecLongQuestion(t *testing.T) {
+	e := newExecRun(t)
+	e.goal = "## Done when\n- `test -f done.txt` exits 0.\n\n## Must stay true\n- `a.txt` stays as it is.\n"
+	out := e.start("--no-watch", "--no-plan", "--repo", e.repo, "retry the login once")
+	p, diag := e.review(out, "goal-review.log")
+	e.open(p, checksCard, diag)
+	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     build") {
+		t.Fatalf("build not handed out:\n%s", out)
+	}
+	r := e.listed()
+	mustWrite(t, r.Worktree, "done.txt", "ok\n")
+	mustWrite(t, r.Worktree, "login.go", "package login\n\nfunc Login() {}\n")
+	long := "Left: make test fails in its ./e2e package when E2E_BASE_URL is unset. " + strings.Repeat("Those tests then load the staging site, which does not serve this branch. ", 4)
+	mustWrite(t, filepath.Join(e.runs, e.id), "decisions.md", "- Kept Login small. login.go:3\n- "+long+"\n")
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     code-review") {
+		t.Fatalf("code review not opened:\n%s", out)
+	}
+	p, diag = e.review(out, "code-review.log")
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844)); err != nil {
+		t.Fatal(err)
+	}
+	const link = `a.question-doc`
+	e.open(p, `#files-drawer button.file-btn`, diag)
+	p.clickFile("login.go")
+	e.open(p, link, diag)
+	prompt := evalStr(t, p, `document.querySelector('a.question-doc').closest('.question-prompt').innerText`)
+	if !strings.HasPrefix(prompt, "More for you to judge. Fine as is?") || strings.Contains(prompt, "staging site") {
+		t.Errorf("the card's prompt = %q%s", prompt, diag())
+	}
+	// The card fits a phone's screen without the notes.
+	if h := evalInt(t, p, `Math.round(document.querySelector('a.question-doc').closest('[id^="qs-"]').getBoundingClientRect().height)`); h > 500 {
+		t.Errorf("the card is %dpx tall on a phone%s", h, diag())
+	}
+	var body string
+	if err := chromedp.Run(p.ctx, chromedp.Click(link, chromedp.ByQuery),
+		chromedp.WaitVisible(`article.md-rendered`, chromedp.ByQuery),
+		chromedp.Text(`main.rp`, &body, chromedp.ByQuery)); err != nil {
+		t.Fatalf("open the notes: %v%s", err, diag())
+	}
+	if !strings.Contains(body, "questions.md") || !strings.Contains(body, "does not serve this branch") || !strings.Contains(body, "Back to the review") {
+		t.Errorf("the run's page = %q%s", body, diag())
+	}
+	if err := chromedp.Run(p.ctx, chromedp.Click(`//a[normalize-space()="Back to the review"]`, chromedp.BySearch),
+		chromedp.WaitVisible(link, chromedp.ByQuery)); err != nil {
+		t.Errorf("back to the review: %v%s", err, diag())
+	}
+}

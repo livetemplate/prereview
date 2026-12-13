@@ -38,7 +38,7 @@ html,body{margin:0;padding:0}
 <main class="rp">
 <header><h1>{{.Title}}</h1><small>{{.Run.ID}} · branch {{.Run.Branch}}</small></header>
 {{if .FileName}}
-<p><a href="/_run/">‹ Timeline</a></p>
+<p><a href="/_run/">‹ Timeline</a>{{if .Waiting}} · <a href="{{.Open}}">Back to the review</a>{{end}}</p>
 <h1>{{.FileName}}</h1>
 <article class="md-rendered">{{.FileHTML}}</article>
 {{else}}

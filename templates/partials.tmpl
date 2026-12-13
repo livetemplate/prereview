@@ -749,7 +749,7 @@
     {{- range .Chips}}<form method="POST" class="question-inline"><input type="hidden" name="set" value="{{$card.ID}}"><input type="hidden" name="index" value="{{.Index}}"><button type="submit" name="questionStepTo" role="tab" aria-selected="{{if .Current}}true{{else}}false{{end}}" class="question-step{{if .Current}} is-current{{end}}{{if .Answered}} is-answered{{end}}">{{if .Answered}}✓ {{end}}{{.Label}}</button></form>{{end -}}
   </div>
   {{- end}}
-  <p class="question-prompt">{{.Step.Prompt}}{{if .Step.Multi}} <small class="question-hint">Pick any.</small>{{end}}</p>
+  <p class="question-prompt">{{.Step.Prompt}}{{with .Step.Doc}} <a href="{{.}}" class="question-doc">Read it in full</a>{{end}}{{if .Step.Multi}} <small class="question-hint">Pick any.</small>{{end}}</p>
   <div class="question-options">
     {{- range .Options}}
     <form method="POST" class="question-option-form"><input type="hidden" name="set" value="{{$card.ID}}"><input type="hidden" name="step" value="{{$card.Step.ID}}"><input type="hidden" name="choice" value="{{.Index}}"><button type="submit" name="pickQuestionOption" class="question-option{{if .Recommended}} is-recommended{{end}}{{if .Picked}} is-picked{{end}}"{{if $card.Step.Multi}} aria-pressed="{{if .Picked}}true{{else}}false{{end}}"{{end}}>{{if $card.Step.Multi}}<span class="question-box" aria-hidden="true"></span>{{end}}<span class="question-option-label">{{.Label}}</span>{{if .Recommended}}<span class="question-rec">Recommended</span>{{end}}{{if .Detail}}<span class="question-option-detail">{{.Detail}}</span>{{end}}</button></form>

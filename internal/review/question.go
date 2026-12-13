@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"regexp"
 	"slices"
 
 	"github.com/livetemplate/prereview/csv"
@@ -94,6 +95,9 @@ type QuestionStep struct {
 	// Recommended is the 0-based index of the option the agent recommends, or
 	// nil for none.
 	Recommended *int `json:"recommended,omitempty"`
+	// Doc is a page of the run, such as /_run/questions, that holds what a
+	// short prompt leaves out. The card links to it.
+	Doc string `json:"doc,omitempty"`
 }
 
 // QuestionOption is one choice of a step.
@@ -173,6 +177,9 @@ func NormalizeQuestionSet(s QuestionSet) QuestionSet {
 	return s
 }
 
+// runDocRE is a page of the run a question can link to.
+var runDocRE = regexp.MustCompile(`^/_run/[a-z0-9-]+$`)
+
 // ValidateQuestionSet enforces the structure of a set. It does not check that
 // the lines exist or that For names a real comment: only the review holds
 // those (the CLI checks For; the server grounds the lines).
@@ -201,6 +208,9 @@ func ValidateQuestionSet(s QuestionSet) error {
 		seen[st.ID] = true
 		if st.Prompt == "" {
 			return fmt.Errorf("%s: missing \"prompt\"", where)
+		}
+		if st.Doc != "" && !runDocRE.MatchString(st.Doc) {
+			return fmt.Errorf("%s: \"doc\" %q must be a page of the run, such as /_run/questions", where, st.Doc)
 		}
 		if n := len(st.Options); n < minQuestionOptions || n > maxQuestionOptions {
 			return fmt.Errorf("%s: needs %d to %d options, got %d (the reviewer can always type something else)", where, minQuestionOptions, maxQuestionOptions, n)

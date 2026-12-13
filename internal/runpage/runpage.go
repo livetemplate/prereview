@@ -273,7 +273,7 @@ var stageNotes = map[execrun.Stage]string{
 	execrun.StageFix:   "fixing comments",
 }
 
-var runFiles = map[string]string{"goal": "goal.md", "plan": "plan.md", "decisions": "decisions.md"}
+var runFiles = map[string]string{"goal": "goal.md", "plan": "plan.md", "decisions": "decisions.md", "questions": "questions.md"}
 
 func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now review, live bool, problem string) {
 	v := view{Run: run, Title: s.title(run), Waiting: live, Problem: problem}

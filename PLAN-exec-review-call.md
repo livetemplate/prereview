@@ -84,6 +84,9 @@ flowchart LR
   alternative: Merge now first answers or fixes what waits (the reviewer chose to merge with it in view)
 - **A check that fails after an earlier pull request merged asks about the release.** The question names the repository, its pull request, the failing checks and what merged first. Its options are **Update the dependency** (the agent makes the repository require the newest release, then the checks and a code review), **Wait for a release**, **Change the goal** and **Abandon the run** (`ReleasePause`, `releaseQuestion`, `dependencyNote`, `TestMultiRepo_CheckFailsAfterAMerge`). On #584 the docs check failed after livetemplate #597 merged, and the generic Carry on only went back to watching. The reviewer asked on 2026-12-13.
   alternative: the run releases the earlier repository itself (a release stays the reviewer's)
+- **A question longer than 280 characters keeps a short line on its card and links to the run page.** The prompt goes in full into `questions.md`, served at `/_run/questions` with a link back to the review. The card keeps its first line, its question and its options, so its id and answers are unchanged (`fitQuestions`, `QuestionStep.Doc`, `TestFitQuestions_AtTheCodeReview`, `TestE2E_ExecLongQuestion`). The build prompt also asks for decision lines under 200 characters that end in path:line. On #584 the code review's card listed two paragraphs of the agent's notes and filled a phone's screen. The reviewer asked on 2026-12-13.
+  alternative: put the doc in the review itself (a single-repository review shows the worktree, which has no place for it)
+  alternative: cut the prompt with no doc (the reviewer would judge what they cannot read)
 - **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's words change.
   alternative: none considered
 
