@@ -21,7 +21,7 @@ same holds for every subcommand; a bare `--` ends flag parsing.
 | `[path]` | `.` | current directory |
 | `--base` | `HEAD` | working tree vs last commit (git mode only) |
 | `--port` | `0` | OS-assigned random free port |
-| `--host` | `127.0.0.1` | auto-resolves to the private-network address on a remote box |
+| `--host` | `127.0.0.1` | auto-resolves to the VPN address on a remote box |
 | `--out` | the review path | the directory whose `.prereview/` holds the store |
 | `--agent` | off | UI shows **Quit**; with `--agent`, a **Queue** + **End session** UI |
 
@@ -849,9 +849,8 @@ The stages and the reviews are the same as in a session. What differs:
 
   The notice names the stop and nothing from the work: no code, no comment, no
   check output. A review's link holds its access token, so `url` is sent only
-  when the review is on `127.0.0.1` or on a VPN address in `100.64.0.0/10`, where
-  nobody else can open it. A LAN address does not count: other people may share
-  that network. Otherwise the notice says to run `prereview links`.
+  when the review is on `127.0.0.1` or on a VPN address, where nobody else can
+  open it. A LAN address does not count: other people may share that network. Otherwise the notice says to run `prereview links`.
 - **A run's reviews keep their comments with the run**, under its folder, not
   in the worktree, so they are never part of the pull request.
 
@@ -876,20 +875,31 @@ composes with any path and base.
 for you, and it does not assume which VPN you use.
 
 Your SSH session records the address of the remote box that your device
-connected to. When that address is private (a VPN or a LAN address), prereview
-binds it, so the review opens from your phone and is never on the public
-internet.
+connected to. What prereview does depends on the network that address is on:
 
-When the session came in over a public address, prereview stays on `127.0.0.1`
-and prints a warning on stderr. The warning lists the private addresses the box
-has, so you can pass the one your device reaches:
+| Your SSH session came in over | prereview binds | Why |
+|---|---|---|
+| A VPN | That VPN address | Only your own devices reach it, so the review opens from your phone and is never on the public internet. |
+| A LAN | `127.0.0.1`, with a warning | Everyone on an office or a cafe network reaches a LAN address. You choose to bind it. |
+| A public address | `127.0.0.1`, with a warning | Nothing private is known to be reachable. |
+
+prereview tells a VPN from a LAN by the kind of network interface, so any VPN
+works and none is named.
+
+The warning goes to stderr and names the address to pass. Over a LAN:
 
 ```
-prereview: this SSH session did not come in over a private network, so the review is bound to 127.0.0.1, which another device cannot open. This machine has the private address 10.8.0.1: pass --host 10.8.0.1 if your device can reach it
+prereview: this SSH session came in over 192.168.1.20, a LAN address that everyone on that network can reach, so the review is bound to 127.0.0.1, which another device cannot open. Pass --host 192.168.1.20 to bind it anyway, or forward the port over SSH
 ```
 
 ```sh
-prereview --host 10.8.0.1
+prereview --host 192.168.1.20
+```
+
+Over a public address, on a box that also has a VPN address:
+
+```
+prereview: this SSH session did not come in over a private network, so the review is bound to 127.0.0.1, which another device cannot open. This machine has the private address 10.8.0.1: pass --host 10.8.0.1 if your device can reach it
 ```
 
 An explicit `--host` is always used as given. **Avoid `0.0.0.0`**: it exposes
@@ -918,8 +928,8 @@ prereview --agent --public-url https://<vm>.exe.xyz:4799
 - **The bind port comes from the URL** (4799 above). A URL with no port of its
   own, such as Codespaces' `https://<name>-4799.app.github.dev`, needs `--port
   4799` as well.
-- **The bind address doesn't change.** It stays `127.0.0.1`, or the private-network
-  address on a remote box. If the proxy reaches the machine on its network address
+- **The bind address doesn't change.** It stays `127.0.0.1`, or the VPN address
+  on a remote box. If the proxy reaches the machine on its network address
   rather than on loopback, add `--host 0.0.0.0`. Do this only behind a private
   proxy: anyone who has the printed link can drive the review.
 - **The WebSocket origin check.** A proxy that rewrites the `Host` header, or

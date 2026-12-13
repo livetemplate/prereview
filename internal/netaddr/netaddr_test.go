@@ -12,7 +12,7 @@ import (
 // interfaces' addresses, and the names DNS and a VPN client know.
 type machine struct {
 	ssh     string            // SSH_CONNECTION
-	addrs   map[string]string // address → interface
+	addrs   map[string]string // address → interface; vpn* and wg* are tunnels
 	reverse map[string]string // address → name DNS gives back
 	forward map[string]string // name → address
 	client  map[string]string // address → name a VPN client reports
@@ -30,7 +30,8 @@ func (m machine) stub(t *testing.T) {
 		Addrs: func() []Addr {
 			var out []Addr
 			for ip, iface := range m.addrs {
-				out = append(out, Addr{IP: net.ParseIP(ip), Iface: iface})
+				tunnel := strings.HasPrefix(iface, "vpn") || strings.HasPrefix(iface, "wg")
+				out = append(out, Addr{IP: net.ParseIP(ip), Iface: iface, Tunnel: tunnel})
 			}
 			return out
 		},
@@ -53,9 +54,9 @@ func (m machine) stub(t *testing.T) {
 // Reached finds the network from the SSH session, whoever runs it.
 func TestReached(t *testing.T) {
 	for _, tc := range []struct {
-		name     string
-		m        machine
-		ip, host string
+		name string
+		m    machine
+		want Reach
 	}{
 		{
 			name: "a VPN in the shared range, named by its client",
@@ -65,7 +66,7 @@ func TestReached(t *testing.T) {
 				client:  map[string]string{"100.70.1.2": "box.vpn.example."},
 				forward: map[string]string{"box.vpn.example": "100.70.1.2"},
 			},
-			ip: "100.70.1.2", host: "box.vpn.example",
+			want: Reach{IP: "100.70.1.2", Name: "box.vpn.example", Tunnel: true},
 		},
 		{
 			name: "a VPN on an RFC 1918 address, named by reverse DNS",
@@ -75,12 +76,12 @@ func TestReached(t *testing.T) {
 				reverse: map[string]string{"10.8.0.1": "Box.Home.Example."},
 				forward: map[string]string{"box.home.example": "10.8.0.1"},
 			},
-			ip: "10.8.0.1", host: "box.home.example",
+			want: Reach{IP: "10.8.0.1", Name: "box.home.example", Tunnel: true},
 		},
 		{
-			name: "a LAN, no name",
+			name: "a LAN is reported, and is not a tunnel",
 			m:    machine{ssh: "192.168.1.7 51000 192.168.1.20 22", addrs: map[string]string{"192.168.1.20": "eth0"}},
-			ip:   "192.168.1.20",
+			want: Reach{IP: "192.168.1.20"},
 		},
 		{
 			name: "a name that resolves elsewhere is not advertised",
@@ -90,7 +91,7 @@ func TestReached(t *testing.T) {
 				reverse: map[string]string{"10.8.0.1": "box"},
 				forward: map[string]string{"box": "127.0.1.1"},
 			},
-			ip: "10.8.0.1",
+			want: Reach{IP: "10.8.0.1", Tunnel: true},
 		},
 		{
 			name: "SSH over a public address: nothing",
@@ -106,15 +107,14 @@ func TestReached(t *testing.T) {
 				ssh:   "fd7a::9 51000 fd7a::2 22",
 				addrs: map[string]string{"fd7a::2": "vpn0", "100.70.1.2": "vpn0", "192.168.1.20": "eth0"},
 			},
-			ip: "100.70.1.2",
+			want: Reach{IP: "100.70.1.2", Tunnel: true},
 		},
 		{name: "no SSH session: nothing", m: machine{addrs: map[string]string{"100.70.1.2": "vpn0"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.m.stub(t)
-			ip, host := Reached()
-			if ip != tc.ip || host != tc.host {
-				t.Errorf("Reached() = %q, %q; want %q, %q", ip, host, tc.ip, tc.host)
+			if got := Reached(); got != tc.want {
+				t.Errorf("Reached() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
@@ -156,10 +156,10 @@ func TestOwnName(t *testing.T) {
 
 func TestPrivateHost(t *testing.T) {
 	machine{
-		addrs:   map[string]string{"100.70.1.2": "vpn0", "192.168.1.20": "eth0"},
+		addrs:   map[string]string{"100.70.1.2": "vpn0", "10.8.0.1": "wg0", "192.168.1.20": "eth0"},
 		client:  map[string]string{"100.70.1.2": "box.vpn.example"},
-		reverse: map[string]string{"192.168.1.20": "box.lan"},
-		forward: map[string]string{"box.vpn.example": "100.70.1.2", "box.lan": "192.168.1.20"},
+		reverse: map[string]string{"192.168.1.20": "box.lan", "10.8.0.1": "box.wg.example"},
+		forward: map[string]string{"box.vpn.example": "100.70.1.2", "box.lan": "192.168.1.20", "box.wg.example": "10.8.0.1"},
 	}.stub(t)
 	for host, want := range map[string]bool{
 		"localhost":       true,
@@ -167,6 +167,9 @@ func TestPrivateHost(t *testing.T) {
 		"::1":             true,
 		"100.70.1.2":      true,
 		"box.vpn.example": true,
+		"10.8.0.1":        true, // this machine's own tunnel address
+		"box.wg.example":  true,
+		"10.8.0.9":        false, // not this machine's: nothing says it is a tunnel
 		"192.168.1.20":    false, // a shared network
 		"box.lan":         false,
 		"100.63.255.255":  false, // just outside the shared range
@@ -180,30 +183,37 @@ func TestPrivateHost(t *testing.T) {
 }
 
 func TestResolveBindHost(t *testing.T) {
+	vpn := Reach{IP: "10.8.0.1", Tunnel: true}
+	lan := Reach{IP: "192.168.1.20"}
 	tests := []struct {
 		name         string
 		explicitHost bool
 		host         string
 		remote       bool
-		reached      string
+		reach        Reach
 		others       []string
 		wantHost     string
 		wantWarn     []string // each must be in the warning; nil ⇒ no warning
 	}{
 		{
-			name:         "explicit --host wins on a remote box with a private address",
-			explicitHost: true, host: "0.0.0.0", remote: true, reached: "100.70.1.2",
+			name:         "explicit --host wins on a remote box reached over a VPN",
+			explicitHost: true, host: "0.0.0.0", remote: true, reach: vpn,
 			wantHost: "0.0.0.0",
 		},
 		{
-			name:         "explicit --host wins locally",
-			explicitHost: true, host: "192.168.1.5",
-			wantHost: "192.168.1.5",
+			name:         "explicit --host binds a LAN address: the reviewer chose it",
+			explicitHost: true, host: "192.168.1.20", remote: true, reach: lan,
+			wantHost: "192.168.1.20",
 		},
 		{
-			name: "remote binds the private address the session came in on",
-			host: "127.0.0.1", remote: true, reached: "10.8.0.1", others: []string{"10.8.0.1"},
+			name: "remote over a VPN binds the address the session came in on",
+			host: "127.0.0.1", remote: true, reach: vpn, others: []string{"10.8.0.1"},
 			wantHost: "10.8.0.1",
+		},
+		{
+			name: "remote over a LAN stays on loopback and names the address",
+			host: "127.0.0.1", remote: true, reach: lan, others: []string{"192.168.1.20"},
+			wantHost: "127.0.0.1", wantWarn: []string{"127.0.0.1", "LAN", "--host 192.168.1.20", "forward the port over SSH"},
 		},
 		{
 			name: "remote over a public address stays on loopback and names the private address",
@@ -226,14 +236,14 @@ func TestResolveBindHost(t *testing.T) {
 			wantHost: "127.0.0.1",
 		},
 		{
-			name: "local with a private address still uses loopback",
-			host: "127.0.0.1", reached: "100.70.1.2", others: []string{"100.70.1.2"},
+			name: "local with a VPN still uses loopback",
+			host: "127.0.0.1", reach: vpn, others: []string{"10.8.0.1"},
 			wantHost: "127.0.0.1",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotHost, gotWarn := ResolveBindHost(tt.explicitHost, tt.host, tt.remote, tt.reached, tt.others)
+			gotHost, gotWarn := ResolveBindHost(tt.explicitHost, tt.host, tt.remote, tt.reach, tt.others)
 			if gotHost != tt.wantHost {
 				t.Errorf("bindHost = %q, want %q", gotHost, tt.wantHost)
 			}

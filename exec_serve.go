@@ -43,8 +43,7 @@ func execServe(store execrun.Store, id string) error {
 		fmt.Fprintf(os.Stderr, "prereview: run %s's page is already running (pid %d)\n", r.ID, state.PID)
 		return nil
 	}
-	privIP, _ := netaddr.Reached()
-	host, warn := netaddr.ResolveBindHost(r.Host != "", r.Host, netaddr.IsRemoteBox(), privIP, netaddr.Private())
+	host, warn := netaddr.ResolveBindHost(r.Host != "", r.Host, netaddr.IsRemoteBox(), netaddr.Reached(), netaddr.Private())
 	if warn != "" {
 		fmt.Fprintln(os.Stderr, "prereview:", warn)
 	}
@@ -133,10 +132,10 @@ func ensureRunPage(store execrun.Store, bin string, r *execrun.Run) (execrun.Rev
 			time.Sleep(50 * time.Millisecond)
 		}
 	}
-	privIP, privName := netaddr.Reached()
+	reach := netaddr.Reached()
 	link := func(base string) string { return base + "/?token=" + state.Token }
 	rv := execrun.Review{Ready: link("http://" + net.JoinHostPort(state.Host, strconv.Itoa(state.Port)))}
-	for _, alt := range netaddr.AltURLs(state.Host, privIP, privName, state.Port) {
+	for _, alt := range netaddr.AltURLs(state.Host, reach.IP, reach.Name, state.Port) {
 		rv.Alt = append(rv.Alt, link(alt))
 	}
 	return rv, nil

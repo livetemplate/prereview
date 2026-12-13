@@ -137,13 +137,14 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	defer cleanup()
 
 	// Decide what to actually bind to. On a remote (SSH) box with no
-	// explicit --host, prefer the private address the session came in on:
+	// explicit --host, prefer the VPN address the session came in on:
 	// the reviewer's device has already reached it, and it is never the
 	// public internet the way --host 0.0.0.0 would be. Locally, unchanged:
 	// the historical 127.0.0.1 default. Resolved before the template so a
 	// --public-url origin list (#65) can name the bind URL.
-	privIP, privName := netaddr.Reached()
-	bindHost, warn := netaddr.ResolveBindHost(explicitHost, host, netaddr.IsRemoteBox(), privIP, netaddr.Private())
+	reach := netaddr.Reached()
+	privIP, privName := reach.IP, reach.Name
+	bindHost, warn := netaddr.ResolveBindHost(explicitHost, host, netaddr.IsRemoteBox(), reach, netaddr.Private())
 	switch {
 	case publicURL != "" && !explicitHost:
 		// The private-network hint doesn't apply behind a proxy; this one does.
@@ -564,8 +565,9 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 		return fmt.Errorf("livetemplate.New: %w", err)
 	}
 
-	privIP, privName := netaddr.Reached()
-	bindHost, warn := netaddr.ResolveBindHost(explicitHost, host, netaddr.IsRemoteBox(), privIP, netaddr.Private())
+	reach := netaddr.Reached()
+	privIP, privName := reach.IP, reach.Name
+	bindHost, warn := netaddr.ResolveBindHost(explicitHost, host, netaddr.IsRemoteBox(), reach, netaddr.Private())
 	if warn != "" {
 		fmt.Fprintf(os.Stderr, "prereview: %s\n", warn)
 	}

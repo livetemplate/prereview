@@ -815,7 +815,7 @@ store, so reviews of two files in one directory run independently.
 |---|---|---|
 | `--base <ref>` | `HEAD` | Git ref to diff against (`HEAD~1`, `main`, a tag, a SHA). Git mode only. |
 | `--port <n>` | `0` | TCP port; `0` = a random free port. |
-| `--host <ip>` | `127.0.0.1` | Bind address. On a remote box, binds the private-network address your SSH session came in on, so a phone can reach it. Never public. Avoid `0.0.0.0`. |
+| `--host <ip>` | `127.0.0.1` | Bind address. On a remote box, binds the VPN address your SSH session came in on, so a phone can reach it. Never a LAN or a public address unless you pass one. Avoid `0.0.0.0`. |
 | `--out <dir>` | the review path | Directory to create the store under (its `.prereview/`). Required with `--external` and no path. The resolved store is printed as the `STORE` line. |
 | `--agent` | off | Run under an agent: stream the review queue as JSON events and show the **Queue** (Pause/Resume) + **End session** UI instead of **Quit**. (`--skill`/`--stream` are deprecated aliases.) |
 | `--replace` | off | Stop an already-running server for this store and take over. |

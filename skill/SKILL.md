@@ -22,9 +22,8 @@ builds up a **queue** of comments in the browser; you consume that queue as a JS
 event stream and apply the fixes.
 
 Binding is automatic: `127.0.0.1` on a local machine. On a remote (SSH) box it is
-the **private-network address** the SSH session came in on, whether a VPN or a LAN.
-The user can then reach it from a phone without exposing it publicly (`--host`
-overrides).
+the **VPN address** the SSH session came in on, whichever VPN that is. The user can
+then reach it from a phone without exposing it publicly (`--host` overrides).
 
 ## Launch
 
@@ -35,7 +34,7 @@ The review path is the **positional argument** (defaults to the current director
 cd <repo>
 prereview --agent --next "Start building" "$(pwd)" > /tmp/prereview-$$.log 2>&1 &
 # stdout:
-#   READY http://127.0.0.1:PORT/?token=…        (canonical URL; the private-network address on a remote box)
+#   READY http://127.0.0.1:PORT/?token=…        (canonical URL; the VPN address on a remote box)
 #   ALT   http://HOSTNAME:PORT/?token=…         (0+ friendlier equivalents; only on a private network)
 #   REPO  /abs/dir/the/reviewed/files/are/under
 #   STORE /abs/path/to/this/review/s/store   (the --out for every subcommand)
@@ -1045,9 +1044,10 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
 - Non-git targets (single file or non-git directory) show every file as added (`[A]`);
   there is no diff and no base. Everything else works identically.
 - **Never pass `--host 0.0.0.0`** as a "make it reachable" shortcut — it binds every
-  interface, including any public IP. When a remote box was not reached over a private network, prereview
-  stays on `127.0.0.1` and prints a warning that lists the box's private addresses.
-  Relay it to the user and let them choose the `--host`.
+  interface, including any public IP. When a remote box was reached over a LAN or a public address,
+  prereview stays on `127.0.0.1` and prints a warning that names the address to pass.
+  Relay it to the user and let them choose the `--host`: a LAN address answers
+  everyone on that network.
 - The store's `comments.csv` is the on-disk source of truth (rewritten atomically);
   you never need to parse it by hand — use `prereview comments --json`. Column details
   are in [reference.md → CSV schema](./reference.md#csv-schema).

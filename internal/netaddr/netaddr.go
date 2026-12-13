@@ -7,11 +7,16 @@ package netaddr
 // the reviewer opens from a phone. --host 0.0.0.0 fixes that by putting the
 // source diff on every interface, a public one included.
 //
-// A private network is the better answer: a VPN or a LAN whose addresses only
-// the reviewer's own devices can reach. prereview does not assume which one. On
-// an SSH session the session itself names the address of this machine the
-// reviewer's device reached, and when that address is private the review binds
-// it.
+// A VPN is the better answer: a private network whose addresses only the
+// reviewer's own devices reach. prereview does not assume which VPN. On an SSH
+// session the session itself names the address of this machine the reviewer's
+// device reached, and when that address is a VPN tunnel's the review binds it.
+//
+// A LAN is private too, but shared: an office or a cafe network reaches the
+// same address, over plain HTTP. So a LAN address is never bound by default.
+// The warning names it, and --host binds it when the reviewer decides to.
+// What tells the two apart is the interface, not the address or a vendor: a
+// tunnel is point-to-point, Ethernet and Wi-Fi are broadcast.
 
 import (
 	"context"
@@ -43,10 +48,20 @@ func PrivateIP(ip net.IP) bool {
 	return ip != nil && (ip.IsPrivate() || sharedRange.Contains(ip))
 }
 
-// Addr is one address of this machine and the interface that holds it.
+// Addr is one address of this machine and the interface that holds it. Tunnel
+// is set for a point-to-point interface, which is what a VPN's is.
 type Addr struct {
-	IP    net.IP
-	Iface string
+	IP     net.IP
+	Iface  string
+	Tunnel bool
+}
+
+// Reach is how the reviewer's device reached this machine: the private
+// address, its name when it has one, and whether that address is a VPN
+// tunnel's. The zero Reach is "not over a private network".
+type Reach struct {
+	IP, Name string
+	Tunnel   bool
 }
 
 // Sources is where this package reads the machine's state. Tests replace it
@@ -123,7 +138,7 @@ func interfaceAddrs() []Addr {
 		}
 		for _, a := range addrs {
 			if ipnet, ok := a.(*net.IPNet); ok {
-				out = append(out, Addr{IP: ipnet.IP, Iface: iface.Name})
+				out = append(out, Addr{IP: ipnet.IP, Iface: iface.Name, Tunnel: iface.Flags&net.FlagPointToPoint != 0})
 			}
 		}
 	}
@@ -159,48 +174,49 @@ func vpnClientName(ctx context.Context, ip string) string {
 }
 
 // Reached is the private address of this machine that the reviewer's device
-// reached it on, and that address's name when it has one. Either may be "".
+// reached it on.
 //
 // The address comes from the SSH session: SSH_CONNECTION's third field is the
 // server's side of the connection, so it is an address the device has already
 // reached, on whatever network that was. It counts only when it is private and
 // still on an interface. A session that came in over IPv6 gives the IPv4
 // address of the same interface, which is the one prereview binds and prints.
-func Reached() (ip, name string) {
+func Reached() Reach {
 	s := sources()
 	fields := strings.Fields(s.Env("SSH_CONNECTION"))
 	if len(fields) < 3 {
-		return "", ""
+		return Reach{}
 	}
 	server := net.ParseIP(fields[2])
 	if !PrivateIP(server) {
-		return "", ""
+		return Reach{}
 	}
 	addrs := s.Addrs()
-	iface := ""
-	for _, a := range addrs {
+	var on *Addr
+	for i, a := range addrs {
 		if a.IP.Equal(server) {
-			iface = a.Iface
+			on = &addrs[i]
 			break
 		}
 	}
-	if iface == "" {
-		return "", "" // an old session's address: no longer this machine's
+	if on == nil {
+		return Reach{} // an old session's address: no longer this machine's
 	}
+	ip := ""
 	if v4 := server.To4(); v4 != nil {
 		ip = v4.String()
 	} else {
 		for _, a := range addrs {
-			if v4 := a.IP.To4(); v4 != nil && a.Iface == iface && PrivateIP(v4) {
+			if v4 := a.IP.To4(); v4 != nil && a.Iface == on.Iface && PrivateIP(v4) {
 				ip = v4.String()
 				break
 			}
 		}
 	}
 	if ip == "" {
-		return "", ""
+		return Reach{}
 	}
-	return ip, NameOf(ip)
+	return Reach{IP: ip, Name: NameOf(ip), Tunnel: on.Tunnel}
 }
 
 // containerBridges are interface-name prefixes of networks that live inside
@@ -284,25 +300,35 @@ func OwnName(host, ip string) bool {
 
 // PrivateHost reports whether host (a hostname or an IP literal, no port)
 // names an address that only the reviewer's own machines are expected to
-// reach: localhost, a loopback address, an address in the shared range, or
-// this machine's own name at such an address. A link to such a host is no use
-// to anyone who cannot reach it, so it may leave the machine (a webhook).
+// reach: localhost, a loopback address, an address in the shared range, one of
+// this machine's VPN tunnel addresses, or this machine's own name at such an
+// address. A link to such a host is no use to anyone who cannot reach it, so
+// it may leave the machine (a webhook).
 //
-// It is narrower than PrivateIP on purpose. An RFC 1918 address is as often an
-// office or a cafe network, where other people reach it too; the shared range
-// is what VPNs hand out to one account's machines. Nothing in an address says
-// which it is, or that it is not published through a tunnel, so this errs on
-// the side of keeping the link.
+// It is the same line the automatic bind draws, and narrower than PrivateIP on
+// purpose: a LAN address is as often an office or a cafe network, where other
+// people reach it too. Nothing in an address says that it is not published
+// through a port forward, so this errs on the side of keeping the link.
 func PrivateHost(host string) bool {
 	host = cleanHost(host)
 	if host == "localhost" {
 		return true
 	}
-	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsLoopback() || sharedRange.Contains(ip)
+	ownOnly := func(ip net.IP, tunnel bool) bool {
+		return ip.IsLoopback() || sharedRange.Contains(ip) || (tunnel && PrivateIP(ip))
 	}
-	for _, ip := range Private() {
-		if sharedRange.Contains(net.ParseIP(ip)) && OwnName(host, ip) {
+	literal := net.ParseIP(host)
+	if literal != nil && ownOnly(literal, false) {
+		return true
+	}
+	for _, a := range sources().Addrs() {
+		if !ownOnly(a.IP, a.Tunnel) {
+			continue
+		}
+		if literal != nil && a.IP.Equal(literal) {
+			return true
+		}
+		if literal == nil && a.IP.To4() != nil && OwnName(host, a.IP.String()) {
 			return true
 		}
 	}
@@ -328,27 +354,32 @@ func IsRemoteBox() bool {
 // ResolveBindHost decides which host the server binds, and returns a warning
 // for stderr when the reviewer needs to act ("" otherwise).
 //
-//	explicitHost                → host, ""       (--host is the operator's call, 0.0.0.0 included)
-//	!remote                     → 127.0.0.1, ""  (a laptop: unchanged)
-//	remote, reached != ""       → reached, ""    (the private address the session came in on)
-//	remote, reached == ""       → 127.0.0.1, warning
+//	explicitHost                 → host, ""       (--host is the operator's call, 0.0.0.0 included)
+//	!remote                      → 127.0.0.1, ""  (a laptop: unchanged)
+//	remote, over a VPN tunnel    → reach.IP, ""   (the address the session came in on)
+//	remote, over a LAN           → 127.0.0.1, warning naming that address
+//	remote, over a public address → 127.0.0.1, warning naming the private addresses
 //
-// reached is Reached()'s address and others is Private(). In the last row the
-// session came in on a public address, or left no address at all, so nothing
-// is known to be both private and reachable. Loopback is the only safe bind;
-// the warning says another device cannot open it and names the private
-// addresses this machine has, for --host.
-func ResolveBindHost(explicitHost bool, host string, remote bool, reached string, others []string) (bindHost string, warn string) {
+// reach is Reached() and others is Private(). Only a VPN tunnel's address is
+// bound without being asked for: a LAN address answers everyone on that
+// network, so the reviewer chooses it with --host. Where nothing is bound,
+// loopback is the only safe default and the warning says another device
+// cannot open it, and what to pass.
+func ResolveBindHost(explicitHost bool, host string, remote bool, reach Reach, others []string) (bindHost string, warn string) {
 	if explicitHost {
 		return host, ""
 	}
 	if !remote {
 		return "127.0.0.1", ""
 	}
-	if reached != "" {
-		return reached, ""
+	if reach.IP != "" && reach.Tunnel {
+		return reach.IP, ""
 	}
-	warn = "this SSH session did not come in over a private network, so the review is bound to 127.0.0.1, which another device cannot open. "
+	const bound = "so the review is bound to 127.0.0.1, which another device cannot open. "
+	if reach.IP != "" {
+		return "127.0.0.1", fmt.Sprintf("this SSH session came in over %s, a LAN address that everyone on that network can reach, %sPass --host %s to bind it anyway, or forward the port over SSH", reach.IP, bound, reach.IP)
+	}
+	warn = "this SSH session did not come in over a private network, " + bound
 	switch len(others) {
 	case 0:
 		warn += "Pass --host <private address> to bind one your device can reach"
