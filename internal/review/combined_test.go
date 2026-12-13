@@ -16,7 +16,7 @@ func newCombinedController(t *testing.T) *PrereviewController {
 	if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte("hello\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	csvPath := filepath.Join(dir, ".prereview", "comments.csv")
+	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}

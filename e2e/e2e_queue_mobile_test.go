@@ -53,7 +53,7 @@ func TestE2E_QueuePanelFitsMobileViewport(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestE2E_QueuePanelLongQueueScrolls(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(repo, file), []byte(doc.String()), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			pdir := filepath.Join(repo, ".prereview")
+			pdir := filepath.Join(repo, ".handcar")
 			if err := os.MkdirAll(pdir, 0o755); err != nil {
 				t.Fatal(err)
 			}

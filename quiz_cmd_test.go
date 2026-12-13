@@ -33,7 +33,7 @@ func runQuizWith(t *testing.T, out, payload string) error {
 // quizLines reads the appended quiz file back as decoded quizzes.
 func quizLines(t *testing.T, out string) []review.Quiz {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(out, ".prereview", review.QuizFileName))
+	b, err := os.ReadFile(filepath.Join(out, ".handcar", review.QuizFileName))
 	if err != nil {
 		return nil
 	}

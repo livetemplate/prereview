@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // TestLoadSiteConfig: #299. .prereview.yml declares the live site; a missing
@@ -48,6 +49,26 @@ func TestLoadSiteConfig(t *testing.T) {
 		if site != nil && (site.target == nil || site.probe == nil || site.probe.Host != site.target.Host) {
 			t.Errorf("%s: the probe must go to the site's own host: %+v", tc.name, site)
 		}
+	}
+}
+
+// TestSiteConfig_OldName: a repository that still has only .prereview.yml keeps
+// its live site; when both files exist, .handcar.yml is the one read.
+func TestSiteConfig_OldName(t *testing.T) {
+	repo := t.TempDir()
+	write := func(name, port string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, name), []byte("external:\n  url: http://127.0.0.1:"+port+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(storedir.OldConfig, "8001")
+	if site, err := loadSiteConfig(repo); err != nil || site == nil || site.target.Port() != "8001" {
+		t.Fatalf("only .prereview.yml: site %+v, err %v", site, err)
+	}
+	write(storedir.Config, "8002")
+	if site, err := loadSiteConfig(repo); err != nil || site == nil || site.target.Port() != "8002" {
+		t.Fatalf("both files: site %+v, err %v; want .handcar.yml's port", site, err)
 	}
 }
 

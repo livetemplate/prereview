@@ -41,7 +41,7 @@ func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {
 	f.outs = append(f.outs, o.Out)
 	f.targets = append(f.targets, o.Target)
 	f.state, f.picked, f.typed = ReviewOpen, nil, "" // a review that is opened again is open and unanswered
-	return Review{Ready: "http://127.0.0.1:1/?token=t", Store: filepath.Join(filepath.Dir(o.Target), ".prereview")}, nil
+	return Review{Ready: "http://127.0.0.1:1/?token=t", Store: filepath.Join(filepath.Dir(o.Target), ".handcar")}, nil
 }
 
 func (f *fakeReviews) Ask(_ string, set review.QuestionSet) error {

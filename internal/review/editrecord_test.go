@@ -19,7 +19,7 @@ func recordHarness(t *testing.T, body string) (*PrereviewController, PrereviewSt
 	if err := os.WriteFile(filepath.Join(repo, "doc.md"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	store := filepath.Join(repo, ".prereview")
+	store := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(store, 0o755); err != nil {
 		t.Fatal(err)
 	}

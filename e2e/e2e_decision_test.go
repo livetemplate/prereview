@@ -2,7 +2,7 @@
 
 // End-to-end coverage for issue #98 Phase 2: the reviewer's decision on an LLM
 // suggestion — accept / reject, plus undo. The
-// verdict is recorded in the server-owned .prereview/suggestion-decisions.jsonl,
+// verdict is recorded in the server-owned .handcar/suggestion-decisions.jsonl,
 // shows as a badge, survives a reload, and auto-drops when the suggestion is
 // revised (same id, new proposed text → fingerprint mismatch). Nothing is applied
 // to the files — that's the hand-off (Phase 3).

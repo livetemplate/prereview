@@ -828,12 +828,12 @@ func renderFixtures() []renderFixture {
 		{ID: "l1", Text: "Cut filler words such as “basically”, “simply” and “very”.", Scope: library.DefaultScope, Status: "proposed",
 			Produces: []string{"instruction", "checker"}, CreatedAt: "2026-11-15T09:00:00Z", UpdatedAt: "2026-11-15T09:00:00Z",
 			Evidence: []library.Evidence{
-				ev("/repo/.prereview", "comment", "release-notes.md", 5, "Drop “basically” — it adds nothing.", "2026-11-15T08:00:00Z"),
-				ev("/home/u/notes/.prereview", "reply", "", 0, "no “very” please", "2026-10-28T12:00:00Z"),
+				ev("/repo/.handcar", "comment", "release-notes.md", 5, "Drop “basically” — it adds nothing.", "2026-11-15T08:00:00Z"),
+				ev("/home/u/notes/.handcar", "reply", "", 0, "no “very” please", "2026-10-28T12:00:00Z"),
 			}},
 		{ID: "l2", Text: "Use numbered lists for steps.", Scope: "Technical docs", Status: "proposed", Replaces: "l3",
 			CreatedAt: "2026-11-14T09:00:00Z", UpdatedAt: "2026-11-14T09:00:00Z",
-			Evidence: []library.Evidence{ev("/repo/.prereview", "suggestion", "docs/a.md", 7, "rejected: cut it (keep my wording)", "")}},
+			Evidence: []library.Evidence{ev("/repo/.handcar", "suggestion", "docs/a.md", 7, "rejected: cut it (keep my wording)", "")}},
 		{ID: "l3", Text: "Prefer prose over bullet lists.", Scope: "Technical docs", Status: "accepted",
 			Produces: []string{"instruction", "checker"}, Checker: "extends: existence\nname: Lists\ntokens: [bullet]\n",
 			CreatedAt: "2026-08-02T09:00:00Z", UpdatedAt: "2026-08-02T09:00:00Z"},
@@ -844,7 +844,7 @@ func renderFixtures() []renderFixture {
 	learnings.ShowLibrary = true
 	learnings.Learnings = learns
 	learnings.LearnNew = 2
-	learnings.LearnStore = "/repo/.prereview"
+	learnings.LearnStore = "/repo/.handcar"
 	learnings.LearnEdit = "l2"
 	superseded := learnings
 	superseded.LearnStatus = "superseded"
@@ -858,16 +858,16 @@ func renderFixtures() []renderFixture {
 	shortcutLearn := repoBase()
 	shortcutLearn.ShowLibrary = true
 	shortcutLearn.LearnNew = 1
-	shortcutLearn.LearnStore = "/repo/.prereview"
+	shortcutLearn.LearnStore = "/repo/.handcar"
 	shortcutLearn.Learnings = []library.Learning{{ID: "l9", Text: "Ask why a passage is there before keeping it.", Scope: library.DefaultScope,
 		Status: "proposed", Produces: []string{"instruction", "shortcut"}, ShortcutLabel: "Why is this here?",
 		ShortcutBody: "Why is this here? Reply with the case for keeping it.", CreatedAt: "2026-11-15T09:00:00Z", UpdatedAt: "2026-11-15T09:00:00Z",
-		Evidence: []library.Evidence{ev("/repo/.prereview", "comment", "plan.md", 12, "why is this here", "2026-11-15T08:00:00Z")}},
+		Evidence: []library.Evidence{ev("/repo/.handcar", "comment", "plan.md", 12, "why is this here", "2026-11-15T08:00:00Z")}},
 		// #275: a whole-file shortcut, for the file comment box.
 		{ID: "l10", Text: "Tighten a whole doc before it goes out.", Scope: library.DefaultScope,
 			Status: "proposed", Produces: []string{"instruction", "shortcut"}, ShortcutLabel: "Tighten it", ShortcutScope: "file",
 			ShortcutBody: "Tighten this doc: cut repeats and filler.", CreatedAt: "2026-11-15T09:05:00Z", UpdatedAt: "2026-11-15T09:05:00Z",
-			Evidence: []library.Evidence{ev("/repo/.prereview", "comment", "plan.md", 0, "tighten this doc", "2026-11-15T08:05:00Z")}}}
+			Evidence: []library.Evidence{ev("/repo/.handcar", "comment", "plan.md", 0, "tighten this doc", "2026-11-15T08:05:00Z")}}}
 	shortcutsTab := repoBase()
 	shortcutsTab.ShowLibrary, shortcutsTab.LibraryTab = true, "shortcuts"
 	shortcutsTab.ShortcutsTab = &review.ShortcutsTab{
@@ -909,10 +909,10 @@ func renderFixtures() []renderFixture {
 	boot.AgentMode = true
 	boot.BootScanned = true
 	boot.BootStores = []library.StoreInfo{
-		{Store: "/home/u/notes/.prereview", Label: "~/notes", Comments: 16, Suggestions: 6, Versions: 3, Signals: 16},
-		{Store: "/home/u/code/app/.prereview", Label: "~/code/app", Comments: 1, Signals: 1},
+		{Store: "/home/u/notes/.handcar", Label: "~/notes", Comments: 16, Suggestions: 6, Versions: 3, Signals: 16},
+		{Store: "/home/u/code/app/.handcar", Label: "~/code/app", Comments: 1, Signals: 1},
 	}
-	boot.BootSkip = []string{"/home/u/code/app/.prereview"}
+	boot.BootSkip = []string{"/home/u/code/app/.handcar"}
 	// A learning job's progress shows on the Learnings tab only (the stalled one
 	// also has the dot on the Library button).
 	bootReading := goBase()

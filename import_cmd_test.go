@@ -14,7 +14,7 @@ import (
 // review runs (it records its root); otherwise the review checks at launch.
 func TestImportCmd(t *testing.T) {
 	repo := t.TempDir()
-	store := filepath.Join(repo, ".prereview")
+	store := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(store, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -26,7 +26,7 @@ import (
 
 func TestE2E_BadgeTogglesOpenAnnotation(t *testing.T) {
 	repo := setupFixtureRepo(t)
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestE2E_BadgeTogglesOpenAnnotation(t *testing.T) {
 // reveals it. #174 must not regress #165's ladder.
 func TestE2E_BadgeTogglePeeksDoneAnnotation(t *testing.T) {
 	repo := setupFixtureRepo(t)
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}

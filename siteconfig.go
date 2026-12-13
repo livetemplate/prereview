@@ -17,6 +17,7 @@ import (
 
 	"github.com/livetemplate/handcar/internal/envname"
 	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // The live site without --external (#299). A repo can declare its site in a
@@ -24,8 +25,9 @@ import (
 // once it answers, and keeps the same link and token when that is after
 // launch. --external still wins; --no-external turns this off.
 
-// siteConfigName is the repo-root file that declares the live site.
-const siteConfigName = ".prereview.yml"
+// siteConfigName is the repo-root file that declares the live site, as messages
+// name it. readSiteConfig also reads the old name, storedir.OldConfig.
+const siteConfigName = storedir.Config
 
 // siteConfig is .prereview.yml.
 type siteConfig struct {
@@ -82,20 +84,23 @@ type declaredSite struct {
 	run    []string // commands that start it
 }
 
-// readSiteConfig reads and parses repo's .prereview.yml. ok is false when
-// there is none.
+// readSiteConfig reads and parses repo's .handcar.yml, or its .prereview.yml
+// when there is none. ok is false when there is neither.
 func readSiteConfig(repo string) (cfg siteConfig, ok bool, err error) {
-	b, err := os.ReadFile(filepath.Join(repo, siteConfigName))
-	if errors.Is(err, os.ErrNotExist) {
-		return cfg, false, nil
+	for _, name := range storedir.Configs {
+		b, err := os.ReadFile(filepath.Join(repo, name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return cfg, false, err
+		}
+		if err := yaml.Unmarshal(b, &cfg); err != nil {
+			return cfg, false, fmt.Errorf("%s: %w", name, err)
+		}
+		return cfg, true, nil
 	}
-	if err != nil {
-		return cfg, false, err
-	}
-	if err := yaml.Unmarshal(b, &cfg); err != nil {
-		return cfg, false, fmt.Errorf("%s: %w", siteConfigName, err)
-	}
-	return cfg, true, nil
+	return cfg, false, nil
 }
 
 // loadSiteConfig reads repo's .prereview.yml: nil when there is none or it

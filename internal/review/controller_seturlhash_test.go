@@ -79,7 +79,7 @@ func TestSetURLHash_EmptyHash_NoOp(t *testing.T) {
 // mount-default (aaa.txt) has 1 version; the linked file (zzz.txt) has 2.
 func TestSetURLHash_RefreshesVersionList(t *testing.T) {
 	work := t.TempDir()
-	store, err := NewVersionStore(filepath.Join(work, ".prereview", "versions"))
+	store, err := NewVersionStore(filepath.Join(work, ".handcar", "versions"))
 	if err != nil {
 		t.Fatalf("NewVersionStore: %v", err)
 	}

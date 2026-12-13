@@ -23,7 +23,7 @@ import (
 func TestE2E_KbdHintInButtons(t *testing.T) {
 	repo := setupFixtureRepo(t)
 	// Seed an open and a resolved comment so the Annotations filter renders.
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}

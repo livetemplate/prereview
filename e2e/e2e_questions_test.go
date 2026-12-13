@@ -25,7 +25,7 @@ import (
 // event log: what the agent reads.
 func lastQuestions(t *testing.T, p *runningPrereview) []review.StreamQuestion {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(p.repo, ".prereview", "events.jsonl"))
+	b, err := os.ReadFile(filepath.Join(p.repo, ".handcar", "events.jsonl"))
 	if err != nil {
 		return nil
 	}
@@ -481,7 +481,7 @@ func TestE2E_QuestionWaiting(t *testing.T) {
 // lastQuizzes is the quizzes field of the newest snapshot in the event log.
 func lastQuizzes(t *testing.T, p *runningPrereview) []review.StreamQuiz {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(p.repo, ".prereview", "events.jsonl"))
+	b, err := os.ReadFile(filepath.Join(p.repo, ".handcar", "events.jsonl"))
 	if err != nil {
 		return nil
 	}

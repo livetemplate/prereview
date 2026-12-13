@@ -71,7 +71,7 @@ func toBaseMerge(t *testing.T) (*session, *Run, string, string) {
 // request's description.
 func commitMerge(t *testing.T, s *session, r *Run) {
 	t.Helper()
-	execruntest.Git(t, r.Worktree, "add", "-A", "--", ".", ":(exclude).prereview")
+	execruntest.Git(t, r.Worktree, "add", "-A", "--", ".", ":(exclude).handcar")
 	execruntest.Git(t, r.Worktree, "commit", "-q", "--no-edit")
 	s.write(prFile, "# Retry the login once\n\nIt retries.\n")
 }

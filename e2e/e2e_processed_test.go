@@ -2,7 +2,7 @@
 
 // End-to-end coverage for issue #88 item 3: the "worked on" badge. The coding
 // agent calls `prereview processed <id>` after addressing a comment; the running
-// review server (skill mode) watches .prereview/processed.jsonl and pushes a
+// review server (skill mode) watches .handcar/processed.jsonl and pushes a
 // per-comment badge to every open tab — no reload needed. The badge is durable
 // (survives a reload) and scoped to exactly the marked comment.
 //

@@ -22,7 +22,7 @@ import (
 
 func TestE2E_AnnotationBadgesMarkdown(t *testing.T) {
 	repo := setupFixtureRepoMarkdown(t) // docs.md: prose block lines 3-5, list block 7-8
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}

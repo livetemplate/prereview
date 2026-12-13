@@ -15,19 +15,19 @@ func TestLearnJobs(t *testing.T) {
 	if _, ok, _ := ClaimJob(dir); ok {
 		t.Fatal("claimed a job from an empty log")
 	}
-	q, ok, err := QueueJob(dir, Job{Stores: []string{"/a/.prereview"}, AutoAccept: true, Server: "/a/.prereview"}, true)
+	q, ok, err := QueueJob(dir, Job{Stores: []string{"/a/.handcar"}, AutoAccept: true, Server: "/a/.handcar"}, true)
 	if err != nil || !ok || !strings.HasPrefix(q.ID, "j") {
 		t.Fatalf("queue: %+v %v %v", q, ok, err)
 	}
-	if _, ok, _ := QueueJob(dir, Job{Stores: []string{"/a/.prereview"}}, true); ok {
+	if _, ok, _ := QueueJob(dir, Job{Stores: []string{"/a/.handcar"}}, true); ok {
 		t.Fatal("queued a second job for a store an open job already covers")
 	}
-	if _, ok, _ := QueueJob(dir, Job{Stores: []string{"/a/.prereview", "/b/.prereview"}}, true); !ok {
+	if _, ok, _ := QueueJob(dir, Job{Stores: []string{"/a/.handcar", "/b/.handcar"}}, true); !ok {
 		t.Fatal("a job adding a store no open job covers wasn't queued")
 	}
 
 	c, ok, err := ClaimJob(dir)
-	if err != nil || !ok || c.ID != q.ID || c.Op != JobClaimed || !c.AutoAccept || c.Stores[0] != "/a/.prereview" {
+	if err != nil || !ok || c.ID != q.ID || c.Op != JobClaimed || !c.AutoAccept || c.Stores[0] != "/a/.handcar" {
 		t.Fatalf("claim took %+v (%v %v), want the oldest job %s with its fields", c, ok, err, q.ID)
 	}
 	second, ok, _ := ClaimJob(dir)

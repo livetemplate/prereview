@@ -60,7 +60,7 @@ func TestE2E_ReviewedFileEditNudge(t *testing.T) {
 	}
 
 	// Prove it was the FILE-WATCH, not a status echo: no agent sidecar was written.
-	if _, err := os.Stat(filepath.Join(repo, ".prereview", "llm-status.json")); err == nil {
+	if _, err := os.Stat(filepath.Join(repo, ".handcar", "llm-status.json")); err == nil {
 		t.Error("llm-status.json exists — the nudge must be file-driven, with no agent command")
 	}
 
@@ -68,7 +68,7 @@ func TestE2E_ReviewedFileEditNudge(t *testing.T) {
 	// so the reviewer gets "what changed" deterministically — again, no command.
 	// The checkpoint runs before the fan-out that produced the nudge above, so it
 	// is already on disk.
-	timeline := filepath.Join(repo, ".prereview", "versions", "timeline.jsonl")
+	timeline := filepath.Join(repo, ".handcar", "versions", "timeline.jsonl")
 	data, err := os.ReadFile(timeline)
 	if err != nil {
 		t.Fatalf("read version timeline: %v", err)

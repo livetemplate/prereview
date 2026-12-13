@@ -193,7 +193,7 @@ func TestE2E_TextSelectComment(t *testing.T) {
 	}
 
 	// Strongest check: the persisted CSV row carries kind=text + exact offsets.
-	csvPath := filepath.Join(p.repo, ".prereview", "comments.csv")
+	csvPath := filepath.Join(p.repo, ".handcar", "comments.csv")
 	raw, readErr := os.ReadFile(csvPath)
 	if readErr != nil {
 		t.Fatalf("read comments.csv: %v%s", readErr, diag(""))
@@ -279,7 +279,7 @@ func TestE2E_TextSelectKeyboard(t *testing.T) {
 	}
 
 	// Save and confirm the CSV carries kind=text with offsets 0..3.
-	csvPath := filepath.Join(p.repo, ".prereview", "comments.csv")
+	csvPath := filepath.Join(p.repo, ".handcar", "comments.csv")
 	saveCtx, saveCancel := context.WithTimeout(p.ctx, 10*time.Second)
 	err = chromedp.Run(saveCtx,
 		chromedp.SendKeys(`.composer textarea[name="body"]`, "keyboard comment", chromedp.ByQuery),
@@ -532,7 +532,7 @@ func TestE2E_TextSelectRenderedMarkdown(t *testing.T) {
 	}
 
 	// CSV: a kind=text row with 0 columns (rendered-origin) + the body.
-	raw, readErr := os.ReadFile(filepath.Join(p.repo, ".prereview", "comments.csv"))
+	raw, readErr := os.ReadFile(filepath.Join(p.repo, ".handcar", "comments.csv"))
 	if readErr != nil {
 		t.Fatalf("read csv: %v", readErr)
 	}
@@ -642,7 +642,7 @@ func TestE2E_TextSelectTouch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("saving the phone text comment: %v%s", err, diag())
 	}
-	raw, err := os.ReadFile(filepath.Join(p.repo, ".prereview", "comments.csv"))
+	raw, err := os.ReadFile(filepath.Join(p.repo, ".handcar", "comments.csv"))
 	if err != nil {
 		t.Fatalf("read comments.csv: %v", err)
 	}

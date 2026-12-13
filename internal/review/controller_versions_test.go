@@ -14,18 +14,18 @@ import (
 )
 
 // TestVersionScope_ExcludesPrereviewDir is the load-bearing safety check: the
-// snapshot scope must never include the version store's own .prereview/ tree, or
+// snapshot scope must never include the version store's own .handcar/ tree, or
 // each checkpoint would version its own blobs (recursive growth). ListFilesNoGit
-// already skips dotdirs, but versionScope filters .prereview/ explicitly so the
-// guarantee holds in git mode too (where .prereview/ is only excluded if the user
+// already skips dotdirs, but versionScope filters .handcar/ explicitly so the
+// guarantee holds in git mode too (where .handcar/ is only excluded if the user
 // gitignored it).
 func TestVersionScope_ExcludesPrereviewDir(t *testing.T) {
 	repo := t.TempDir()
 	mustWrite(t, filepath.Join(repo, "a.txt"), "a")
 	mustWrite(t, filepath.Join(repo, "sub", "b.txt"), "b")
 	// Simulate the store's own files living under the review root.
-	mustWrite(t, filepath.Join(repo, ".prereview", "comments.csv"), "id\n")
-	mustWrite(t, filepath.Join(repo, ".prereview", "versions", "blobs", "deadbeef"), "blob")
+	mustWrite(t, filepath.Join(repo, ".handcar", "comments.csv"), "id\n")
+	mustWrite(t, filepath.Join(repo, ".handcar", "versions", "blobs", "deadbeef"), "blob")
 
 	c := &PrereviewController{RepoPath: repo, NoGit: true, Versions: &VersionStore{}}
 	scope := c.versionScope()
@@ -40,7 +40,7 @@ func TestVersionScope_ExcludesPrereviewDir(t *testing.T) {
 	slices.Sort(paths)
 	want := []string{"a.txt", "sub/b.txt"}
 	if !slices.Equal(paths, want) {
-		t.Fatalf("versionScope = %v, want %v (must exclude .prereview/)", paths, want)
+		t.Fatalf("versionScope = %v, want %v (must exclude .handcar/)", paths, want)
 	}
 }
 

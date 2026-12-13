@@ -35,9 +35,9 @@ func TestOpenStoreLayout(t *testing.T) {
 	if w == nil {
 		t.Fatal("openStore returned nil writer")
 	}
-	wantDir := filepath.Join(root, ".prereview")
+	wantDir := filepath.Join(root, ".handcar")
 	if _, err := os.Stat(wantDir); err != nil {
-		t.Errorf(".prereview dir not created: %v", err)
+		t.Errorf(".handcar dir not created: %v", err)
 	}
 	if filepath.Dir(csvPath) != wantDir || filepath.Base(csvPath) != "comments.csv" {
 		t.Errorf("csvPath = %q, want %s/comments.csv", csvPath, wantDir)
@@ -76,7 +76,7 @@ func TestStoreDirFor(t *testing.T) {
 	root := "/home/u/plans"
 
 	// A repo / plain-directory / --external review is untouched: <root>/.prereview.
-	if got, want := storeDirFor(root, ""), filepath.Join(root, ".prereview"); got != want {
+	if got, want := storeDirFor(root, ""), filepath.Join(root, ".handcar"); got != want {
 		t.Errorf("storeDirFor(root, \"\") = %q, want %q", got, want)
 	}
 
@@ -87,8 +87,8 @@ func TestStoreDirFor(t *testing.T) {
 		t.Fatalf("a.md and b.md share the store %q — this IS the bug", a)
 	}
 	// ...nested inside the directory's own store, so .gitignore and gitdiff's
-	// .prereview skip keep covering them.
-	if !strings.HasPrefix(a, filepath.Join(root, ".prereview")+string(filepath.Separator)) {
+	// .handcar skip keep covering them.
+	if !strings.HasPrefix(a, filepath.Join(root, ".handcar")+string(filepath.Separator)) {
 		t.Errorf("target store %q is not under the directory's store", a)
 	}
 	// The store is stable across launches, or a relaunch loses the comments.
@@ -105,7 +105,7 @@ func TestStoreDirFor(t *testing.T) {
 }
 
 func TestTargetSlug(t *testing.T) {
-	// The basename is carried through so `ls .prereview/files/` is readable.
+	// The basename is carried through so `ls .handcar/files/` is readable.
 	if got := targetSlug("/home/u/plans/my-plan.md"); !strings.HasPrefix(got, "my-plan.md-") {
 		t.Errorf("targetSlug = %q, want the basename as a prefix", got)
 	}
@@ -126,7 +126,7 @@ func TestTargetSlug(t *testing.T) {
 // must still see them when the same file is reopened on the new layout.
 func TestSeedFromLegacyStore(t *testing.T) {
 	root := t.TempDir()
-	legacy := filepath.Join(root, ".prereview", "comments.csv")
+	legacy := filepath.Join(root, ".handcar", "comments.csv")
 	mustWriteFile(t, legacy, []byte(
 		"id,file,from_line,to_line,side,body,created_at,resolved,anchor,anchor_status,kind,area,url\n"+
 			"ca1,a.md,3,3,new,note on a,2026-07-01T12:00:00Z,false,,,line,,\n"+
@@ -134,11 +134,11 @@ func TestSeedFromLegacyStore(t *testing.T) {
 
 	// The state of those comments lives in id-keyed sidecars. Carrying the comment
 	// without them would re-queue work the agent already finished.
-	mustWriteFile(t, filepath.Join(root, ".prereview", "processed.jsonl"),
+	mustWriteFile(t, filepath.Join(root, ".handcar", "processed.jsonl"),
 		[]byte("{\"id\":\"ca1\",\"at\":\"2026-07-01T13:00:00Z\"}\n{\"id\":\"cb1\"}\n"))
-	mustWriteFile(t, filepath.Join(root, ".prereview", "answered.jsonl"), // #205
+	mustWriteFile(t, filepath.Join(root, ".handcar", "answered.jsonl"), // #205
 		[]byte("{\"id\":\"ca1\"}\n{\"id\":\"cb1\"}\n"))
-	mustWriteFile(t, filepath.Join(root, ".prereview", "agent-replies.jsonl"),
+	mustWriteFile(t, filepath.Join(root, ".handcar", "agent-replies.jsonl"),
 		[]byte("{\"target_id\":\"ca1\",\"author\":\"agent\",\"body\":\"renamed it\",\"at\":1}\n"+
 			"{\"target_id\":\"cb1\",\"author\":\"agent\",\"body\":\"other file\",\"at\":2}\n"))
 

@@ -69,7 +69,7 @@ func TestParseSuggestionsInput_Validation(t *testing.T) {
 
 func TestRunSuggest_AppendsJSONL(t *testing.T) {
 	// End-to-end for the subcommand: a payload file is normalized and appended to
-	// <out>/.prereview/suggestions.jsonl, and loadSuggestions reads it back.
+	// <out>/.handcar/suggestions.jsonl, and loadSuggestions reads it back.
 	dir := t.TempDir()
 	payload := filepath.Join(dir, "payload.json")
 	if err := os.WriteFile(payload, []byte(`[
@@ -89,19 +89,19 @@ func TestRunSuggest_AppendsJSONL(t *testing.T) {
 	if err := runSuggest([]string{"--out", dir, "--file", payload}); err != nil {
 		t.Fatalf("runSuggest 2: %v", err)
 	}
-	raw, _ := os.ReadFile(filepath.Join(dir, ".prereview", review.SuggestionFileName))
+	raw, _ := os.ReadFile(filepath.Join(dir, ".handcar", review.SuggestionFileName))
 	if n := strings.Count(strings.TrimSpace(string(raw)), "\n") + 1; n != 4 {
 		t.Errorf("append-only: want 4 lines after two runs, got %d", n)
 	}
 }
 
-// loadSuggestionsFromDir reads the suggestions written under dir/.prereview via
+// loadSuggestionsFromDir reads the suggestions written under dir/.handcar via
 // the exported path helper, mirroring how the server loads them.
 func loadSuggestionsFromDir(t *testing.T, dir string) []review.Suggestion {
 	t.Helper()
 	// The loader is unexported (internal/review); re-parse the raw file the same
 	// tolerant way the CLI wrote it so the test stays in the main package.
-	raw, err := os.ReadFile(filepath.Join(dir, ".prereview", review.SuggestionFileName))
+	raw, err := os.ReadFile(filepath.Join(dir, ".handcar", review.SuggestionFileName))
 	if err != nil {
 		t.Fatalf("read suggestions: %v", err)
 	}

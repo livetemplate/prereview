@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end test for `prereview --agent`: the real binary emits a
-// continuous JSON event stream (stdout + .prereview/events.jsonl) across
+// continuous JSON event stream (stdout + .handcar/events.jsonl) across
 // multiple handoff rounds, with monotonic seq, a resolve-pruned snapshot, and
 // a terminating end that shuts the server down.
 // Run with: go test -tags=browser -run TestE2E_Stream ./...
@@ -296,7 +296,7 @@ func TestE2E_StreamHandoff(t *testing.T) {
 
 	// events.jsonl mirror: the real binary wired the file and the same handoff
 	// events landed there (byte-parity itself is unit-tested).
-	eventsPath := filepath.Join(p.repo, ".prereview", "events.jsonl")
+	eventsPath := filepath.Join(p.repo, ".handcar", "events.jsonl")
 	fileBytes, err := os.ReadFile(eventsPath)
 	if err != nil {
 		t.Fatalf("read events.jsonl: %v%s", err, diag())

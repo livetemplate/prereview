@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // Evidence kinds: the reviewer signals a learning can cite.
@@ -47,7 +48,7 @@ type Evidence struct {
 // owns them (it can't import internal/review); review and main alias them, so a
 // rename can't leave Resolve, Scan and the signal count reading nothing.
 const (
-	StoreDir            = ".prereview"
+	StoreDir            = storedir.Name
 	CommentsFile        = "comments.csv"
 	SuggestionsFile     = "suggestions.jsonl"
 	DecisionsFile       = "suggestion-decisions.jsonl"

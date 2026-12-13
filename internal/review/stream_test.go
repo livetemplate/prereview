@@ -38,7 +38,7 @@ func TestEventStream_SeqMonotonicAndDualSink(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "events.jsonl")
 	es := NewEventStream(&out, file)
 
-	if err := es.EmitReady("/repo", "/repo/.prereview/comments.csv", false, false, fixedTS); err != nil {
+	if err := es.EmitReady("/repo", "/repo/.handcar/comments.csv", false, false, fixedTS); err != nil {
 		t.Fatalf("EmitReady: %v", err)
 	}
 	if err := es.EmitSnapshot(nil, nil, nil, nil, nil, nil, nil, nil, false, fixedTS); err != nil {

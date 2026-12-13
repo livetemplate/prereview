@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // StoreInfo is one review store found on this machine: where it is and how much
@@ -52,7 +54,7 @@ func Scan(home string, maxDepth int) []StoreInfo {
 		if p != home && (scanSkip[d.Name()] || strings.Count(p, string(filepath.Separator))-base > maxDepth) {
 			return filepath.SkipDir
 		}
-		if d.Name() != StoreDir {
+		if !storedir.Is(d.Name()) {
 			return nil
 		}
 		label := HomeLabel(home, filepath.Dir(p))

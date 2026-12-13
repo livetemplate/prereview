@@ -2,7 +2,7 @@
 
 // End-to-end coverage for issue #191: the comprehension quiz. The coding agent
 // calls `prereview quiz` with a generated quiz; the running review server (agent
-// mode) watches .prereview/quiz.jsonl and pushes it to every open tab — no reload
+// mode) watches .handcar/quiz.jsonl and pushes it to every open tab — no reload
 // needed. The reviewer answers, sees the explanation, and can jump to the code a
 // question cites.
 //

@@ -13,8 +13,8 @@ import (
 	"github.com/livetemplate/handcar/gitdiff"
 	"github.com/livetemplate/handcar/internal/bench"
 	"github.com/livetemplate/handcar/internal/checks"
-	"github.com/livetemplate/handcar/internal/library"
 	"github.com/livetemplate/handcar/internal/skills"
+	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // Library versions (checks M3): every edit to a rule file in your checks folder
@@ -25,7 +25,9 @@ import (
 // store's cross-process lock and SHA dedupe make that one version per edit.
 
 // LibraryStoreDir is the library's review store.
-func LibraryStoreDir(libraryDir string) string { return filepath.Join(libraryDir, library.StoreDir) }
+func LibraryStoreDir(libraryDir string) string {
+	return filepath.Join(libraryDir, storedir.In(libraryDir))
+}
 
 // libVersionStore opens the library's version store once; nil when there's no
 // library or it can't be opened (versions are a safety net, never a blocker).

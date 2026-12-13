@@ -11,12 +11,12 @@ func TestStoreDir(t *testing.T) {
 	cwd := t.TempDir()
 	t.Chdir(cwd)
 
-	// Empty out ⇒ .prereview under the current directory.
+	// Empty out ⇒ .handcar under the current directory.
 	got, err := storeDir("")
 	if err != nil {
 		t.Fatalf("storeDir(\"\"): %v", err)
 	}
-	if want := filepath.Join(cwd, ".prereview"); got != want {
+	if want := filepath.Join(cwd, ".handcar"); got != want {
 		t.Errorf("storeDir(\"\") = %q, want %q", got, want)
 	}
 
@@ -25,23 +25,23 @@ func TestStoreDir(t *testing.T) {
 	if err != nil {
 		t.Fatalf("storeDir(\"repo\"): %v", err)
 	}
-	if want := filepath.Join(cwd, "repo", ".prereview"); got != want {
+	if want := filepath.Join(cwd, "repo", ".handcar"); got != want {
 		t.Errorf("storeDir(\"repo\") = %q, want %q", got, want)
 	}
 
-	// An absolute out passes through untouched (aside from the .prereview join).
+	// An absolute out passes through untouched (aside from the .handcar join).
 	abs := filepath.Join(cwd, "elsewhere")
 	got, err = storeDir(abs)
 	if err != nil {
 		t.Fatalf("storeDir(abs): %v", err)
 	}
-	if want := filepath.Join(abs, ".prereview"); got != want {
+	if want := filepath.Join(abs, ".handcar"); got != want {
 		t.Errorf("storeDir(abs) = %q, want %q", got, want)
 	}
 
 	// storeDir is pure: it must NOT create the directory.
-	if _, statErr := os.Stat(filepath.Join(cwd, ".prereview")); !os.IsNotExist(statErr) {
-		t.Errorf("storeDir created .prereview (or unexpected stat error): %v", statErr)
+	if _, statErr := os.Stat(filepath.Join(cwd, ".handcar")); !os.IsNotExist(statErr) {
+		t.Errorf("storeDir created .handcar (or unexpected stat error): %v", statErr)
 	}
 }
 
@@ -55,7 +55,7 @@ func TestStoreDir_Forms(t *testing.T) {
 	}
 	want := storeDirFor(root, target)
 
-	// Form 1: the STORE line, used verbatim — no second .prereview joined onto it.
+	// Form 1: the STORE line, used verbatim — no second .handcar joined onto it.
 	if got, err := storeDir(want); err != nil || got != want {
 		t.Errorf("storeDir(STORE) = %q err %v, want %q", got, err, want)
 	}
@@ -65,8 +65,8 @@ func TestStoreDir_Forms(t *testing.T) {
 	}
 	// Form 3: a directory still means <dir>/.prereview.
 	dir := t.TempDir()
-	if got, err := storeDir(dir); err != nil || got != filepath.Join(dir, ".prereview") {
-		t.Errorf("storeDir(dir) = %q err %v, want %s/.prereview", got, err, dir)
+	if got, err := storeDir(dir); err != nil || got != filepath.Join(dir, ".handcar") {
+		t.Errorf("storeDir(dir) = %q err %v, want %s/.handcar", got, err, dir)
 	}
 }
 
@@ -91,10 +91,10 @@ func TestStoreDir_DirectoryAnchorWithOnlyTargetStores(t *testing.T) {
 
 	// A directory review of the SAME directory is a real store and keeps working,
 	// target stores beside it or not.
-	if err := os.WriteFile(filepath.Join(root, ".prereview", "comments.csv"), []byte("id\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".handcar", "comments.csv"), []byte("id\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := storeDir(root); err != nil || got != filepath.Join(root, ".prereview") {
+	if got, err := storeDir(root); err != nil || got != filepath.Join(root, ".handcar") {
 		t.Errorf("storeDir(dir with its own store) = %q err %v, want it to resolve normally", got, err)
 	}
 }

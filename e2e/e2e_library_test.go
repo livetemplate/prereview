@@ -20,11 +20,11 @@ import (
 	"github.com/livetemplate/handcar/internal/library"
 )
 
-// seedReviewStore writes another review's store (a .prereview with comments)
+// seedReviewStore writes another review's store (a .handcar with comments)
 // under root, as a past review would have left it: the evidence a learning cites.
 func seedReviewStore(t *testing.T, root string, rows ...csv.Row) string {
 	t.Helper()
-	store := filepath.Join(root, ".prereview")
+	store := filepath.Join(root, ".handcar")
 	if err := os.MkdirAll(store, 0o755); err != nil {
 		t.Fatal(err)
 	}

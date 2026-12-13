@@ -51,7 +51,7 @@ func (a *scripted) Do(_ context.Context, t Task) error {
 			}
 		}
 	case t.Stage == StageCommit:
-		execruntest.Git(a.t, t.Dir, "add", "-A", "--", ".", ":(exclude).prereview")
+		execruntest.Git(a.t, t.Dir, "add", "-A", "--", ".", ":(exclude).handcar")
 		execruntest.Git(a.t, t.Dir, "commit", "-q", "-m", "Retry the login once")
 		return os.WriteFile(t.Output, []byte("Retry the login once\n\nIt retries.\n"), 0o600)
 	}

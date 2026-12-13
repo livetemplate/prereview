@@ -43,7 +43,7 @@ func twoDocDir(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	pdir := filepath.Join(dir, ".prereview")
+	pdir := filepath.Join(dir, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestE2E_SingleFileScope(t *testing.T) {
 
 	// And the load-bearing safety property: neither scoping the VIEW nor carrying rows
 	// into this review's own store may delete anything from the shared one.
-	csv, err := os.ReadFile(filepath.Join(dir, ".prereview", "comments.csv"))
+	csv, err := os.ReadFile(filepath.Join(dir, ".handcar", "comments.csv"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestE2E_QueueScopeSwitch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pdir := filepath.Join(dir, ".prereview")
+	pdir := filepath.Join(dir, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}

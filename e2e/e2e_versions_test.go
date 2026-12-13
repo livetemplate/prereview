@@ -17,12 +17,12 @@ import (
 )
 
 // seedVersionStore writes a deterministic version history for one path into the
-// repo's .prereview/versions/ store (content-addressed blobs + timeline.jsonl),
+// repo's .handcar/versions/ store (content-addressed blobs + timeline.jsonl),
 // so the version-panel UI has real history to render without depending on the
 // llm-status watcher's timing. contents[0] is the baseline; the rest are edits.
 func seedVersionStore(t *testing.T, repo, path string, contents ...string) {
 	t.Helper()
-	vdir := filepath.Join(repo, ".prereview", "versions")
+	vdir := filepath.Join(repo, ".handcar", "versions")
 	if err := os.MkdirAll(filepath.Join(vdir, "blobs"), 0o755); err != nil {
 		t.Fatalf("mkdir version store: %v", err)
 	}
@@ -55,7 +55,7 @@ func seedVersionStore(t *testing.T, repo, path string, contents ...string) {
 // would make the stale-panel bug invisible.
 func seedTwoFileTimeline(t *testing.T, repo string) {
 	t.Helper()
-	vdir := filepath.Join(repo, ".prereview", "versions")
+	vdir := filepath.Join(repo, ".handcar", "versions")
 	if err := os.MkdirAll(filepath.Join(vdir, "blobs"), 0o755); err != nil {
 		t.Fatalf("mkdir version store: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestE2E_VersionTimeline(t *testing.T) {
 	if pausedBanners != 0 {
 		t.Errorf("rollback should not show the batching banner, saw %d%s", pausedBanners, diag())
 	}
-	if _, err := os.Stat(filepath.Join(repo, ".prereview", "paused")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(repo, ".handcar", "paused")); !os.IsNotExist(err) {
 		t.Errorf("rollback must not write the paused marker (send-mode decoupled), stat err = %v", err)
 	}
 

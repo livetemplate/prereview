@@ -25,11 +25,11 @@ import (
 	"github.com/livetemplate/handcar/internal/review"
 )
 
-// readEvents returns the contents of the repo's .prereview/events.jsonl (the
+// readEvents returns the contents of the repo's .handcar/events.jsonl (the
 // durable channel the LLM tails), or "" if it isn't there yet.
 func readEvents(t *testing.T, repo string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(repo, ".prereview", "events.jsonl"))
+	b, err := os.ReadFile(filepath.Join(repo, ".handcar", "events.jsonl"))
 	if err != nil {
 		return ""
 	}

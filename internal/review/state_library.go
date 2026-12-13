@@ -10,6 +10,7 @@ import (
 
 	"github.com/livetemplate/handcar/csv"
 	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 type learnStatus struct{ status, label string }
@@ -247,7 +248,7 @@ func (s PrereviewState) evidenceWhere(e library.Evidence) string {
 // (plus the per-target subfolder, if any).
 func storeLabel(store string) string {
 	dir, base := filepath.Split(filepath.Clean(store))
-	if base == library.StoreDir {
+	if storedir.Is(base) {
 		return filepath.Base(filepath.Clean(dir))
 	}
 	parent := filepath.Dir(filepath.Clean(dir))

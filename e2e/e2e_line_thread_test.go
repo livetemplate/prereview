@@ -66,7 +66,7 @@ func selectUntilButton(ctx context.Context, selectJS string, out *string) error 
 
 func TestE2E_LineClickOpensThread(t *testing.T) {
 	repo := setupFixtureTextSelectRepo(t)
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +222,7 @@ func TestE2E_LineClickOpensThread(t *testing.T) {
 // comment.
 func TestE2E_BlockClickOpensThread(t *testing.T) {
 	repo := setupFixtureRepoMarkdown(t) // docs.md: prose lines 3-5 render one block PER LINE
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}

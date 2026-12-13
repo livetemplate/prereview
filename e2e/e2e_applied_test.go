@@ -50,7 +50,7 @@ func TestE2E_AppliedAck(t *testing.T) {
 	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(`.line-row:has(.inline-suggestion) .line-mark.is-done`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("suggestion badge should go green after the applied ack: %v\nstderr: %s", err, p.stderr.String())
 	}
-	appliedJSONL := filepath.Join(p.repo, ".prereview", "applied.jsonl")
+	appliedJSONL := filepath.Join(p.repo, ".handcar", "applied.jsonl")
 	if b, err := os.ReadFile(appliedJSONL); err != nil || !strings.Contains(string(b), `"s1"`) {
 		t.Errorf("applied ack should record s1 in applied.jsonl; err=%v content=%s", err, b)
 	}

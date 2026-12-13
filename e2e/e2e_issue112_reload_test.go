@@ -59,7 +59,7 @@ func TestE2E_Issue112_ToggledRowsSurvivesRepeatedReload(t *testing.T) {
 	const reloads = 8
 
 	repo := setupFixtureRepo(t)
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -252,7 +252,7 @@ func distinctCount(s []string) int {
 // "toggling". This proves detection power only; it is not a reproduction of #112.
 func TestE2E_Issue112_SensitivityControl(t *testing.T) {
 	repo := setupFixtureRepo(t)
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestE2E_Issue112_MobileCondition(t *testing.T) {
 		"(KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
 
 	repo := setupFixtureRepo(t)
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}

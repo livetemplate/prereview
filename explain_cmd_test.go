@@ -32,7 +32,7 @@ func runExplainWith(t *testing.T, out, payload string) error {
 
 func explainLines(t *testing.T, out string) []review.Explanation {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(out, ".prereview", review.ExplainFileName))
+	b, err := os.ReadFile(filepath.Join(out, ".handcar", review.ExplainFileName))
 	if err != nil {
 		return nil
 	}

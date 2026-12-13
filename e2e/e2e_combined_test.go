@@ -31,7 +31,7 @@ func TestCombined_Launch(t *testing.T) {
 	p := &runningPrereview{t: t, binary: prereviewBinary(t), store: store, stderr: stderr}
 	diag := func() string { return "\n--- server ---\n" + stderr.String() }
 
-	if want := filepath.Join(repo, ".prereview"); store != want {
+	if want := filepath.Join(repo, ".handcar"); store != want {
 		t.Errorf("STORE = %q, want the repo's default store %q", store, want)
 	}
 

@@ -197,7 +197,7 @@ func TestLearnJobStalled(t *testing.T) {
 	old := library.LearnerStale
 	library.LearnerStale = 20 * time.Millisecond
 	t.Cleanup(func() { library.LearnerStale = old })
-	if _, _, err := library.QueueJob(c.LibraryDir, library.Job{Stores: []string{"/x/.prereview"}, Server: filepath.Dir(c.CSVPath)}, false); err != nil {
+	if _, _, err := library.QueueJob(c.LibraryDir, library.Job{Stores: []string{"/x/.handcar"}, Server: filepath.Dir(c.CSVPath)}, false); err != nil {
 		t.Fatal(err)
 	}
 	if open, stalled := c.learnJob(); !open || stalled {

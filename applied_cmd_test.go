@@ -12,7 +12,7 @@ import (
 
 func appliedMarks(t *testing.T, root string) []string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, ".prereview", review.AppliedFileName))
+	b, err := os.ReadFile(filepath.Join(root, ".handcar", review.AppliedFileName))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil

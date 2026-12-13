@@ -58,7 +58,7 @@ func findStack(ctx context.Context, dirs []string) string {
 func stackIn(ctx context.Context, dir string) string {
 	// The live site a review attaches to (siteconfig.go) is the stack: one
 	// command that starts it. Several are left to the reviewer to combine.
-	if data, ok := committedFile(ctx, dir, ".prereview.yml"); ok {
+	if data, ok := committedConfig(ctx, dir); ok {
 		if cfg, ok := parseRepoConfig([]byte(data)); ok && len(cfg.External.Run) == 1 && strings.TrimSpace(cfg.External.Run[0]) != "" {
 			return strings.TrimSpace(cfg.External.Run[0])
 		}

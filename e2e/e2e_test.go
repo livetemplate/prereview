@@ -724,7 +724,7 @@ func (p *runningPrereview) peekRow(line int) {
 }
 
 // readCSV returns the rows in the prereview CSV file (header included). It reads the
-// STORE this review printed, which is <repo>/.prereview for a repo or directory review
+// STORE this review printed, which is <repo>/.handcar for a repo or directory review
 // and a per-target subdirectory for a single-file one (#199).
 func (p *runningPrereview) readCSV() [][]string {
 	p.t.Helper()
@@ -3436,14 +3436,14 @@ func setupNoGitPlanDir(t *testing.T) string {
 	return dir
 }
 
-// readCSVRowsAt reads <csvDir>/.prereview/comments.csv (header included).
-// Single-file review puts .prereview/ in the file's PARENT dir, so the
+// readCSVRowsAt reads <csvDir>/.handcar/comments.csv (header included).
+// Single-file review puts .handcar/ in the file's PARENT dir, so the
 // harness's p.readCSV (which joins p.repo) can't be used there.
 // TestE2E_NoGitSingleFile is the core "review a Claude plan" scenario:
 // the path arg points at a single Markdown file in a NON-git directory. It
 // asserts (1) the file is reviewable with the base picker hidden (no
 // refs exist), (2) Markdown renders, (3) a comment persists to this
-// file's own store under the PARENT directory's .prereview/, and (4) the git-free
+// file's own store under the PARENT directory's .handcar/, and (4) the git-free
 // re-anchor engine still follows the sentence after the file is
 // rewritten (an LLM editing the plan before hand-off) — CSV self-heals
 // with anchor_status=moved. Captures console + server stderr + WS
@@ -3529,7 +3529,7 @@ func TestE2E_NoGitSingleFile(t *testing.T) {
 		t.Fatalf("add comment: %v%s", err, diag())
 	}
 
-	rows := p.readCSV() // this file's own store, under the PARENT dir's .prereview/
+	rows := p.readCSV() // this file's own store, under the PARENT dir's .handcar/
 	if len(rows) != 2 {
 		t.Fatalf("want header + 1 row, got %d: %v%s", len(rows), rows, diag())
 	}

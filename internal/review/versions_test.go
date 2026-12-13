@@ -11,7 +11,7 @@ import (
 // so checkpoint timestamps are reproducible.
 func newTestStore(t *testing.T) *VersionStore {
 	t.Helper()
-	s, err := NewVersionStore(filepath.Join(t.TempDir(), ".prereview", "versions"))
+	s, err := NewVersionStore(filepath.Join(t.TempDir(), ".handcar", "versions"))
 	if err != nil {
 		t.Fatalf("NewVersionStore: %v", err)
 	}
@@ -195,7 +195,7 @@ func TestFileHistory_SubsequenceOfChanges(t *testing.T) {
 }
 
 func TestVersionStore_PersistsAcrossReopen(t *testing.T) {
-	root := filepath.Join(t.TempDir(), ".prereview", "versions")
+	root := filepath.Join(t.TempDir(), ".handcar", "versions")
 	work := t.TempDir()
 	a := writeRef(t, work, "a.txt", "durable")
 

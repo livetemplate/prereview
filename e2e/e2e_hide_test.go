@@ -25,7 +25,7 @@ func TestE2E_HideResolvedComment(t *testing.T) {
 	// finicky now that resolving collapses a card mid-interaction). Both start collapsed
 	// to a green badge (#165).
 	repo := setupFixtureRepo(t)
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}

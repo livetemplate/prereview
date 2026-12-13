@@ -10,7 +10,7 @@ import (
 	"github.com/livetemplate/livetemplate"
 )
 
-// #171. A single-file review's .prereview/ store lives in the file's PARENT directory,
+// #171. A single-file review's .handcar/ store lives in the file's PARENT directory,
 // so it is shared with every other file ever reviewed from there. SingleFile is the
 // session's scope; these tests pin that only the file under review ever surfaces.
 
@@ -218,7 +218,7 @@ func TestScope_PersistKeepsOutOfScopeRowsOnDisk(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	csvPath := filepath.Join(dir, ".prereview", "comments.csv")
+	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +295,7 @@ func TestScope_StaleSelectedFileIsResetToTheReviewedFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	csvPath := filepath.Join(dir, ".prereview", "comments.csv")
+	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +369,7 @@ func TestScope_CommentOnAGoneFileLeavesTheAgentQueue(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "here.md"), []byte("line one\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	csvPath := filepath.Join(dir, ".prereview", "comments.csv")
+	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 
 func readStatus(t *testing.T, dir string) review.LLMStatus {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(dir, ".prereview", review.LLMStatusFileName))
+	b, err := os.ReadFile(filepath.Join(dir, ".handcar", review.LLMStatusFileName))
 	if err != nil {
 		t.Fatalf("read status: %v", err)
 	}

@@ -32,7 +32,7 @@ func TestE2E_CountBadges(t *testing.T) {
 	// text-select, from a prior session) — and the badge counting all of them is exactly what
 	// this test pins, so the row is set up directly instead of through a gesture that no
 	// longer exists.
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}

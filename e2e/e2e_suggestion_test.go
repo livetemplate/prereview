@@ -2,7 +2,7 @@
 
 // End-to-end coverage for issue #98 Phase 1: LLM-submitted suggested edits. The
 // coding agent runs `prereview suggest` to append a proposed edit to
-// .prereview/suggestions.jsonl; the running review server (skill mode) watches the
+// .handcar/suggestions.jsonl; the running review server (skill mode) watches the
 // file and pushes an inline suggestion box to every open tab — no reload. The box
 // is visually distinct from a comment (sparkle label + before/after mini-diff),
 // renders in both the code view and the rendered-Markdown block view, is

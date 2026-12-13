@@ -20,7 +20,7 @@ import (
 
 func TestE2E_AnnotationBadges(t *testing.T) {
 	repo := setupFixtureRepo(t)
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -55,7 +55,7 @@ func explainFixture(t *testing.T) (*PrereviewController, PrereviewState) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	csvPath := filepath.Join(dir, ".prereview", "comments.csv")
+	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
 	c := &PrereviewController{RepoPath: dir, Base: "HEAD", CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
 	return c, PrereviewState{Files: files, Base: "HEAD", SelectedFile: "a.go", ShowAllFiles: true}
 }

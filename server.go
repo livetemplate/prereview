@@ -334,6 +334,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// review, and a per-target subdirectory for a single-file one (#199) — so it
 	// is printed unconditionally and REPO never has to mean two things.
 	fmt.Printf("STORE %s\n", store)
+	warnBothStores(storeRoot)
 	slog.Info("prereview started", "url", url, "repo", absRepo, "store", store, "base", base, "noGit", tgt.NoGit, "bindHost", bindHost)
 
 	// Emit the `ready` event AFTER the plaintext preamble so the agent's
@@ -636,6 +637,7 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 	// STORE names the store itself — the --out for the subcommands, same as repo mode.
 	fmt.Printf("REPO %s\n", absOut)
 	fmt.Printf("STORE %s\n", store)
+	warnBothStores(absOut)
 	slog.Info("prereview started (external)", "url", uiURL, "proxy", proxyBaseURL, "target", externalURL, "out", absOut, "store", store, "bindHost", bindHost)
 
 	emitReady(emitter, absOut, csvPath, skills.AnyRefreshed(skillSyncs, "claude"))

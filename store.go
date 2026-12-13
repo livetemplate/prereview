@@ -17,6 +17,7 @@ import (
 	"github.com/livetemplate/handcar/internal/envname"
 	"github.com/livetemplate/handcar/internal/library"
 	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // openStore prepares the store (comments.csv) in dir — the directory resolved by
@@ -88,7 +89,7 @@ func seedFromLegacyStore(csvPath, storeRoot, singleFile string) error {
 	if _, err := os.Stat(csvPath); err == nil {
 		return nil // this target already has its own rows
 	}
-	legacyDir := filepath.Join(storeRoot, storeDirName)
+	legacyDir := filepath.Join(storeRoot, storedir.In(storeRoot))
 	legacyCSV := filepath.Join(legacyDir, review.CommentsFileName)
 	if legacyCSV == csvPath {
 		// Unreachable while a single-file store is nested (storeDirFor), and
@@ -254,17 +255,14 @@ func userExplainDir() string {
 	return libraryOverlayDir("EXPLAIN_DIR", "explain")
 }
 
-// storeDirName is the on-disk store directory, and targetsDirName the container
-// inside it that holds the per-target stores. Both are path segments gitdiff
-// already skips (a .prereview segment is machinery, never review material), so
-// nesting the per-target stores keeps that — and the repo's .gitignore entry —
+// targetsDirName is the container inside the store (storedir.In) that holds the
+// per-target stores. The store folder is a path segment gitdiff already skips, so
+// nesting the per-target stores keeps that, and the repo's .gitignore entry,
 // working unchanged.
-const (
-	storeDirName   = library.StoreDir
-	targetsDirName = library.TargetsDir
-)
+const targetsDirName = library.TargetsDir
 
-// storeDirFor resolves the store directory for a review: <storeRoot>/.prereview
+// storeDirFor resolves the store directory for a review: <storeRoot>/.handcar
+// (or an existing .prereview, storedir.In)
 // for a git repo, a plain directory or --external, and a per-target subdirectory
 // for a SINGLE-FILE review (absTarget non-empty).
 //
@@ -279,7 +277,7 @@ const (
 // --out shared by reviews of same-named files in different directories still gets
 // one store each.
 func storeDirFor(storeRoot, absTarget string) string {
-	dir := filepath.Join(storeRoot, storeDirName)
+	dir := filepath.Join(storeRoot, storedir.In(storeRoot))
 	if absTarget == "" {
 		return dir
 	}

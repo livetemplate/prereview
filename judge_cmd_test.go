@@ -15,7 +15,7 @@ import (
 func judgeFixture(t *testing.T) (root, store string) {
 	t.Helper()
 	root = t.TempDir()
-	store = filepath.Join(root, ".prereview")
+	store = filepath.Join(root, ".handcar")
 	os.MkdirAll(store, 0o755)
 	os.WriteFile(filepath.Join(root, "doc.md"), []byte("Plain line.\nThis is very good.\n"), 0o644)
 	checksDir := filepath.Join(t.TempDir(), "checks")

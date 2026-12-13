@@ -28,7 +28,7 @@ const (
 // fileEditCheckpoints counts the review's file-edit versions via the store itself.
 func fileEditCheckpoints(t *testing.T, repo string) int {
 	t.Helper()
-	vs, err := review.NewVersionStore(review.VersionsDir(filepath.Join(repo, ".prereview", "comments.csv")))
+	vs, err := review.NewVersionStore(review.VersionsDir(filepath.Join(repo, ".handcar", "comments.csv")))
 	if err != nil {
 		t.Fatal(err)
 	}

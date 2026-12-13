@@ -12,7 +12,7 @@ import (
 func newStatusController(t *testing.T) (*PrereviewController, string) {
 	t.Helper()
 	dir := t.TempDir()
-	csvPath := filepath.Join(dir, ".prereview", "comments.csv")
+	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -112,8 +112,8 @@ func TestStatusFingerprintChangesOnWrite(t *testing.T) {
 }
 
 func TestLLMStatusPath(t *testing.T) {
-	got := LLMStatusPath(filepath.Join("/x", ".prereview", "comments.csv"))
-	want := filepath.Join("/x", ".prereview", LLMStatusFileName)
+	got := LLMStatusPath(filepath.Join("/x", ".handcar", "comments.csv"))
+	want := filepath.Join("/x", ".handcar", LLMStatusFileName)
 	if got != want {
 		t.Fatalf("LLMStatusPath = %q, want %q", got, want)
 	}

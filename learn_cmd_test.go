@@ -56,7 +56,7 @@ func TestLearnWait(t *testing.T) {
 
 	// The review ends: its event log's last line is `end`.
 	repo := t.TempDir()
-	sd := filepath.Join(repo, ".prereview")
+	sd := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(sd, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestLearnWait(t *testing.T) {
 func TestLearnPropose_RefusesAgentText(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PREREVIEW_LIBRARY_DIR", dir) // never the real per-user library
-	store := filepath.Join(t.TempDir(), ".prereview")
+	store := filepath.Join(t.TempDir(), ".handcar")
 	if err := os.MkdirAll(store, 0o755); err != nil {
 		t.Fatal(err)
 	}

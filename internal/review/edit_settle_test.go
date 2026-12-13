@@ -47,14 +47,14 @@ func newSettleHarness(t *testing.T, settle time.Duration, extra ...string) *sett
 			t.Fatal(err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(repo, ".prereview"), 0o755); err != nil { // the store dir openStore makes
+	if err := os.MkdirAll(filepath.Join(repo, ".handcar"), 0o755); err != nil { // the store dir openStore makes
 		t.Fatal(err)
 	}
-	vs, err := NewVersionStore(filepath.Join(repo, ".prereview", "versions"))
+	vs, err := NewVersionStore(filepath.Join(repo, ".handcar", "versions"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	csv := filepath.Join(repo, ".prereview", "comments.csv")
+	csv := filepath.Join(repo, ".handcar", "comments.csv")
 	c := &PrereviewController{RepoPath: repo, NoGit: true, SingleFile: single, Versions: vs,
 		CSVPath: csv, Emitter: NewEventStream(io.Discard, EventsPath(csv))}
 	c.CheckpointBaseline()

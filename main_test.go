@@ -108,10 +108,10 @@ func TestStaticFallback(t *testing.T) {
 	}
 	// Dot-prefixed directories that must NEVER be reachable.
 	mustWriteFile(t, filepath.Join(root, ".git", "config"), []byte("secret"))
-	mustWriteFile(t, filepath.Join(root, ".prereview", "comments.csv"), []byte("secret"))
+	mustWriteFile(t, filepath.Join(root, ".handcar", "comments.csv"), []byte("secret"))
 	// Allowlisted-ext file under a dot dir — proves dot-component check
 	// fires before file-existence check.
-	mustWriteFile(t, filepath.Join(root, ".prereview", "evil.png"), pngBody)
+	mustWriteFile(t, filepath.Join(root, ".handcar", "evil.png"), pngBody)
 	// Uppercase extension — case-insensitive lookup must serve it.
 	mustWriteFile(t, filepath.Join(root, "SHOUT.PNG"), pngBody)
 	// Real HTML file — the iframe preview consumer drives this allowlist
@@ -200,8 +200,8 @@ func TestStaticFallback(t *testing.T) {
 			wantNextHit: true,
 		},
 		{
-			name:   "fallthrough: .prereview/evil.png (dot-component fires before ext + existence)",
-			method: http.MethodGet, path: "/.prereview/evil.png",
+			name:   "fallthrough: .handcar/evil.png (dot-component fires before ext + existence)",
+			method: http.MethodGet, path: "/.handcar/evil.png",
 			wantNextHit: true,
 		},
 		{
@@ -310,7 +310,7 @@ func TestStaticFallbackInRootLinks(t *testing.T) {
 	for name, body := range map[string]string{
 		".env":                    "TOKEN=env-secret",
 		".git/config":             "url = https://user:git-secret@example.com/r.git",
-		".prereview/comments.csv": "id,body\n1,store-secret",
+		".handcar/comments.csv": "id,body\n1,store-secret",
 		"notes.txt":               "txt-secret",
 		"assets/real.png":         "png-bytes",
 	} {
@@ -319,7 +319,7 @@ func TestStaticFallbackInRootLinks(t *testing.T) {
 	for link, target := range map[string]string{
 		"logo.png":  ".env",
 		"cfg.js":    ".git/config",
-		"page.html": ".prereview/comments.csv",
+		"page.html": ".handcar/comments.csv",
 		"img.svg":   "notes.txt",
 		"ok.png":    "assets/real.png",
 	} {

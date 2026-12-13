@@ -5,19 +5,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/yuin/goldmark"
-	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
-	"github.com/yuin/goldmark/parser"
-	"github.com/yuin/goldmark/text"
 	"os"
 	"os/exec"
 	"regexp"
 	"slices"
 	"strings"
 
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/text"
+
 	"github.com/livetemplate/handcar/internal/library"
 	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // codeReview stops the run at the reviewer's review of the work. The agent
@@ -181,7 +183,7 @@ func (d Deps) workReview(r *Run) OpenRequest {
 // isStore reports whether rel is inside a review store. A store is never the
 // run's work, even when one was made in the worktree by hand.
 func isStore(rel string) bool {
-	return rel == library.StoreDir || strings.HasPrefix(rel, library.StoreDir+"/")
+	return storedir.Is(strings.SplitN(rel, "/", 2)[0])
 }
 
 // changedFiles lists the files the run has added or changed since the commit
@@ -230,11 +232,11 @@ func treeIn(ctx context.Context, dir, index string) (string, error) {
 		}
 		// A review's store is never the work, committed or not. A kept index
 		// never takes it back: the add below leaves it out.
-		if _, err := gitEnv(ctx, dir, env, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", library.StoreDir); err != nil {
+		if _, err := gitEnv(ctx, dir, env, "rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", storedir.Name, storedir.Old); err != nil {
 			return "", err
 		}
 	}
-	if _, err := gitEnv(ctx, dir, env, "add", "-A", "--", ".", ":(exclude)"+library.StoreDir); err != nil {
+	if _, err := gitEnv(ctx, dir, env, "add", "-A", "--", ".", ":(exclude)"+storedir.Name, ":(exclude)"+storedir.Old); err != nil {
 		return "", err
 	}
 	return gitEnv(ctx, dir, env, "write-tree")

@@ -36,7 +36,7 @@ func cursorHarness(t *testing.T) (*runningPrereview, func() string) {
 	return p, diag
 }
 
-func storeOf(p *runningPrereview) string { return filepath.Join(p.repo, ".prereview") }
+func storeOf(p *runningPrereview) string { return filepath.Join(p.repo, ".handcar") }
 
 func stampCursor(t *testing.T, p *runningPrereview, c review.AgentCursor) {
 	t.Helper()

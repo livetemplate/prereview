@@ -180,7 +180,7 @@ func TestE2E_ImportLive(t *testing.T) {
 // next launch adds it.
 func TestE2E_ImportAtLaunch(t *testing.T) {
 	repo := setupImportRepo(t)
-	if err := os.MkdirAll(filepath.Join(repo, ".prereview"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(repo, ".handcar"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	f := filepath.Join(t.TempDir(), "import.json")

@@ -54,7 +54,7 @@ func TestSuggestionDrift_121_DropsFromSnapshotWhenTargetEditedAway(t *testing.T)
 	repo := gitRepoWith(t, map[string]string{
 		"app.go": "package app\n\nfunc Greet() string {\n" + orig + "\n}\n",
 	})
-	csvPath := filepath.Join(repo, ".prereview", "comments.csv")
+	csvPath := filepath.Join(repo, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
