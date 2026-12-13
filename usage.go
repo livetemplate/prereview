@@ -40,6 +40,7 @@ var usageShell = template.Must(template.New("usage").Parse(`<!DOCTYPE html>
 <title>handcar · Usage</title>
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/syntax.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/handcar.css">
 <style>
 /* .theme-root is display:contents (handcar.css), so .usage-page becomes the

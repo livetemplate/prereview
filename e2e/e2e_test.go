@@ -1050,6 +1050,21 @@ func TestE2E_Footer(t *testing.T) {
 	if !strings.Contains(footerText, "handcar") {
 		t.Errorf("footer text = %q, want it to start with the product name (handcar)%s", footerText, diag())
 	}
+	// The page's title and its favicon carry the name too (PLAN-handcar.md).
+	var title string
+	var iconStatus int
+	if err := chromedp.Run(p.ctx,
+		chromedp.Title(&title),
+		chromedp.Evaluate(`fetch(document.querySelector('link[rel=icon]').href).then(r => r.ok && r.headers.get('content-type') === 'image/svg+xml' ? r.status : 0)`, &iconStatus, func(ep *cdpruntime.EvaluateParams) *cdpruntime.EvaluateParams { return ep.WithAwaitPromise(true) }),
+	); err != nil {
+		t.Fatalf("title and icon: %v%s", err, diag())
+	}
+	if !strings.Contains(title, "handcar") {
+		t.Errorf("title = %q, want it to name handcar%s", title, diag())
+	}
+	if iconStatus != 200 {
+		t.Errorf("the favicon did not load as SVG (status %d)%s", iconStatus, diag())
+	}
 	if strings.Contains(footerText, "(dev)") {
 		t.Errorf("footer text = %q, should no longer show the '(dev)' suffix%s", footerText, diag())
 	}

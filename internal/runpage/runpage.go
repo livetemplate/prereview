@@ -158,7 +158,7 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
-	stylesheet := (path == "/pico.min.css" || path == "/handcar.css" || path == "/syntax.css") && reading
+	stylesheet := (path == "/pico.min.css" || path == "/handcar.css" || path == "/syntax.css" || path == "/icon.svg") && reading
 	run, err := s.Store.Load(s.ID)
 	if err != nil && !stylesheet {
 		http.Error(w, "This run is gone.", http.StatusNotFound)

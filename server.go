@@ -452,6 +452,7 @@ func registerAssetRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/livetemplate.css", serveBytes("text/css", assets.ClientCSS()))
 	mux.HandleFunc("/syntax.css", serveBytes("text/css", []byte(gitdiff.HighlightCSS)))
 	mux.HandleFunc("/handcar.css", serveBytes("text/css", assets.HandcarCSS()))
+	mux.HandleFunc("/icon.svg", serveBytes("image/svg+xml", assets.Icon()))
 	mux.HandleFunc("/fonts/jetbrains-mono-regular.woff2", serveBytes("font/woff2", assets.FontRegular()))
 	mux.HandleFunc("/fonts/jetbrains-mono-bold.woff2", serveBytes("font/woff2", assets.FontBold()))
 	mux.HandleFunc("/fonts/geist-regular.woff2", serveBytes("font/woff2", assets.GeistRegular()))

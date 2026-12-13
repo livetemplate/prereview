@@ -40,13 +40,18 @@ var handlersJS []byte
 //go:embed pico.min.css
 var picoCSS []byte
 
-// prereviewCSS is handcar's own stylesheet. It was previously a large inline
+// icon is handcar's mark, the pages' favicon (mockups/handcar/icon.svg).
+//
+//go:embed icon.svg
+var icon []byte
+
+// handcarCSS is handcar's own stylesheet. It was previously a large inline
 // <style> block in handcar.tmpl; extracted to a served asset so the template
 // shows its HTML structure rather than ~1340 lines of CSS. Embedded (not a CDN
 // link) so the binary stays self-contained and offline-safe, matching pico.
 //
 //go:embed handcar.css
-var prereviewCSS []byte
+var handcarCSS []byte
 
 //go:embed fonts/JetBrainsMono-Regular.woff2
 var fontRegular []byte
@@ -89,7 +94,10 @@ func ClientCSS() []byte { return clientCSS }
 func PicoCSS() []byte { return picoCSS }
 
 // HandcarCSS returns handcar's own stylesheet (extracted from the template).
-func HandcarCSS() []byte { return prereviewCSS }
+func HandcarCSS() []byte { return handcarCSS }
+
+// Icon is handcar's mark as SVG, served as /icon.svg.
+func Icon() []byte { return icon }
 
 // FontRegular returns the embedded JetBrains Mono Regular (400) woff2.
 func FontRegular() []byte { return fontRegular }
