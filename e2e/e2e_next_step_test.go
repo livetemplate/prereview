@@ -94,14 +94,40 @@ func TestE2E_NextStep(t *testing.T) {
 	}
 }
 
-// A review with no next step offers End session only: no button under the
-// toolbar, and no approval in the dialog.
-func TestE2E_NoNextStep(t *testing.T) {
+// TestE2E_ApproveWithoutNextStep: an agent that named no next step still gets
+// an approval from the page. The button reads Approve, and tapping it ends the
+// review with approved:true. A review no agent waits on has no button.
+func TestE2E_ApproveWithoutNextStep(t *testing.T) {
 	p := bootChromeAgainstPrereview(t, 1280, 900, "--agent")
 	diag := captureDiag(t, p)
 	p.waitReadyAt(1280, 900)
-	if n := evalInt(t, p, `document.querySelectorAll('.next-step, button[name="approveAndEnd"]').length`); n != 0 {
-		t.Errorf("a review with no next step offers %d way(s) to approve%s", n, diag())
+	const step = `.next-step-bar button[name='approveAndEnd']`
+	if text := evalStr(t, p, `(document.querySelector("`+step+`") || {textContent: ''}).textContent.trim()`); text != "Approve" {
+		t.Fatalf("the approve button reads %q, want Approve%s", text, diag())
+	}
+	tapIn(t, p, step, "tap Approve", diag)
+	waitJSTrueDiag(t, p.ctx, `(document.querySelector('.banner-stopping') || {textContent: ''}).textContent.includes('Approved: the agent goes on. Session ended')`,
+		5*time.Second, "the ended banner", diag)
+	events := filepath.Join(p.store, "events.jsonl")
+	deadline := time.Now().Add(5 * time.Second)
+	var last string
+	for time.Now().Before(deadline) {
+		b, _ := os.ReadFile(events)
+		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+		if last = lines[len(lines)-1]; strings.Contains(last, `"event":"end"`) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !strings.Contains(last, `"event":"end"`) || !strings.Contains(last, `"approved":true`) {
+		t.Errorf("the last event should be end with approved:true, got %s%s", last, diag())
+	}
+
+	// No agent waits on a plain review: nothing to approve.
+	plain := bootChromeAgainstPrereview(t, 1280, 900)
+	plain.waitReadyAt(1280, 900)
+	if n := evalInt(t, plain, `document.querySelectorAll('.next-step, button[name="approveAndEnd"]').length`); n != 0 {
+		t.Errorf("a review with no agent offers %d way(s) to approve%s", n, captureDiag(t, plain)())
 	}
 }
 

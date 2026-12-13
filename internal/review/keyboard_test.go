@@ -250,8 +250,8 @@ func TestClearFlash_Clears(t *testing.T) {
 	}
 }
 
-// ⌘/Ctrl+D takes the next step, and only a review with one binds it: anywhere
-// else the browser keeps the chord.
+// ⌘/Ctrl+D approves (ApproveLabel): it is bound wherever an agent waits on the
+// review, with or without a next step; elsewhere the browser keeps the chord.
 func TestKeyBindings_NextStepOnly(t *testing.T) {
 	bound := func(s PrereviewState) bool {
 		for _, b := range s.KeyBindings() {
@@ -261,13 +261,33 @@ func TestKeyBindings_NextStepOnly(t *testing.T) {
 		}
 		return false
 	}
-	if bound(PrereviewState{AgentMode: true}) {
-		t.Error("a review with no next step binds ⌘/Ctrl+D")
+	if bound(PrereviewState{}) {
+		t.Error("a review no agent waits on binds ⌘/Ctrl+D")
+	}
+	if !bound(PrereviewState{AgentMode: true}) {
+		t.Error("an agent review with no next step does not bind ⌘/Ctrl+D (its button is Approve)")
 	}
 	if !bound(PrereviewState{AgentMode: true, NextStep: "Commit"}) {
 		t.Error("a review with a next step does not bind ⌘/Ctrl+D")
 	}
 	if (PrereviewState{}).KeyHint()["approveAndEnd"] != "⌘/Ctrl + D" {
 		t.Error("the shortcut is not in the keymap's hints")
+	}
+}
+
+// TestApproveLabel: the approve button reads as the agent's next step, or
+// Approve when the agent named none; with no agent there is none.
+func TestApproveLabel(t *testing.T) {
+	for _, tc := range []struct {
+		s    PrereviewState
+		want string
+	}{
+		{PrereviewState{AgentMode: true, NextStep: "Commit"}, "Commit"},
+		{PrereviewState{AgentMode: true}, "Approve"},
+		{PrereviewState{}, ""},
+	} {
+		if got := tc.s.ApproveLabel(); got != tc.want {
+			t.Errorf("%+v: ApproveLabel = %q, want %q", tc.s, got, tc.want)
+		}
 	}
 }

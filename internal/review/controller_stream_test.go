@@ -226,14 +226,20 @@ func TestEmitSnapshot_PreservesQueueOrderAcrossEdit(t *testing.T) {
 	}
 }
 
-// The next step's button is the only way to approve: a review with no next
-// step is not ended by it. A question left unanswered asks first, and the
-// dialog's "anyway" goes on.
-func TestApproveAndEnd_NeedsANextStep(t *testing.T) {
+// The approve button (ApproveLabel) ends a review only when an agent waits on
+// it: a review with no agent is not ended by it, and an agent that named no
+// next step is approved as with one. A question left unanswered asks first,
+// and the dialog's "anyway" goes on.
+func TestApproveAndEnd_NeedsAnAgent(t *testing.T) {
 	c, buf, _ := newStreamController(t)
 	got, err := c.ApproveAndEnd(PrereviewState{}, regionCtx("approveAndEnd", nil))
 	if err != nil || got.SessionEnded || got.Flash == "" || strings.Contains(buf.String(), `"end"`) {
-		t.Errorf("no next step: ended %v flash %q err %v", got.SessionEnded, got.Flash, err)
+		t.Errorf("no agent: ended %v flash %q err %v", got.SessionEnded, got.Flash, err)
+	}
+	ca, buf2, _ := newStreamController(t)
+	got, err = ca.ApproveAndEnd(PrereviewState{AgentMode: true}, regionCtx("approveAndEnd", nil))
+	if err != nil || !got.SessionEnded || !strings.Contains(buf2.String(), `"approved":true`) {
+		t.Errorf("an agent with no next step: ended %v err %v, events %s", got.SessionEnded, err, buf2.String())
 	}
 	waiting := PrereviewState{NextStep: "Commit", QuestionSets: []QuestionSet{{ID: "q", Steps: []QuestionStep{{ID: "s", Prompt: "Which?", Options: []QuestionOption{{Label: "a"}, {Label: "b"}}}}}}}
 	if !waiting.NextStepWaits() {

@@ -7,25 +7,25 @@
   <div class="run-header-title-row"><strong class="run-header-title">{{.RunTitle}}</strong>{{template "nextStep" $}}</div>
 </div>{{end}}{{end}}
 
-{{/* The review's call: one small button named for the agent's next step
-     (--next), which ends the review approved. A review with no next step has
-     End session only, in the Queue menu. In a run, the step posts a plain
+{{/* The review's call: one small button, named for the agent's next step
+     (--next) or "Approve" (ApproveLabel), which ends the review approved.
+     End session is in the Queue menu. In a run, the step posts a plain
      form, so the page can move to the run's timeline; while something waits,
      it goes over the socket and opens the dialog, whose "anyway" posts. */}}
-{{define "nextStep"}}{{if and .NextStep (not .SessionEnded)}}<form method="POST" class="next-step"{{if and .RunStep (not .NextStepWaits)}} lvt-form:no-intercept{{end}}><button type="submit" name="approveAndEnd" class="contrast next-step-go">{{.NextStep}}</button></form>{{end}}{{end}}
+{{define "nextStep"}}{{if and .ApproveLabel (not .SessionEnded)}}<form method="POST" class="next-step"{{if and .RunStep (not .NextStepWaits)}} lvt-form:no-intercept{{end}}><button type="submit" name="approveAndEnd" class="contrast next-step-go">{{.ApproveLabel}}</button></form>{{end}}{{end}}
 
 {{/* Asked when the next step's button is tapped while something still waits
      on the reviewer. Rendered open by the server, at the page's top level
      (outside every form), so the button and its shortcut both reach it. */}}
-{{define "nextStepDialog"}}{{if and .ConfirmNextStep .NextStep (not .SessionEnded)}}<dialog id="confirm-next-step" class="next-step-confirm" open><article>
+{{define "nextStepDialog"}}{{if and .ConfirmNextStep .ApproveLabel (not .SessionEnded)}}<dialog id="confirm-next-step" class="next-step-confirm" open><article>
   <header><strong>Still open: {{.NextStepWaitText}}</strong></header>
   <footer>
     <form method="POST"><button type="submit" name="cancelNextStep" class="secondary">Go back</button></form>
-    <form method="POST"{{if .RunStep}} lvt-form:no-intercept{{end}}><input type="hidden" name="anyway" value="1"><button type="submit" name="approveAndEnd" class="contrast">{{.NextStep}} anyway</button></form>
+    <form method="POST"{{if .RunStep}} lvt-form:no-intercept{{end}}><input type="hidden" name="anyway" value="1"><button type="submit" name="approveAndEnd" class="contrast">{{.ApproveLabel}} anyway</button></form>
   </footer>
 </article></dialog>{{end}}{{end}}
 
 {{/* A review with no run header shows the next step in a slim bar of its own. */}}
-{{define "nextStepBar"}}{{if and .NextStep (not .RunStep) (not .SessionEnded)}}<div class="next-step-bar">
+{{define "nextStepBar"}}{{if and .ApproveLabel (not .RunStep) (not .SessionEnded)}}<div class="next-step-bar">
   <span class="next-step-bar-text">When it reads right:</span>{{template "nextStep" $}}
 </div>{{end}}{{end}}

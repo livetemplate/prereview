@@ -316,6 +316,20 @@ func (s PrereviewState) DraftCount() int { return s.countQueue(queueDraft) }
 // on anyway: an unanswered question keeps its default, as ending did (#278).
 func (s PrereviewState) NextStepWaits() bool { return s.NextStepWaitText() != "" }
 
+// ApproveLabel is the label of the button that ends the review approved: the
+// next step the agent named (--next), or "Approve" in an agent review that
+// named none, so the reviewer can always approve from the page. "" when no
+// agent waits on the review.
+func (s PrereviewState) ApproveLabel() string {
+	switch {
+	case s.NextStep != "":
+		return s.NextStep
+	case s.AgentMode:
+		return "Approve"
+	}
+	return ""
+}
+
 // NextStepWaitText says what still waits on the reviewer, such as "2
 // unanswered questions and 1 fork to pick", or "" when nothing does.
 func (s PrereviewState) NextStepWaitText() string {

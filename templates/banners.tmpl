@@ -114,7 +114,7 @@
 
 {{if .SessionEnded}}
 <div class="banner-stopping" role="status">
-  {{if .RunStep}}{{if .SessionApproved}}{{.NextStep}}: the agent goes on. {{end}}<a href="/_run/">Open the run's timeline</a>{{else}}{{if .SessionApproved}}{{with .NextStep}}{{.}}: the agent goes on. {{end}}{{end}}Session ended — Claude has been notified. You can close this tab.{{end}}
+  {{if .RunStep}}{{if .SessionApproved}}{{with .NextStep}}{{.}}: the agent goes on. {{else}}Approved: the agent goes on. {{end}}{{end}}<a href="/_run/">Open the run's timeline</a>{{else}}{{if .SessionApproved}}{{with .NextStep}}{{.}}: the agent goes on. {{else}}Approved: the agent goes on. {{end}}{{end}}Session ended — Claude has been notified. You can close this tab.{{end}}
 </div>
 {{end}}
 

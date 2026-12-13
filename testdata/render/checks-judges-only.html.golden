@@ -108,6 +108,10 @@
     lvt-key="q"
     lvt-mod:skip-when-typing
   ></span><span
+    lvt-on:window:keydown="approveAndEnd"
+    lvt-key="Mod&#43;d"
+    lvt-mod:skip-when-typing
+  ></span><span
     lvt-on:window:keydown="toggleFocusMode"
     lvt-key="."
     lvt-mod:skip-when-typing
@@ -624,7 +628,9 @@
 </div>
 
 
-<div class="banner-slot" data-key="banners">
+<div class="banner-slot" data-key="banners"><div class="next-step-bar">
+  <span class="next-step-bar-text">When it reads right:</span><form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go">Approve</button></form>
+</div>
 
 
 
@@ -981,6 +987,7 @@
     <div class="kbd-row"><dt><kbd>v</kbd></dt><dd>Switch a Markdown or HTML file between Preview and Raw</dd></div>
     <div class="kbd-row"><dt><kbd>u</kbd></dt><dd>Mark this file unread</dd></div>
     <div class="kbd-row"><dt><kbd>q</kbd></dt><dd>Pause / resume the agent queue</dd></div>
+    <div class="kbd-row"><dt><kbd>⌘/Ctrl &#43; D</kbd></dt><dd>Approve, or take the next step, such as Commit</dd></div>
     <div class="kbd-row"><dt><kbd>.</kbd></dt><dd>Focus mode (hide side columns)</dd></div>
     <div class="kbd-row"><dt><kbd>?</kbd></dt><dd>Keyboard shortcuts</dd></div>
     <div class="kbd-row"><dt><kbd>Esc</kbd></dt><dd>Cancel / close</dd></div>
@@ -1017,7 +1024,7 @@
 
 
 
-<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops, and the agent asks you what comes next. This can't be undone.</small></p><footer>
+<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops, and the agent asks you what comes next. To approve instead, use <strong>Approve</strong>. This can't be undone.</small></p><footer>
     <form method="POST">
       <fieldset role="group">
         <button
