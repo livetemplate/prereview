@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // maxBatches is how many batches of comments one review may hand an agent
@@ -236,6 +237,8 @@ func learnTools(dirs ...string) []string {
 			out = append(out, tool+"(/"+filepath.Clean(d)+"/**)")
 		}
 	}
-	return append(out, "Bash(prereview learn propose:*)", "Bash(prereview learn ask:*)",
-		"Bash(prereview learn list:*)", "Bash(prereview learn finish:*)")
+	for _, verb := range []string{"propose", "ask", "list", "finish"} {
+		out = append(out, "Bash("+names.Command+" learn "+verb+":*)")
+	}
+	return out
 }

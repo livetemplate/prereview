@@ -10,6 +10,13 @@ import (
 	"path/filepath"
 )
 
+// The command, and the name it had before. A binary run as OldCommand works
+// as handcar and says the name has changed (main.go).
+const (
+	Command    = "handcar"
+	OldCommand = "prereview"
+)
+
 // Environment variable prefixes: EnvPrefix is read first, then OldEnvPrefix.
 // Callers pass names without a prefix, such as "LIBRARY_DIR".
 const (

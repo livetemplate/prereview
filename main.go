@@ -124,6 +124,9 @@ func reviewPath(args []string) string {
 }
 
 func main() {
+	runAsOldName(os.Args[0], os.Stderr)
+	os.Args = reviewVerb(os.Args)
+
 	// Test hook (#194): the browser e2e shortens the agent-cursor timings for the
 	// server and for `watch`, both of which it runs as separate processes.
 	review.ApplyAgentTimingEnv()

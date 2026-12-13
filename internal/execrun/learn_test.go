@@ -110,7 +110,7 @@ func TestLearn_SavedRunIsAskedNothingNew(t *testing.T) {
 func TestLearn_HeadlessIsReadOnly(t *testing.T) {
 	args := strings.Join(Claude{}.Args(Task{Kind: TaskLearn, Library: "/lib", Store: "/store", Text: "x"}, "task.md"), " ")
 	for _, want := range []string{"--permission-mode dontAsk", "--tools Bash,Read,Grep,Glob", "--add-dir /lib", "--add-dir /store",
-		"Read(//store/**)", "Read(//lib/**)", "Grep(//lib/**)", "Bash(prereview learn propose:*)", "Bash(prereview learn finish:*)"} {
+		"Read(//store/**)", "Read(//lib/**)", "Grep(//lib/**)", "Bash(handcar learn propose:*)", "Bash(handcar learn finish:*)"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("no %q in %s", want, args)
 		}

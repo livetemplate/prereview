@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"text/template"
+
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // Agent does one stage's work. `prereview exec` runs two ways on the same
@@ -70,7 +72,7 @@ const (
 // Command is how to call this prereview, in what an agent or the reviewer is
 // told to run. A build under another name sets it, so the commands it prints
 // reach it and not an installed release.
-var Command = "prereview"
+var Command = names.Command
 
 // AgentError means an agent prereview started did not finish its task: it
 // could not be started, it failed, or it ran into a limit.

@@ -74,7 +74,7 @@ func execRuns() (execrun.Store, error) {
 func selfCommand() string {
 	exe, err := os.Executable()
 	if err != nil {
-		return "prereview"
+		return names.Command
 	}
 	return exe
 }
