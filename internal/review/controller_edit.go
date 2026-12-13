@@ -335,14 +335,24 @@ func (c *HandcarController) applyEdit(full string, ops []EditOp) (pre, post []Bu
 // writeBufferLocked writes buf to full and records the write as this server's
 // own, for the watcher and for the next bufferLocked.
 func (c *HandcarController) writeBufferLocked(full string, buf *FileBuffer) error {
-	if err := buf.WriteFile(full); err != nil {
+	// The fingerprint is the written file's own, not a stat of full afterwards:
+	// another editor's save between the write and that stat would be recorded
+	// as this server's, and the next keystroke would then replace it unseen.
+	fp, err := buf.WriteFile(full)
+	if err != nil {
 		return err
 	}
-	fp := statusFingerprint(full)
+	if afterBufferWrite != nil {
+		afterBufferWrite(full)
+	}
 	c.noteOwnWriteLocked(full, fp)
 	c.setBufferFP(full, fp)
 	return nil
 }
+
+// afterBufferWrite, when a test sets it, runs between the write of a buffer and
+// the record of that write: the moment another program's save can land.
+var afterBufferWrite func(path string)
 
 // ownWritesKept is how many of a file's latest own writes are remembered.
 const ownWritesKept = 8

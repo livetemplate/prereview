@@ -295,14 +295,17 @@ func wholeFileDiff(lines []gitdiff.DiffLine, oldLen int) []gitdiff.DiffLine {
 
 // WriteFile writes the buffer to path through a temporary file and a rename, so
 // a reader (the agent, a check) never sees half a file. An existing file keeps
-// its mode. It records the written hash as the buffer's own.
-func (b *FileBuffer) WriteFile(path string) error {
+// its mode. It records the written hash as the buffer's own, and returns the
+// fingerprint of the file it wrote: this write's, whatever another program does
+// to path afterwards.
+func (b *FileBuffer) WriteFile(path string) (fp string, err error) {
 	data := b.Bytes()
-	if err := library.WriteFileAtomic(path, data, 0o644); err != nil {
-		return err
+	fi, err := library.WriteFileAtomicInfo(path, data, 0o644)
+	if err != nil {
+		return "", err
 	}
 	b.hash = hashBytes(data)
-	return nil
+	return fingerprintOf(fi), nil
 }
 
 func hashBytes(data []byte) string {

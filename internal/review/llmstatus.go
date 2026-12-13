@@ -85,5 +85,9 @@ func statusFingerprint(path string) string {
 	if err != nil {
 		return ""
 	}
+	return fingerprintOf(fi)
+}
+
+func fingerprintOf(fi os.FileInfo) string {
 	return fmt.Sprintf("%d-%d", fi.ModTime().UnixNano(), fi.Size())
 }

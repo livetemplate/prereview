@@ -105,7 +105,7 @@ func TestBuffer_AtomicWrite(t *testing.T) {
 	if _, err := b.Apply([]EditOp{{Set: "s1", Text: "echo two"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.WriteFile(path); err != nil {
+	if _, err := b.WriteFile(path); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(path)
@@ -120,7 +120,7 @@ func TestBuffer_AtomicWrite(t *testing.T) {
 	}
 	// A write that cannot finish leaves the old file whole and no temporary file.
 	gone := filepath.Join(dir, "missing", "x.md")
-	if err := b.WriteFile(gone); err == nil {
+	if _, err := b.WriteFile(gone); err == nil {
 		t.Fatal("write into a missing folder succeeded")
 	}
 	if data, _ := os.ReadFile(path); string(data) != "echo two\n" {
