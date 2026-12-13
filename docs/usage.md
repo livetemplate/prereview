@@ -64,7 +64,7 @@ live page and comment. Add a directory (`--external <url> .`) to review its file
 the same session. A directory review also adds the site on its own when the repo
 declares it in `.handcar.yml`, or when one site is already running from the
 repo. A site the repo asks to start waits for you to tap **Run** (see
-[docs/cli.md](https://github.com/livetemplate/prereview/blob/main/docs/cli.md#external-mode---external)).
+[docs/cli.md](https://github.com/livetemplate/handcar/blob/main/docs/cli.md#external-mode---external)).
 In a combined session, the **Live** toggle in the header (or <kbd>l</kbd>) switches
 between them, and both kinds of comment share one queue. Switching back to the
 files opens the file that serves the page you were on, such as `about.html` or
@@ -133,7 +133,7 @@ Each box shows the four chips you tap most, and **More…** shows the rest. **Ad
 own** opens the Library's Shortcuts tab, which lists both kinds. Your own line chips
 are Markdown files in `~/.config/handcar/shortcuts/`, and whole-file ones go in
 `~/.config/handcar/prompts/` (the format is under `HANDCAR_SHORTCUTS_DIR` in
-[`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.md#environment)).
+[`docs/cli.md`](https://github.com/livetemplate/handcar/blob/main/docs/cli.md#environment)).
 
 **Step through what's open.** While anything in the open file is waiting on you
 (an unresolved comment, an undecided suggestion, an unanswered quiz question), a
@@ -382,7 +382,7 @@ appears inline as a **before → after** box, visually distinct from a comment.
 
 To add your own prompts to those chips, put one Markdown file per prompt in
 `~/.config/handcar/prompts/`. The file format is under `HANDCAR_PROMPTS_DIR`
-in [`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.md#environment).
+in [`docs/cli.md`](https://github.com/livetemplate/handcar/blob/main/docs/cli.md#environment).
 
 On each box:
 
@@ -496,7 +496,7 @@ code that isn't there is marked instead of shown as fact.
 To add your own walkthrough or quiz prompts, put Markdown files in
 `~/.config/handcar/explain/` or `~/.config/handcar/quizzes/` (see
 `HANDCAR_EXPLAIN_DIR` and `HANDCAR_QUIZZES_DIR` in
-[`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.md#environment)).
+[`docs/cli.md`](https://github.com/livetemplate/handcar/blob/main/docs/cli.md#environment)).
 
 ## Checks
 
@@ -829,10 +829,10 @@ the event stream), `handcar comments --json` (list actionable comments),
 `handcar done` (mark comments done), `handcar status`, `handcar suggest`
 (propose edits), `handcar reply` (thread reply), and `handcar applied` /
 `reverted`. See
-[`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.md).
+[`docs/cli.md`](https://github.com/livetemplate/handcar/blob/main/docs/cli.md).
 
 > [!TIP]
 > The full reference — every flag, mode, and combination — lives in
-> [`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.md).
+> [`docs/cli.md`](https://github.com/livetemplate/handcar/blob/main/docs/cli.md).
 > Driving handcar from a specific agent is covered in
-> [`docs/integrations.md`](https://github.com/livetemplate/prereview/blob/main/docs/integrations.md).
+> [`docs/integrations.md`](https://github.com/livetemplate/handcar/blob/main/docs/integrations.md).

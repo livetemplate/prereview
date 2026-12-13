@@ -5,25 +5,25 @@ handcar is one Go binary with everything embedded. It needs `git` on your
 
 ```bash
 # Quick install (macOS / Linux): downloads the latest release, checksum-verified
-curl -fsSL https://raw.githubusercontent.com/livetemplate/prereview/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
 ```
 
 ```bash
 # Homebrew (macOS / Linux)
-brew tap livetemplate/prereview https://github.com/livetemplate/prereview
-brew trust --formula livetemplate/prereview/prereview   # once: brew asks you to trust third-party taps
-brew install livetemplate/prereview/prereview
+brew tap livetemplate/handcar https://github.com/livetemplate/handcar
+brew trust --formula livetemplate/handcar/handcar   # once: brew asks you to trust third-party taps
+brew install livetemplate/handcar/handcar
 ```
 
 ```powershell
 # Windows (Scoop)
-scoop bucket add handcar https://github.com/livetemplate/prereview
+scoop bucket add handcar https://github.com/livetemplate/handcar
 scoop install handcar/handcar
 ```
 
 ```bash
 # Go toolchain
-go install github.com/livetemplate/prereview@latest
+go install github.com/livetemplate/handcar@latest
 ```
 
 The quick-install script takes two settings: `HANDCAR_INSTALL_DIR=/path` and
@@ -77,6 +77,23 @@ If the Go module proxy is blocked, try these in order:
 `handcar --update`. handcar makes no network calls unless you ask. Set
 `HANDCAR_AUTO_UPDATE=1` to have curl and `go install` binaries check for a new
 release when they start (at most hourly).
+
+### From prereview
+
+handcar was called prereview up to v0.43. Each way of installing moves you
+across:
+
+| You installed with | What happens |
+|---|---|
+| The install script, or a downloaded binary | `prereview --update` installs the new version, and its next run puts a `handcar` beside it |
+| Homebrew | `brew upgrade` replaces the prereview formula with handcar |
+| Scoop | `scoop update prereview` keeps working; run `scoop install handcar` to get the new name |
+| `go install` | Run `go install github.com/livetemplate/handcar@latest` |
+
+The `prereview` command keeps working and prints the new name. An existing
+`.prereview/` folder, `.prereview.yml`, `~/.config/prereview` library and
+`PREREVIEW_` variables are used as they are, and the agent integrations move to
+the new names on the next run.
 
 ## Uninstalling
 

@@ -69,7 +69,7 @@ checksum:
 # release workflow's built-in GITHUB_TOKEN. Users install with:
 #   brew tap livetemplate/handcar https://github.com/livetemplate/handcar
 #   brew install livetemplate/handcar/handcar
-# A tap added as livetemplate/prereview keeps working: its remote redirects,
+# A tap added as livetemplate/handcar keeps working: its remote redirects,
 # and formula_renames.json moves the prereview formula to handcar on upgrade.
 #
 # We use `brews` (a formula) and NOT `homebrew_casks` despite goreleaser's

@@ -1,13 +1,20 @@
 # handcar
 
-handcar is a local review tool for what your agent produces. You comment
-right on the artifact (a diff, a plan, a rendered doc, an image or a running dev
-site) and the agent picks up each comment and makes the fix. The agent can also
-propose edits that you accept or reject inline. Over time, handcar turns your
-comments into skills your agents load, plus checks and judges that test what they
-write, so they learn what you want ([the learning loop](#the-learning-loop)). It
-runs on your machine, works with any agent, and you can review from your desk or
-your phone.
+Your agent builds. You review. You take turns until the change ships.
+
+```bash
+handcar exec "Retry a failed token refresh once"   # or an issue link
+```
+
+handcar drives your coding agent from a prompt or an issue to a pull request.
+It stops only where your judgment is needed: the goal, the plan, the code and
+the pull request text. Each stop is a review page. You comment right on the
+artifact (a diff, a plan, a rendered doc, an image or a running dev site), and
+the agent picks up each comment and makes the fix.
+
+Nothing is pushed until you approve the last review. handcar runs on your
+machine, works with the agent you already use, needs no API key and makes no
+model calls of its own. You can review from your desk or your phone.
 
 <p align="center">
   <img src="docs/hero.gif" alt="A reviewer comments on a Go diff and the agent fixes it; then the reviewer accepts an edit the agent proposes" width="820">
@@ -15,12 +22,28 @@ your phone.
 
 <p align="center"><sub><em>You comment on the diff, the agent edits the file, the fix appears in the diff, and you resolve it. Then the agent proposes an edit and you accept it.</em></sub></p>
 
-Run `handcar` in a repo, or point it at any file or folder, and it opens a web UI.
+The review page also works on its own. Run `handcar` in a repo, or point it at
+any file or folder:
+
+```bash
+handcar            # review the working tree
+handcar plan.md    # review one file
+```
+
 Each comment is saved to `.handcar/comments.csv` and sent to your agent as soon
-as you save it. Nothing is committed, and nothing leaves your machine.
+as you save it. Over time, handcar turns your comments into skills your agents
+load, plus checks and judges that test what they write
+([the learning loop](#the-learning-loop)).
+
+handcar was called prereview up to v0.43. The `prereview` command, the
+`.prereview/` folders and the `PREREVIEW_` variables keep working.
 
 ## Use cases
 
+- **Go from a prompt to a pull request.** `handcar exec` takes a prompt or an
+  issue, and your agent writes a goal and a plan for you to approve. It builds
+  the change in a worktree of its own. Once you approve the code and the pull
+  request text, it sends the change the way your team does.
 - **Review a change before you commit.** Comment on the diff your agent wrote, and
   it fixes the lines you flagged. Review the working tree, a branch against `main`,
   or the last few commits.
@@ -41,7 +64,7 @@ as you save it. Nothing is committed, and nothing leaves your machine.
 ## Get started
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/livetemplate/prereview/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
 handcar --install-skill --client=claude   # once: the Claude Code integration
 ```
 
@@ -52,7 +75,7 @@ and uninstalling, are in [docs/install.md](docs/install.md).
 
 Or have your agent set it up. Tell it:
 
-> Read https://raw.githubusercontent.com/livetemplate/prereview/main/docs/agent-setup.md and set up handcar.
+> Read https://raw.githubusercontent.com/livetemplate/handcar/main/docs/agent-setup.md and set up handcar.
 
 ## A tour
 
@@ -241,7 +264,7 @@ livetemplate attribute handlers in `handlers/`, registered through the client's
 public API.
 
 ```bash
-git clone https://github.com/livetemplate/prereview
+git clone https://github.com/livetemplate/handcar
 cd handcar
 go build .         # the client and handler bundles are committed
 # After changing handlers/src: make build-handlers (needs Node; make test-handlers runs jest)

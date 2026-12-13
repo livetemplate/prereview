@@ -19,15 +19,15 @@ step 2.
 On macOS or Linux:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/livetemplate/prereview/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
 ```
 
 It downloads the latest release, checks its checksum, and installs into a
 folder you can write to (set `HANDCAR_INSTALL_DIR` to choose one). If the
 folder it reports isn't on your `PATH`, run the binary by its full path from
-then on. On Windows, use `scoop bucket add handcar https://github.com/livetemplate/prereview`
+then on. On Windows, use `scoop bucket add handcar https://github.com/livetemplate/handcar`
 and then `scoop install handcar/handcar`. With Go installed, you can also run
-`go install github.com/livetemplate/prereview@latest`.
+`go install github.com/livetemplate/handcar@latest`.
 
 Run `handcar --version` again to confirm. Every install method, and behind a
 proxy, is in [install.md](install.md).
@@ -48,7 +48,7 @@ Find yourself in this table and run the command in its row:
 Always pass `--client`. Without it, handcar shows a menu, and with no terminal
 to answer it, it installs the Claude Code skill whatever agent you are. If you
 aren't in the table, skip this step and use the instructions in
-[Bring your own agent](https://github.com/livetemplate/prereview/blob/main/docs/integrations.md#bring-your-own-agent).
+[Bring your own agent](https://github.com/livetemplate/handcar/blob/main/docs/integrations.md#bring-your-own-agent).
 
 The skill stays current by itself: each launch refreshes it to match the binary.
 
@@ -72,7 +72,7 @@ export HANDCAR_PUBLIC_URL='https://your-vm.exe.xyz:4799'
 ```
 
 If `handcar --help` doesn't list `--public-url`, run `handcar --update`
-first. See [Behind a proxy or in a sandbox](https://github.com/livetemplate/prereview/blob/main/docs/cli.md#behind-a-proxy-or-in-a-sandbox)
+first. See [Behind a proxy or in a sandbox](https://github.com/livetemplate/handcar/blob/main/docs/cli.md#behind-a-proxy-or-in-a-sandbox)
 for other sandboxes and when to add `--host 0.0.0.0`.
 
 ## 6. Read the skill, then start

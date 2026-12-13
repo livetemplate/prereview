@@ -47,7 +47,7 @@ The link handcar prints carries a token: 32 random bytes, new for each launch, i
 
 | Connection | When | What is sent | Where |
 |---|---|---|---|
-| `https://api.github.com/repos/livetemplate/prereview/releases/latest` | At launch only with `HANDCAR_AUTO_UPDATE=1`, at most once an hour; or on `--update`. Never for Homebrew or Scoop installs. | A GET with no credentials | `internal/update/update.go:46` |
+| `https://api.github.com/repos/livetemplate/handcar/releases/latest` | At launch only with `HANDCAR_AUTO_UPDATE=1`, at most once an hour; or on `--update`. Never for Homebrew or Scoop installs. | A GET with no credentials | `internal/update/update.go:46` |
 | The release archive and `checksums.txt`, at the URLs GitHub returns | Only when a newer release exists | GETs. The archive's sha256 must match its line in `checksums.txt`. | `internal/update/update.go:468` |
 | The `--external` target | Every request to the proxy port, after the token check | The whole request, including `Authorization` and every cookie except handcar's own | `internal/proxy/proxy.go:70` |
 | `http://<recorded address>/_server-pid` | `--replace`, when the pid in `server.pid` is alive | A GET with a 2-second timeout | `server_pid.go:118` |
