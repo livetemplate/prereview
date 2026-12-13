@@ -33,6 +33,9 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 	if d.pendingChange(r) {
 		return d.changeGoalFrom(r, StageCodeReview), nil
 	}
+	if !(r.Handed && d.Next) {
+		r.SendCard = d.sendText(r, nil)
+	}
 	out, err := d.openWorkReview(ctx, r, r.Worktree)
 	if err != nil {
 		return "", err
@@ -57,9 +60,14 @@ func (d Deps) codeReview(ctx context.Context, r *Run) (Stage, error) {
 		r.Notes = []string{unasked}
 		return StageBuild, nil
 	}
-	// Approving is tapping Commit: the reviewer's word for the commit.
-	r.Ship, r.CodeApproved = ShipCommit, tree
-	fmt.Fprintf(d.Out, "CODE   approved; %d file(s) changed; the reviewer allowed the commit\n", len(work))
+	// Approving is tapping Commit, or Commit and push: the reviewer's word for
+	// the commit, and for the push with it.
+	ship, err := d.shipAllowed(r, nil)
+	if ship == "" {
+		return StageCodeReview, err
+	}
+	r.Ship, r.CodeApproved = ship, tree
+	fmt.Fprintf(d.Out, "CODE   approved; %d file(s) changed; the reviewer allowed the %s\n", len(work), ship)
 	return StageCheck, nil
 }
 
@@ -74,6 +82,9 @@ func (d Deps) openWorkReview(ctx context.Context, r *Run, dir string) (ReviewOut
 		if o.Also, err = d.briefQuestions(ctx, r); err != nil {
 			return ReviewOutcome{}, err
 		}
+		if err := r.addSendCard(ctx, &o); err != nil {
+			return ReviewOutcome{}, err
+		}
 	}
 	// When the agent edits elsewhere, what the review shows (r.Worktree) is a
 	// copy of dir.
@@ -83,7 +94,7 @@ func (d Deps) openWorkReview(ctx context.Context, r *Run, dir string) (ReviewOut
 	}
 	return d.review(ctx, r, o, nil, "code-review",
 		map[string]string{"Dir": dir, "Copy": copied, "GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID,
-			"HouseChecks": d.houseChecks(r)},
+			"HouseChecks": d.houseChecks(r), "CommitMsg": d.commitMsgs(r)},
 		map[string]string{"Where": dir, "Copy": copied, "Code": d.path(r, goalFile)}, false, "")
 }
 
@@ -379,21 +390,35 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 		// A commit was not allowed: the code review asks again.
 		return d.backToCodeReview(r, "")
 	}
-	text, err := d.draft(ctx, r, prFile, "commit", TaskWork)
-	if err != nil {
-		return "", err
+	var text string
+	if r.Ship == ShipPush {
+		// exec commits with the message the card showed; the pull request
+		// text is the one sent, or the agent's change to it the card showed.
+		if next, err := d.commitApproved(ctx, r); err != nil || next != "" {
+			return next, err
+		}
+		data, err := os.ReadFile(d.path(r, prFile))
+		if err != nil {
+			return "", err
+		}
+		text = strings.TrimSpace(string(data))
+	} else {
+		var err error
+		if text, err = d.draft(ctx, r, prFile, "commit", TaskWork); err != nil {
+			return "", err
+		}
 	}
 	if title, _, _ := strings.Cut(text, "\n"); strings.TrimSpace(strings.TrimLeft(title, "# ")) == "" {
-		return again(r, "There is no pull request text at "+d.path(r, prFile)+": its first line is the title.")
+		return againText(r, "There is no pull request text at "+d.path(r, prFile)+": its first line is the title.")
 	}
 	if problem := hiddenText(text); problem != "" {
-		return again(r, problem)
+		return againText(r, problem)
 	}
 	if found := d.checkDraft(r, prFile, prFile, text); found != nil {
-		return again(r, found...)
+		return againText(r, found...)
 	}
 	if styled, found := d.prTextProblem(ctx, r, prFile, text); found != nil {
-		return again(r, found...)
+		return againText(r, found...)
 	} else if styled != text {
 		text = strings.TrimSpace(styled)
 		if err := library.WriteFileAtomic(d.path(r, prFile), []byte(text+"\n"), 0o600); err != nil {
@@ -402,6 +427,9 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 	}
 	commit, next, err := d.approvedCommit(ctx, r)
 	if commit == "" {
+		if next == StageCommit && r.Ship == ShipPush {
+			r.Ship = ShipCommit // the agent puts it right, as on the first send
+		}
 		return next, err
 	}
 	r.Committed = commit
@@ -415,6 +443,16 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 		}
 	}
 	return StagePushReview, nil
+}
+
+// againText is again for a pull request text that was not accepted. On
+// Commit and push no agent wrote it at this step, so the commit agent is
+// asked, and the push waits for the last review as on the first send.
+func againText(r *Run, problems ...string) (Stage, error) {
+	if r.Ship == ShipPush {
+		r.Ship = ShipCommit
+	}
+	return again(r, problems...)
 }
 
 func (d Deps) backToCodeReview(r *Run, why string) (Stage, error) {
@@ -603,7 +641,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		approvedText = string(data)
 	} else {
 		r.PushApproved = ""
-		if !(r.Handed && d.Next) {
+		if !(r.Handed && d.Next) || quickSend(r) {
 			// The text the agent wrote, or what an earlier round of this
 			// review left above the marker.
 			text, err := os.ReadFile(d.path(r, prFile))
@@ -661,7 +699,8 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	if title == "" {
 		return "", &StopError{Reason: "The approved pull request text has no title: its first line is the title. `" + r.resume + "` opens the review again."}
 	}
-	if d.quizHold(ctx, r) {
+	// The quiz is the first send's: a round on the pull request has none.
+	if !quickSend(r) && d.quizHold(ctx, r) {
 		return StagePushReview, nil
 	}
 	commits, err := git(ctx, r.Worktree, "log", "--first-parent", "--format=%h %s", r.commitsFrom()+".."+commit)
@@ -678,7 +717,8 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 		}
 		r.sent(commit, target)
 		_ = os.Remove(d.path(r, pushFile))
-		r.PushApproved, r.CodeApproved, r.Ship = "", "", ""
+		_ = os.Remove(d.path(r, commitMsgName(r)))
+		r.PushApproved, r.CodeApproved, r.Ship, r.SendCard = "", "", "", ""
 		fmt.Fprintf(d.Out, "SENT   %s\n", shown)
 		d.notify(ctx, r, "The change is sent.", "", "")
 		if r.watched(&r.RepoState) && !r.NoWatch {
@@ -705,10 +745,13 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	} else if err := d.prHost(ctx, &r.RepoState).EditPR(ctx, r.Worktree, url, title, body); err != nil {
 		fmt.Fprintf(d.Out, "NOTE   the pull request's text was not updated: %v\n", err)
 	}
-	// What the merge page shows and the merge uses.
-	if err := library.WriteFileAtomic(d.path(r, prFile), []byte(title+"\n\n"+body+"\n"), 0o600); err != nil {
+	// What the merge page shows and the merge uses, and what a later round
+	// compares its text with.
+	sentText := []byte(title + "\n\n" + body + "\n")
+	if err := library.WriteFileAtomic(d.path(r, prFile), sentText, 0o600); err != nil {
 		return "", err
 	}
+	r.SentText = hashBytes(sentText)
 	if reply = strings.TrimSpace(reply); reply != "" {
 		key, err := d.prHost(ctx, &r.RepoState).Comment(ctx, r.Worktree, url, reply)
 		if err != nil {
@@ -722,7 +765,8 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	r.sent(commit, target)
 	_ = os.Remove(d.path(r, repliesFile))
 	_ = os.Remove(d.path(r, pushFile))
-	r.PushApproved, r.CodeApproved, r.Ship = "", "", ""
+	_ = os.Remove(d.path(r, commitMsgName(r)))
+	r.PushApproved, r.CodeApproved, r.Ship, r.SendCard = "", "", "", ""
 	if r.NoWatch {
 		fmt.Fprintf(d.Out, "DONE   %s\n", url)
 		return StageDone, nil

@@ -35,9 +35,12 @@ The review shows a read-only copy of every repository, in {{.}}. A comment's
 path, such as client/x.go, names the file under {{$.Dir}}: edit that file,
 never the copy. prereview brings the copy in step within a second.
 {{end}}
-The review asks them{{if .Copy}}, for each repository,{{end}} one question: may you commit the work once
-they approve. Nothing is committed unless they choose it there, so point them
-to it before they approve. Nothing is pushed there: a last review comes after your commit.
-
+{{if .CommitMsg}}Their approval is the Commit and push button. prereview then commits the work
+with the messages in {{.CommitMsg}} and pushes it, with no last review. A card
+on the review shows them those messages. When you change the work, keep each
+message true to it.
+{{else}}Their approval is the Commit button. Nothing is pushed then: a last review
+comes after your commit.
+{{end}}
 Their approval counts only for what their page shows. After your last edit,
 tell them to refresh before they approve.

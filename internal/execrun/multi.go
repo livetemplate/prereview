@@ -181,6 +181,16 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 	var list []one
 	var at []int
 	for i, st := range r.Repos() {
+		if st.CodeApproved != "" && st.Ship == ShipPush {
+			// exec commits with the message the card showed, and the text is
+			// the one sent.
+			var next Stage
+			if err := r.on(i, func() (err error) { next, err = d.commitApproved(ctx, r); return err }); err != nil || next != "" {
+				return next, err
+			}
+			at = append(at, i)
+			continue
+		}
 		if st.CodeApproved != "" && st.Ship != "" {
 			name := ""
 			_ = r.on(i, func() error { name = d.path(r, d.prName(r)); return nil })
@@ -190,12 +200,14 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 			at = append(at, i)
 		}
 	}
-	if list == nil {
+	if at == nil {
 		return StageCodeReview, nil
 	}
-	err := d.do(ctx, r, Task{Kind: TaskWork, Text: prompt("commit-multi", map[string]any{"Repos": list, "GoalPath": d.path(r, goalFile), "InputPath": d.path(r, inputFile), "Skills": d.skillsFor(prFile)})})
-	if err != nil {
-		return "", err
+	if list != nil {
+		err := d.do(ctx, r, Task{Kind: TaskWork, Text: prompt("commit-multi", map[string]any{"Repos": list, "GoalPath": d.path(r, goalFile), "InputPath": d.path(r, inputFile), "Skills": d.skillsFor(prFile)})})
+		if err != nil {
+			return "", err
+		}
 	}
 	for _, i := range at {
 		var next Stage
@@ -205,22 +217,22 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 			title, _, _ := strings.Cut(strings.TrimSpace(string(text)), "\n")
 			if err != nil || strings.TrimSpace(strings.TrimLeft(title, "# ")) == "" {
 				stop = true
-				next, err = again(r, "There is no pull request text for "+r.Name+" at "+d.path(r, d.prName(r))+".")
+				next, err = againText(r, "There is no pull request text for "+r.Name+" at "+d.path(r, d.prName(r))+".")
 				return err
 			}
 			if problem := hiddenText(string(text)); problem != "" {
 				stop = true
-				next, err = again(r, r.Name+": "+problem)
+				next, err = againText(r, r.Name+": "+problem)
 				return err
 			}
 			if found := d.checkDraft(r, d.prName(r), prFile, string(text)); found != nil {
 				stop = true
-				next, err = again(r, found...)
+				next, err = againText(r, found...)
 				return err
 			}
 			if styled, found := d.prTextProblem(ctx, r, d.prName(r), string(text)); found != nil {
 				stop = true
-				next, err = again(r, found...)
+				next, err = againText(r, found...)
 				return err
 			} else if styled != string(text) {
 				if err := library.WriteFileAtomic(d.path(r, d.prName(r)), []byte(strings.TrimSpace(styled)+"\n"), 0o600); err != nil {
@@ -229,6 +241,9 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 			}
 			commit, to, err := d.approvedCommit(ctx, r)
 			if commit == "" {
+				if to == StageCommit && r.Ship == ShipPush {
+					r.Ship = ShipCommit // the agent puts it right, as on the first send
+				}
 				stop, next = true, to
 				return err
 			}
@@ -300,7 +315,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 		approvedText = string(data) // approved; a push then failed
 	} else {
 		r.PushApproved = ""
-		if !(r.Handed && d.Next) {
+		if !(r.Handed && d.Next) || quickSend(r) {
 			var page strings.Builder
 			for k, i := range at {
 				if err := r.on(i, func() error {
@@ -412,7 +427,8 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			return next, nil
 		}
 	}
-	if d.quizHold(ctx, r) {
+	// The quiz is the first send's: a round on the pull request has none.
+	if !quickSend(r) && d.quizHold(ctx, r) {
 		return StagePushReview, nil
 	}
 	var links []string
@@ -479,9 +495,12 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 			if len(links) > 1 {
 				body += "\n\n" + together + "\n- " + strings.Join(links, "\n- ")
 			}
-			if err := library.WriteFileAtomic(d.path(r, d.prName(r)), []byte(texts[i].title+"\n\n"+body+"\n"), 0o600); err != nil {
+			sentText := []byte(texts[i].title + "\n\n" + body + "\n")
+			if err := library.WriteFileAtomic(d.path(r, d.prName(r)), sentText, 0o600); err != nil {
 				return err
 			}
+			r.SentText = hashBytes(sentText)
+			_ = os.Remove(d.path(r, commitMsgName(r)))
 			if r.PR == "" {
 				r.CodeApproved, r.Ship = "", ""
 				return nil
@@ -496,7 +515,7 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 		}
 	}
 	_ = os.Remove(file)
-	r.PushApproved = ""
+	r.PushApproved, r.SendCard = "", ""
 	if len(links) == 0 {
 		d.notify(ctx, r, "The changes are sent.", "", "")
 		if !r.NoWatch && slices.ContainsFunc(r.Repos(), r.watched) {

@@ -129,8 +129,8 @@ type RepoState struct {
 	// deletion. It is cleared when the agent works again.
 	CodeApproved string `json:"code_approved,omitempty"`
 	// Ship is what the reviewer allowed for the approved work at the code
-	// review: ShipCommit, or empty for nothing. Nothing is committed without
-	// it, and the push is decided later, at the last review.
+	// review: ShipCommit, ShipPush, or empty for nothing. Nothing is committed
+	// without it. With ShipCommit the push is decided later, at the last review.
 	Ship string `json:"ship,omitempty"`
 	// Committed is the branch's last commit as it stood when the reviewer had
 	// allowed a commit. Any other commit on the branch was made unasked.
@@ -160,6 +160,9 @@ type RepoState struct {
 	// of comments and failed checks, and "pending" for checks still running.
 	// The reviewer merged knowing them, so only something else stops it.
 	MergeShown []string `json:"merge_shown,omitempty"`
+	// SentText is the hash of the pull request text as last sent, so a round
+	// can say whether it changes.
+	SentText string `json:"sent_text,omitempty"`
 	// Merged: this repository's pull request is in.
 	Merged bool `json:"merged,omitempty"`
 	// PR is the pull request the run opened.
@@ -265,6 +268,9 @@ type Run struct {
 	// PausedOnPR: the pause asks about the pull request. It is kept for the
 	// review the reviewer opens from the page, read on a later call.
 	PausedOnPR bool `json:"paused_on_pr,omitempty"`
+	// SendCard is what the code review's To be committed and pushed card
+	// shows, or "" for a review with no such card: its button is then Commit.
+	SendCard string `json:"send_card,omitempty"`
 	// PausedRelease: a check on one pull request fails after an earlier one
 	// merged, which may need that one released first.
 	PausedRelease *ReleasePause `json:"paused_release,omitempty"`

@@ -123,6 +123,9 @@ func HeaderFor(r *Run) RunHeader {
 		h.Title, h.Approve = "Review the plan", "Start building"
 	case StageCodeReview:
 		h.Title, h.Approve = "Review the code", "Commit"
+		if r.SendCard != "" {
+			h.Approve = "Commit and push"
+		}
 	case StagePushReview:
 		h.Title, h.Approve = "Last review", "Push"
 	case StageGoalChange:

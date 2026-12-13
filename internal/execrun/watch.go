@@ -350,7 +350,8 @@ func (d Deps) fixOne(ctx context.Context, r *Run) (Stage, error) {
 		name = "fix-bot"
 	}
 	data := map[string]any{"Dir": r.Worktree, "Comments": d.path(r, commentsFile), "Replies": d.path(r, repliesFile),
-		"GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID}
+		"GoalPath": d.path(r, goalFile), "DecisionsPath": d.path(r, decisionsFile), "Cmd": Command, "Run": r.ID,
+		"CommitMsg": d.path(r, commitMsgName(r)), "PRText": d.path(r, d.prName(r))}
 	if err := d.do(ctx, r, Task{Kind: TaskWork, Text: prompt(name, data)}); err != nil {
 		return "", err
 	}

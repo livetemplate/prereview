@@ -179,6 +179,9 @@ func (d Deps) codeReviewAll(ctx context.Context, r *Run) (Stage, error) {
 	if err != nil {
 		return "", err
 	}
+	if !(r.Handed && d.Next) {
+		r.SendCard = d.sendText(r, names)
+	}
 	var out ReviewOutcome
 	if err := r.viewing(view, func() error {
 		out, err = d.openWorkReview(ctx, r, r.Root)
@@ -230,13 +233,18 @@ func (d Deps) codeReviewAll(ctx context.Context, r *Run) (Stage, error) {
 		r.Notes = notes
 		return StageBuild, nil
 	}
-	// Approving is tapping Commit: the reviewer's word for every repository.
+	// Approving is tapping Commit, or Commit and push: the reviewer's word for
+	// every repository.
+	ship, err := d.shipAllowed(r, names)
+	if ship == "" {
+		return StageCodeReview, err
+	}
 	for _, st := range r.Repos() {
 		if slices.Contains(names, st.Name) {
-			st.Ship, st.CodeApproved = ShipCommit, trees[st.Name]
+			st.Ship, st.CodeApproved = ship, trees[st.Name]
 		}
 	}
-	fmt.Fprintf(d.Out, "CODE   approved; %d file(s) changed in %s; the reviewer allowed the commits\n", len(work), strings.Join(names, ", "))
+	fmt.Fprintf(d.Out, "CODE   approved; %d file(s) changed in %s; the reviewer allowed the %s\n", len(work), strings.Join(names, ", "), ship)
 	return StageCheck, nil
 }
 

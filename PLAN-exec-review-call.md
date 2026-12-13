@@ -1,6 +1,6 @@
 # prereview exec: one clear call per review
 
-State: `Done: the plan, approved 2026-12-11 with all of E, A, B, C and D; Phase 1 (A), with the reviewer's later word: every review, End session in the Queue menu, a small button, ⌘/Ctrl+D. Phase 4 (E), moved ahead of 2 and 3 on the reviewer's word (2026-12-12); Phase 2 (B). Next: Phase 3 (C).` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: the plan, approved 2026-12-11 with all of E, A, B, C and D; Phase 1 (A), with the reviewer's later word: every review, End session in the Queue menu, a small button, ⌘/Ctrl+D. Phase 4 (E), moved ahead of 2 and 3 on the reviewer's word (2026-12-12); Phase 2 (B); Phase 3 (C), with the reviewer's word: the message on a card, exec commits with `git commit`. Next: Phase 5.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 Each review in a run should ask you one thing, and one tap should answer it. Today a fix round on #584 takes about six taps over two reviews, and most of them decide nothing.
 
@@ -87,6 +87,10 @@ flowchart LR
 - **A question longer than 280 characters keeps a short line on its card and links to the run page.** The prompt goes in full into `questions.md`, served at `/_run/questions` with a link back to the review. The card keeps its first line, its question and its options, so its id and answers are unchanged (`fitQuestions`, `QuestionStep.Doc`, `TestFitQuestions_AtTheCodeReview`, `TestE2E_ExecLongQuestion`). The build prompt also asks for decision lines under 200 characters that end in path:line. On #584 the code review's card listed two paragraphs of the agent's notes and filled a phone's screen. The reviewer asked on 2026-12-13.
   alternative: put the doc in the review itself (a single-repository review shows the worktree, which has no place for it)
   alternative: cut the prompt with no doc (the reviewer would judge what they cannot read)
+- **A round on the pull request is Commit and push, one tap.** The fix agent writes its commit message to `commit.txt` in the run's folder (`commit-<name>.txt` for several repositories). When every repository is pushed already and has its message, the code review's button is **Commit and push**. A card, **To be committed and pushed**, shows the message, whether the pull request text changes, and the reply to post. Its **Change it** sends the work back like any brief card. A message that changes during the review opens the review again. After the checks, exec puts exactly the approved tree in the index. It then runs `git commit -F` with the message, so the hooks run. A hook that fails or changes a file sends the work back. The push goes on with no last review and no quiz. With no message, the round keeps the commit agent and the last review (`ShipPush`, `sendText`, `commitApproved`, `TestFixRound_CommitAndPush`). The reviewer chose on 2026-12-13.
+  alternative: the message on the header (it stays one row)
+  alternative: the message in a dialog (a second tap)
+  alternative: the commit agent (its message comes too late to show)
 - **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's words change.
   alternative: none considered
 
@@ -172,11 +176,15 @@ These are screenshots of the real review page at 390px. The code review is the p
 
 ### Phase 3 — C: commit and push in one review
 
-- **Implementation:** a person's fix round asks the agent for its commit message in the run's folder, with the fix. The code review's header shows the message and whether the pull request text changed. **Commit and push** commits the approved tree with that message after the checks, and pushes; no last review follows. The first send keeps its last review and quiz.
+- **Implementation:** a person's fix round asks the agent for its commit message in the run's folder, with the fix. A card on the code review shows the message, whether the pull request text changed, and the reply (the decision above). **Commit and push** commits the approved tree with that message after the checks, and pushes; no last review follows. The first send keeps its last review and quiz.
 - **Acceptance:**
-  - [ ] `/simplify`
-  - [ ] `TestFixRound_CommitAndPush`: approval, checks, one commit of the approved tree with the agent's message, one push, no push review
-  - [ ] Browser: `TestE2E_ExecWatch` takes one tap per person's fix round
+  - [x] `/simplify` ✅ (inline: the card's id from the brief's own `id()`, its placement in `addSendCard`, one `againText` for every text retry)
+  - [x] `TestFixRound_CommitAndPush`: approval, checks, one commit of the approved tree with the agent's message, one push, the reply posted, no commit agent and no push review ✅
+  - [x] `TestFixRound_NoMessageKeepsTheLastReview`, `TestFixRound_MessageChangedDuringTheReview`, `TestFixRound_HookFailsSendsTheWorkBack` (a `--no-verify` commit fails it), `TestFixRound_CommitAndPushOneOfSeveral` ✅
+  - [x] Browser: `TestE2E_ExecFixRound` shows the card and takes one tap on **Commit and push** for a person's fix round ✅
+- **Learn:**
+  - `again()` returns to the same stage for the agent to retry. With no agent at that step it would loop, so a text problem or a commit that needs putting right falls back to the commit agent and the last review (`againText`).
+  - The code review prompt still told the agent about a commit question that Phase 1 removed. It now names the button it shows.
 
 ### Phase 4 — E: a question on the run page when nothing changed
 

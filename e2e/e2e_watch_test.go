@@ -174,16 +174,19 @@ func TestE2E_ExecWatch(t *testing.T) {
 // pause page offers to carry on with no limit; one tap, and the next bot
 // comment is fixed with no further pause.
 // A person's comment, and the agent's fix for it: the round's code review
-// lists only the file the fix changed, not the work approved before.
+// lists only the file the fix changed, not the work approved before. A card
+// shows the agent's commit message, and one tap on Commit and push commits
+// and pushes the fix, with no last review.
 func TestE2E_ExecFixRound(t *testing.T) {
 	w := toWatchedRun(t)
-	e, tools, r := w.e, w.tools, w.r
+	e, tools, r, bare := w.e, w.tools, w.r, w.bare
 	mustWrite(t, tools, "comments.json", `[[{"id":8,"body":"Say why it retries.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"sam","type":"User"}}]]`)
 	out := e.exec("next", e.id)
-	if !strings.Contains(out, "DO     fix") || !strings.Contains(out, "0 from bots and checks, 1 from people") {
-		t.Fatalf("no fix task:\n%s", out)
+	if !strings.Contains(out, "DO     fix") || !strings.Contains(out, "0 from bots and checks, 1 from people") || !strings.Contains(out, "commit.txt") {
+		t.Fatalf("no fix task, or no place for its message:\n%s", out)
 	}
 	mustWrite(t, r.Worktree, "why.go", "package login\n\n// Why: the first try can fail.\n")
+	mustWrite(t, filepath.Join(e.runs, e.id), "commit.txt", "Say why the login retries\n")
 	out = e.exec("next", e.id)
 	p, diag := e.review(out, "code-review.log")
 	e.open(p, `#files-drawer button.file-btn`, diag)
@@ -193,6 +196,18 @@ func TestE2E_ExecFixRound(t *testing.T) {
 	}
 	if len(files) != 1 || !strings.Contains(files[0], "why.go") {
 		t.Errorf("the review lists %q, not only the round's why.go%s", files, diag())
+	}
+	p.clickFile("why.go")
+	card := evalStr(t, p, `[...document.querySelectorAll('.question-prompt')].map(e => e.innerText).find(t => t.startsWith('To be committed and pushed')) || ''`)
+	if !strings.Contains(card, "Commit: Say why the login retries") {
+		t.Errorf("no card with the commit message: %q%s", card, diag())
+	}
+	e.approveOnHeader(p, "Commit and push", diag)
+	if out = e.exec("next", e.id); !strings.Contains(out, "DO     watch") || strings.Contains(out, "DO     commit") || strings.Contains(out, "DO     push-review") {
+		t.Fatalf("not pushed in one tap:\n%s%s", out, diag())
+	}
+	if msg, err := exec.Command("git", "-C", bare, "log", "-1", "--format=%s", "exec/"+e.id).Output(); err != nil || strings.TrimSpace(string(msg)) != "Say why the login retries" {
+		t.Errorf("the remote's last commit = %q (%v)", msg, err)
 	}
 }
 

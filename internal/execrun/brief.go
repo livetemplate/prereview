@@ -203,10 +203,14 @@ func briefCards(found, decisions []BriefCard) []BriefCard {
 		placed = append(placed, BriefCard{Rule: "more", High: high, File: file, Text: strings.Join(lines, "\n")})
 	}
 	for i := range placed {
-		c := &placed[i]
-		c.ID = besideQuestion + "brief-" + hashBytes([]byte(c.Rule + "\x00" + c.File + "\x00" + strconv.Itoa(c.Line) + "\x00" + c.Text))[:10] + "-c"
+		placed[i].ID = placed[i].id()
 	}
 	return placed
+}
+
+// id names the card for what it says, so a card asked again keeps its answer.
+func (c BriefCard) id() string {
+	return besideQuestion + "brief-" + hashBytes([]byte(c.Rule + "\x00" + c.File + "\x00" + strconv.Itoa(c.Line) + "\x00" + c.Text))[:10] + "-c"
 }
 
 // question is the card as a question on the review.
@@ -216,8 +220,11 @@ func (c BriefCard) question() review.QuestionSet {
 		prompt = "The agent decided: " + c.Text
 	}
 	ask := " Fine as is?"
-	if c.Rule == "more" {
+	switch c.Rule {
+	case "more":
 		prompt, ask = "More for you to judge:\n"+c.Text, "\n\nFine as is?"
+	case sendRule:
+		prompt, ask = sendRule+":\n"+c.Text, "\n\nFine as is?"
 	}
 	q := review.QuestionSet{ID: c.ID, File: c.File, NoWork: true, Kind: review.QuestionKindFile,
 		Steps: []review.QuestionStep{{ID: "judge", Header: map[bool]string{true: "Check this", false: "Worth a look"}[c.High],

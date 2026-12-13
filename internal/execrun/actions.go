@@ -617,6 +617,12 @@ func (d Deps) reviewOutcome(ctx context.Context, r *Run, file, what string, ask 
 
 // lastReviewStage is reviewStage for a last review: it carries the quiz.
 func (d Deps) lastReviewStage(ctx context.Context, r *Run, file, what, extra string) (string, error) {
+	if quickSend(r) {
+		// Commit and push at the code review was the reviewer's word for
+		// this push: the page exec wrote is what is sent, with no review.
+		data, err := os.ReadFile(file)
+		return string(data), err
+	}
 	var also []review.QuestionSet
 	if _, _, ok := d.tracker(r); ok {
 		also = append(also, sendQuestion(r, stepReview, nil, filepath.Base(file)))
