@@ -1,9 +1,9 @@
 //go:build browser
 
-// End-to-end coverage for the in-button keyboard-shortcut hints (issue #89):
-// each toolbar button that fires a shortcut shows the key in its label (e.g.
-// Focus `.`), single-sourced from the keymap via KeyHint. The chips are hidden
-// on a coarse (touch) pointer — no keyboard, no hint.
+// End-to-end coverage for the keyboard-shortcut hints (issue #89), each
+// single-sourced from the keymap via KeyHint. A button on the toolbar or the
+// file header names its key in its tooltip; a menu row and a composer button
+// show it as a chip, hidden on a coarse (touch) pointer: no keyboard, no hint.
 //
 // Run with: go test -tags=browser -run KbdHint ./e2e/...
 
@@ -60,21 +60,37 @@ func TestE2E_KbdHintInButtons(t *testing.T) {
 		t.Fatalf("open the Annotations filter: %v%s", err, diag())
 	}
 
-	// The chip for a button is single-sourced from the keymap: the KeyHint for
-	// the button's action == the Display key. Assert the rendered chip text
-	// matches the expected key for each shortcut-bearing button.
+	// The two bars keep their buttons to an icon and a word: a bar button's key
+	// is at the end of its tooltip (the button's title, or its form's), and it
+	// carries no chip. A button that can't act says why instead, with no key:
+	// Understand here, with no agent to make a walkthrough. The key is single-sourced from the keymap (KeyHint).
+	titled := []struct{ sel, wantKey, where string }{
+		{`header.bar button[name="openSearch"]`, "K)", "Search"},
+		{`header.bar button[name="toggleFocusMode"]`, "(.)", "Focus"},
+		{`header.bar button[name="toggleCommentList"]`, "(a)", "Annotations"},
+		{`header.bar button[name="toggleKeyboardHelp"]`, "(?)", "Shortcuts"},
+		{`.file-head-view button[name="toggleFileView"]`, "(d)", "Diff"},
+		{`.nav-prev button`, "(k)", "Prev"},
+		{`.nav-next button`, "(j)", "Next"},
+		{`.file-head-comment button`, "(c)", "Comment on file"},
+	}
+	if got := evalStr(`document.querySelector('header.bar button[name="toggleUnderstand"]').closest('form').title`); strings.HasSuffix(got, ")") {
+		t.Errorf("Understand is off, so its title should give the reason and no key; got %q%s", got, diag())
+	}
+	for _, c := range titled {
+		got := evalStr(fmt.Sprintf(`(()=>{const el=document.querySelector(%q);return el?(el.title||el.closest('form').title):'MISSING'})()`, c.sel))
+		if !strings.HasSuffix(got, c.wantKey) {
+			t.Errorf("%s title = %q, want it to end with its key %q%s", c.where, got, c.wantKey, diag())
+		}
+	}
+	if n := evalStr(`String([...document.querySelectorAll('header.bar .kbd-hint, header.file-head .kbd-hint')].filter(k => !k.closest('.tb-dropdown-panel')).length)`); n != "0" {
+		t.Errorf("%s key chips on the bars' buttons, want none: the key is in the tooltip%s", n, diag())
+	}
+
+	// A menu has room for the chip beside each row: the Annotations filter.
 	cases := []struct{ sel, wantKey, where string }{
-		{`header.bar button[name="openSearch"] .kbd-hint`, "⌘K", "Search"},
-		{`header.bar button[name="toggleFocusMode"] .kbd-hint`, ".", "Focus"},
-		{`header.bar button[name="toggleCommentList"] .kbd-hint`, "a", "Annotations"},
-		{`header.bar button[name="toggleUnderstand"] .kbd-hint`, "z", "Understand"},
-		{`header.bar button[name="toggleKeyboardHelp"] .kbd-hint`, "?", "Shortcuts"},
-		{`.file-head-view button[name="toggleFileView"] .kbd-hint`, "d", "Diff"},
 		{`.ann-filter-panel input[value="all"] ~ button .kbd-hint`, "r", "Show: All"},
 		{`.ann-filter-panel input[value="suggestion"] ~ button .kbd-hint`, "s", "Kinds: Suggestions"},
-		{`.nav-prev button .kbd-hint`, "k", "Prev"},
-		{`.nav-next button .kbd-hint`, "j", "Next"},
-		{`.file-head-comment button .kbd-hint`, "c", "Comment on file"},
 	}
 	for _, c := range cases {
 		got := evalStr(fmt.Sprintf(`(()=>{const el=document.querySelector(%q);return el?el.textContent.trim():'MISSING'})()`, c.sel))
@@ -83,21 +99,15 @@ func TestE2E_KbdHintInButtons(t *testing.T) {
 		}
 	}
 
-	// The chip is inside the label so it reads "Focus .", but aria-hidden keeps
-	// it out of the accessible name (which stays "Focus", not "Focus period").
-	if v := evalStr(`document.querySelector('header.bar button[name="toggleFocusMode"] .kbd-hint').getAttribute('aria-hidden')`); v != "true" {
-		t.Errorf("Focus chip aria-hidden = %q, want true%s", v, diag())
+	// The chip is aria-hidden, so the accessible name stays "All", not "All r".
+	if v := evalStr(`document.querySelector('.ann-filter-panel input[value="all"] ~ button .kbd-hint').getAttribute('aria-hidden')`); v != "true" {
+		t.Errorf("Show: All chip aria-hidden = %q, want true%s", v, diag())
 	}
 
 	// Shown on a fine pointer…
-	if d := evalStr(`getComputedStyle(document.querySelector('header.bar button[name="toggleFocusMode"] .kbd-hint')).display`); d == "none" {
+	if d := evalStr(`getComputedStyle(document.querySelector('.ann-filter-panel input[value="all"] ~ button .kbd-hint')).display`); d == "none" {
 		t.Errorf("chip hidden on a fine pointer (display:none)%s", diag())
 	}
-	// …and a button WITHOUT a shortcut (cycleScheme) shows no chip.
-	if evalStr(`String(!!document.querySelector('header.bar button[name="cycleScheme"] .kbd-hint'))`) != "false" {
-		t.Errorf("cycleScheme (no shortcut) unexpectedly has a chip%s", diag())
-	}
-
 	// Coarse-pointer hiding (@media (pointer: coarse)) is not exercised here:
 	// Chrome's Emulation.setEmulatedMedia only overrides prefers-* features, not
 	// `pointer` (that needs full device emulation), so a forced coarse pointer

@@ -146,7 +146,7 @@
   /><path
     d="M16 16l5 5"
     stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"
-  /></svg><span class="tb-word">Search</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">⌘K</kbd></button>
+  /></svg><span class="tb-word">Search</span></button>
   </form>
   
   <div class="title">
@@ -166,7 +166,7 @@
         ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
     d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"
     stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"
-  /></svg><span class="tb-word">Annotations</span><span class="tb-count">0</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">a</kbd></button>
+  /></svg><span class="tb-word">Annotations</span><span class="tb-count">0</span></button>
       </form>
     </div>
     <div class="tb-group tb-views">
@@ -177,11 +177,11 @@
           class="tb-btn"
           aria-pressed="false"
           disabled
-        ><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span class="tb-word">Understand</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">z</kbd></button>
+        ><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span class="tb-word">Understand</span></button>
       </form>
     </div>
     <div class="tb-group tb-nav">
-      <form method="POST" title="Focus: hide the side columns">
+      <form method="POST" title="Focus: hide the side columns (.)">
         <button
           type="submit"
           name="toggleFocusMode"
@@ -195,13 +195,13 @@
   stroke-linecap="round"
   stroke-linejoin="round"
   fill="none"
-/></svg><span class="tb-word">Focus</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">.</kbd></button>
+/></svg><span class="tb-word">Focus</span></button>
       </form>
       <form method="POST" class="nav-prev">
         <button
           type="submit"
           name="prevFile"
-          title="Previous file"
+          title="Previous file (k)"
           aria-label="Previous file"
           class="contrast"
         ><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
@@ -210,16 +210,16 @@
   stroke-width="2"
   stroke-linecap="round"
   fill="none"
-/></svg><kbd class="kbd-hint tb-kbd" aria-hidden="true">k</kbd></button>
+/></svg><span class="tb-word">Prev</span></button>
       </form>
       <form method="POST" class="nav-next">
         <button
           type="submit"
           name="nextFile"
-          title="Next file"
+          title="Next file (j)"
           aria-label="Next file"
           class="contrast"
-        ><kbd class="kbd-hint tb-kbd" aria-hidden="true">j</kbd><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
+        ><span class="tb-word">Next</span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
   d="M9 6l6 6-6 6"
   stroke="currentColor"
   stroke-width="2"
@@ -263,8 +263,8 @@
           type="submit"
           name="toggleKeyboardHelp"
           class="tb-btn"
-          title="Keyboard shortcuts"
-        ><span class="tb-glyph" aria-hidden="true">?</span><span class="tb-word">Shortcuts</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">?</kbd></button>
+          title="Keyboard shortcuts (?)"
+        ><span class="tb-glyph" aria-hidden="true">?</span><span class="tb-word">Shortcuts</span></button>
       </form>
       <a class="tb-btn" href="/_usage" target="_blank" rel="noopener" title="Usage guide (opens a new tab)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
     d="M4 5a2 2 0 0 1 2-2h6v16H6a2 2 0 0 0-2 2zM20 5a2 2 0 0 0-2-2h-6v16h6a2 2 0 0 1 2 2z"

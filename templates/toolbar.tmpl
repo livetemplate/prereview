@@ -26,7 +26,7 @@
       class="search-btn outline contrast"
       aria-label="Search files"
       title="Search files (⌘/Ctrl + K)"
-    >{{template "iconSearch"}}<span class="tb-word">Search</span>{{with index $.KeyHint "openSearch"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">⌘K</kbd>{{end}}</button>
+    >{{template "iconSearch"}}<span class="tb-word">Search</span></button>
   </form>
   {{end}}{{if .LiveAvailable}}{{template "liveToggle" $}}{{end}}
   <div class="title">
@@ -40,7 +40,7 @@
   </div>
   {{/* Desktop-only toolbar buttons (hidden below 900px, where the ⋯ menu
        carries the same actions). Only what acts on the whole review lives here,
-       each as an icon, one word and its key; the controls for one file sit on
+       each as an icon and one word (its key is in the title); the controls for one file sit on
        that file's header (fileheader.tmpl). */}}
   <div class="toolbar-inline">
 {{template "toolbarButtons" $}}

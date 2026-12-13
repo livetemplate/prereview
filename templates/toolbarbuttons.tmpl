@@ -1,5 +1,5 @@
 {{/* The desktop toolbar's buttons: the controls that act on the whole review,
-     each an icon, one word and its key. The annotation controls (Annotate,
+     each an icon and one word; its key is in the title. The annotation controls (Annotate,
      Annotations, Boxes) form one group, then Understand, then the navigation:
      Focus and the previous and next file. A toggle carries aria-pressed. A button
      that can't act right now stays in place, disabled, with a title saying why,
@@ -11,7 +11,7 @@
            and disabled where it can't act, like Annotations. On a phone this
            group shows Annotate and the Annotations icon. */}}
       {{- if .LiveShowing}}{{if .CanAnnotate}}{{template "regionToggle" $}}{{end}}{{else if .CurrentDiff}}<span class="tb-file-annotate">{{if .CanAnnotate}}{{template "regionToggle" $}}{{else}}<form method="POST" class="region-toggle" title="Only on an image or the HTML preview"><button type="button" name="toggleRegionSelect" class="outline secondary" aria-label="Annotate" disabled>{{template "iconAnnotate"}}<span class="annotate-word"> Annotate</span></button></form>{{end}}</span>{{end}}
-      {{$at := .AnnotationTotals}}<form method="POST" title="{{if or $at.Open $at.Resolved $.ShowAllComments}}Every annotation in the review: {{$at.Open}} open, {{$at.Resolved}} resolved{{if $at.Outdated}}; {{$at.Outdated}} need re-anchoring{{end}}{{else}}No annotations yet{{end}}">
+      {{$at := .AnnotationTotals}}<form method="POST" title="{{if or $at.Open $at.Resolved $.ShowAllComments}}Every annotation in the review: {{$at.Open}} open, {{$at.Resolved}} resolved{{if $at.Outdated}}; {{$at.Outdated}} need re-anchoring{{end}}{{with index $.KeyHint "toggleCommentList"}} ({{.}}){{end}}{{else}}No annotations yet{{end}}">
         <button
           type="submit"
           name="toggleCommentList"
@@ -19,59 +19,59 @@
           aria-label="Annotations"
           aria-pressed="{{if $.ShowAllComments}}true{{else}}false{{end}}"
           {{if not (or $at.Open $at.Resolved $.ShowAllComments)}}disabled{{end}}
-        >{{template "iconComments"}}<span class="tb-word">Annotations</span><span class="tb-count">{{$at.Open}}</span>{{if $at.Resolved}}<span class="tb-count-sub">+{{$at.Resolved}}</span>{{end}}{{if $at.Outdated}}<span class="tb-outdated" aria-label="{{$at.Outdated}} outdated">⚠{{$at.Outdated}}</span>{{end}}{{with index $.KeyHint "toggleCommentList"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+        >{{template "iconComments"}}<span class="tb-word">Annotations</span><span class="tb-count">{{$at.Open}}</span>{{if $at.Resolved}}<span class="tb-count-sub">+{{$at.Resolved}}</span>{{end}}{{if $at.Outdated}}<span class="tb-outdated" aria-label="{{$at.Outdated}} outdated">⚠{{$at.Outdated}}</span>{{end}}</button>
       </form>
       {{- if .LiveShowing}}
-      <form method="POST" title="{{if .RegionComments}}Outline every annotation's box on the page{{else}}No annotations on this page{{end}}">
+      <form method="POST" title="{{if .RegionComments}}Outline every annotation's box on the page{{with index $.KeyHint "toggleBoxes"}} ({{.}}){{end}}{{else}}No annotations on this page{{end}}">
         <button
           type="submit"
           name="toggleBoxes"
           class="tb-btn"
           aria-pressed="{{if .ShowBoxes}}true{{else}}false{{end}}"
           {{if not .RegionComments}}disabled{{end}}
-        >{{template "iconAnnotate"}}<span class="tb-word">Boxes</span>{{with index $.KeyHint "toggleBoxes"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+        >{{template "iconAnnotate"}}<span class="tb-word">Boxes</span></button>
       </form>
       {{- end}}
     </div>
     <div class="tb-group tb-views">
-      <form method="POST" title="{{if or .ShowUnderstandEntry .ShowUnderstand}}Walk through the whole change, and quiz yourself on it{{else}}No walkthrough or quiz yet, and no agent to make one{{end}}">
+      <form method="POST" title="{{if or .ShowUnderstandEntry .ShowUnderstand}}Walk through the whole change, and quiz yourself on it{{with index $.KeyHint "toggleUnderstand"}} ({{.}}){{end}}{{else}}No walkthrough or quiz yet, and no agent to make one{{end}}">
         <button
           type="submit"
           name="toggleUnderstand"
           class="tb-btn"
           aria-pressed="{{if .ShowUnderstand}}true{{else}}false{{end}}"
           {{if not (or .ShowUnderstandEntry .ShowUnderstand)}}disabled{{end}}
-        >{{template "iconQuiz"}}<span class="tb-word">Understand</span>{{with .QuizScoreLabel}}<span class="tb-count">{{.}}</span>{{end}}{{with index $.KeyHint "toggleUnderstand"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+        >{{template "iconQuiz"}}<span class="tb-word">Understand</span>{{with .QuizScoreLabel}}<span class="tb-count">{{.}}</span>{{end}}</button>
       </form>
     </div>
     <div class="tb-group tb-nav">
-      <form method="POST" title="{{if .FileShowing}}Focus: hide the side columns{{else}}Open a file to focus on it{{end}}">
+      <form method="POST" title="{{if .FileShowing}}Focus: hide the side columns{{with index $.KeyHint "toggleFocusMode"}} ({{.}}){{end}}{{else}}Open a file to focus on it{{end}}">
         <button
           type="submit"
           name="toggleFocusMode"
           class="tb-btn"
           aria-pressed="{{if .FocusMode}}true{{else}}false{{end}}"
           {{if not .FileShowing}}disabled{{end}}
-        >{{template "iconFocus"}}<span class="tb-word">Focus</span>{{with index $.KeyHint "toggleFocusMode"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+        >{{template "iconFocus"}}<span class="tb-word">Focus</span></button>
       </form>
       {{- if and (gt (len .Files) 1) (not .LiveShowing)}}
       <form method="POST" class="nav-prev">
         <button
           type="submit"
           name="prevFile"
-          title="Previous file"
+          title="Previous file{{with index $.KeyHint "prevFile"}} ({{.}}){{end}}"
           aria-label="Previous file"
           class="contrast"
-        >{{template "iconChevronLeft"}}{{with index $.KeyHint "prevFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+        >{{template "iconChevronLeft"}}<span class="tb-word">Prev</span></button>
       </form>
       <form method="POST" class="nav-next">
         <button
           type="submit"
           name="nextFile"
-          title="Next file"
+          title="Next file{{with index $.KeyHint "nextFile"}} ({{.}}){{end}}"
           aria-label="Next file"
           class="contrast"
-        >{{with index $.KeyHint "nextFile"}}<kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}{{template "iconChevronRight"}}</button>
+        ><span class="tb-word">Next</span>{{template "iconChevronRight"}}</button>
       </form>
       {{- end}}
     </div>
@@ -97,8 +97,8 @@
           type="submit"
           name="toggleKeyboardHelp"
           class="tb-btn"
-          title="Keyboard shortcuts"
-        ><span class="tb-glyph" aria-hidden="true">?</span><span class="tb-word">Shortcuts</span>{{with index $.KeyHint "toggleKeyboardHelp"}} <kbd class="kbd-hint tb-kbd" aria-hidden="true">{{.}}</kbd>{{end}}</button>
+          title="Keyboard shortcuts{{with index $.KeyHint "toggleKeyboardHelp"}} ({{.}}){{end}}"
+        ><span class="tb-glyph" aria-hidden="true">?</span><span class="tb-word">Shortcuts</span></button>
       </form>
       <a class="tb-btn" href="/_usage" target="_blank" rel="noopener" title="Usage guide (opens a new tab)">{{template "iconBook"}}<span class="tb-word">Guide</span></a>
     </div>
