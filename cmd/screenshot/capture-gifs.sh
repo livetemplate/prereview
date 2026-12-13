@@ -16,15 +16,15 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.." # repo root
 
-bin=$(mktemp -u /tmp/prereview-gif.XXXXXX)
-shot=$(mktemp -u /tmp/prereview-gifshot.XXXXXX)
-demo=$(mktemp -d /tmp/prereview-gifdemo.XXXXXX)
-demo2=$(mktemp -d /tmp/prereview-gifdemo2.XXXXXX)
-extout=$(mktemp -d /tmp/prereview-gifext.XXXXXX)
-log=$(mktemp /tmp/prereview-gif-log.XXXXXX)
-log2=$(mktemp /tmp/prereview-gif-log2.XXXXXX)
-sitelog=$(mktemp /tmp/prereview-site-log.XXXXXX)
-extlog=$(mktemp /tmp/prereview-extui-log.XXXXXX)
+bin=$(mktemp -u /tmp/handcar-gif.XXXXXX)
+shot=$(mktemp -u /tmp/handcar-gifshot.XXXXXX)
+demo=$(mktemp -d /tmp/handcar-gifdemo.XXXXXX)
+demo2=$(mktemp -d /tmp/handcar-gifdemo2.XXXXXX)
+extout=$(mktemp -d /tmp/handcar-gifext.XXXXXX)
+log=$(mktemp /tmp/handcar-gif-log.XXXXXX)
+log2=$(mktemp /tmp/handcar-gif-log2.XXXXXX)
+sitelog=$(mktemp /tmp/handcar-site-log.XXXXXX)
+extlog=$(mktemp /tmp/handcar-extui-log.XXXXXX)
 # Isolated per-user paths, the stand-in agent and wait_ready: see capture-env.sh.
 source cmd/screenshot/capture-env.sh
 srv=""; srv2=""; site=""; ext=""
@@ -65,7 +65,7 @@ url=$(wait_ready "$log")
 start_watch "$demo"
 
 # Seed a suggestion (agent → user, issue #98) for the suggestion flow: the
-# `suggest` subcommand appends to .prereview/suggestions.jsonl, which the server
+# `suggest` subcommand appends to .handcar/suggestions.jsonl, which the server
 # surfaces as an inline before→after box on guide.md.
 echo "› seeding a suggestion"
 "$bin" suggest --out "$demo" <<'JSON'

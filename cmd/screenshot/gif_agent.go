@@ -416,18 +416,19 @@ func gifAlternatives(allocCtx context.Context, url, repo, bin, outDir string) {
 		step(ctx, settled())
 		check(rec.capture(ctx, 240)) // two alternatives, one to pick
 
-		// The decided cards fold away, so the pick is shown where it now waits:
-		// the Queue, accepted and awaiting the agent.
+		// The pick's original text is the line as it stands, so handcar writes
+		// it into the file itself (#304) and both cards fold away. The page,
+		// reloaded, shows the line as it now reads.
 		step(ctx,
 			clickJS(b+` button[name="acceptSuggestion"]`),
-			chromedp.WaitReady(b+`.is-decided.sg-accept`, chromedp.ByQuery),
-			chromedp.Sleep(300*time.Millisecond),
-			chromedp.Click(`.queue-trigger`, chromedp.ByQuery),
-			chromedp.WaitVisible(`.queue-awaiting`, chromedp.ByQuery),
-			chromedp.Sleep(300*time.Millisecond),
+			chromedp.Poll(`!!document.querySelector('`+b+`.is-applied')`, nil, chromedp.WithPollingTimeout(15*time.Second)),
+			chromedp.Reload(),
+			chromedp.Poll(`[...document.querySelectorAll('.md-view p')].some(p => p.textContent.includes('Gateway errors are retried with backoff.'))`, nil, chromedp.WithPollingTimeout(15*time.Second)),
+			chromedp.Evaluate(`[...document.querySelectorAll('.md-view p')].find(p => p.textContent.includes('Gateway errors are retried with backoff.')).scrollIntoView({block: 'center'})`, nil),
+			chromedp.Sleep(400*time.Millisecond),
 		)
 		step(ctx, settled())
-		check(rec.capture(ctx, 280)) // picked one: accepted, waiting for the agent
+		check(rec.capture(ctx, 280)) // picked one: written into the file
 		return rec.encode(filepath.Join(outDir, "alternatives.gif"))
 	})
 }

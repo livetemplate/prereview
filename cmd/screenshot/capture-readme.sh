@@ -10,10 +10,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/../.." # repo root
 
-bin=$(mktemp -u /tmp/prereview-shot.XXXXXX)
-shot=$(mktemp -u /tmp/prereview-shottool.XXXXXX)
-demo=$(mktemp -d /tmp/prereview-demo.XXXXXX)
-log=$(mktemp /tmp/prereview-shot-log.XXXXXX)
+bin=$(mktemp -u /tmp/handcar-shot.XXXXXX)
+shot=$(mktemp -u /tmp/handcar-shottool.XXXXXX)
+demo=$(mktemp -d /tmp/handcar-demo.XXXXXX)
+log=$(mktemp /tmp/handcar-shot-log.XXXXXX)
 # Isolated per-user paths, the stand-in agent and wait_ready: see capture-env.sh.
 source cmd/screenshot/capture-env.sh
 srv=""

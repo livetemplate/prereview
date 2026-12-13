@@ -2,16 +2,16 @@
 #
 # Points every per-user path handcar reads or writes at one fresh temp
 # folder, so a capture neither shows the developer's own learnings, skills and
-# checks in public README assets nor writes to their real ~/.config/prereview
+# checks in public README assets nor writes to their real ~/.config/handcar
 # or ~/.claude (accepting a learning installs skills and edits the agents'
 # memory files and Claude Code settings). The e2e suite isolates the same paths.
 #
 # Sets $iso; the caller removes it in its cleanup trap, and calls stop_watch.
-iso=$(mktemp -d /tmp/prereview-capture-home.XXXXXX)
+iso=$(mktemp -d /tmp/handcar-capture-home.XXXXXX)
 isolate_under() { # <name>: a fresh set of per-user folders under $iso/<name>
 	# The library sits in the agent home, as it does by default, so pages that
-	# show its paths show ~/.config/prereview/…, not a temp folder.
-	export HANDCAR_LIBRARY_DIR="$iso/$1/home/.config/prereview" # learnings, jobs, the first-launch answer
+	# show its paths show ~/.config/handcar/…, not a temp folder.
+	export HANDCAR_LIBRARY_DIR="$iso/$1/home/.config/handcar" # learnings, jobs, the first-launch answer
 	export HANDCAR_UI_PREFS_PATH="$iso/$1/ui-prefs.json" # scheme, mode, view: captures start from defaults
 	export HANDCAR_HOME="$iso/$1/home"                # where agent skills and memory files are written
 	export HANDCAR_SCAN_HOME="$iso/$1/scan"           # where past reviews are looked for
