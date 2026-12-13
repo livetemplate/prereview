@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>handcar: your agent builds, you review</title>
+<meta name="description" content="handcar drives your coding agent from a prompt or an issue to a pull request, and stops for your review where your judgment is needed. Local, no API key.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <a class="brand" href="#top"><img src="icon.svg" alt="">handcar</a>
+  <div class="links">
+    <a href="#how">How it works</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/livetemplate/handcar/tree/main/docs">Docs</a>
+    <a href="https://github.com/livetemplate/handcar">GitHub</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="text">
+    <h1><span class="agent">Your agent builds.</span><br><span class="you">You review.</span><br>Take turns until it ships.</h1>
+    <pre><code>handcar exec "Retry a failed token refresh once"</code></pre>
+    <p>handcar takes a prompt or an issue and drives your coding agent to a pull request. It stops only where your judgment is needed, and each stop is a review page: you comment on the goal, the plan or the diff, and the agent makes the fix.</p>
+    <p>Nothing is pushed until you approve the last review. It runs on your machine, needs no API key and makes no model calls of its own.</p>
+  </div>
+  <div class="shot">
+    <img src="img/hero.gif" alt="A reviewer comments on a Go diff, the agent fixes it, and the reviewer accepts an edit the agent proposes" width="820" height="771">
+  </div>
+</header>
+
+<section id="how">
+  <h2>How it works</h2>
+  <p>A run is one change, on its own branch in a git worktree of its own. Your checkout is left alone. The run moves through these stops:</p>
+  <ol class="stops">
+    <li><span class="who you">You</span><h3>Prompt</h3>A sentence, or a link to an issue.</li>
+    <li><span class="who agent">Agent</span><h3>Goal</h3>What done means, and the commands that check it. You approve it on a review page.</li>
+    <li><span class="who agent">Agent</span><h3>Plan</h3>The steps and the house rules it will follow. You approve it, or comment and it revises.</li>
+    <li><span class="who agent">Agent</span><h3>Build</h3>The agent works until the goal's commands pass. handcar runs them itself to decide.</li>
+    <li><span class="who you">You</span><h3>Review</h3>You comment on the diff, and the agent answers each comment. You approve the code and the pull request text.</li>
+    <li><span class="who you">You</span><h3>Send</h3>The change goes out the way your team sends changes: a pull request, or your own commands.</li>
+  </ol>
+</section>
+
+<section id="review">
+  <h2>The review page</h2>
+  <p>Every stop is the same page. It also works on its own: run <code>handcar</code> in a repo, or point it at a file or folder.</p>
+  <div class="features">
+    <figure><img src="img/thread.gif" alt="A comment thread between the reviewer and the agent" loading="lazy"><figcaption><strong>Comment on a line or a phrase.</strong> Your agent replies in the thread and marks what it fixed.</figcaption></figure>
+    <figure><img src="img/suggestion.gif" alt="An edit the agent proposes, shown inline before and after" loading="lazy"><figcaption><strong>Accept or reject edits.</strong> The agent proposes a change and you take it with one tap.</figcaption></figure>
+    <figure><img src="img/questions.gif" alt="The agent asks a question with options" loading="lazy"><figcaption><strong>Answer questions with options.</strong> When the agent needs a decision, it asks on the page.</figcaption></figure>
+    <figure><img src="img/versions.gif" alt="A file's versions, one per round of fixes" loading="lazy"><figcaption><strong>See each round.</strong> Every round of fixes is a version you can compare or restore.</figcaption></figure>
+  </div>
+</section>
+
+<section id="called">
+  <h2>When you are called in</h2>
+  <p>A run waits for you at the goal, the plan, the code and the last review before anything is pushed. It also stops when a build fails or reaches its turn limit, so you rule on the work so far. Each stop prints a link. With <code>--notify</code>, a webhook such as an ntfy topic gets a message, so you can answer from your phone.</p>
+  <pre><code>handcar exec --notify https://ntfy.sh/my-topic "sign the user out when a token refresh fails"</code></pre>
+</section>
+
+<section id="agents">
+  <h2>Works with your agent</h2>
+  <div class="table-scroll">
+  <table>
+    <thead><tr><th>Agent</th><th>Review page</th><th>Whole run (<code>exec</code>)</th></tr></thead>
+    <tbody>
+      <tr><td>Claude Code</td><td>Tested end to end</td><td>Tested, headless or from a session</td></tr>
+      <tr><td>opencode</td><td>Tested end to end</td><td>From a session (<code>exec --agent</code>), not tested</td></tr>
+      <tr><td>aider</td><td>Tested end to end</td><td>No</td></tr>
+      <tr><td>Codex CLI</td><td>Skill loads; fixes not tested</td><td>From a session, not tested</td></tr>
+      <tr><td>Gemini CLI</td><td>Command loads; fixes not tested</td><td>From a session, not tested</td></tr>
+      <tr><td>cursor-agent</td><td>Installs; not run</td><td>Not tested</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Details for each agent are in <a href="https://github.com/livetemplate/handcar/blob/main/docs/integrations.md">integrations.md</a>.</p>
+</section>
+
+<section id="not">
+  <h2>What it is not</h2>
+  <ul class="plain">
+    <li><strong>Not a hosted service.</strong> It runs on your machine and is reached on this machine or your private network.</li>
+    <li><strong>Not a model client.</strong> It needs no API key and makes no model calls. Your agent does the work, on the account it already uses.</li>
+    <li><strong>Not a chat bot.</strong> You talk to the agent through comments on what it made.</li>
+    <li><strong>Not tied to GitHub.</strong> It needs git. A run sends the change the way your team does.</li>
+  </ul>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <div class="install">
+    <pre><code>curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
+handcar --install-skill --client=claude</code></pre>
+    <pre><code>brew tap livetemplate/handcar https://github.com/livetemplate/handcar
+brew install livetemplate/handcar/handcar</code></pre>
+    <pre><code>scoop bucket add handcar https://github.com/livetemplate/handcar
+scoop install handcar/handcar</code></pre>
+  </div>
+  <p>Or tell your agent: “Read https://raw.githubusercontent.com/livetemplate/handcar/main/docs/agent-setup.md and set up handcar.” handcar was called prereview up to v0.43; <a href="https://github.com/livetemplate/handcar/blob/main/docs/install.md#from-prereview">how an install moves across</a>.</p>
+</section>
+
+<footer>
+  <a href="https://github.com/livetemplate/handcar">GitHub</a>
+  <a href="https://github.com/livetemplate/handcar/tree/main/docs">Docs</a>
+  <a href="https://github.com/livetemplate/handcar/blob/main/LICENSE">MIT licence</a>
+  <span>Built on <a href="https://github.com/livetemplate/livetemplate">livetemplate</a></span>
+</footer>
+
+</div>
+</body>
+</html>
