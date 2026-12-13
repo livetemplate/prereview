@@ -203,7 +203,7 @@ These are screenshots of the real review page at 390px. The code review is the p
 ### Phase 5 — docs and the browser suite
 
 - **Acceptance:**
-  - [ ] `docs/cli.md` describes the buttons and the run-page questions, and passes `prereview check`
+  - [x] `docs/cli.md` describes the buttons and the run-page questions, and passes `prereview check` ✅ (also Commit and push, the pull request and release pauses, the merge page's list, Read it in full; the stale commit-question lines removed)
   - [ ] The full browser suite, once, on the final code
 
 ## Constraints

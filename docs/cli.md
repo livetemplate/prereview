@@ -469,8 +469,7 @@ checkouts while planning and changes nothing in them.
   (`client/x.go`). It shows a copy that `exec` keeps in step with the worktrees
   within a second. The copy is read-only, so Edit is off there; **Edit in IDE**
   opens the file in the worktree. Your approval counts for each repository's
-  work as it is in its worktree, and the review asks for each whether its
-  changes may be committed.
+  work as it is in its worktree, and one tap on **Commit** commits them all.
 - One last review shows all the commits and texts, and its approval pushes
   them and opens the pull requests, which link to each other.
 - Merges come one at a time, in the plan's order.
@@ -484,6 +483,13 @@ exact command. On **Release it**, `exec` runs the command in a fresh clone of
 the remote's default branch, only if that branch's last commit is the approved
 change. Your checkout is never used. Then it waits until a check you give says
 the release is out, and reruns the later pull requests' failed checks.
+
+If a later check fails after an earlier pull request merged, the run pauses and
+names both. **Update the dependency** has the agent make the later repository
+require the newest release, then the checks and a code review. Release the
+earlier repository first. **Wait for a release** goes on watching; re-run the
+check on the host once the release is out.
+
 `--no-plan` works on the current repository alone.
 
 ### After the pull request
@@ -496,13 +502,30 @@ ends it at the open pull request instead.
   protected file changed. It also needs every change committed, and no decision
   or reply from the agent. A change to a CI or hook file always comes to you.
   Every such push is on the run page and in a `--notify` message.
-- **A person.** The agent fixes and drafts a reply. You see the change, then the
-  last review with the reply on it. Nothing is pushed or posted before you
-  approve.
+- **A person.** The agent fixes the code, drafts a reply, and writes the
+  commit message. The code review shows the change, with a card,
+  **To be committed and pushed**: the message, whether the pull request text
+  changes, and the reply. One tap on **Commit and push** runs the checks,
+  commits with that message and pushes. Your repository's commit hooks run, and
+  a hook that fails sends the work back. **Change it** on the card sends it back
+  too. Nothing is pushed or posted before you approve. Without a message from
+  the agent, the round goes through **Commit** and the last review instead.
 - **Nothing left to answer.** `exec` opens a merge review with the pull
-  request's text. **Merge** updates the text, squash-merges that
-  commit, and removes the run's branch and worktree. A worktree that holds a
-  file in no commit is kept. **End session** leaves the pull request open.
+  request's text. Under the text it lists comments not dealt with yet and
+  checks still running. **Merge** merges with those in view: only something
+  new, or a new push, sends the run back to watching. It updates the text,
+  squash-merges that commit, and removes the run's branch and worktree. A
+  worktree that holds a file in no commit is kept. **End session** leaves the
+  pull request open.
+
+When the agent stops on the pull request, the run's page asks about the pull
+request. It shows one status line, such as
+`Paused on #597 · no comment waits for a change · checks still running`. The
+options are **Merge when checks pass**, **Merge now**, **Change the goal** and
+**Abandon the run**. A choice the agent asks about comes first, with
+**Leave it as it is** among its options. Picking one of its designs, or typing
+an instruction, is work for the agent, which then goes through the checks and a
+code review.
 
 A bot is an account GitHub marks as one. `exec` reads the pull request every two
 minutes. It asks you after five rounds of fixes, or after three days with
@@ -554,8 +577,14 @@ stop, and it works the same from your phone.
   **Commit**. Tapping it opens the run's timeline. **End session** is in the
   Queue menu.
 - When nothing waits, it shows the run's timeline, with the goal, the plan and
-  the agent's decisions. The timeline reloads itself and moves to the next
-  review when there is one.
+  the agent's decisions. Each step shows when it started. The timeline reloads
+  itself and moves to the next review when there is one.
+- A question with nothing new to review is asked on the timeline itself (see
+  *Paused*). **Review the code** opens the same question beside the branch's
+  code, where your comments are the agent's instructions.
+- A question too long for a card keeps one short line on it, with
+  **Read it in full**. The link opens the whole text on the run's page, which
+  links back to the review.
 - A tab left open on an earlier step can no longer act: reload it.
 
 `exec` starts the page by itself and it stays up until an hour after the run
@@ -700,8 +729,8 @@ code review only after the stack has run on the last change to the code.
    your page shows them and allows the commit; nothing is pushed yet. If the
    agent edited a file after you last refreshed, the approval does not count
    and the review opens again. **End session** leaves the work uncommitted and
-   stops the run. A run of several repositories also asks, for each, whether
-   its changes may be committed.
+   stops the run. On a round on the pull request, the button is
+   **Commit and push** (see *After the pull request*).
 
    Once you tap Commit, `exec` first runs the checks once more on what
    you approved. A failure goes back to the agent, and the fixed work comes
@@ -742,8 +771,6 @@ code review only after the stack has run on the last change to the code.
    you approved: it leaves every file it touches exactly as you saw it. `exec`
    refuses a branch with a merge commit, or with a commit that holds anything
    else, even something a later commit removes.
-
-Your answer to that question is what sends the work: there is no further stop before the push.
 
 ### Without `--agent` (headless)
 
