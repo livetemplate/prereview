@@ -3,7 +3,7 @@ package review
 import (
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 func hasKind(lines []gitdiff.DiffLine, kind string) bool {

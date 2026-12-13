@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // own runs fn against a fresh ownership record in lib.

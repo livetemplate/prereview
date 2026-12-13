@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Records of the reviewer's rewrites (#304 M4).

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // recordHarness opens doc.md, holding body, in Editing mode on a review with

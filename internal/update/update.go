@@ -27,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/livetemplate/handcar/internal/envname"
 	"github.com/minio/selfupdate"
 )
 
@@ -34,7 +35,7 @@ import (
 // prints to the user, so keep them human-readable. The on-run path
 // treats the "expected, not really a failure" ones as no-ops.
 var (
-	ErrDevBuild         = errors.New("not a released build (version is \"dev\"); this binary was built from a source tree. Install a release from https://github.com/livetemplate/prereview/releases or via `go install github.com/livetemplate/prereview@latest`")
+	ErrDevBuild         = errors.New("not a released build (version is \"dev\"); this binary was built from a source tree. Install a release from https://github.com/livetemplate/handcar/releases or via `go install github.com/livetemplate/handcar@latest`")
 	ErrGoBuildCache     = errors.New("running from the go build cache (go run); self-update is only for installed release binaries")
 	ErrAlreadyCurrent   = errors.New("already on the latest version")
 	ErrThrottled        = errors.New("update check skipped (already checked within the last hour)")
@@ -223,10 +224,10 @@ func DetectPackageManager(exePath string) (pm PkgManager, ok bool) {
 // (PREREVIEW_UPDATED set) to prevent an update loop.
 func ShouldAutoUpdate(version string, noUpdateFlag bool) bool {
 	return version != "dev" &&
-		os.Getenv("PREREVIEW_AUTO_UPDATE") == "1" &&
+		envname.Get("AUTO_UPDATE") == "1" &&
 		!noUpdateFlag &&
-		os.Getenv("PREREVIEW_NO_UPDATE") != "1" &&
-		os.Getenv("PREREVIEW_UPDATED") == ""
+		envname.Get("NO_UPDATE") != "1" &&
+		envname.Get("UPDATED") == ""
 }
 
 // autoUpdateNoticeFile marks that this machine has been told auto-update is
@@ -239,7 +240,7 @@ const autoUpdateNoticeFile = "auto-update-notice"
 // that the notice was shown under cacheDir/prereview.
 func AutoUpdateNotice(version, cacheDir string, noUpdateFlag bool) string {
 	if version == "dev" || cacheDir == "" || noUpdateFlag ||
-		os.Getenv("PREREVIEW_AUTO_UPDATE") == "1" || os.Getenv("PREREVIEW_NO_UPDATE") == "1" {
+		envname.Get("AUTO_UPDATE") == "1" || envname.Get("NO_UPDATE") == "1" {
 		return ""
 	}
 	marker := filepath.Join(cacheDir, "prereview", autoUpdateNoticeFile)
@@ -572,7 +573,7 @@ func SelfUpdate(ctx context.Context, current, targetPath, apiBase string, client
 // never returns on success (the image is replaced); on Windows it spawns
 // a child, waits, and exits with the child's status.
 func Reexec(exe, newTag string) error {
-	env := append(os.Environ(), "PREREVIEW_UPDATED="+newTag)
+	env := append(os.Environ(), envname.Pairs("UPDATED", newTag)...)
 	if runtime.GOOS == "windows" {
 		cmd := exec.Command(exe, os.Args[1:]...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr

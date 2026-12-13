@@ -588,7 +588,6 @@ func TestE2E_FileHeadAnnotationsCollapse(t *testing.T) {
 	}
 }
 
-
 // TestE2E_QuizWholeChange (#115 A′5): one quiz on the whole change. Each file's
 // diff shows only its own questions, and the stepper counts them; the
 // Quiz tab groups them by file; and an answer given on the tab shows on the

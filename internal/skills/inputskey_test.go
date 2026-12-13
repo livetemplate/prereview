@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // TestInputsKey: another server's sync rewriting a generated skill is not an

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Judge calibration (checks M5). Your Agree/Disagree on a verdict is recorded in

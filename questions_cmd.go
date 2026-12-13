@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // runQuestions implements `prereview questions [--out <dir>] [--json] [--all]`:

@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 func TestE2E_FindingCarriesEarlierComments(t *testing.T) {

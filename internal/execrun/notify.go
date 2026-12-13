@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/netaddr"
+	"github.com/livetemplate/handcar/internal/netaddr"
 )
 
 // Notifier tells the reviewer a run needs them, wherever they are. A webhook

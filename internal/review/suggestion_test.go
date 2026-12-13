@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // writeJSONL writes lines joined by "\n" to a temp suggestions file and returns

@@ -15,9 +15,9 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // benchRequest is the open benchmark judge request (the newest), from the store.

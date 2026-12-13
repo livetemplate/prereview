@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // A run of several repositories keeps every guard of a run of one, applied to

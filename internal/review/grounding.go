@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // grounding.go checks that what the agent cites exists: walkthrough anchors

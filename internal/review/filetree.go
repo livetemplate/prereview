@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // TreeNode is one node in the file-browser tree: a directory (IsDir, with
@@ -33,8 +33,8 @@ type TreeNode struct {
 	IsSelected bool // leaf path == SelectedFile
 	// Reveal: the selected file, opened other than by a tap in the list (Prev
 	// or Next, a jump, a link): its row scrolls into view.
-	Reveal bool
-	IsViewed   bool // leaf path is in ViewedFiles
+	Reveal   bool
+	IsViewed bool // leaf path is in ViewedFiles
 	// ChangedSinceViewed: the leaf was marked viewed and changed since (#115 B3).
 	ChangedSinceViewed bool
 	// rank is the node's place in walkthrough order (#115): a file's first citing

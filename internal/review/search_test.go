@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // searchFixture writes files into a no-git temp repo and returns a controller +

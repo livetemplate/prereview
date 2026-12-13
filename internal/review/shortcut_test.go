@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/livetemplate/handcar/internal/library"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/internal/library"
 )
 
 func TestLoadShortcuts_BuiltinsAndOverlay(t *testing.T) {

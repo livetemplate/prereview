@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // toLastReview takes a run to its open last review, approved by no one yet.

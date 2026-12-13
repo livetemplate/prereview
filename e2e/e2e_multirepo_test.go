@@ -21,7 +21,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/execrun"
+	"github.com/livetemplate/handcar/internal/execrun"
 )
 
 func TestE2E_ExecTwoRepos(t *testing.T) {

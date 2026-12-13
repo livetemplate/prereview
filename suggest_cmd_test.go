@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 func TestParseSuggestionsInput_Forms(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // After each approval the next task is learning from that review, and once it

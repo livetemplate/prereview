@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // toStyledApproval is toApproval with a library, and the repository's checkout

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 func acc(id, text, scope, created string) library.Learning {

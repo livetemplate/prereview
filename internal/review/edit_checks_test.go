@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 func bufLines(pairs ...string) []BufferLine {

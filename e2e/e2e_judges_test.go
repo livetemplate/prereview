@@ -24,7 +24,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 	"github.com/chromedp/chromedp/device"
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 const readerFirstJudge = "---\nkind: judge\nname: Reader first\ncategory: Reader-first\n---\n" +

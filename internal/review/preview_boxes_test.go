@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // TestAnnotationColors: live annotations are numbered and coloured within

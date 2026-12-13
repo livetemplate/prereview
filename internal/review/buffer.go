@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // MaxEditBytes is the largest file Editing mode opens (#304).

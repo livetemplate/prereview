@@ -12,10 +12,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
 // errChecksFailed makes `prereview check` exit 1 without an extra error line: the

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
 )
 
 // mainMovesOn has the run's base branch, in its remote, take a commit that

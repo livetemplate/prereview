@@ -12,8 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/envname"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // A run keeps the ticket its task came from up to date: at three steps it
@@ -401,8 +402,8 @@ func (c CommandTracker) commands(u string) (TrackerCommands, bool) {
 // the shell expands without reading them as code: {url} and {state} in the
 // command stand for them.
 const (
-	ticketURLVar   = "PREREVIEW_TICKET_URL"
-	ticketStateVar = "PREREVIEW_TICKET_STATE"
+	ticketURLVar   = envname.Prefix + "TICKET_URL"
+	ticketStateVar = envname.Prefix + "TICKET_STATE"
 )
 
 // withVars puts the variables in place of {url} and {state}, quoted for the
@@ -420,7 +421,8 @@ func (c CommandTracker) run(ctx context.Context, stdin, command, u, state string
 		return nil, errors.New("no command is set for this")
 	}
 	full := withVars(command)
-	env := []string{ticketURLVar + "=" + u, ticketStateVar + "=" + state}
+	// Both prefixes: a command written for prereview reads $PREREVIEW_TICKET_URL.
+	env := append(envname.Pairs("TICKET_URL", u), envname.Pairs("TICKET_STATE", state)...)
 	if c.Run != nil {
 		return c.Run(ctx, stdin, full+" ["+strings.Join(env, " ")+"]")
 	}
@@ -477,7 +479,12 @@ func (c CommandTracker) Restore(u string, before Ticket, _ string) string {
 	if !ok || before.State == "" || cmds.Move == "" {
 		return ""
 	}
-	return ticketURLVar + "=" + ShellQuote(u) + " " + ticketStateVar + "=" + ShellQuote(before.State) + " " + withVars(cmds.Move)
+	var vars []string
+	for _, kv := range append(envname.Pairs("TICKET_URL", u), envname.Pairs("TICKET_STATE", before.State)...) {
+		k, v, _ := strings.Cut(kv, "=")
+		vars = append(vars, k+"="+ShellQuote(v))
+	}
+	return strings.Join(vars, " ") + " " + withVars(cmds.Move)
 }
 
 // nonEmptyLines is out's lines, blank ones left out. A state name can hold

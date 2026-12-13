@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // TestImportCmd: a valid payload is queued in the store's inbox; any bad record

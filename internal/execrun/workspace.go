@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // A run's workspace is the folder it may take repositories from. The agent

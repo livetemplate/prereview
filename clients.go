@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
 // body.md is the shared, agent-neutral one-shot workflow. Each non-Claude

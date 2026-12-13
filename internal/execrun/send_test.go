@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 const sendPlan = `# Plan
@@ -67,13 +67,14 @@ func TestSend_ResearchAsked(t *testing.T) {
 }
 
 // After the last review exec runs exactly the confirmed commands, with the
-// branch and text in their environment, and pushes nothing else; the banner
+// branch and text in their environment under both prefixes (the command reads
+// HANDCAR_BRANCH and PREREVIEW_TITLE), and pushes nothing else; the banner
 // shows them.
 func TestSend_RunsOnlyTheConfirmedCommands(t *testing.T) {
 	s, r, bare := toPR(t)
 	marker := filepath.Join(t.TempDir(), "sent")
 	s.lib = t.TempDir()
-	cmds := `printf '%s|%s|' "$PREREVIEW_BRANCH" "$PREREVIEW_TITLE" > ` + marker + ` && cat "$PREREVIEW_BODY_FILE" >> ` + marker
+	cmds := `printf '%s|%s|' "$HANDCAR_BRANCH" "$PREREVIEW_TITLE" > ` + marker + ` && cat "$HANDCAR_BODY_FILE" >> ` + marker
 	if err := saveLibJSON(s.lib, repoSettingsFile, map[string]RepoSettings{repoKey(context.Background(), r.Repo): {Send: sendCommands + cmds}}); err != nil {
 		t.Fatal(err)
 	}

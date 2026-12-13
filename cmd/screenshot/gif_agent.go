@@ -15,8 +15,8 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // The four agent-loop flows (checks, learning, understand, alternatives). The agent's

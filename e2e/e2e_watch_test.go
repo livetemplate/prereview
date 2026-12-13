@@ -18,7 +18,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/execrun"
+	"github.com/livetemplate/handcar/internal/execrun"
 )
 
 // watchedRun is an exec run through its goal, code and push reviews, whose

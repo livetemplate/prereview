@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // A dev or test stack is a running copy of the app the change can be tried

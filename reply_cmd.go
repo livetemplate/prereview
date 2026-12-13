@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // runReply implements `prereview reply [--out <dir>] [--answered] (--body "…" |

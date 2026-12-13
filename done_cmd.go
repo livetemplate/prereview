@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // runDone implements `prereview done [--out <dir>] [--file <f>]

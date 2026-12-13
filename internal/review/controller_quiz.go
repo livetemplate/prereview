@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
 )
 
 // controller_quiz.go is the server half of the #191 comprehension quiz: it loads

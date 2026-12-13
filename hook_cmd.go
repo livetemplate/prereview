@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // errHookFindings makes `prereview check --hook` exit 2: Claude Code shows a

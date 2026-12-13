@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Store-layout filenames under .prereview/ that the CLI subcommands resolve.

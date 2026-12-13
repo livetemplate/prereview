@@ -21,7 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/flock"
+	"github.com/livetemplate/handcar/internal/envname"
+	"github.com/livetemplate/handcar/internal/flock"
 )
 
 // Log file names, in Dir().
@@ -34,7 +35,7 @@ const (
 // Dir is the per-user library directory: $PREREVIEW_LIBRARY_DIR, else
 // <user config dir>/prereview (shared with the checks folder and ui-prefs).
 func Dir() string {
-	if d := os.Getenv("PREREVIEW_LIBRARY_DIR"); d != "" {
+	if d := envname.Get("LIBRARY_DIR"); d != "" {
 		return d
 	}
 	base, err := os.UserConfigDir()

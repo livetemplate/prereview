@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // syncBuf is a concurrency-safe io.Writer so the follow goroutine and the test

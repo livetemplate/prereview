@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/livetemplate/handcar/internal/library"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/internal/library"
 )
 
 // shortcut.go is #204: one-tap comments on a selection, for the instructions a

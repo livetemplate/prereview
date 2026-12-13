@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // A running review's links (#292). The skill sends stdout to a log the agent

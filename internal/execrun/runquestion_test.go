@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // answerOnPage waits for the run to ask on its page, then answers as the

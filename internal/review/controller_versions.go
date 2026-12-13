@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/livetemplate/handcar/gitdiff"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/gitdiff"
 )
 
 // PausedMarkerName is the .prereview/ marker that records "the agent is paused".

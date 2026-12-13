@@ -124,4 +124,3 @@ func TestE2E_CursorUpdateSize(t *testing.T) {
 		}
 	}
 }
-

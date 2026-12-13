@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // suggestion.go wires the LLM's INBOUND "here's an edit I propose" signal into

@@ -16,9 +16,9 @@ import (
 
 	"github.com/livetemplate/livetemplate"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Comments on a remote copy of a reviewed doc (#209). The agent reads them

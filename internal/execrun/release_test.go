@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
 )
 
 // toMergeWithRelease is a two-repository run at its first merge review, with

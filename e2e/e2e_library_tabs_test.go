@@ -12,7 +12,7 @@ import (
 
 	cdpinput "github.com/chromedp/cdproto/input"
 	"github.com/chromedp/chromedp"
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // TestE2E_LibraryTabsUnderLoad: the Library's tabs switch on every click,

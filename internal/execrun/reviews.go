@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // Reviews is the review a stage stops at: opening it, asking on it, and

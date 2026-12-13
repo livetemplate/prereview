@@ -12,7 +12,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/proxy"
+	"github.com/livetemplate/handcar/internal/proxy"
 )
 
 // tokenParam is the query parameter the printed URLs carry the launch token in.

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/review"
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
 // explainPayload is a minimal well-formed explanation for the CLI tests.

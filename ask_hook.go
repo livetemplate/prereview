@@ -11,9 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/envname"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // An agent that asks with its options UI (Claude Code's AskUserQuestion) asks
@@ -95,7 +96,7 @@ func terminalText(steps []review.QuestionStep) string {
 
 // runAskHook implements `prereview check --ask-hook`.
 func runAskHook(stdin io.Reader, stderr io.Writer) error {
-	if os.Getenv("PREREVIEW_ASK") == "terminal" {
+	if envname.Get("ASK") == "terminal" {
 		return nil
 	}
 	var in askHookInput

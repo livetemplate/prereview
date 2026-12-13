@@ -11,7 +11,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/execrun"
+	"github.com/livetemplate/handcar/internal/execrun"
 )
 
 // TestE2E_ExecTicket: a run from an issue asks, on the goal and plan page,

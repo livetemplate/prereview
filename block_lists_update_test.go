@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // TestBlockListsUpdateOneBlock: a new comment or suggestion on one rendered

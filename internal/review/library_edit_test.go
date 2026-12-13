@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/livetemplate/handcar/internal/bench"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/internal/bench"
 )
 
 // A link from the Library ends in ":edit": the file opens in Editing mode. The

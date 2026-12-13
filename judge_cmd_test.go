@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // judgeFixture is a review root with doc.md, a store, and a judge in the

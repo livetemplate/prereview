@@ -9,13 +9,14 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/envname"
 )
 
 // ScanRoot is where the first-launch scan looks for past reviews: $HOME, or
 // $PREREVIEW_SCAN_HOME (tests point it at a seeded fake home, or at nothing).
 func ScanRoot() string {
-	if d := os.Getenv("PREREVIEW_SCAN_HOME"); d != "" {
+	if d := envname.Get("SCAN_HOME"); d != "" {
 		return d
 	}
 	h, _ := os.UserHomeDir()

@@ -7,7 +7,6 @@ import (
 	"github.com/livetemplate/livetemplate"
 )
 
-
 // A site that attaches after a page's first render but before its socket
 // connects is not broadcast to anyone: the session is set by OnConnect. The
 // connect must take the site from the controller, or the tab never shows the

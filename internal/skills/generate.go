@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // IDPrefix starts every generated skill's ID ("learned-writing"), so one never

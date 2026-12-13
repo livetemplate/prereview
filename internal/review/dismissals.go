@@ -10,7 +10,7 @@ import (
 
 	"github.com/livetemplate/livetemplate"
 
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // Ignoring a finding (dismissing it as fine — a false positive): the

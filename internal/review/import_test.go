@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // mdFileDiff is src as a reviewed Markdown file, rendered blocks included.

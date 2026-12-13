@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // veryLines is n lines that each trip filler-intensifiers once ("very").

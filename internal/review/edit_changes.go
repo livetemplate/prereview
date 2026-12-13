@@ -1,7 +1,7 @@
 package review
 
 import (
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // Change bars in the editor (#304 M3): which lines of the open file differ

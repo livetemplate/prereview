@@ -28,11 +28,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/proxy"
-	rq "github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/proxy"
+	rq "github.com/livetemplate/handcar/internal/review"
 )
 
 // StateFile holds a run page's address, in the run's folder. It carries the

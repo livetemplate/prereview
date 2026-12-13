@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // runCLI runs the built binary as a subprocess with a timeout, returning

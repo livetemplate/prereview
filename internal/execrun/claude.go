@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // maxBatches is how many batches of comments one review may hand an agent

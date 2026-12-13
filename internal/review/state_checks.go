@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // findingMarkClass is the <mark> class on a selected check's finding span; a

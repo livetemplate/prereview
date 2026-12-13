@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // TestFileTreeUpdateOneRow: a change to one file's row (its comment count) updates

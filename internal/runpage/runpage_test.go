@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
-	rq "github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
+	rq "github.com/livetemplate/handcar/internal/review"
 )
 
 // stop is a stand-in review: it answers with its name and records what posts.

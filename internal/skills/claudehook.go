@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // The Claude Code hook: one PostToolUse entry in ~/.claude/settings.json that

@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // decision.go records the reviewer's verdict on each LLM suggestion (issue #98
@@ -47,14 +47,14 @@ const (
 
 // SuggestionDecision is the reviewer's recorded verdict on one suggestion.
 type SuggestionDecision struct {
-	SuggestionID string    `json:"suggestion_id"`
-	Verdict      string    `json:"verdict"` // accept | reject
-	Note         string    `json:"note,omitempty"`
+	SuggestionID string `json:"suggestion_id"`
+	Verdict      string `json:"verdict"` // accept | reject
+	Note         string `json:"note,omitempty"`
 	// Auto marks a reject that was a SIDE EFFECT of accepting another alternative
 	// in the same group (#117), as opposed to a reject the reviewer clicked. It
 	// lets ClearSuggestionDecision re-open the whole group when the accept is
 	// undone (radio-button semantics). Invisible to the LLM — a reject is a reject.
-	Auto        bool      `json:"auto,omitempty"`
+	Auto bool `json:"auto,omitempty"`
 	// Revert marks that the reviewer asked to UNDO an already-applied accept (#159
 	// M4.2): the verdict stays "accept" but the agent must restore the original text
 	// on disk. Set by RequestRevert, surfaced to the agent as verdict="revert", and

@@ -179,7 +179,10 @@ func TestTracker_GitHubAndCommand(t *testing.T) {
 	}
 	_ = c.Move(ctx, ju, "", "In Review")
 	_ = c.Note(ctx, ju, "a note")
-	if !slices.Equal(cmds, []string{`jira move "$PREREVIEW_TICKET_URL" "$PREREVIEW_TICKET_STATE" [PREREVIEW_TICKET_URL=` + ju + ` PREREVIEW_TICKET_STATE=In Review]|`, `jira comment "$PREREVIEW_TICKET_URL" [PREREVIEW_TICKET_URL=` + ju + ` PREREVIEW_TICKET_STATE=]|a note`}) {
+	if !slices.Equal(cmds, []string{
+		`jira move "$HANDCAR_TICKET_URL" "$HANDCAR_TICKET_STATE" [HANDCAR_TICKET_URL=` + ju + ` PREREVIEW_TICKET_URL=` + ju + ` HANDCAR_TICKET_STATE=In Review PREREVIEW_TICKET_STATE=In Review]|`,
+		`jira comment "$HANDCAR_TICKET_URL" [HANDCAR_TICKET_URL=` + ju + ` PREREVIEW_TICKET_URL=` + ju + ` HANDCAR_TICKET_STATE= PREREVIEW_TICKET_STATE=]|a note`,
+	}) {
 		t.Errorf("commands %q", cmds)
 	}
 	if _, ok := c.Match("https://other.example.com/x/1"); ok {

@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 const importDocMD = "# Plan\n\nWe ship **on Friday** after review.\n\nThe rollout starts small.\n\nIt grows each week.\n"

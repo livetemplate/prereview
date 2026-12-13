@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // askInput is a PreToolUse input as Claude Code sends it for AskUserQuestion

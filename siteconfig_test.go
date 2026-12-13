@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // TestLoadSiteConfig: #299. .prereview.yml declares the live site; a missing

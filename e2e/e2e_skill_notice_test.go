@@ -17,7 +17,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
 // seedSkills puts, in the isolated agent home a server for dir will use, a

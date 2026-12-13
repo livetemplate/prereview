@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // Checks while the reviewer types (#304 M3).

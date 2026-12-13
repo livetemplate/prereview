@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
-	"github.com/livetemplate/prereview/internal/flock"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/flock"
 )
 
 // execRepo makes a git repository with one commit, and points the per-user

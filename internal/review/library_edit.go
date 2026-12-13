@@ -6,8 +6,8 @@ import (
 	"os"
 	"sync/atomic"
 
-	"github.com/livetemplate/prereview/internal/bench"
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/internal/bench"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // The kinds of Library row that have a file to edit (#304). A link to

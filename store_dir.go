@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // storeDir resolves the store directory a subcommand should read or write for the

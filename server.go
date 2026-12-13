@@ -17,16 +17,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/assets"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/netaddr"
+	"github.com/livetemplate/handcar/internal/proxy"
+	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/skills"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/assets"
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/netaddr"
-	"github.com/livetemplate/prereview/internal/proxy"
-	"github.com/livetemplate/prereview/internal/review"
-	"github.com/livetemplate/prereview/internal/skills"
 )
 
 // externalURL, when set, adds the live site to the review (#114): the session

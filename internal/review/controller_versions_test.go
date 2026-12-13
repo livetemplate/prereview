@@ -9,8 +9,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/livetemplate/handcar/gitdiff"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/gitdiff"
 )
 
 // TestVersionScope_ExcludesPrereviewDir is the load-bearing safety check: the

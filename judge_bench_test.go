@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/bench"
+	"github.com/livetemplate/handcar/internal/bench"
 )
 
 // A benchmark verdict is checked against the run's pins before it's written.

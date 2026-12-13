@@ -6,9 +6,9 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
 )
 
 // applyExplain loads the agent's explanations into state, grounds every anchor

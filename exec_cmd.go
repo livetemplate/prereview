@@ -16,9 +16,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/envname"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 const execUsage = `Usage:
@@ -371,13 +372,13 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	deps.Check = draftFindings
 	deps.QuizBlock = review.QuizBlock(uiPrefsPath())
 	deps.Trackers = trackers()
-	if d, err := time.ParseDuration(os.Getenv("PREREVIEW_EXEC_POLL")); err == nil && d > 0 {
+	if d, err := time.ParseDuration(envname.Get("EXEC_POLL")); err == nil && d > 0 {
 		deps.Poll = d
 	}
-	if os.Getenv("PREREVIEW_EXEC_NO_PAGE") == "" {
+	if envname.Get("EXEC_NO_PAGE") == "" {
 		deps.Page = func(r *execrun.Run) (execrun.Review, error) { return ensureRunPage(store, bin, r) }
 	}
-	if os.Getenv("PREREVIEW_EXEC_NO_OPEN") == "" {
+	if envname.Get("EXEC_NO_OPEN") == "" {
 		deps.Browser = openBrowser
 	}
 	if saved.Notify != "" {
@@ -389,7 +390,7 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	} else {
 		// Headless: prereview starts the agent, and nobody is at the terminal.
 		// A stage is not asked for again without end, and every stop is told.
-		claude := os.Getenv("PREREVIEW_EXEC_CLAUDE")
+		claude := envname.Get("EXEC_CLAUDE")
 		if claude == "" {
 			claude = "claude"
 		}

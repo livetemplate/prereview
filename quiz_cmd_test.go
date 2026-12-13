@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // quizPayload is a minimal well-formed quiz, as JSON, for the CLI tests.

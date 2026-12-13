@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // TestLearnWait: `learn wait` claims a queued job and prints it, prints `idle`

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // navFixture is two files, in drawer order b.go then a.go, holding one of each kind.

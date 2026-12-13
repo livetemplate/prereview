@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // pageExts are the file types a local site serves a page from: static HTML,

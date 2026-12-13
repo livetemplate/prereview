@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 func gitIn(t *testing.T, dir string, args ...string) {
@@ -820,7 +820,9 @@ func TestViewedByContent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	marks := func() string { return fmt.Sprintf("viewed=%v changed=%v", state.ViewedFiles["b.go"], state.ChangedSinceViewed["b.go"]) }
+	marks := func() string {
+		return fmt.Sprintf("viewed=%v changed=%v", state.ViewedFiles["b.go"], state.ChangedSinceViewed["b.go"])
+	}
 	toggle()
 	if got := marks(); got != "viewed=true changed=false" {
 		t.Fatalf("after marking: %s", got)

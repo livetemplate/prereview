@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
 // libFor is a test library folder beside home: the ownership record has to

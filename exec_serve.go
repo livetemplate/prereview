@@ -13,12 +13,12 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/assets"
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/netaddr"
-	"github.com/livetemplate/prereview/internal/review"
-	"github.com/livetemplate/prereview/internal/runpage"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/assets"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/netaddr"
+	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/runpage"
 )
 
 // pageLingers is how long a run's page stays up after the run is closed, so

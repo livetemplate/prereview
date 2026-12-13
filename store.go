@@ -13,9 +13,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/envname"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // openStore prepares the store (comments.csv) in dir — the directory resolved by
@@ -191,7 +192,7 @@ func seedMarksFile(src, dst string, ids map[string]bool) error {
 // durable prefs (session-only) rather than failing — a prefs file must never
 // block launching a review.
 func uiPrefsPath() string {
-	if p := os.Getenv("PREREVIEW_UI_PREFS_PATH"); p != "" {
+	if p := envname.Get("UI_PREFS_PATH"); p != "" {
 		return p
 	}
 	dir, err := os.UserConfigDir()
@@ -206,20 +207,20 @@ func uiPrefsPath() string {
 // PREREVIEW_PROMPTS_DIR overrides it. "" when the library dir can't be resolved —
 // the built-in prompts still ship, so the chips never depend on this resolving.
 func userPromptsDir() string {
-	return libraryOverlayDir("PREREVIEW_PROMPTS_DIR", "prompts")
+	return libraryOverlayDir("PROMPTS_DIR", "prompts")
 }
 
 // userShortcutsDir is the composer-shortcut overlay directory (#204):
 // <library>/shortcuts. PREREVIEW_SHORTCUTS_DIR overrides it.
 func userShortcutsDir() string {
-	return libraryOverlayDir("PREREVIEW_SHORTCUTS_DIR", "shortcuts")
+	return libraryOverlayDir("SHORTCUTS_DIR", "shortcuts")
 }
 
 // libraryOverlayDir resolves a per-user overlay folder: the env var when set, else
 // the named folder inside the library (library.Dir), so PREREVIEW_LIBRARY_DIR moves
 // every overlay with it. "" when the library dir can't be resolved.
 func libraryOverlayDir(env, name string) string {
-	if p := os.Getenv(env); p != "" {
+	if p := envname.Get(env); p != "" {
 		return p
 	}
 	if dir := library.Dir(); dir != "" {
@@ -233,7 +234,7 @@ func libraryOverlayDir(env, name string) string {
 // here. PREREVIEW_CHECKS_DIR overrides it (tests). "" when the user-config dir can't
 // be resolved: the built-in rules still run.
 func userChecksDir() string {
-	return libraryOverlayDir("PREREVIEW_CHECKS_DIR", "checks") // inside the library, so rule history keys match its review
+	return libraryOverlayDir("CHECKS_DIR", "checks") // inside the library, so rule history keys match its review
 }
 
 // userQuizzesDir is the comprehension-quiz prompt overlay directory (#191):
@@ -243,14 +244,14 @@ func userChecksDir() string {
 // `prereview suggest` — so mixing them in one directory would put the wrong
 // instructions in the wrong picker. Same "" fallback: built-ins still ship.
 func userQuizzesDir() string {
-	return libraryOverlayDir("PREREVIEW_QUIZZES_DIR", "quizzes")
+	return libraryOverlayDir("QUIZZES_DIR", "quizzes")
 }
 
 // userExplainDir is the walkthrough-prompt overlay directory (#115):
 // <library>/explain. PREREVIEW_EXPLAIN_DIR overrides it. Its own directory for
 // the same reason as quizzes: the prompt asks for `prereview explain`.
 func userExplainDir() string {
-	return libraryOverlayDir("PREREVIEW_EXPLAIN_DIR", "explain")
+	return libraryOverlayDir("EXPLAIN_DIR", "explain")
 }
 
 // storeDirName is the on-disk store directory, and targetsDirName the container

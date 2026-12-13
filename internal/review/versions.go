@@ -28,8 +28,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/flock"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/flock"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Version triggers recorded on each Checkpoint. Baseline is the v0 snapshot of
@@ -103,8 +103,8 @@ type Checkpoint struct {
 // which the file took on content SHA. Emitted only for checkpoints where the
 // file actually changed (or first appeared).
 type FileHistoryEntry struct {
-	Seq     int
-	TS      time.Time
+	Seq       int
+	TS        time.Time
 	Trigger   string
 	SHA       string
 	Changelog string // the checkpoint's changelog (#155), for the llm-done trigger

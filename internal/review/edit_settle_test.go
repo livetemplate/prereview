@@ -83,7 +83,7 @@ func newSettleHarness(t *testing.T, settle time.Duration, extra ...string) *sett
 	return &settleHarness{t: t, c: c, vs: vs, doc: doc, stat: c.statusPath()}
 }
 
-func (h *settleHarness) edit(body string) { h.t.Helper(); writeStatus(h.t, h.doc, body) }
+func (h *settleHarness) edit(body string)   { h.t.Helper(); writeStatus(h.t, h.doc, body) }
 func (h *settleHarness) status(body string) { h.t.Helper(); writeStatus(h.t, h.stat, body) }
 
 func (h *settleHarness) versions() []Checkpoint {

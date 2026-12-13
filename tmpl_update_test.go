@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/review"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/review"
 )
 
 // #167: a comment card must receive its LIVE update — the agent's thread reply
@@ -87,7 +87,7 @@ func stateWithComment(kind string) review.PrereviewState {
 		Comments:     []review.Comment{c},
 		AgentMode:    true,
 		CurrentDiff: &gitdiff.FileDiff{
-			Path:   "app.go",
+			Path: "app.go",
 			Lines: []gitdiff.DiffLine{
 				{Kind: "context", OldNum: 1, NewNum: 1, Content: "package main"},
 			},

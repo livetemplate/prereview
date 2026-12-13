@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // setupWhitespaceRepo: ws.go is re-indented (spaces to a tab) and one value
@@ -38,7 +38,9 @@ func TestE2E_HideWhitespace(t *testing.T) {
 	diag := captureDiag(t, p)
 	p.waitReady()
 	p.clickFile("ws.go")
-	rows := func(kind string) int { return evalInt(t, p, `document.querySelectorAll('.code .line.`+kind+`').length`) }
+	rows := func(kind string) int {
+		return evalInt(t, p, `document.querySelectorAll('.code .line.`+kind+`').length`)
+	}
 	if d, a := rows("del"), rows("add"); d != 3 || a != 3 {
 		t.Fatalf("before: %d deleted and %d added rows, want 3 and 3%s", d, a, diag())
 	}

@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // The decisions brief: at the code review, exec puts a card on each line that

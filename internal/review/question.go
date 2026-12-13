@@ -10,8 +10,8 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Agent questions: the agent asks the reviewer to pick a direction, or to fill

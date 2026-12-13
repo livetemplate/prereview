@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // A run of several repositories merges them in order, and a later one can need

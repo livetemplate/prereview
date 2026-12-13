@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/livetemplate/handcar/internal/envname"
 )
 
 // AgentCursorFileName is the sidecar the event-stream READER writes under the
@@ -70,16 +72,16 @@ func (c *PrereviewController) editSettle(state string) time.Duration {
 // Malformed values are ignored.
 func ApplyAgentTimingEnv() {
 	for env, knob := range map[string]*time.Duration{
-		"PREREVIEW_AGENT_HEARTBEAT":     &AgentCursorHeartbeat,
-		"PREREVIEW_AGENT_STALE":         &AgentCursorStale,
-		"PREREVIEW_AGENT_STALL_AFTER":   &AgentStallAfter,
-		"PREREVIEW_EDIT_SETTLE":         &EditSettle,
-		"PREREVIEW_EDIT_HOLD":           &EditHold,
-		"PREREVIEW_AGENT_IDLE":          &AgentIdle,
-		"PREREVIEW_EDIT_CHECKS_QUIET":   &EditChecksQuiet,
-		"PREREVIEW_REVIEWER_EDIT_QUIET": &ReviewerEditQuiet,
+		"AGENT_HEARTBEAT":     &AgentCursorHeartbeat,
+		"AGENT_STALE":         &AgentCursorStale,
+		"AGENT_STALL_AFTER":   &AgentStallAfter,
+		"EDIT_SETTLE":         &EditSettle,
+		"EDIT_HOLD":           &EditHold,
+		"AGENT_IDLE":          &AgentIdle,
+		"EDIT_CHECKS_QUIET":   &EditChecksQuiet,
+		"REVIEWER_EDIT_QUIET": &ReviewerEditQuiet,
 	} {
-		if d, err := time.ParseDuration(os.Getenv(env)); err == nil && d > 0 {
+		if d, err := time.ParseDuration(envname.Get(env)); err == nil && d > 0 {
 			*knob = d
 		}
 	}

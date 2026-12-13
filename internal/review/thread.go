@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // clockLayout is the reviewer-facing wall-clock layout, shared by thread

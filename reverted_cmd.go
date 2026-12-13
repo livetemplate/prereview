@@ -1,6 +1,6 @@
 package main
 
-import "github.com/livetemplate/prereview/internal/review"
+import "github.com/livetemplate/handcar/internal/review"
 
 // runReverted implements `prereview reverted [--out <dir>] [--file <f>|-]
 // <suggestion-id>...`: the coding agent calls it AFTER it has RESTORED an applied

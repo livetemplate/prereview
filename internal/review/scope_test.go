@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/livetemplate/handcar/csv"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/csv"
 )
 
 // #171. A single-file review's .prereview/ store lives in the file's PARENT directory,

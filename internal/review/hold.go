@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // The reviewer and the agent take turns (#304). One state decides both sides:

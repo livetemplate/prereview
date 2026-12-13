@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
 )
 
 // The one code review of two repositories shows a copy of each under its

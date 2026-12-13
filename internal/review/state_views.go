@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // lineEndSentinel is a "to end of line" upper bound for a multi-line text

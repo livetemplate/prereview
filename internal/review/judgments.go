@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // Judges (checks M2). A judge is a Markdown rubric in the check library; the

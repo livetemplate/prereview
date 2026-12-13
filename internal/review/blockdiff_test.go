@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // TestBlockDiffStatus pins issue #110: rendered-Markdown blocks that span

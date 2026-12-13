@@ -6,7 +6,7 @@ import (
 	"html/template"
 	"sync"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // usageMD is the curated in-app usage guide, rendered at /_usage. It is

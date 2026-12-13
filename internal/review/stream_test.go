@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // fixedTS is a deterministic timestamp for stream tests.

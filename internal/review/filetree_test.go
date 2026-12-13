@@ -3,7 +3,7 @@ package review
 import (
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // findChild returns the direct child of nodes with the given name, or nil.
@@ -104,10 +104,10 @@ func TestFileTree_DefaultOpen(t *testing.T) {
 		ShowAllFiles: true,
 		SelectedFile: "docs/guide/intro.md",
 		Files: []gitdiff.FileEntry{
-			{Path: "changed/x.go", Status: "M"},      // changed → dir auto-open
-			{Path: "quiet/y.go"},                       // unchanged, not selected → closed
-			{Path: "docs/guide/intro.md"},              // unchanged but selected → path opens
-			{Path: "docs/other.md"},                    // sibling, unchanged → closed
+			{Path: "changed/x.go", Status: "M"}, // changed → dir auto-open
+			{Path: "quiet/y.go"},                // unchanged, not selected → closed
+			{Path: "docs/guide/intro.md"},       // unchanged but selected → path opens
+			{Path: "docs/other.md"},             // sibling, unchanged → closed
 		},
 	}
 	tree := s.FileTree()

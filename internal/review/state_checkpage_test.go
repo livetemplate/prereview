@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // writeRepoFile writes a file under the controller's repo.

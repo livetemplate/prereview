@@ -1,8 +1,8 @@
 package review
 
 import (
+	"github.com/livetemplate/handcar/internal/skills"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/internal/skills"
 )
 
 // SkillReload reports whether this launch refreshed any agent's prereview

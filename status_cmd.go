@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // runStatus implements `prereview status <working|done> [message] [--out <dir>]`:

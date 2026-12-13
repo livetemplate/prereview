@@ -5,13 +5,13 @@ import (
 	"slices"
 
 	"errors"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
 )
 
 // toWatch takes a run to an open pull request it is watching.

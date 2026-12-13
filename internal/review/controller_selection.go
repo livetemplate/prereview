@@ -2,8 +2,8 @@ package review
 
 import (
 	"fmt"
+	"github.com/livetemplate/handcar/gitdiff"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/gitdiff"
 )
 
 // SelectLine implements two-click range selection. data-line and data-side

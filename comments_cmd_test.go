@@ -3,7 +3,7 @@ package main
 import (
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 func TestCommentLocation(t *testing.T) {

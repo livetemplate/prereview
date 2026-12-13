@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/livetemplate/handcar/gitdiff"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/gitdiff"
 )
 
 func viewportCtx(top, bottom string) *livetemplate.Context {

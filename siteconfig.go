@@ -15,7 +15,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/envname"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // The live site without --external (#299). A repo can declare its site in a
@@ -54,11 +55,11 @@ func applyTurnTimings(repo string) error {
 		key, value, env string
 		knob            *time.Duration
 	}{
-		{"edit_hold", cfg.EditHold, "PREREVIEW_EDIT_HOLD", &review.EditHold},
-		{"agent_idle", cfg.AgentIdle, "PREREVIEW_AGENT_IDLE", &review.AgentIdle},
+		{"edit_hold", cfg.EditHold, "EDIT_HOLD", &review.EditHold},
+		{"agent_idle", cfg.AgentIdle, "AGENT_IDLE", &review.AgentIdle},
 	} {
 		// Only an environment value that ApplyAgentTimingEnv took counts as set.
-		if d, err := time.ParseDuration(os.Getenv(k.env)); strings.TrimSpace(k.value) == "" || (err == nil && d > 0) {
+		if d, err := time.ParseDuration(envname.Get(k.env)); strings.TrimSpace(k.value) == "" || (err == nil && d > 0) {
 			continue
 		}
 		d, err := time.ParseDuration(strings.TrimSpace(k.value))

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // Accept writes the file (#304 M2). When the lines a suggestion names still

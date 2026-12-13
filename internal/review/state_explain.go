@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // state_explain.go holds the Understand page's views (#115). Zero-arg methods

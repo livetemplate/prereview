@@ -23,9 +23,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/flock"
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/flock"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // Stage is where a run stands. A run's stage names the action that runs next.

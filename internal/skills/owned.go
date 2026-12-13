@@ -13,14 +13,15 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/envname"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // AgentHome is the root prereview writes agent integrations under — its own
 // skill (--install-skill, the startup sync) and generated skills: $PREREVIEW_HOME,
 // else $HOME. Tests set it so no run ever rewrites the real agent folders.
 func AgentHome() (string, error) {
-	if d := os.Getenv("PREREVIEW_HOME"); d != "" {
+	if d := envname.Get("HOME"); d != "" {
 		return d, nil
 	}
 	return os.UserHomeDir()

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // seedStore writes a review store with one comment (c1), one suggestion (s1)

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/livetemplate/handcar/gitdiff"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/gitdiff"
 )
 
 // editRequest is the payload of the "edit" action (#304): the ops the editor

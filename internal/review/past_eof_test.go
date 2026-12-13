@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // shrunkDiff is a file that is now 3 lines long on the new side, with two base lines

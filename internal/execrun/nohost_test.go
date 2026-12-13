@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
 )
 
 // toNoHostWatch is a run whose remote no host serves: its branch is pushed,

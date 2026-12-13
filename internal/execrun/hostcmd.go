@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // A host adapter program speaks for a git host prereview has no adapter for.

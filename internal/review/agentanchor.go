@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Anchors for the agent's line-bound items (#304 M3): quiz questions, the

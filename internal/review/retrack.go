@@ -1,7 +1,7 @@
 package review
 
 import (
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // retrackComments moves the comments on file to where the reviewer's own edit
