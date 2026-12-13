@@ -480,7 +480,7 @@ func TestE2E_EditOffReasons(t *testing.T) {
 		}
 		return out.Title, out.Disabled
 	}
-	if title, off := button("edited.go"); off || title != "Edit this file here" {
+	if title, off := button("edited.go"); off || title != "Edit this file here (e)" {
 		t.Fatalf("a text file: disabled=%v title=%q%s", off, title, diag())
 	}
 	if title, off := button("pic.png"); !off || title != "Editing is off for a binary file" {

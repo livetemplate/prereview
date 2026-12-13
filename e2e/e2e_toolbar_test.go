@@ -155,22 +155,22 @@ func TestE2E_ToolbarButtons(t *testing.T) {
 		t.Errorf("Understand should be enabled when an agent can make a walkthrough%s", diag())
 	}
 
-	// 5. The file header holds this file's view controls, all six always shown;
-	//    on a Go file, Preview | Raw and Annotate can't apply, so they're disabled
-	//    with a reason, and Diff is on.
-	for _, sel := range []string{
-		`.file-head-view input[value="rendered"] ~ button`, `.file-head-view input[value="raw"] ~ button`,
-		`.file-head-view button[name="toggleFileView"]`, `.file-head-view button[name="toggleHideWhitespace"]`,
-		`.file-head-view button[name="toggleFoldMechanical"]`, `.file-head-view .region-toggle button`,
-		`.file-head-view button[name="toggleBoxes"]`,
-	} {
+	// 5. The file header holds this file's view controls, and only the ones
+	//    that can act on this kind of file: on a Go file, Diff and Whitespace.
+	//    Preview | Raw, Annotate and Boxes are for other kinds, and Fold needs a
+	//    walkthrough, so they are left out. Diff is on.
+	for _, sel := range []string{`.file-head-view button[name="toggleFileView"]`, `.file-head-view button[name="toggleHideWhitespace"]`} {
 		if !evalBool(fmt.Sprintf(`!!document.querySelector(%q)`, sel)) {
 			t.Errorf("file header missing %s%s", sel, diag())
 		}
 	}
-	for _, sel := range []string{`.file-head-view input[value="raw"] ~ button`, `.file-head-view .region-toggle button`} {
-		if !evalBool(fmt.Sprintf(`(()=>{const b=document.querySelector(%q);const r=b&&b.getBoundingClientRect();const hit=r&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!b && b.disabled && b.closest('form').title.length>0 && hit===b.closest('form')})()`, sel)) {
-			t.Errorf("%s should be disabled on a Go file, with the hover reaching its form's title%s", sel, diag())
+	for _, sel := range []string{
+		`.file-head-view input[value="rendered"] ~ button`, `.file-head-view input[value="raw"] ~ button`,
+		`.file-head-view button[name="toggleFoldMechanical"]`, `.file-head-view .region-toggle button`,
+		`.file-head-view button[name="toggleBoxes"]`,
+	} {
+		if evalBool(fmt.Sprintf(`!!document.querySelector(%q)`, sel)) {
+			t.Errorf("a Go file's header shows %s, which can't act on it%s", sel, diag())
 		}
 	}
 	if got := evalStr(`document.querySelector('.file-head-view button[name="toggleFileView"]').getAttribute('aria-pressed')`); got != "true" {
@@ -183,6 +183,14 @@ func TestE2E_ToolbarButtons(t *testing.T) {
 	}
 	if got := evalStr(`document.querySelector('.file-head-view button[name="toggleFileView"]').getAttribute('aria-pressed')`); got != "false" {
 		t.Errorf("Diff should turn off on click, aria-pressed = %q%s", got, diag())
+	}
+
+	// A control that can't act right now stays in place, disabled: with Diff
+	// off there are no diff rows, so Whitespace is off, and its form says why.
+	for _, sel := range []string{`.file-head-view button[name="toggleHideWhitespace"]`} {
+		if !evalBool(fmt.Sprintf(`(()=>{const b=document.querySelector(%q);const r=b&&b.getBoundingClientRect();const hit=r&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!b && b.disabled && b.closest('form').title.length>0 && hit===b.closest('form')})()`, sel)) {
+			t.Errorf("%s should be disabled with Diff off, with the hover reaching its form's title%s", sel, diag())
+		}
 	}
 
 	t.Logf("toolbar verified: %d console lines, %d ws frames", len(consoleLines), len(wsFrames))
