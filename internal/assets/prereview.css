@@ -21,7 +21,7 @@
      Pico v2 has two family vars: --pico-font-family (body/articles/forms)
      → sans, and --pico-font-family-monospace (pre/code/kbd/samp) → mono;
      the few explicit var(--jbm) selectors are all code/path/ref contexts.
-     Both woff2 are self-hosted (offline over Tailscale/devbox), so
+     Both woff2 are self-hosted (offline on a remote box), so
      font-display:swap renders a fallback instantly until they load. */
   --sans: Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --jbm: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -692,7 +692,7 @@
   }
 }
 
-/* Self-hosted webfonts (offline over Tailscale/devbox). */
+/* Self-hosted webfonts (offline on a remote box). */
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/jetbrains-mono-regular.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-weight: 700; font-display: swap; src: url("/fonts/jetbrains-mono-bold.woff2") format("woff2"); }
 @font-face { font-family: "Geist"; font-style: normal; font-weight: 400; font-display: swap; src: url("/fonts/geist-regular.woff2") format("woff2"); }

@@ -340,7 +340,7 @@ func main() {
 	out := flag.String("out", "", "directory to create the annotation store under (its .prereview/ holds comments.csv). Defaults to the review path; required with --external and no path. The resolved store is printed as the STORE line.")
 	port := flag.Int("port", 0, "TCP port to listen on (0 = random free port)")
 	publicURL := flag.String("public-url", os.Getenv("PREREVIEW_PUBLIC_URL"), "the URL a browser outside this machine uses to reach the review, e.g. a sandbox proxy's https://vm.exe.xyz:4799 (also PREREVIEW_PUBLIC_URL). Printed as READY and allowed as a WebSocket origin; the bind port defaults to its port. The bind address is unchanged: widen it with --host")
-	host := flag.String("host", "127.0.0.1", "host/IP to bind on. Unset on a remote (SSH) box, prereview auto-binds to this host's Tailscale IP so a phone can reach it without exposing it publicly; locally it stays 127.0.0.1. Pass an explicit value to override.")
+	host := flag.String("host", "127.0.0.1", "host/IP to bind on. Unset on a remote (SSH) box, prereview binds the private-network address the SSH session came in on, so a phone can reach it without exposing it publicly; locally it stays 127.0.0.1. Pass an explicit value to override.")
 	agent := flag.Bool("agent", false, "run under a coding agent: stream the review queue as JSON events (consume with `prereview watch`); shows the Queue (Pause/Resume) + End session UI")
 	skill := flag.Bool("skill", false, "deprecated alias for --agent")
 	stream := flag.Bool("stream", false, "deprecated alias for --agent")
@@ -369,7 +369,7 @@ func main() {
 	// 127.0.0.1" by value alone, and that distinction is load-bearing:
 	// an explicit --host is an absolute operator override (we never
 	// auto-rebind over it), the default is just a starting point we may
-	// replace with the Tailscale IP on a remote box. flag.Visit only
+	// replace with the private-network address on a remote box. flag.Visit only
 	// reports flags actually set on the command line.
 	// explicitBase is the same distinction for --base: an explicit base
 	// (--base main, HEAD~3, a tag) is honored as-is, while the default "HEAD"

@@ -22,7 +22,7 @@ func WithRequestHost(next http.Handler) http.Handler {
 
 // proxyURLFor is the live site's proxy address as this browser must load it:
 // the proxy's own port on the host the browser used for the page. The launch
-// token's cookie belongs to that host, so a page opened by its tailnet name
+// token's cookie belongs to that host, so a page opened by its private-network name
 // (an ALT line) and a frame pointed at the bind IP would send the proxy no
 // cookie, and every request would be refused. The proxy binds the same
 // address as the page, so the same name reaches it.

@@ -202,7 +202,7 @@ func TestE2E_PreviewDiffHighlight(t *testing.T) {
 	}
 
 	// Toolbar crop guard. The user's primary surface is a phone/tablet over the
-	// tailnet, so keeping Diff/File in the View▾ dropdown (rather than a second
+	// private network, so keeping Diff/File in the View▾ dropdown (rather than a second
 	// inline radio group next to Preview|Raw) must keep the markdown-preview bar
 	// on one row at the narrow "iPad" band the grouping exists for. 1000px is the
 	// design contract (matches TestE2E_ToolbarViewDropdown; below it, at the

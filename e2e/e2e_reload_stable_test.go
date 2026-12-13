@@ -5,7 +5,7 @@
 // this widens coverage to the conditions it omitted and pins down the stability we
 // DO have so a future regression is caught.
 //
-// The reporter reviews from a phone over Tailscale (high WS-connect latency), so the
+// The reporter reviews from a phone over a VPN (high WS-connect latency), so the
 // SSR paint is visible for a real beat before the WS morph. The load-bearing check
 // here isolates the PURE SSR render (JavaScript disabled ⇒ the WebSocket never
 // connects ⇒ no morph) and asserts it already matches the WS-hydrated render — for a

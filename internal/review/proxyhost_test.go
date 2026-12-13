@@ -15,7 +15,7 @@ func TestProxyURLFor(t *testing.T) {
 	}
 	const base = "http://100.64.0.1:41935/"
 	for _, tc := range []struct{ name, host, want string }{
-		{"tailnet name with port", "devbox.example.ts.net:44017", "http://devbox.example.ts.net:41935/"},
+		{"private-network name with port", "devbox.vpn.example:44017", "http://devbox.vpn.example:41935/"},
 		{"same IP", "100.64.0.1:44017", base},
 		{"IPv6", "[::1]:44017", "http://[::1]:41935/"},
 		{"no host", "", base},

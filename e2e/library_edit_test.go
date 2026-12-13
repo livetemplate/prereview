@@ -215,12 +215,12 @@ func TestE2E_LibraryEditPhone(t *testing.T) {
 }
 
 // nonLoopbackIP is a private address of this machine that is not loopback (a
-// LAN or a tailnet one, never a public one), or "".
+// LAN or a VPN one, never a public one), or "".
 func nonLoopbackIP() string {
-	_, tailnet, _ := net.ParseCIDR("100.64.0.0/10")
+	_, shared, _ := net.ParseCIDR("100.64.0.0/10")
 	addrs, _ := net.InterfaceAddrs()
 	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && (n.IP.IsPrivate() || tailnet.Contains(n.IP)) {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && (n.IP.IsPrivate() || shared.Contains(n.IP)) {
 			return n.IP.String()
 		}
 	}
@@ -228,7 +228,7 @@ func nonLoopbackIP() string {
 }
 
 // TestE2E_LibraryLinksOverPlainHTTP: a phone reaches the review over plain http
-// at a tailnet address. There a browser sends no Sec-Fetch-Site (it sends it
+// at a private-network address. There a browser sends no Sec-Fetch-Site (it sends it
 // only to https and localhost) and the page's own policy removes the Referer,
 // so the Library's routes refused their own links. Every other test here uses
 // 127.0.0.1, where the header is sent, and could not see it. Edit and Review in

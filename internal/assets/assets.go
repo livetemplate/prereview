@@ -1,6 +1,6 @@
 // Package assets embeds the livetemplate client browser bundle (JS + CSS)
 // and the JetBrains Mono webfont so prereview ships as a self-contained
-// binary with no CDN dependency (it is reviewed over Tailscale/devbox,
+// binary with no CDN dependency (it is reviewed on a remote box over a private network,
 // often offline).
 //
 // The files in client/ are populated by `make sync-client`, which copies them
@@ -34,7 +34,7 @@ var handlersJS []byte
 // picoCSS is the pinned Pico CSS v2.1.1 minified stylesheet (MIT). It was
 // previously loaded from a jsdelivr CDN <link>, which silently broke the
 // styling when prereview runs offline (its primary mode — reviewed over
-// Tailscale/devbox). Vendored + embedded so the binary stays truly
+// a remote box). Vendored + embedded so the binary stays truly
 // self-contained, matching the JetBrains Mono fonts and mermaid bundle.
 //
 //go:embed pico.min.css

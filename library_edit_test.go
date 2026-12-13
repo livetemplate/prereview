@@ -31,10 +31,11 @@ func TestLibraryEdit_RefusesUnknownRow(t *testing.T) {
 	}
 }
 
-// Over plain http to a tailnet name a browser sends no Sec-Fetch-Site, and this
+// Over plain http to a private-network name a browser sends no Sec-Fetch-Site, and this
 // server's own Referrer-Policy removes the Referer. The Library's links carry a
 // key instead, and the routes take it from a host that is this machine.
 func TestLibraryRoutes_LinkKeyOverPlainHTTP(t *testing.T) {
+	onPrivateNetwork(t)
 	review.SetLibraryLinkKey("s3cret")
 	t.Cleanup(func() { review.SetLibraryLinkKey("") })
 	h := guardLibraryRoute(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
@@ -42,14 +43,14 @@ func TestLibraryRoutes_LinkKeyOverPlainHTTP(t *testing.T) {
 		name, url, site string
 		want            int
 	}{
-		{"the page's link, no Fetch Metadata", "http://devbox.tail262784.ts.net:4000/_library-review?k=s3cret", "", 204},
-		{"no key", "http://devbox.tail262784.ts.net:4000/_library-review", "", 403},
-		{"a wrong key", "http://devbox.tail262784.ts.net:4000/_library-review?k=guess", "", 403},
+		{"the page's link, no Fetch Metadata", "http://devbox.vpn.example:4000/_library-review?k=s3cret", "", 204},
+		{"no key", "http://devbox.vpn.example:4000/_library-review", "", 403},
+		{"a wrong key", "http://devbox.vpn.example:4000/_library-review?k=guess", "", 403},
 		{"the key on a host that is not this machine", "http://evil.example:4000/_library-review?k=s3cret", "", 403},
 		{"cross-site with a wrong key", "http://127.0.0.1:4000/_library-review?k=guess", "cross-site", 403},
 		{"same-origin needs no key", "http://127.0.0.1:4000/_library-review", "same-origin", 204},
 	} {
-		r := httptest.NewRequest("GET", tc.url, nil)
+		r := arrivedOn(httptest.NewRequest("GET", tc.url, nil))
 		if tc.site != "" {
 			r.Header.Set("Sec-Fetch-Site", tc.site)
 		}
@@ -61,7 +62,7 @@ func TestLibraryRoutes_LinkKeyOverPlainHTTP(t *testing.T) {
 	}
 	// With no key set, an empty k admits nothing.
 	review.SetLibraryLinkKey("")
-	r := httptest.NewRequest("GET", "http://devbox.tail262784.ts.net:4000/_library-review?k=", nil)
+	r := arrivedOn(httptest.NewRequest("GET", "http://devbox.vpn.example:4000/_library-review?k=", nil))
 	w := httptest.NewRecorder()
 	h(w, r)
 	if w.Code != 403 {

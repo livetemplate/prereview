@@ -58,7 +58,7 @@ brews:
     homepage: "https://github.com/livetemplate/prereview"
     description: "Local review-and-fix webapp — review any change and hand the fixes to an LLM before you push"
     license: "MIT"
-    # git is a hard runtime prerequisite; tailscale is optional.
+    # git is a hard runtime prerequisite; a VPN client is optional.
     dependencies:
       - name: git
     caveats: |

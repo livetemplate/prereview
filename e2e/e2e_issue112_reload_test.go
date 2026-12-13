@@ -309,11 +309,11 @@ func TestE2E_Issue112_SensitivityControl(t *testing.T) {
 // TestE2E_Issue112_MobileCondition re-runs the gate under the REPORTER'S condition:
 // a phone-sized viewport with touch enabled and an iOS Safari user agent. The
 // desktop gate passing is not sufficient on its own — the report comes from
-// mobile Safari over Tailscale, and the badge/composer already have
+// mobile Safari over a VPN, and the badge/composer already have
 // coarse-pointer-specific behavior elsewhere in this UI, so the mobile path is
 // not merely a narrower desktop.
 //
-// (What this still cannot emulate: real WebKit, and Tailscale's WS latency.
+// (What this still cannot emulate: real WebKit, and a VPN's WS latency.
 // Chromium-with-an-iOS-UA is the closest a chromedp probe gets; recorded as a
 // limitation of the verdict rather than papered over.)
 func TestE2E_Issue112_MobileCondition(t *testing.T) {

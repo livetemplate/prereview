@@ -43,8 +43,8 @@ func execServe(store execrun.Store, id string) error {
 		fmt.Fprintf(os.Stderr, "prereview: run %s's page is already running (pid %d)\n", r.ID, state.PID)
 		return nil
 	}
-	tsIP, _ := netaddr.TailscaleIPv4()
-	host, warn := netaddr.ResolveBindHost(r.Host != "", r.Host, netaddr.IsRemoteBox(), tsIP)
+	privIP, _ := netaddr.Reached()
+	host, warn := netaddr.ResolveBindHost(r.Host != "", r.Host, netaddr.IsRemoteBox(), privIP, netaddr.Private())
 	if warn != "" {
 		fmt.Fprintln(os.Stderr, "prereview:", warn)
 	}
@@ -133,14 +133,11 @@ func ensureRunPage(store execrun.Store, bin string, r *execrun.Run) (execrun.Rev
 			time.Sleep(50 * time.Millisecond)
 		}
 	}
-	tsIP, magicDNS := netaddr.TailscaleIPv4()
+	privIP, privName := netaddr.Reached()
 	link := func(base string) string { return base + "/?token=" + state.Token }
 	rv := execrun.Review{Ready: link("http://" + net.JoinHostPort(state.Host, strconv.Itoa(state.Port)))}
-	// A page bound to this machine only is not reachable by a tailnet name.
-	if ip := net.ParseIP(state.Host); ip == nil || !ip.IsLoopback() {
-		for _, alt := range netaddr.AltURLs(state.Host, tsIP, magicDNS, state.Port) {
-			rv.Alt = append(rv.Alt, link(alt))
-		}
+	for _, alt := range netaddr.AltURLs(state.Host, privIP, privName, state.Port) {
+		rv.Alt = append(rv.Alt, link(alt))
 	}
 	return rv, nil
 }

@@ -70,7 +70,7 @@ func (w Webhook) Notify(ctx context.Context, n Notice) error {
 }
 
 // PrivateLink reports whether link is at an address only the reviewer's own
-// machines can reach: this machine, or its tailnet. A link there is safe to
+// machines can reach: this machine, or its private network. A link there is safe to
 // send through a webhook, because its token is no use to anyone who cannot
 // reach the address.
 func PrivateLink(link string) bool {

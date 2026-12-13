@@ -278,7 +278,7 @@ func TestE2E_CombinedOneQueue(t *testing.T) {
 
 // TestE2E_CombinedFrameFollowsPageHost pins that the framed site loads when the
 // page was opened by another name for the same address (a phone opening the
-// tailnet name from an ALT line). The launch cookie belongs to the host the
+// private-network name from an ALT line). The launch cookie belongs to the host the
 // page was opened by, so a frame pointed at the bind address got a 403.
 func TestE2E_CombinedFrameFollowsPageHost(t *testing.T) {
 	app := newLiveApp(t)

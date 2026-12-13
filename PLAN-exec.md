@@ -376,7 +376,7 @@ reviewer sees what will be run on their machine before they approve.
   because: a rule the reviewer cannot predict is worse than a flag.
 - A notification carries the stage, a one-line summary and the run id. It carries
   the review link only when the review address is private: `127.0.0.1` or a
-  tailnet address. For a public address the message names the run, and
+  private-network address. For a public address the message names the run, and
   `prereview links` prints the link.
   alternative: always send the link, or never send it.
   because: the link holds the access token and the webhook is another party's
@@ -482,7 +482,7 @@ Defaults: 20 turns per goal run, 45 minutes per goal run, 5 USD per goal run,
   (compared by hash), the run pauses and shows the change.
 - `exec` runs only the checks the reviewer saw in the approved goal.
 - A review server runs only during a stop, and binds as prereview does today:
-  `127.0.0.1` or the tailnet address, never `0.0.0.0`.
+  `127.0.0.1` or the private-network address, never `0.0.0.0`.
 - `Approve and end` and `End session` keep their meaning: only `approved: true`
   moves a run forward. A plain end leaves the run at the same stop.
 - Existing commands and the review page are unchanged, so `make tmpl-check` and
@@ -575,7 +575,7 @@ criterion is `/simplify`. Surprises go under *Learn* in the same commit as the c
   - [x] `TestOpenPR_MakesNoCommit`, `TestOpenPR_PushesTheAgentsCommits`, `TestOpenPR_CommittedStoreIsRefused`, `TestOpenPR_BranchOffItsBaseStops`: `exec` commits nothing and pushes only a branch whose last commit is the approved tree
   - [x] `TestGate_CommitAndPushNeedTheReviewersWord`, `TestGate_UnaskedCommitGoesBack`: no answer and **Not yet** commit and push nothing; **Commit it** stops at the last review, and only its approval pushes; an unasked commit goes back to the agent
   - [x] `TestNotifyWebhook_Body`: stage, summary and run id; no code and no comment text
-  - [x] `TestNotify_LinkOnlyForPrivateAddress`: a `127.0.0.1` or tailnet address gets the link, a public one gets none
+  - [x] `TestNotify_LinkOnlyForPrivateAddress`: a `127.0.0.1` or private-network address gets the link, a public one gets none
   - [x] `TestForgeGH_OpenPR` against a fake `gh`
   - [x] `TestE2E_ExecCodeReview`: comment, the agent answers, refresh, **Approve and end**, the fake `gh` receives one pull request for the pushed branch
   - [x] A real change is made with `prereview exec --agent`, start to pull request: client issue 149 to pull request 182, 2026-12-06. It was made in the client repository, not this one as first written
