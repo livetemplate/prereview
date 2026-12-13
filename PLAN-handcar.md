@@ -1,8 +1,9 @@
 # Plan: rename prereview to handcar
 
-State: approved 2026-12-13. Done: Phases 1 and 2 (local commits on branch
-`handcar`, nothing pushed). Next: Phase 1–2 acceptance (full tests and the
-browser suite), then Phase 3.
+State: approved 2026-12-13. Done: Phases 1–3 on branch `handcar` (local,
+nothing pushed; main merged in after #330 and v0.43.1). Next: the final browser
+suite, then Phase 4, which needs the user's trademark check and the repository
+rename before the PR's CI can pass.
 
 The tool now runs the whole loop with `exec`: the agent builds, the reviewer
 reviews, and they take turns until the change ships. A handcar is the rail
