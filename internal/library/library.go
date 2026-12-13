@@ -1,6 +1,6 @@
-// Package library is prereview's per-user learning store (checks M3): the
+// Package library is handcar's per-user learning store (checks M3): the
 // learnings proposed from your reviews, the sessions they come from and the
-// extractions already run. Every log is append-only JSONL — several prereview
+// extractions already run. Every log is append-only JSONL — several handcar
 // servers run at once (one per review) and whole-file rewrites would lose each
 // other's updates — and a record is the latest line for its id (last writer wins
 // by updated_at, ties by machine). It never imports internal/review: the review
@@ -100,7 +100,7 @@ func (l Learning) NewestEvidence() string {
 	return n
 }
 
-// Session is one prereview launch: where its store is, so the Library and
+// Session is one handcar launch: where its store is, so the Library and
 // extraction can find past reviews.
 type Session struct {
 	Store     string `json:"store"`

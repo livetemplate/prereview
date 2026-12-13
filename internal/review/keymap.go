@@ -106,7 +106,7 @@ var keyBindings = []KeyBinding{
 // --agent mode so a repo-only reviewer gets neither a live binding nor a help
 // row for the agent-queue Pause/Resume shortcut (there's no queue for them), and
 // LiveOnly rows outside a combined session (there's no live site to switch to).
-func (s PrereviewState) KeyBindings() []KeyBinding {
+func (s HandcarState) KeyBindings() []KeyBinding {
 	return keyBindingSets[boolIndex(s.AgentMode)][boolIndex(s.Combined())][boolIndex(s.NextStep != "")]
 }
 
@@ -150,7 +150,7 @@ func boolIndex(b bool) int {
 // attach to, so it's harmless — and leaving it in keeps the lookup a pure map
 // over the keymap. Zero-arg so livetemplate auto-invokes it (a method-with-arg
 // would silently break rendering).
-func (s PrereviewState) KeyHint() map[string]string { return keyHints }
+func (s HandcarState) KeyHint() map[string]string { return keyHints }
 
 // keyHints is built once: the keymap is static, and templates read it many
 // times per render. Read-only after init.

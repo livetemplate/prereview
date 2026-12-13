@@ -11,7 +11,7 @@ import (
 // The Edit route starts a server that can write a file. It refuses a request
 // from another site, and a row the Library does not list, before it starts one.
 func TestLibraryEdit_RefusesUnknownRow(t *testing.T) {
-	h := guardLibraryRoute(libraryEditHandler(&review.PrereviewController{LibraryDir: t.TempDir()}))
+	h := guardLibraryRoute(libraryEditHandler(&review.HandcarController{LibraryDir: t.TempDir()}))
 	for _, tc := range []struct {
 		name, query, site string
 		want              int

@@ -59,7 +59,7 @@ func TestResolveQuote(t *testing.T) {
 }
 
 // importController is a controller reviewing doc.md (no git) with an inbox.
-func importController(t *testing.T) *PrereviewController {
+func importController(t *testing.T) *HandcarController {
 	t.Helper()
 	c := checksController(t)
 	c.NoGit = true
@@ -67,7 +67,7 @@ func importController(t *testing.T) *PrereviewController {
 	return c
 }
 
-func queueImports(t *testing.T, c *PrereviewController, recs ...RemoteComment) {
+func queueImports(t *testing.T, c *HandcarController, recs ...RemoteComment) {
 	t.Helper()
 	var vs []any
 	for _, r := range recs {
@@ -118,7 +118,7 @@ func TestDrain(t *testing.T) {
 
 	// Draining again, or importing the same ids again, adds nothing; nor does a
 	// comment the reviewer deleted come back.
-	s := PrereviewState{Comments: c.loadCommentsFromDisk()}
+	s := HandcarState{Comments: c.loadCommentsFromDisk()}
 	if _, err := c.DeleteComment(s, checksCtx("deleteComment", map[string]interface{}{"id": text.ID})); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestImportSources_LedgerURL(t *testing.T) {
 // the imported rows stay; CommentsImported then shows them in the tab.
 func TestDrain_MergeKeepsTabEdits(t *testing.T) {
 	c := importController(t)
-	tab := PrereviewState{Comments: c.loadCommentsFromDisk()}
+	tab := HandcarState{Comments: c.loadCommentsFromDisk()}
 	queueImports(t, c, remote("x1", "after review", "Is this still true?"))
 	if n, err := c.DrainImports(); err != nil || n != 1 {
 		t.Fatalf("drained %d (%v)", n, err)
@@ -271,7 +271,7 @@ func TestDrain_ResolveFollow(t *testing.T) {
 	if _, err := c.DrainImports(); err != nil {
 		t.Fatal(err)
 	}
-	tab := PrereviewState{Comments: c.loadCommentsFromDisk()}
+	tab := HandcarState{Comments: c.loadCommentsFromDisk()}
 	r := remote("x1", "after review", "Is this still true?")
 	r.Resolved = true
 	queueImports(t, c, r)
@@ -326,7 +326,7 @@ func TestImportedReply_ResolvedAgrees(t *testing.T) {
 	th := []ThreadEntry{{TargetID: "c1", Author: AuthorAgent, At: 1}, {TargetID: "c1", Author: AuthorReviewer, At: 2, RemoteID: "y1", Name: "Bob"}}
 	for _, resolved := range []bool{true, false} {
 		cm := Comment{ID: "c1", File: "doc.md", Kind: commentKindLine, FromLine: 1, ToLine: 1, Resolved: resolved}
-		s := PrereviewState{Comments: []Comment{cm}, ThreadEntries: th}
+		s := HandcarState{Comments: []Comment{cm}, ThreadEntries: th}
 		want := !resolved
 		got := map[string]bool{
 			"queue count":    s.AwaitingReplyCount() > 0,

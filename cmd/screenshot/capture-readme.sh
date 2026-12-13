@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate the README screenshots in docs/. Builds prereview, spins up a demo
+# Regenerate the README screenshots in docs/. Builds handcar, spins up a demo
 # repo + skill-mode server, drives chromedp via `cmd/screenshot --readme`, then
 # tears everything down. One command so the screenshots never drift again:
 #
@@ -24,7 +24,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "› building prereview and the capture tool"
+echo "› building handcar and the capture tool"
 GOWORK=off go build -o "$bin" .
 GOWORK=off go build -o "$shot" ./cmd/screenshot
 "$shot" -skip-first-launch

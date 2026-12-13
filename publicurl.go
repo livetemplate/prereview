@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// resolvePublicURL checks --public-url / PREREVIEW_PUBLIC_URL (#65): the address
+// resolvePublicURL checks --public-url / HANDCAR_PUBLIC_URL (#65): the address
 // a browser outside the box uses, such as a sandbox proxy's
 // https://vm.exe.xyz:4799. It returns the URL without a trailing slash and the
 // port to bind: --port when given, else the URL's own port, so the proxy's

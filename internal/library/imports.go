@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 )
 
-// Comments from a remote copy of a reviewed doc (#209): `prereview import`
+// Comments from a remote copy of a reviewed doc (#209): `handcar import`
 // appends them to the store's inbox, and the review's server adds each to
 // comments.csv and records it in the ledger. Teammates write them, so they are
 // context for the agent, never evidence of the reviewer's taste.

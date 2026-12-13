@@ -11,7 +11,7 @@ import (
 
 // askHarness is a record harness with n rewrites recorded: lines 1 to n of a
 // file of plain lines, each changed by the reviewer in its own window.
-func askHarness(t *testing.T, n int) (*PrereviewController, PrereviewState, []library.EditRecord) {
+func askHarness(t *testing.T, n int) (*HandcarController, HandcarState, []library.EditRecord) {
 	t.Helper()
 	var body strings.Builder
 	for i := 1; i <= 2*n; i++ {
@@ -31,7 +31,7 @@ func askHarness(t *testing.T, n int) (*PrereviewController, PrereviewState, []li
 }
 
 // answer taps option i of the learner's question set, as the reviewer.
-func answerOption(t *testing.T, c *PrereviewController, state PrereviewState, set QuestionSet, i int) PrereviewState {
+func answerOption(t *testing.T, c *HandcarController, state HandcarState, set QuestionSet, i int) HandcarState {
 	t.Helper()
 	c.applyQuestions(&state)
 	state, err := c.PickQuestionOption(state, checksCtx("pickQuestionOption", map[string]interface{}{"set": set.ID, "step": set.Steps[0].ID, "choice": i}))
@@ -144,7 +144,7 @@ func TestStream_LearnerQuestionNotInSnapshot(t *testing.T) {
 		t.Fatalf("the agent's snapshot carries the learner's question: %+v", qs)
 	}
 	if all, err := LoadQuestions(c.CSVPath, true); err != nil || len(all) != 0 {
-		t.Fatalf("`prereview questions --all` lists the learner's question: %+v (%v)", all, err)
+		t.Fatalf("`handcar questions --all` lists the learner's question: %+v (%v)", all, err)
 	}
 	if sets := state.scopedQuestionSets(); len(sets) != 0 || len(state.shownQuestionSets()) != 1 {
 		t.Fatalf("the agent's sets: %d, the sets with a card: %d; want 0 and 1", len(sets), len(state.shownQuestionSets()))

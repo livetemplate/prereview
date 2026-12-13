@@ -8,7 +8,7 @@ import (
 )
 
 // commentIDs is the ids on disk, in file order.
-func diskIDs(c *PrereviewController) []string {
+func diskIDs(c *HandcarController) []string {
 	var ids []string
 	for _, cm := range c.loadCommentsFromDisk() {
 		ids = append(ids, cm.ID)
@@ -26,8 +26,8 @@ func testComment(id string) Comment {
 // comment deleted on this server goes, and Undo brings it back.
 func TestPersist_KeepsUnknownRows(t *testing.T) {
 	c := checksController(t)
-	phone := PrereviewState{Comments: c.loadCommentsFromDisk()} // both tabs open on an empty review
-	desktop := PrereviewState{Comments: c.loadCommentsFromDisk()}
+	phone := HandcarState{Comments: c.loadCommentsFromDisk()} // both tabs open on an empty review
+	desktop := HandcarState{Comments: c.loadCommentsFromDisk()}
 
 	phone.Comments = append(phone.Comments, testComment("p1"))
 	if err := c.persist(phone.Comments); err != nil {
@@ -89,8 +89,8 @@ func TestPersist_FieldMerge(t *testing.T) {
 	if err := c.persist([]Comment{testComment("x")}); err != nil {
 		t.Fatal(err)
 	}
-	laptop := PrereviewState{Comments: c.loadCommentsFromDisk()}
-	phone := PrereviewState{Comments: c.loadCommentsFromDisk()}
+	laptop := HandcarState{Comments: c.loadCommentsFromDisk()}
+	phone := HandcarState{Comments: c.loadCommentsFromDisk()}
 	onDisk := func() Comment { return c.loadCommentsFromDisk()[0] }
 
 	// The laptop resolves x; the phone, which still shows it open, saves.

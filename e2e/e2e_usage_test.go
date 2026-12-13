@@ -105,8 +105,8 @@ func TestE2E_UsagePage(t *testing.T) {
 	}
 
 	h1 := evalStr(`document.querySelector('.md-rendered h1')?.textContent || ''`)
-	if !strings.Contains(h1, "Using prereview") {
-		t.Fatalf("/_usage h1 = %q, want the curated guide (\"Using prereview\")%s", h1, diag())
+	if !strings.Contains(h1, "Using handcar") {
+		t.Fatalf("/_usage h1 = %q, want the curated guide (\"Using handcar\")%s", h1, diag())
 	}
 	bodyText := evalStr(`document.body.innerText`)
 	if strings.Contains(bodyText, "DECOY") {
@@ -114,7 +114,7 @@ func TestE2E_UsagePage(t *testing.T) {
 	}
 	// #211: the picker's "Add your own prompts" link lands on a section that names
 	// the folder.
-	if !evalBool(`!!document.getElementById('suggested-edits')`) || !strings.Contains(bodyText, "~/.config/prereview/prompts/") {
+	if !evalBool(`!!document.getElementById('suggested-edits')`) || !strings.Contains(bodyText, "~/.config/handcar/prompts/") {
 		t.Fatalf("/_usage has no #suggested-edits section naming the prompt folder%s", diag())
 	}
 	// Themed by the same .theme-root tokens as the SPA…

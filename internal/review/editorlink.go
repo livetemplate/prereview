@@ -8,7 +8,7 @@ import (
 )
 
 // Editors for "Open in editor". Each is a URL scheme the OS hands to the
-// installed app; prereview ships no editor of its own. With an SSH host set,
+// installed app; handcar ships no editor of its own. With an SSH host set,
 // the link opens the file on this machine over the editor's remote-SSH support,
 // which is the case when the browser is on another device (reviewing over a private network).
 const (
@@ -45,7 +45,7 @@ type EditorOption struct {
 }
 
 // EditorOptions lists the picker entries, the chosen one marked.
-func (s PrereviewState) EditorOptions() []EditorOption {
+func (s HandcarState) EditorOptions() []EditorOption {
 	out := []EditorOption{{ID: "", Label: "None (show path)", Selected: s.Editor == ""}}
 	for _, e := range editorSchemes {
 		out = append(out, EditorOption{ID: e.id, Label: e.label, Selected: s.Editor == e.id})

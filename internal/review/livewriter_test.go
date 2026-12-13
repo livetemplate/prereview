@@ -132,7 +132,7 @@ func TestLossyWriter_DeadAfterSinkError(t *testing.T) {
 
 // TestEventStream_DurableWhenLiveWedged is the #215 property end to end at the
 // emitter: with the live channel wedged, every event still lands in the durable
-// mirror (what `prereview watch` reads), including the final `end`.
+// mirror (what `handcar watch` reads), including the final `end`.
 func TestEventStream_DurableWhenLiveWedged(t *testing.T) {
 	sink := &blockingWriter{release: make(chan struct{})}
 	defer close(sink.release)

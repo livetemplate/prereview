@@ -56,7 +56,7 @@ func TestLoadComments_ActionableVsAll(t *testing.T) {
 }
 
 // TestLoadComments_MissingFileIsEmptyNotNil: a missing CSV yields a non-nil
-// empty slice so `prereview comments --json` prints `[]`, never `null`.
+// empty slice so `handcar comments --json` prints `[]`, never `null`.
 func TestLoadComments_MissingFileIsEmptyNotNil(t *testing.T) {
 	got, err := LoadComments(filepath.Join(t.TempDir(), "nope.csv"), false)
 	if err != nil {

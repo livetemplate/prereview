@@ -2,7 +2,7 @@
 
 // End-to-end for a PURE DELETION suggestion — one whose "proposed" is empty.
 //
-// `prereview suggest` has always accepted these (suggest_cmd.go validates only
+// `handcar suggest` has always accepted these (suggest_cmd.go validates only
 // file + from_line), but the card rendered the after-pane unconditionally, so a
 // deletion showed as an EMPTY GREEN BOX — indistinguishable from a bug. This
 // matters because a plan-simplify pass is mostly cuts, so deletions are the

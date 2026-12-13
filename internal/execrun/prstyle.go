@@ -12,7 +12,7 @@ import (
 	"github.com/livetemplate/handcar/internal/review"
 )
 
-// How a repository's pull requests are written: prereview's guide for the
+// How a repository's pull requests are written: handcar's guide for the
 // people who review it, the repository's own template, or a command that
 // writes the guide. Asked the first time a run uses the repository, as a
 // question of its own on the goal and plan page, and kept in the user's
@@ -25,7 +25,7 @@ const (
 	// other questions; it closes only earlier ones of its own family.
 	besideQuestion = ownQuestion + "page-"
 	prQuestion     = besideQuestion + "pr-style-"
-	styleGuide     = "prereview's guide"
+	styleGuide     = "handcar's guide"
 	styleTemplate  = "The repository's template: "
 	styleCommand   = "A command that writes it"
 )
@@ -154,7 +154,7 @@ func (d Deps) prStyleQuestion(ctx context.Context, r *Run, plan string) (*review
 		if t := findTemplate(ctx, ref.Dir); t != "" {
 			opts = append(opts, review.QuestionOption{Label: styleTemplate + t, Detail: "The agent fills it in, keeping each heading."})
 		}
-		opts = append(opts, review.QuestionOption{Label: styleCommand, Detail: "Pick Something else below and type it. prereview runs it after the commit and adds what it prints."})
+		opts = append(opts, review.QuestionOption{Label: styleCommand, Detail: "Pick Something else below and type it. handcar runs it after the commit and adds what it prints."})
 		rec := 0
 		keys[styleStep(key)] = key
 		steps = append(steps, review.QuestionStep{ID: styleStep(key), Header: ref.Name,
@@ -231,7 +231,7 @@ func (d Deps) guideFor(ctx context.Context, r *Run) string {
 		body, _ := committedFile(ctx, r.Repo, path)
 		return "The repository's pull request template, " + path + ", is below. Follow it: keep each of its headings, in its order, and fill in each one.\n\n" + fenced("markdown", body)
 	case strings.HasPrefix(style, "command:"):
-		return "Write the title and a short description. prereview then runs the reviewer's command `" + inertCode(strings.TrimPrefix(style, "command:")) + "` and adds what it prints below your text."
+		return "Write the title and a short description. handcar then runs the reviewer's command `" + inertCode(strings.TrimPrefix(style, "command:")) + "` and adds what it prints below your text."
 	}
 	return "Write the description as a guide for the people who review the pull request, in this order: what changed and why; the order to read the change in, file by file; what to check by hand; and how it was checked."
 }

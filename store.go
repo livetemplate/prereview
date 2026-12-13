@@ -185,8 +185,8 @@ func seedMarksFile(src, dst string, ids map[string]bool) error {
 // uiPrefsPath returns the durable per-user view-prefs file (see
 // internal/review/uiprefs.go). It is deliberately per-USER, not per-repo:
 // theme/mode/focus/file-view/raw/show-resolved mean the same thing in every repo,
-// so they live under the OS user-config dir, shared across every prereview
-// session. PREREVIEW_UI_PREFS_PATH overrides the location — used by e2e tests to
+// so they live under the OS user-config dir, shared across every handcar
+// session. HANDCAR_UI_PREFS_PATH overrides the location — used by e2e tests to
 // isolate each run from the real config (and available to users who want a custom
 // path). Returns "" when the user-config dir can't be resolved, which disables
 // durable prefs (session-only) rather than failing — a prefs file must never
@@ -203,21 +203,21 @@ func uiPrefsPath() string {
 }
 
 // userPromptsDir is the whole-file shortcut (prompt) overlay directory (#147,
-// #275): <library>/prompts, so ~/.config/prereview/prompts by default.
-// PREREVIEW_PROMPTS_DIR overrides it. "" when the library dir can't be resolved —
+// #275): <library>/prompts, so ~/.config/handcar/prompts by default.
+// HANDCAR_PROMPTS_DIR overrides it. "" when the library dir can't be resolved —
 // the built-in prompts still ship, so the chips never depend on this resolving.
 func userPromptsDir() string {
 	return libraryOverlayDir("PROMPTS_DIR", "prompts")
 }
 
 // userShortcutsDir is the composer-shortcut overlay directory (#204):
-// <library>/shortcuts. PREREVIEW_SHORTCUTS_DIR overrides it.
+// <library>/shortcuts. HANDCAR_SHORTCUTS_DIR overrides it.
 func userShortcutsDir() string {
 	return libraryOverlayDir("SHORTCUTS_DIR", "shortcuts")
 }
 
 // libraryOverlayDir resolves a per-user overlay folder: the env var when set, else
-// the named folder inside the library (library.Dir), so PREREVIEW_LIBRARY_DIR moves
+// the named folder inside the library (library.Dir), so HANDCAR_LIBRARY_DIR moves
 // every overlay with it. "" when the library dir can't be resolved.
 func libraryOverlayDir(env, name string) string {
 	if p := names.Env(env); p != "" {
@@ -229,27 +229,27 @@ func libraryOverlayDir(env, name string) string {
 	return ""
 }
 
-// userChecksDir is the checks rule folder (checks M1): ~/.config/prereview/checks.
+// userChecksDir is the checks rule folder (checks M1): ~/.config/handcar/checks.
 // A rule file there with a built-in's ID replaces it; command checks may only live
-// here. PREREVIEW_CHECKS_DIR overrides it (tests). "" when the user-config dir can't
+// here. HANDCAR_CHECKS_DIR overrides it (tests). "" when the user-config dir can't
 // be resolved: the built-in rules still run.
 func userChecksDir() string {
 	return libraryOverlayDir("CHECKS_DIR", "checks") // inside the library, so rule history keys match its review
 }
 
 // userQuizzesDir is the comprehension-quiz prompt overlay directory (#191):
-// <library>/quizzes. PREREVIEW_QUIZZES_DIR overrides it. Kept separate
+// <library>/quizzes. HANDCAR_QUIZZES_DIR overrides it. Kept separate
 // from the suggestions library above because the two answer with different verbs
-// — a quiz prompt asks for `prereview quiz`, a suggestions prompt for
-// `prereview suggest` — so mixing them in one directory would put the wrong
+// — a quiz prompt asks for `handcar quiz`, a suggestions prompt for
+// `handcar suggest` — so mixing them in one directory would put the wrong
 // instructions in the wrong picker. Same "" fallback: built-ins still ship.
 func userQuizzesDir() string {
 	return libraryOverlayDir("QUIZZES_DIR", "quizzes")
 }
 
 // userExplainDir is the walkthrough-prompt overlay directory (#115):
-// <library>/explain. PREREVIEW_EXPLAIN_DIR overrides it. Its own directory for
-// the same reason as quizzes: the prompt asks for `prereview explain`.
+// <library>/explain. HANDCAR_EXPLAIN_DIR overrides it. Its own directory for
+// the same reason as quizzes: the prompt asks for `handcar explain`.
 func userExplainDir() string {
 	return libraryOverlayDir("EXPLAIN_DIR", "explain")
 }
@@ -286,7 +286,7 @@ func storeDirFor(storeRoot, absTarget string) string {
 // targetSlug is the per-target store directory name: a readable, filesystem-safe
 // rendering of the target's basename plus a short digest of its absolute path. The
 // digest carries the uniqueness (the basename may be sanitized or truncated into a
-// collision); the basename is there so a human listing .prereview/files/ can tell
+// collision); the basename is there so a human listing .handcar/files/ can tell
 // which store belongs to which document.
 func targetSlug(absTarget string) string {
 	sum := sha256.Sum256([]byte(absTarget))
@@ -364,7 +364,7 @@ func stageTemplates(fsys embed.FS) (paths []string, cleanup func(), err error) {
 
 // reviewTarget is the classified path argument after normalization.
 // RepoPath is ALWAYS a directory: the comment store lives
-// at RepoPath/.prereview/, and every downstream filepath.Join(RepoPath,
+// at RepoPath/.handcar/, and every downstream filepath.Join(RepoPath,
 // relPath) stays valid. SingleFile, when non-empty, is the only
 // reviewable file (its basename, relative to RepoPath). NoGit is true
 // whenever the target isn't backed by a git repo — the file list and

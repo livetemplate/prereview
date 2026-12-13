@@ -36,27 +36,27 @@ func TestBlockDiffStatus(t *testing.T) {
 
 	cases := []struct {
 		name  string
-		state PrereviewState
+		state HandcarState
 		want  map[string]string
 	}{
 		{
 			name:  "modified file → per-block added/changed",
-			state: PrereviewState{CurrentDiff: modified},
+			state: HandcarState{CurrentDiff: modified},
 			want:  map[string]string{"MB-2-3": "added", "MB-4-5": "changed"},
 		},
 		{
 			name:  "viewing a historical version → suppressed",
-			state: PrereviewState{CurrentDiff: modified, ViewingVersion: true},
+			state: HandcarState{CurrentDiff: modified, ViewingVersion: true},
 			want:  nil,
 		},
 		{
 			name:  "File view (Diff/File toggle on File) → suppressed",
-			state: PrereviewState{CurrentDiff: modified, FileView: true},
+			state: HandcarState{CurrentDiff: modified, FileView: true},
 			want:  nil,
 		},
 		{
 			name: "wholly-added file → suppressed (parity with .code.pure-add)",
-			state: PrereviewState{CurrentDiff: &gitdiff.FileDiff{
+			state: HandcarState{CurrentDiff: &gitdiff.FileDiff{
 				Path:           "NEW.md",
 				Note:           "file added",
 				Lines:          []gitdiff.DiffLine{{NewNum: 1, Kind: "add"}, {NewNum: 2, Kind: "add"}},
@@ -66,7 +66,7 @@ func TestBlockDiffStatus(t *testing.T) {
 		},
 		{
 			name: "raw/line view (no rendered blocks) → suppressed",
-			state: PrereviewState{CurrentDiff: &gitdiff.FileDiff{
+			state: HandcarState{CurrentDiff: &gitdiff.FileDiff{
 				Path:  "README.md",
 				Lines: modified.Lines,
 			}},
@@ -74,7 +74,7 @@ func TestBlockDiffStatus(t *testing.T) {
 		},
 		{
 			name: "unchanged file (all ctx) → empty ⇒ nil",
-			state: PrereviewState{CurrentDiff: &gitdiff.FileDiff{
+			state: HandcarState{CurrentDiff: &gitdiff.FileDiff{
 				Path:           "README.md",
 				Lines:          []gitdiff.DiffLine{{OldNum: 1, NewNum: 1, Kind: "ctx"}},
 				MarkdownBlocks: []gitdiff.MarkdownBlock{{StartLine: 1, EndLine: 1}},

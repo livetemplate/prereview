@@ -39,7 +39,7 @@ func TestSend_ResearchAsked(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _, _ := s.call(false)
-	if !strings.Contains(out, "## How changes are sent") || !strings.Contains(out, "$PREREVIEW_BRANCH") {
+	if !strings.Contains(out, "## How changes are sent") || !strings.Contains(out, "$HANDCAR_BRANCH") {
 		t.Fatalf("the plan task does not ask for the research:\n%s", out)
 	}
 	s.write(planFile, sendPlan)

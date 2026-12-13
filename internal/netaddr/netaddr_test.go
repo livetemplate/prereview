@@ -272,7 +272,7 @@ func TestResolveBindHost(t *testing.T) {
 					t.Errorf("warn = %q, want it to hold %q", gotWarn, want)
 				}
 			}
-			// What prereview prints names no vendor.
+			// What handcar prints names no vendor.
 			for _, vendor := range []string{"tailnet", "ailscale", "MagicDNS"} {
 				if strings.Contains(gotWarn, vendor) {
 					t.Errorf("warn names a vendor (%q): %q", vendor, gotWarn)

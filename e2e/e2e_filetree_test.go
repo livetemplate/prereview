@@ -231,7 +231,7 @@ func TestE2E_SidebarResize(t *testing.T) {
 		chromedp.Evaluate(dragJS, nil),
 		chromedp.Sleep(150*time.Millisecond),
 		chromedp.Evaluate(`document.querySelector('#files-drawer').getBoundingClientRect().width`, &newWidth),
-		chromedp.Evaluate(`localStorage.getItem('prereview.drawerW')`, &storedWidth),
+		chromedp.Evaluate(`localStorage.getItem('handcar.drawerW')`, &storedWidth),
 	); err != nil {
 		t.Fatalf("drag: %v%s", err, diag())
 	}

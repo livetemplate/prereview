@@ -146,7 +146,7 @@ func TestWriter_AtomicWrite_NoTmpLeftBehind(t *testing.T) {
 		t.Fatalf("readdir: %v", err)
 	}
 	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".tmp") || strings.Contains(e.Name(), ".prereview-csv-") {
+		if strings.HasSuffix(e.Name(), ".tmp") || strings.Contains(e.Name(), ".handcar-csv-") {
 			t.Errorf("tmp file survived write: %s", e.Name())
 		}
 	}
@@ -183,7 +183,7 @@ func TestWriter_ConcurrentWrites(t *testing.T) {
 	}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if strings.Contains(e.Name(), ".prereview-csv-") {
+		if strings.Contains(e.Name(), ".handcar-csv-") {
 			t.Errorf("tmp file survived concurrent writes: %s", e.Name())
 		}
 	}

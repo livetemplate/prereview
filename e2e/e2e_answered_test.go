@@ -1,6 +1,6 @@
 //go:build browser
 
-// #205: the agent settles a comment by replying with no edit. `prereview reply
+// #205: the agent settles a comment by replying with no edit. `handcar reply
 // --answered` must reach the reviewer live as a distinct outcome — the card and
 // the queue read "answered" (no ↺), no stall banner fires while the agent waits —
 // and a reviewer reply hands the comment back to the agent. Plus the ↺ fix found
@@ -52,8 +52,8 @@ func countSel(t *testing.T, p *runningPrereview, sel string) int {
 }
 
 func TestE2E_AnsweredOutcome(t *testing.T) {
-	t.Setenv("PREREVIEW_AGENT_STALE", "2s")
-	t.Setenv("PREREVIEW_AGENT_STALL_AFTER", "3s")
+	t.Setenv("HANDCAR_AGENT_STALE", "2s")
+	t.Setenv("HANDCAR_AGENT_STALL_AFTER", "3s")
 	p := bootChromeAgainstRepo(t, setupFixtureRepo(t), 1200, 800, "--agent")
 	diag := captureDiag(t, p)
 	p.waitReady()
@@ -66,7 +66,7 @@ func TestE2E_AnsweredOutcome(t *testing.T) {
 
 	if out, err := exec.Command(p.binary, "reply", "--out", p.repo, "--answered",
 		"--body", "It is a fixture: the literal is the point.", id).CombinedOutput(); err != nil {
-		t.Fatalf("prereview reply --answered: %v\n%s", err, out)
+		t.Fatalf("handcar reply --answered: %v\n%s", err, out)
 	}
 	ctx, cancel := within(p, 15*time.Second)
 	defer cancel()
@@ -131,7 +131,7 @@ func TestE2E_ReenqueueAfterReply(t *testing.T) {
 		{"reply", "--out", p.repo, "--body", "Renamed it.", id},
 	} {
 		if out, err := exec.Command(p.binary, args...).CombinedOutput(); err != nil {
-			t.Fatalf("prereview %s: %v\n%s", args[0], err, out)
+			t.Fatalf("handcar %s: %v\n%s", args[0], err, out)
 		}
 	}
 	ctx, cancel := within(p, 15*time.Second)

@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Starting the site a repo declares (#299): .prereview.yml's `run:` commands,
+// Starting the site a repo declares (#299): .handcar.yml's `run:` commands,
 // once this user trusts them for this repo (the page asks first; the answer is
 // kept per repo and per set of commands). Each runs with `sh -c` in the repo, in
 // its own process group, with its output in <STORE>/site.log; ending the review

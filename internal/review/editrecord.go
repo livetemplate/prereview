@@ -168,7 +168,7 @@ func cutText(s string) string {
 // recordClock is the time an edit record is stamped with; a test sets it.
 var recordClock = time.Now
 
-func (c *PrereviewController) closeEditWindows() {
+func (c *HandcarController) closeEditWindows() {
 	c.editMu.Lock()
 	var records []library.EditRecord
 	for full, buf := range c.buffers {

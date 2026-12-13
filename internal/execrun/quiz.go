@@ -115,7 +115,7 @@ func (r *Run) quizNote() string {
 	return " **" + r.QuizNote + "**"
 }
 
-// repoConfig is what exec reads of a repository's .prereview.yml (the file
+// repoConfig is what exec reads of a repository's .handcar.yml (the file
 // main's siteConfig describes in full).
 type repoConfig struct {
 	External struct {

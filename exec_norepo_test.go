@@ -14,7 +14,7 @@ import (
 // again. It makes no repository itself. Headless, it says so and stops.
 func TestExec_NoGitAsksForARepository(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("PREREVIEW_LIBRARY_DIR", t.TempDir())
+	t.Setenv("HANDCAR_LIBRARY_DIR", t.TempDir())
 	if err := os.WriteFile(filepath.Join(dir, "notes.md"), []byte("hi\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

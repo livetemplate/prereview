@@ -1,4 +1,4 @@
-// Registers prereview's attribute handlers with the livetemplate client that
+// Registers handcar's attribute handlers with the livetemplate client that
 // page.tmpl loads beside this bundle.
 //
 // The import is type-only, and the build marks @livetemplate/client external.

@@ -94,7 +94,7 @@ func (d Deps) evidence(r *Run) string {
 		ext := strings.ToLower(filepath.Ext(name))
 		switch {
 		case !safeName.MatchString(name):
-			saved = append(saved, "A file with a name prereview does not show was left out.")
+			saved = append(saved, "A file with a name handcar does not show was left out.")
 		case slices.Contains(imageExt, ext):
 			saved = append(saved, fmt.Sprintf("`%s`\n\n![%s](%s/%s)", name, name, evidenceDir, name))
 		case slices.Contains(textExt, ext):

@@ -46,10 +46,10 @@ func TestE2E_FileCommentThread(t *testing.T) {
 	}
 	id := rows[1][0]
 
-	// agent → reviewer: `prereview reply` appears LIVE under the file card.
+	// agent → reviewer: `handcar reply` appears LIVE under the file card.
 	const note = "Split app.go into handler.go and router.go."
 	if out, err := exec.Command(p.binary, "reply", "--out", p.repo, "--body", note, id).CombinedOutput(); err != nil {
-		t.Fatalf("prereview reply: %v\n%s", err, out)
+		t.Fatalf("handcar reply: %v\n%s", err, out)
 	}
 	var body string
 	if err := chromedp.Run(p.ctx,
@@ -62,10 +62,10 @@ func TestE2E_FileCommentThread(t *testing.T) {
 		t.Errorf("thread body = %q, want %q", body, note)
 	}
 
-	// `prereview done` flips the card to "worked on" live — the same dropped-update
+	// `handcar done` flips the card to "worked on" live — the same dropped-update
 	// path, on a plain badge rather than a whole block.
 	if out, err := exec.Command(p.binary, "done", "--out", p.repo, id).CombinedOutput(); err != nil {
-		t.Fatalf("prereview done: %v\n%s", err, out)
+		t.Fatalf("handcar done: %v\n%s", err, out)
 	}
 	if err := chromedp.Run(p.ctx,
 		chromedp.WaitVisible(`.file-comments .inline-comment .processed-badge`, chromedp.ByQuery),

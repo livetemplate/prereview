@@ -8,7 +8,7 @@ import "testing"
 // the confirmation would be meaningless.
 func TestEnqueueTick_BumpsOnGenuineEnqueueOnly(t *testing.T) {
 	c := draftController(t)
-	st := PrereviewState{Comments: []Comment{
+	st := HandcarState{Comments: []Comment{
 		{ID: "x", File: "a.go", FromLine: 1, ToLine: 1, Side: "new", Body: "n", Draft: true},
 	}}
 	if err := c.persist(st.Comments); err != nil {

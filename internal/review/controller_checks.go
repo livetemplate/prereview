@@ -117,7 +117,7 @@ type checkEntry struct {
 	results []checks.Result
 }
 
-func (c *PrereviewController) runner() *checkRunner {
+func (c *HandcarController) runner() *checkRunner {
 	c.checksOnce.Do(func() {
 		r := &checkRunner{cache: map[string]*checkEntry{}, keys: map[*gitdiff.FileDiff]string{},
 			inflight: map[string]context.CancelFunc{}, diskKeys: map[string]diskKey{},
@@ -131,7 +131,7 @@ func (c *PrereviewController) runner() *checkRunner {
 }
 
 // valeState resolves whether the repo has a Vale config and where vale is.
-func (c *PrereviewController) valeState() (bool, string) {
+func (c *HandcarController) valeState() (bool, string) {
 	if c.RepoPath == "" || checks.ValeConfig(c.RepoPath) == "" {
 		return false, ""
 	}
@@ -141,7 +141,7 @@ func (c *PrereviewController) valeState() (bool, string) {
 // reloadChecksIfChanged reloads the library when the rule folder's files moved,
 // and refreshes the Vale lookup. Returns true when anything changed, so the
 // caller fans it out.
-func (c *PrereviewController) reloadChecksIfChanged() bool {
+func (c *HandcarController) reloadChecksIfChanged() bool {
 	r := c.runner()
 	stamp := checks.StampDirs(checks.UserDirs(c.ChecksDir, c.learnedDir()))
 	cfg, bin := c.valeState()
@@ -165,7 +165,7 @@ func (c *PrereviewController) reloadChecksIfChanged() bool {
 // WatchChecks polls the rule folder and re-applies checks in every open tab when
 // a rule file is added, edited or removed, so an edit in your editor shows up
 // live. Runs in every mode (unlike WatchLLMStatus, which is agent-only).
-func (c *PrereviewController) WatchChecks(stop <-chan struct{}, poll time.Duration) {
+func (c *HandcarController) WatchChecks(stop <-chan struct{}, poll time.Duration) {
 	if c.ExternalMode {
 		return
 	}
@@ -207,21 +207,21 @@ func (c *PrereviewController) WatchChecks(stop <-chan struct{}, poll time.Durati
 
 // ChecksUpdated re-applies checks after a rule edit or an async result. Dispatched
 // by the watcher / runner to every tab; each re-reads against its own view.
-func (c *PrereviewController) ChecksUpdated(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ChecksUpdated(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	c.reapplyChecks(&state)
 	return state, nil
 }
 
 // reapplyChecks recomputes both views of the results after the library or the
 // Vale setup changed: the open file's and (while it's open) the Checks page's.
-func (c *PrereviewController) reapplyChecks(state *PrereviewState) {
+func (c *HandcarController) reapplyChecks(state *HandcarState) {
 	c.applyChecks(state)
 	c.applyReviewChecks(state)
 }
 
 // broadcastChecksSoon schedules one ChecksUpdated for every tab, folding the
 // results that land within checksBroadcastDelay into it.
-func (c *PrereviewController) broadcastChecksSoon() {
+func (c *HandcarController) broadcastChecksSoon() {
 	r := c.runner()
 	if !r.pending.CompareAndSwap(false, true) {
 		return
@@ -236,7 +236,7 @@ func (c *PrereviewController) broadcastChecksSoon() {
 // re-applies checks, so findings can never lag the text on screen. A historical
 // version view sets it through showHistoricalDiff, which clears checks.
 // TestShowDiffIsTheOnlyLiveAssignment guards this.
-func (c *PrereviewController) showDiff(state *PrereviewState, diff *gitdiff.FileDiff) {
+func (c *HandcarController) showDiff(state *HandcarState, diff *gitdiff.FileDiff) {
 	state.CurrentDiff = diff
 	c.syncEditing(state)
 	c.applyChecks(state)
@@ -244,7 +244,7 @@ func (c *PrereviewController) showDiff(state *PrereviewState, diff *gitdiff.File
 
 // showHistoricalDiff shows a read-only past version. Checks don't run there: the
 // text isn't the file on disk, so a finding couldn't be queued against it.
-func (c *PrereviewController) showHistoricalDiff(state *PrereviewState, diff *gitdiff.FileDiff) {
+func (c *HandcarController) showHistoricalDiff(state *HandcarState, diff *gitdiff.FileDiff) {
 	state.CurrentDiff = diff
 	state.Checks = nil
 	state.EditIDs, state.EditTexts, state.EditChanges = nil, nil, nil // Editing stays on and resumes on the live file
@@ -258,7 +258,7 @@ type checkSetup struct {
 	valeBin string
 }
 
-func (c *PrereviewController) checkSetup(trusted []string) checkSetup {
+func (c *HandcarController) checkSetup(trusted []string) checkSetup {
 	r := c.runner()
 	r.mu.Lock()
 	lib, cfg, bin := r.lib, r.valeCfg, r.valeBin
@@ -317,7 +317,7 @@ func keyContentHash(key string) string {
 
 // verdicts is the agent's judge verdicts, latest per (file, judge), re-read only
 // when judgments.jsonl changes. Shared by every tab: read-only.
-func (c *PrereviewController) verdicts() map[string]Judgment {
+func (c *HandcarController) verdicts() map[string]Judgment {
 	if c.CSVPath == "" {
 		return nil
 	}
@@ -333,7 +333,7 @@ func (c *PrereviewController) verdicts() map[string]Judgment {
 
 // judgeLabels is the reviewer's Agree/Disagree answers, re-read only when
 // judge-labels.jsonl changes. Shared by every tab: read-only.
-func (c *PrereviewController) judgeLabels() map[string]string {
+func (c *HandcarController) judgeLabels() map[string]string {
 	if c.CSVPath == "" {
 		return nil
 	}
@@ -349,7 +349,7 @@ func (c *PrereviewController) judgeLabels() map[string]string {
 
 // results returns path's results for one content (key = checkKey) from the
 // cache, starting the runs on a miss. lines loads the text only when needed.
-func (c *PrereviewController) results(cs checkSetup, path, key string, rules []*checks.Rule, lines func() []string) ([]checks.Result, bool) {
+func (c *HandcarController) results(cs checkSetup, path, key string, rules []*checks.Rule, lines func() []string) ([]checks.Result, bool) {
 	key += "\x00vale=" + cs.mode // trusting a repo's Vale config is a different result
 	r := c.runner()
 	r.mu.Lock()
@@ -381,7 +381,7 @@ func valeNotice(mode string) string {
 // applyChecks attaches the displayed file's check results to state. Data rules run
 // inline (RE2, linear time); commands and vale run once per content in the
 // background and land via ChecksUpdated.
-func (c *PrereviewController) applyChecks(state *PrereviewState) {
+func (c *HandcarController) applyChecks(state *HandcarState) {
 	d := state.CurrentDiff
 	if d != nil && state.Checks != nil && state.Checks.Path == d.Path && c.checksDeferred(d.Path) {
 		// The reviewer is typing in this file, here or in another tab: its
@@ -435,7 +435,7 @@ func (c *PrereviewController) applyChecks(state *PrereviewState) {
 // are read from disk; a pass over unchanged files costs a stat each (diskKeys).
 // The open file is skipped: the page takes its displayed text (pageFiles), so the
 // page and the inline marks agree, and its two runs can't cancel each other.
-func (c *PrereviewController) applyReviewChecks(state *PrereviewState) {
+func (c *HandcarController) applyReviewChecks(state *HandcarState) {
 	defer c.applyRuleHistory(state) // the expanded rule's versions, on every path out
 	state.ReviewChecks, state.JudgeCal = nil, nil
 	if !state.ShowLibrary || !state.LibraryOnChecks() || c.ExternalMode || c.RepoPath == "" {
@@ -493,7 +493,7 @@ func checkTargets(files []gitdiff.FileEntry) []gitdiff.FileEntry {
 // file hasn't changed, else by reading it (and then returns the lines too).
 // ok is false for a missing, empty, oversized or binary file (a binary verdict is
 // memoised too, so it isn't re-read every pass).
-func (c *PrereviewController) diskKey(path, libHash string) (key string, lines []string, ok bool) {
+func (c *HandcarController) diskKey(path, libHash string) (key string, lines []string, ok bool) {
 	abs := filepath.Join(c.RepoPath, path)
 	fi, err := os.Stat(abs)
 	if err != nil || !fi.Mode().IsRegular() || fi.Size() == 0 || fi.Size() > maxCheckBytes {
@@ -530,7 +530,7 @@ func (c *PrereviewController) diskKey(path, libHash string) (key string, lines [
 // startChecks computes the inline results, records running placeholders for the
 // async ones, caches the entry, and starts the background runs — cancelling the
 // path's previous run, whose content is now stale.
-func (c *PrereviewController) startChecks(key, path string, lines []string, rules []*checks.Rule, cs checkSetup) *checkEntry {
+func (c *HandcarController) startChecks(key, path string, lines []string, rules []*checks.Rule, cs checkSetup) *checkEntry {
 	e := &checkEntry{}
 	type job struct {
 		idx  int
@@ -652,7 +652,7 @@ func checkKey(path string, lines []string, libHash string) string {
 
 // ToggleLibrary opens or closes the Library (the toolbar button), on the Checks
 // tab across every file.
-func (c *PrereviewController) ToggleLibrary(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleLibrary(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	toggleFullView(&state, &state.ShowLibrary)
 	state.MoreMenuOpen = false
 	if state.ShowLibrary {
@@ -666,7 +666,7 @@ func (c *PrereviewController) ToggleLibrary(state PrereviewState, ctx *livetempl
 
 // OpenChecks opens the Checks page filtered to the open file: the file header's
 // Checks button and the bar's "All checks".
-func (c *PrereviewController) OpenChecks(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) OpenChecks(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	closeFullViews(&state)
 	state.ShowLibrary, state.LibraryTab = true, libTabChecks
 	state.ChecksFile = state.SelectedFile
@@ -677,14 +677,14 @@ func (c *PrereviewController) OpenChecks(state PrereviewState, ctx *livetemplate
 
 // SetChecksQuery updates the Checks page search (live-debounced, like the file
 // filter).
-func (c *PrereviewController) SetChecksQuery(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetChecksQuery(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.ChecksQuery = ctx.GetString("q")
 	return state, nil
 }
 
 // SetChecksFilter sets one Checks page filter from a chip: field is status,
 // category or file; an empty value clears it.
-func (c *PrereviewController) SetChecksFilter(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetChecksFilter(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	v := ctx.GetString("value")
 	switch field := ctx.GetString("field"); field {
 	case "status":
@@ -705,7 +705,7 @@ func (c *PrereviewController) SetChecksFilter(state PrereviewState, ctx *livetem
 // SetChecksSource sets the Checks page's source picker. Its own action: a
 // select's lvt-on:change sends only the select's value, not its form's other
 // fields.
-func (c *PrereviewController) SetChecksSource(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetChecksSource(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	v := ctx.GetString("source")
 	if !slices.Contains([]string{"", checks.SourceBuiltin, checks.SourceUser, checks.SourceLearned, checks.SourceVale}, v) {
 		return state, fmt.Errorf("checks source: unknown %q", v)
@@ -716,7 +716,7 @@ func (c *PrereviewController) SetChecksSource(state PrereviewState, ctx *livetem
 
 // ExpandCheck opens one check's row on the Checks page (again closes it). One at
 // a time: the open row carries the findings and the rule's actions.
-func (c *PrereviewController) ExpandCheck(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ExpandCheck(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if state.ExpandedCheck == id {
 		id = ""
@@ -727,13 +727,13 @@ func (c *PrereviewController) ExpandCheck(state PrereviewState, ctx *livetemplat
 }
 
 // ToggleCheckStrip opens or closes the failing-checks bar's list of pills.
-func (c *PrereviewController) ToggleCheckStrip(state PrereviewState, _ *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleCheckStrip(state HandcarState, _ *livetemplate.Context) (HandcarState, error) {
 	state.CheckStripOpen = !state.CheckStripOpen
 	return state, nil
 }
 
 // TogglePassingGroups shows or folds the categories where every check passes.
-func (c *PrereviewController) TogglePassingGroups(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) TogglePassingGroups(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.ShowPassingGroups = !state.ShowPassingGroups
 	return state, nil
 }
@@ -743,7 +743,7 @@ func (c *PrereviewController) TogglePassingGroups(state PrereviewState, ctx *liv
 // noisy rule can't bury the file. A rendered Markdown/HTML file shows its source
 // while a check with findings is selected (ShowRenderedMarkdown/HTML read
 // checkShowsSource), never touching the durable Preview/Raw preference.
-func (c *PrereviewController) SelectCheck(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SelectCheck(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if state.SelectedCheck == id {
 		id = ""
@@ -758,7 +758,7 @@ func (c *PrereviewController) SelectCheck(state PrereviewState, ctx *livetemplat
 
 // StepFinding moves to the selected check's next (dir=1) or previous (dir=-1)
 // finding in this file, wrapping around: the bar's ‹ ›. It never changes file.
-func (c *PrereviewController) StepFinding(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) StepFinding(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	res, ok := state.selectedFindings()
 	if !ok {
 		return state, nil
@@ -775,7 +775,7 @@ func (c *PrereviewController) StepFinding(state PrereviewState, ctx *livetemplat
 
 // moveCursorTo parks the line cursor (and scroll) on a finding's last line. The
 // row is unfolded because the selected check's lines stay out of folds.
-func moveCursorTo(state *PrereviewState, f checks.Finding) {
+func moveCursorTo(state *HandcarState, f checks.Finding) {
 	if l, ok := findDiffLine(state.CurrentDiff, "new", f.EndLine); ok {
 		state.CursorKey = lineCursorKey(l)
 	}
@@ -783,7 +783,7 @@ func moveCursorTo(state *PrereviewState, f checks.Finding) {
 
 // TrustVale lets this repo's Vale config run, for this user (ui-prefs.json,
 // keyed by the repo's absolute path). It's the only way vale ever runs.
-func (c *PrereviewController) TrustVale(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) TrustVale(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if c.RepoPath == "" || slices.Contains(state.TrustedVale, c.RepoPath) {
 		return state, nil
 	}
@@ -795,7 +795,7 @@ func (c *PrereviewController) TrustVale(state PrereviewState, ctx *livetemplate.
 
 // ToggleCheckEnabled disables or re-enables a check for this user, in every repo
 // (ui-prefs.json). A disabled check leaves the count and draws nothing.
-func (c *PrereviewController) ToggleCheckEnabled(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleCheckEnabled(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if id == "" {
 		return state, fmt.Errorf("toggle check: missing id")
@@ -818,7 +818,7 @@ func (c *PrereviewController) ToggleCheckEnabled(state PrereviewState, ctx *live
 // comment directly rather than through the composer, so a half-typed draft or an
 // open edit survives. path names the finding's file (the Checks page queues
 // findings in files that aren't open); "" means the open file.
-func (c *PrereviewController) QueueFinding(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) QueueFinding(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state, err := c.queueFinding(state, ctx.GetString("path"), ctx.GetString("id"), ctx.GetInt("index"))
 	state.noteNav()
 	return state, err
@@ -827,7 +827,7 @@ func (c *PrereviewController) QueueFinding(state PrereviewState, ctx *livetempla
 // queueFinding queues finding idx of check id in path ("" = the open file) as a
 // text comment on its span, labelled for the agent by kind ("(check: …)" /
 // "(judge: …)") and linked to its card by Check (the check's ID).
-func (c *PrereviewController) queueFinding(state PrereviewState, path, id string, idx int) (PrereviewState, error) {
+func (c *HandcarController) queueFinding(state HandcarState, path, id string, idx int) (HandcarState, error) {
 	if path == "" {
 		path = state.SelectedFile
 	}
@@ -844,7 +844,7 @@ func (c *PrereviewController) queueFinding(state PrereviewState, path, id string
 
 // findingComment is finding f of result res in path as the text comment Queue
 // makes.
-func (c *PrereviewController) findingComment(state PrereviewState, path string, res checks.Result, f checks.Finding) (Comment, error) {
+func (c *HandcarController) findingComment(state HandcarState, path string, res checks.Result, f checks.Finding) (Comment, error) {
 	d := state.CurrentDiff
 	if path != state.SelectedFile || d == nil || state.ViewingVersion { // the anchor needs the live text
 		var err error
@@ -870,7 +870,7 @@ func (c *PrereviewController) findingComment(state PrereviewState, path string, 
 // QueueAllFindings queues every failure check id's row counts that isn't queued
 // yet, or with no id every listed check's (bulkTargets), in one write. A judge
 // failure whose quote wasn't found is skipped: it has no span to anchor to.
-func (c *PrereviewController) QueueAllFindings(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) QueueAllFindings(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	queued := state.queuedFindings()
 	var add []Comment
 	for _, t := range state.bulkTargets(ctx.GetString("id")) {
@@ -897,7 +897,7 @@ func (c *PrereviewController) QueueAllFindings(state PrereviewState, ctx *livete
 // appendQueued adds comments the server built (findings, a request to the
 // agent) to the queue and persists them in one write, leaving the composer —
 // and any half-typed draft or comment being edited — exactly as it was.
-func (c *PrereviewController) appendQueued(state PrereviewState, cms ...Comment) (PrereviewState, error) {
+func (c *HandcarController) appendQueued(state HandcarState, cms ...Comment) (HandcarState, error) {
 	n := len(state.Comments)
 	state.Comments = append(state.Comments, cms...)
 	if err := c.persist(state.Comments); err != nil {
@@ -912,14 +912,14 @@ func (c *PrereviewController) appendQueued(state PrereviewState, cms ...Comment)
 
 // fileComment is a file-level comment on the open file as the server queues
 // one: request is its csv.Request* kind, "" for a plain comment.
-func fileComment(state PrereviewState, request, body string) Comment {
+func fileComment(state HandcarState, request, body string) Comment {
 	return Comment{ID: newCommentID(), File: state.SelectedFile, Body: body,
 		Created: time.Now().UTC(), Kind: commentKindFile, Request: request}
 }
 
 // queueRequest queues body as a file-level request to the agent on the open
 // file, without touching the composer (see queueFileComment).
-func (c *PrereviewController) queueRequest(state PrereviewState, request, body string) (PrereviewState, error) {
+func (c *HandcarController) queueRequest(state HandcarState, request, body string) (HandcarState, error) {
 	return c.appendQueued(state, fileComment(state, request, body))
 }
 
@@ -944,7 +944,7 @@ func findingSnippet(d *gitdiff.FileDiff, f checks.Finding) string {
 
 // CopyCheckToUserFolder copies a built-in rule into the user's checks folder so it
 // can be edited (the copy replaces the built-in by ID). The watcher picks it up.
-func (c *PrereviewController) CopyCheckToUserFolder(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) CopyCheckToUserFolder(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	data, ok := checks.Builtin(id)
 	if !ok || c.ChecksDir == "" {
@@ -968,7 +968,7 @@ func (c *PrereviewController) CopyCheckToUserFolder(state PrereviewState, ctx *l
 }
 
 // SetEditor saves the editor used by "Open in editor" links.
-func (c *PrereviewController) SetEditor(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetEditor(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	ed := ctx.GetString("editor")
 	if _, _, ok := editorScheme(ed); !ok && ed != EditorCustom && ed != "" {
 		return state, fmt.Errorf("unknown editor %q", ed)
@@ -988,7 +988,7 @@ func (c *PrereviewController) SetEditor(state PrereviewState, ctx *livetemplate.
 // each finding's location link. It opens the file (path; "" = the open one),
 // selects the check so its findings draw inline, closes the Library and moves the
 // cursor to the finding.
-func (c *PrereviewController) JumpToFinding(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) JumpToFinding(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	path, id, idx := ctx.GetString("path"), ctx.GetString("id"), ctx.GetInt("index")
 	if path != "" && path != state.SelectedFile {
 		var err error
@@ -1009,7 +1009,7 @@ func (c *PrereviewController) JumpToFinding(state PrereviewState, ctx *livetempl
 
 // SetChecksKind sets the Checks page's kind chip: "" (checkers and judges),
 // "checker" or "judge".
-func (c *PrereviewController) SetChecksKind(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetChecksKind(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	v := ctx.GetString("kind")
 	if v != "" && v != "checker" && v != checks.TypeJudge {
 		return state, fmt.Errorf("checks kind: unknown %q", v)
@@ -1019,12 +1019,12 @@ func (c *PrereviewController) SetChecksKind(state PrereviewState, ctx *livetempl
 }
 
 // RunJudges asks the agent to judge the open file: ONE file-level comment whose
-// body lists every enabled judge's rubric and the exact `prereview judge`
+// body lists every enabled judge's rubric and the exact `handcar judge`
 // command per judge (the RequestQuiz pattern — the agent picks it up from the
-// queue it already works). prereview never calls an LLM itself.
-func (c *PrereviewController) RunJudges(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+// queue it already works). handcar never calls an LLM itself.
+func (c *HandcarController) RunJudges(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if !state.AgentMode {
-		return state, fmt.Errorf("run judges: no agent attached (start one with prereview --agent)")
+		return state, fmt.Errorf("run judges: no agent attached (start one with handcar --agent)")
 	}
 	d := state.CurrentDiff
 	if d == nil || state.SelectedFile == "" {
@@ -1053,7 +1053,7 @@ func (c *PrereviewController) RunJudges(state PrereviewState, ctx *livetemplate.
 // LabelJudgment records your Agree / Disagree on a judge's current verdict for
 // a file (path; "" = the open file) — the judge's calibration label. Choosing
 // the same answer again takes it back.
-func (c *PrereviewController) LabelJudgment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) LabelJudgment(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	path, id, label := ctx.GetString("path"), ctx.GetString("id"), ctx.GetString("label")
 	if path == "" {
 		path = state.SelectedFile
@@ -1091,7 +1091,7 @@ func (c *PrereviewController) LabelJudgment(state PrereviewState, ctx *livetempl
 // the quote was found, else a file-level comment. Either carries the judge's ID
 // (Comment.Check), so the card shows Queued; a verdict already queued (a stale
 // button in another tab) is left alone.
-func (c *PrereviewController) QueueJudgment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) QueueJudgment(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	r, ok := state.checkResult(id)
 	if !ok || r.Type != checks.TypeJudge || r.Critique == "" {

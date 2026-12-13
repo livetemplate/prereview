@@ -46,8 +46,8 @@ func TestApplyShortcuts_OrderAndHidden(t *testing.T) {
 	if err := library.SetShortcutHidden(lib, "lead", true); err != nil {
 		t.Fatal(err)
 	}
-	c := &PrereviewController{LibraryDir: lib}
-	var st PrereviewState
+	c := &HandcarController{LibraryDir: lib}
+	var st HandcarState
 	c.applyShortcuts(&st)
 	st.Shortcuts = st.composerScope() // the line chips (the prompts are file chips, #275)
 	if len(st.Shortcuts) != 7 {
@@ -71,8 +71,8 @@ func useCtx(slug, body string) *livetemplate.Context {
 // comment), adds after what's typed, remounts the composer and counts the use.
 func TestUseShortcut(t *testing.T) {
 	lib := t.TempDir()
-	c := &PrereviewController{LibraryDir: lib}
-	st := PrereviewState{SelectedFile: "a.md", SelectionAnchor: 4, SelectionEnd: 4, SelectionSide: "new"}
+	c := &HandcarController{LibraryDir: lib}
+	st := HandcarState{SelectedFile: "a.md", SelectionAnchor: 4, SelectionEnd: 4, SelectionSide: "new"}
 	c.applyShortcuts(&st)
 
 	st, _ = c.UseShortcut(st, useCtx("shorter", ""))
@@ -99,8 +99,8 @@ func TestUseShortcut(t *testing.T) {
 // The textarea a chip replaced can still send its debounced autosave; it carries
 // the old nonce and must not overwrite the shortcut's text.
 func TestSaveDraft_IgnoresAutosaveFromBeforeAShortcut(t *testing.T) {
-	c := &PrereviewController{}
-	st := PrereviewState{SelectionAnchor: 4, SelectionEnd: 4, DraftBody: "with shortcut", ComposerNonce: 1}
+	c := &HandcarController{}
+	st := HandcarState{SelectionAnchor: 4, SelectionEnd: 4, DraftBody: "with shortcut", ComposerNonce: 1}
 	st, _ = c.SaveDraft(st, livetemplate.NewContext(context.TODO(), "saveDraft", map[string]interface{}{"body": "old", "nonce": 0}))
 	if st.DraftBody != "with shortcut" {
 		t.Errorf("stale autosave applied: %q", st.DraftBody)
@@ -123,8 +123,8 @@ func TestShortcuts_LearnedAndHidden(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	c := &PrereviewController{LibraryDir: lib}
-	st := PrereviewState{ShowLibrary: true, LibraryTab: libTabShortcuts}
+	c := &HandcarController{LibraryDir: lib}
+	st := HandcarState{ShowLibrary: true, LibraryTab: libTabShortcuts}
 	c.applyShortcuts(&st)
 	find := func(list []Shortcut, slug string) *Shortcut {
 		for i := range list {
@@ -175,7 +175,7 @@ func TestAllShortcutsScopes(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(prompts, "drop.md"), []byte("# Our style\n\nApply our house style."), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := &PrereviewController{LibraryDir: lib, PromptsDir: prompts}
+	c := &HandcarController{LibraryDir: lib, PromptsDir: prompts}
 	scope := map[string]string{}
 	var grammar, mine, prose Shortcut
 	for _, s := range c.allShortcuts() {
@@ -204,7 +204,7 @@ func TestAllShortcutsScopes(t *testing.T) {
 // More, which shows the rest; a line box shows line chips only and a file box
 // whole-file ones; opening another box folds More back; a chip fills an empty box.
 func TestComposerShortcuts(t *testing.T) {
-	st := PrereviewState{SelectedFile: "a.go"}
+	st := HandcarState{SelectedFile: "a.go"}
 	for i := range 6 {
 		st.Shortcuts = append(st.Shortcuts,
 			Shortcut{Slug: fmt.Sprintf("file-p%d", i), Label: fmt.Sprintf("P%d", i), Body: fmt.Sprintf("prompt %d", i), Scope: ScopeFile},
@@ -217,7 +217,7 @@ func TestComposerShortcuts(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	var err error
 	if st, err = c.SelectLine(st, lineCtx(3, "new")); err != nil {
 		t.Fatal(err)

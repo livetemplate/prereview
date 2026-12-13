@@ -33,7 +33,7 @@ type childReview struct {
 }
 
 // libraryReviewHandler serves /_library-review: it starts (or reuses) a review
-// server on the library folder — `prereview --agent <library>`, bound to the same
+// server on the library folder — `handcar --agent <library>`, bound to the same
 // interface this request arrived on — and redirects to it, so comments and
 // suggestions on your library files go to your agent like any review's.
 //
@@ -133,7 +133,7 @@ func ensureLibraryReview(r *http.Request, libraryDir string) (childReview, error
 
 // ensureFileReview is ensureLibraryReview for one file outside the library
 // folder (#304): a skill in an agent's folder, a rule in a checks folder that is
-// somewhere else. Each file has its own review, as `prereview <file>` gives it.
+// somewhere else. Each file has its own review, as `handcar <file>` gives it.
 func ensureFileReview(r *http.Request, libraryDir, path string) (childReview, error) {
 	return ensureChildReview(r, libraryDir, path, storeDirFor(filepath.Dir(path), path))
 }
@@ -172,7 +172,7 @@ func childFromReady(ready string) (childReview, bool) {
 var childReviewMu sync.Mutex
 
 // ensureChildReview returns the review whose store is store, starting one on
-// target (`prereview --agent <target>`, bound to the interface this request
+// target (`handcar --agent <target>`, bound to the interface this request
 // arrived on) when none is running.
 func ensureChildReview(r *http.Request, libraryDir, target, store string) (childReview, error) {
 	if child, ok := runningChild(store); ok {
@@ -251,7 +251,7 @@ func ensureChildReview(r *http.Request, libraryDir, target, store string) (child
 // the file is in the library folder and in a review of that one file otherwise.
 // The request names a row, never a path: this route starts a server that can
 // write the file, so it only ever opens a file the Library lists.
-func libraryEditHandler(c *review.PrereviewController) http.HandlerFunc {
+func libraryEditHandler(c *review.HandcarController) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		path, key, err := c.LibraryEditTarget(r.URL.Query().Get("kind"), r.URL.Query().Get("id"))
 		if err != nil {
@@ -319,7 +319,7 @@ func libraryImportHandler(libraryDir string) http.HandlerFunc {
 		r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes)
 		f, _, err := r.FormFile("file")
 		if err != nil {
-			importResult(w, http.StatusBadRequest, "Choose a learnings file exported from prereview first.")
+			importResult(w, http.StatusBadRequest, "Choose a learnings file exported from handcar first.")
 			return
 		}
 		defer f.Close()
@@ -350,7 +350,7 @@ func importResult(w http.ResponseWriter, status int, msg string) {
 
 // librarySkillPatchHandler serves /_library-skill-patch?name=…: the overlay of
 // an imported skill (the learnings scoped to it) as a unified diff, for you to
-// apply in the skill's folder. prereview never writes the skill itself.
+// apply in the skill's folder. handcar never writes the skill itself.
 func librarySkillPatchHandler(libraryDir string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name := r.URL.Query().Get("name")

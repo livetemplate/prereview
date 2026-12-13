@@ -47,7 +47,7 @@ func fileEditCheckpoints(t *testing.T, repo string) int {
 
 func TestE2E_ReviewedFileEditBurstNudgesOnce(t *testing.T) {
 	const settle = 2 * time.Second
-	t.Setenv("PREREVIEW_EDIT_SETTLE", settle.String())
+	t.Setenv("HANDCAR_EDIT_SETTLE", settle.String())
 
 	repo := t.TempDir()
 	plan := filepath.Join(repo, "plan.md")

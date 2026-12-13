@@ -111,7 +111,7 @@ func TestE2E_MovedCode(t *testing.T) {
 // TestE2E_ChangedSinceViewed (#115 B3): a file marked viewed shows as changed
 // since you viewed it once it is edited on disk and the review refreshes.
 func TestE2E_ChangedSinceViewed(t *testing.T) {
-	t.Setenv("PREREVIEW_EDIT_SETTLE", "1s")
+	t.Setenv("HANDCAR_EDIT_SETTLE", "1s")
 	repo := setupFixtureRepo(t)
 	p := bootChromeAgainstRepo(t, repo, 1200, 800, "--agent")
 	diag := captureDiag(t, p)
@@ -146,7 +146,7 @@ func TestE2E_ChangedSinceViewed(t *testing.T) {
 // marked line takes a comment; Show the full diff compares against your last
 // look; Dismiss clears the notice.
 func TestE2E_SinceLastLook(t *testing.T) {
-	t.Setenv("PREREVIEW_EDIT_SETTLE", "1s")
+	t.Setenv("HANDCAR_EDIT_SETTLE", "1s")
 	repo := setupFixtureRepo(t)
 	p := bootChromeAgainstRepo(t, repo, 1200, 800, "--agent")
 	diag := captureDiag(t, p)

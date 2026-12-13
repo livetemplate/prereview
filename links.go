@@ -21,7 +21,7 @@ import (
 // can't find again late in a long session, and nothing on disk held a working
 // URL: server.pid has no token or printed host. Each review now records the
 // READY and ALT lines it printed, under the per-user library (not the review
-// store, which a repo could commit), and `prereview links` prints them.
+// store, which a repo could commit), and `handcar links` prints them.
 //
 // The token in a URL is the review's access check, so the record is 0600 in a
 // 0700 folder, as the stdout log already is (token.go privateOutput) and the
@@ -73,7 +73,7 @@ func recordRunning(rec runningRecord) *runningFile {
 	if dir := runningDir(); dir != "" {
 		f.path = runningPath(dir, rec.Store)
 		if err := f.write(); err != nil {
-			fmt.Fprintln(os.Stderr, "prereview: couldn't record this review's link for `prereview links`:", err)
+			fmt.Fprintln(os.Stderr, "handcar: couldn't record this review's link for `handcar links`:", err)
 			f.path = ""
 		}
 	}
@@ -155,7 +155,7 @@ func reviewIsLive(rec runningRecord) bool {
 	return ok && srv.PID == rec.PID && confirmServer(srv)
 }
 
-const linksUsage = `Usage: prereview links [--out <dir>] [--json]
+const linksUsage = `Usage: handcar links [--out <dir>] [--json]
 
   Print the links of the reviews running on this machine, newest first: the
   READY link, then any ALT links, exactly as each printed them at launch.
@@ -163,7 +163,7 @@ const linksUsage = `Usage: prereview links [--out <dir>] [--json]
   Prints nothing when none is running. It never opens a browser.
 `
 
-// runLinks implements `prereview links`.
+// runLinks implements `handcar links`.
 func runLinks(args []string, w io.Writer) error {
 	fs := flag.NewFlagSet("links", flag.ContinueOnError)
 	out := fs.String("out", "", "limit to this review's store (the STORE path printed at launch)")

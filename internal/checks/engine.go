@@ -10,7 +10,7 @@ import (
 )
 
 // Finding is one span a check flags. Lines are 1-based; columns are 0-based,
-// half-open RUNE offsets — the coordinates prereview's text comments use, so a
+// half-open RUNE offsets — the coordinates handcar's text comments use, so a
 // finding can become a text comment unchanged. A span may cross lines (a long
 // sentence): FromCol is on Line, ToCol on EndLine.
 type Finding struct {

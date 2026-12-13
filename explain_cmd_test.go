@@ -112,8 +112,8 @@ func TestRunExplain_RejectsNamingTheStep(t *testing.T) {
 // but never fail the command.
 func TestRunExplain_Check(t *testing.T) {
 	lib := t.TempDir()
-	t.Setenv("PREREVIEW_LIBRARY_DIR", lib)
-	t.Setenv("PREREVIEW_UI_PREFS_PATH", filepath.Join(t.TempDir(), "prefs.json"))
+	t.Setenv("HANDCAR_LIBRARY_DIR", lib)
+	t.Setenv("HANDCAR_UI_PREFS_PATH", filepath.Join(t.TempDir(), "prefs.json"))
 	learned := skills.LearnedChecksDir(lib)
 	if err := os.MkdirAll(learned, 0o755); err != nil {
 		t.Fatal(err)

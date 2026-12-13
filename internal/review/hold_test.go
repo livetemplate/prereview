@@ -23,7 +23,7 @@ import (
 
 // turnHarness is a settle harness whose controller can also persist comments
 // and emit snapshots, with the turn timings shrunk.
-func turnHarness(t *testing.T, hold, idle time.Duration) (*settleHarness, PrereviewState) {
+func turnHarness(t *testing.T, hold, idle time.Duration) (*settleHarness, HandcarState) {
 	t.Helper()
 	oldHold, oldIdle, oldDebounce := EditHold, AgentIdle, emitDebounce
 	EditHold, AgentIdle, emitDebounce = hold, idle, 10*time.Millisecond
@@ -36,7 +36,7 @@ func turnHarness(t *testing.T, hold, idle time.Duration) (*settleHarness, Prerev
 		EditHold, AgentIdle, emitDebounce = oldHold, oldIdle, oldDebounce
 	})
 	h.c.CSVWriter = csv.NewWriter(h.c.CSVPath)
-	state := PrereviewState{SelectedFile: "doc.md"}
+	state := HandcarState{SelectedFile: "doc.md"}
 	h.c.reloadLiveDiff(&state)
 	h.c.setEditing(&state, true)
 	return h, state
@@ -81,7 +81,7 @@ func (h *settleHarness) queueComment(id string) {
 	}
 }
 
-func (h *settleHarness) typeLine(state PrereviewState, seq int, text string) (PrereviewState, error) {
+func (h *settleHarness) typeLine(state HandcarState, seq int, text string) (HandcarState, error) {
 	h.t.Helper()
 	return h.c.Edit(state, editCtx("doc.md", map[string]any{"seq": seq, "set": state.EditIDs[0], "text": text}))
 }
@@ -227,7 +227,7 @@ func TestLock_OpensOnAgentIdle(t *testing.T) {
 }
 
 func TestLock_ClosesOnLateWrite(t *testing.T) {
-	lockThenIdle := func(t *testing.T) (*settleHarness, PrereviewState) {
+	lockThenIdle := func(t *testing.T) (*settleHarness, HandcarState) {
 		h, state := turnHarness(t, time.Hour, 200*time.Millisecond)
 		h.watching()
 		h.queueComment("c1")
@@ -324,7 +324,7 @@ func TestWriter_OutsideEditIsReviewer(t *testing.T) {
 		if state.PendingRefresh || state.OutsideEditNote == "" || state.CurrentDiff == nil || len(state.CurrentDiff.Lines) == 0 || state.CurrentDiff.Lines[len(state.CurrentDiff.Lines)-1].Content != "saved in vim" {
 			t.Fatalf("tab after the save: refresh=%v note=%q diff=%+v", state.PendingRefresh, state.OutsideEditNote, state.CurrentDiff)
 		}
-		// When the hold ends the agent gets the ranges, as for an edit in prereview.
+		// When the hold ends the agent gets the ranges, as for an edit in handcar.
 		h.waitFor("the hold to end", 3*time.Second, func() bool { return len(h.events()) >= 1 })
 		if ev := h.events()[0]; ev.Cause != FilesChangedReviewerEdit || !reflect.DeepEqual(ev.Ranges, map[string][][2]int{"doc.md": {{1, 1}}}) {
 			t.Fatalf("event at the end of the hold: %+v", ev)
@@ -505,7 +505,7 @@ func TestSelectText_FromTheEditor(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := state.EditIDs[0]
-	sel := func(data map[string]any) (PrereviewState, error) {
+	sel := func(data map[string]any) (HandcarState, error) {
 		return h.c.SelectText(state, livetemplate.NewContext(context.TODO(), "selectText", data))
 	}
 	st, err := sel(map[string]any{"fromId": id, "toId": id, "fromCol": 4, "toCol": 10, "text": "phrase", "side": "new"})
@@ -538,7 +538,7 @@ func TestSelectText_FromTheEditor(t *testing.T) {
 // pauseHarness is a turn harness whose doc.md holds lines "l1" to "l12", with
 // the reviewer's pause shrunk to quiet. The lines are typed in, so the hold is
 // on and the first pause event (every line) is already in the log.
-func pauseHarness(t *testing.T, quiet time.Duration) (*settleHarness, PrereviewState) {
+func pauseHarness(t *testing.T, quiet time.Duration) (*settleHarness, HandcarState) {
 	t.Helper()
 	old := ReviewerEditQuiet
 	ReviewerEditQuiet = quiet
@@ -576,7 +576,7 @@ func (h *settleHarness) reviewerEdits() []StreamEvent {
 
 // setLines types new text into several lines (1-based) in one batch of ops,
 // so they are touched at the same moment.
-func (h *settleHarness) setLines(state PrereviewState, seq int, texts map[int]string) PrereviewState {
+func (h *settleHarness) setLines(state HandcarState, seq int, texts map[int]string) HandcarState {
 	h.t.Helper()
 	var ops []map[string]any
 	for n, text := range texts {
@@ -590,7 +590,7 @@ func (h *settleHarness) setLines(state PrereviewState, seq int, texts map[int]st
 }
 
 // setLine types text into line n (1-based) of the open file.
-func (h *settleHarness) setLine(state PrereviewState, seq, n int, text string) PrereviewState {
+func (h *settleHarness) setLine(state HandcarState, seq, n int, text string) HandcarState {
 	h.t.Helper()
 	state, err := h.c.Edit(state, editCtx("doc.md", map[string]any{"seq": seq, "set": state.EditIDs[n-1], "text": text}))
 	if err != nil {
@@ -668,7 +668,7 @@ func TestWatch_ReviewerEditNoVersionAt5s(t *testing.T) {
 	h := newSettleHarness(t, 400*time.Millisecond)
 	t.Cleanup(func() { h.c.endHold(); ReviewerEditQuiet, EditHold = oldQuiet, oldHold })
 	h.c.CSVWriter = csv.NewWriter(h.c.CSVPath)
-	state := PrereviewState{SelectedFile: "doc.md"}
+	state := HandcarState{SelectedFile: "doc.md"}
 	h.c.reloadLiveDiff(&state)
 	h.c.setEditing(&state, true)
 	before := len(h.versions())
@@ -734,7 +734,7 @@ func TestStream_ReviewerEditWaitsForLine(t *testing.T) {
 // afterwards. A second edit by the reviewer in between must not make the first
 // look like a save from another editor, which would start a hold of its own.
 func TestOwnWrite_AnEarlierOneIsStillOwn(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	c.noteOwnWriteLocked("/r/doc.md", "fp1")
 	c.noteOwnWriteLocked("/r/doc.md", "fp2")
 	if !c.isOwnWriteLocked("/r/doc.md", "fp1") || !c.isOwnWriteLocked("/r/doc.md", "fp2") {

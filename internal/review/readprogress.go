@@ -53,7 +53,7 @@ func keyFirstLine(key string) int {
 }
 
 // editLineOf is the 1-based line of a row id in the edit view, or 0.
-func (s PrereviewState) editLineOf(id string) int {
+func (s HandcarState) editLineOf(id string) int {
 	for i, have := range s.EditIDs {
 		if have == id {
 			return i + 1
@@ -64,7 +64,7 @@ func (s PrereviewState) editLineOf(id string) int {
 
 // viewKeyOfLine is the data-key that the current Reviewing view stamps on the
 // element holding source line n: a rendered-Markdown block or a code line.
-func (s PrereviewState) viewKeyOfLine(n int) string {
+func (s HandcarState) viewKeyOfLine(n int) string {
 	if s.CurrentDiff == nil || n <= 0 {
 		return ""
 	}
@@ -90,7 +90,7 @@ func (s PrereviewState) viewKeyOfLine(n int) string {
 // becomes the scroll-restore target for the next time this file is opened. Both are
 // per-file. A report with no selected file, or with unparseable keys, is a no-op.
 // Never emits or persists to disk — pure session view-state.
-func (c *PrereviewController) ReportViewport(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ReportViewport(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	file := state.SelectedFile
 	if file == "" {
 		return state, nil
@@ -137,7 +137,7 @@ func (c *PrereviewController) ReportViewport(state PrereviewState, ctx *livetemp
 // key the template stamps on that element (a code line "L<old>-<new>" or a
 // rendered-markdown block "MB-<start>-<end>"), so lvt-fx:scroll finds it. Empty
 // when nothing's read or no diff is loaded. Zero-arg.
-func (s PrereviewState) ReadFrontierKey() string {
+func (s HandcarState) ReadFrontierKey() string {
 	if len(s.ReadThrough) == 0 || s.SelectedFile == "" || s.CurrentDiff == nil {
 		return ""
 	}
@@ -171,14 +171,14 @@ func (s PrereviewState) ReadFrontierKey() string {
 // HasReadFrontier reports whether there's a meaningful "resume reading" jump to
 // offer — some progress, but not the whole file read. Gates the Resume affordance.
 // Zero-arg.
-func (s PrereviewState) HasReadFrontier() bool {
+func (s HandcarState) HasReadFrontier() bool {
 	p := s.ReadPercent()
 	return p > 0 && p < 100
 }
 
 // JumpToReadFrontier is the "resume reading" action: a one-shot scroll to the
 // furthest-read element, so the reviewer lands back where they left off.
-func (c *PrereviewController) JumpToReadFrontier(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) JumpToReadFrontier(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.ScrollToReadKey = state.ReadFrontierKey()
 	return state, nil
 }
@@ -187,7 +187,7 @@ func (c *PrereviewController) JumpToReadFrontier(state PrereviewState, ctx *live
 // progress go, and the view returns to the top so the bar and Jump to unread
 // start over. The file is the form's path when given (the file list), else the
 // open file (the file header, the u key).
-func (c *PrereviewController) MarkUnread(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) MarkUnread(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	path := ctx.GetString("path")
 	if path == "" {
 		path = state.SelectedFile
@@ -208,7 +208,7 @@ func (c *PrereviewController) MarkUnread(state PrereviewState, ctx *livetemplate
 
 // unmarkViewed drops path's Viewed mark, if it has one, and re-derives the
 // viewed sets.
-func (c *PrereviewController) unmarkViewed(state *PrereviewState, path string) error {
+func (c *HandcarController) unmarkViewed(state *HandcarState, path string) error {
 	if !state.ViewedFiles[path] && !state.ChangedSinceViewed[path] {
 		return nil
 	}
@@ -222,7 +222,7 @@ func (c *PrereviewController) unmarkViewed(state *PrereviewState, path string) e
 }
 
 // forgetReading drops path's reading progress and scroll-restore point.
-func forgetReading(state *PrereviewState, path string) {
+func forgetReading(state *HandcarState, path string) {
 	delete(state.ReadThrough, path)
 	delete(state.LastReadTopKey, path)
 }
@@ -230,14 +230,14 @@ func forgetReading(state *PrereviewState, path string) {
 // CanMarkUnread: the open file has a Viewed mark or some reading progress to
 // reset. The file header shows Mark unread in Jump to unread's slot when this
 // holds and Jump to unread doesn't (the file is read to the end, or Viewed).
-func (s PrereviewState) CanMarkUnread() bool {
+func (s HandcarState) CanMarkUnread() bool {
 	f := s.SelectedFile
 	return f != "" && (s.ViewedFiles[f] || s.ChangedSinceViewed[f] || s.ReadThrough[f] > 0)
 }
 
 // firstViewKey is the data-key of the first line or block of the open file's
 // current view, the scroll target that puts the reviewer back at the top.
-func (s PrereviewState) firstViewKey() string {
+func (s HandcarState) firstViewKey() string {
 	if s.CurrentDiff == nil {
 		return ""
 	}

@@ -31,7 +31,7 @@ func commentIDs(cs []Comment) []string {
 // goes in the end-of-file block. "Past the end" is per side, ignores anchor status, and
 // catches a range that only ENDS past the last line.
 func TestPastEndComments(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "a.md",
 		CurrentDiff:  shrunkDiff(),
 		Comments: []Comment{
@@ -75,7 +75,7 @@ func TestPastEndComments(t *testing.T) {
 
 func TestPastEndComments_NoLines(t *testing.T) {
 	c := []Comment{{ID: "x", File: "a.md", FromLine: 9, ToLine: 9, Side: "new", Kind: "line"}}
-	for name, s := range map[string]PrereviewState{
+	for name, s := range map[string]HandcarState{
 		"no diff":   {SelectedFile: "a.md", Comments: c},
 		"binary":    {SelectedFile: "a.md", Comments: c, CurrentDiff: &gitdiff.FileDiff{Path: "a.md", IsBinary: true}},
 		"no select": {Comments: c, CurrentDiff: shrunkDiff()},
@@ -89,7 +89,7 @@ func TestPastEndComments_NoLines(t *testing.T) {
 func TestPastEndSuggestions(t *testing.T) {
 	past := Suggestion{ID: "past", File: "a.md", FromLine: 5, ToLine: 5, Side: "new", OriginalText: "x", ProposedText: "y"}
 	inRange := Suggestion{ID: "in", File: "a.md", FromLine: 3, ToLine: 3, Side: "new", OriginalText: "p", ProposedText: "q"}
-	s := PrereviewState{SelectedFile: "a.md", CurrentDiff: shrunkDiff(), Suggestions: []Suggestion{past, inRange}}
+	s := HandcarState{SelectedFile: "a.md", CurrentDiff: shrunkDiff(), Suggestions: []Suggestion{past, inRange}}
 
 	if got := s.PastEndSuggestions(); len(got) != 1 || got[0].ID != "past" {
 		t.Fatalf("PastEndSuggestions = %+v, want [past]", got)

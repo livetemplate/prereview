@@ -11,10 +11,10 @@ import (
 	"github.com/livetemplate/handcar/internal/review"
 )
 
-// runComments implements `prereview comments [--out <dir>] [--json] [--all]` —
+// runComments implements `handcar comments [--out <dir>] [--json] [--all]` —
 // the supported way for the coding agent (or a human) to ENUMERATE review
 // comments from a stable interface, instead of hand-parsing comments.csv. It is
-// the read counterpart of `prereview done`: read ids here, mark them there.
+// the read counterpart of `handcar done`: read ids here, mark them there.
 //
 // By default it prints only the actionable set (unresolved, non-outdated,
 // non-draft, not-yet-done — what the agent should act on); --all includes every
@@ -23,16 +23,16 @@ import (
 // (so an agent parses one contract everywhere); without it, a terse human table.
 func runComments(args []string) error {
 	fs := flag.NewFlagSet("comments", flag.ContinueOnError)
-	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .prereview/ holds the review, also work); defaults to the current directory")
+	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .handcar/ holds the review, also work); defaults to the current directory")
 	asJSON := fs.Bool("json", false, "print the comments as a JSON array (same shape as the --agent snapshot)")
 	all := fs.Bool("all", false, "include resolved / outdated / draft / already-done comments (default: only the actionable set)")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview comments [--out <dir>] [--json] [--all]\n\n"+
+			"Usage: handcar comments [--out <dir>] [--json] [--all]\n\n"+
 				"  List the review's comments from a stable interface (no CSV hand-parsing).\n"+
 				"  Defaults to the actionable set the agent should act on; --all includes\n"+
 				"  resolved/outdated/draft. --json emits the same shape as the snapshot.\n"+
-				"  Pipe the ids into `prereview done --file -` to mark them worked on.\n")
+				"  Pipe the ids into `handcar done --file -` to mark them worked on.\n")
 	}
 	if err := parseInterspersed(fs, args); err != nil {
 		return err
@@ -68,7 +68,7 @@ func runComments(args []string) error {
 // contract, the indicator an enrichment.
 func printAgentJSON(dir, verb string, v any) error {
 	if err := review.RecordPoll(dir); err != nil {
-		fmt.Fprintf(os.Stderr, "prereview %s: could not record the agent cursor: %v\n", verb, err)
+		fmt.Fprintf(os.Stderr, "handcar %s: could not record the agent cursor: %v\n", verb, err)
 	}
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")

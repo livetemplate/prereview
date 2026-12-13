@@ -1486,7 +1486,7 @@ describe("handleURLHashDirective", () => {
   it("server changing selection while a non-deep-link URL hash is open does NOT clobber", () => {
     // Round-8 bot edge case: case (b) leaves the URL on #hero and
     // seeds currentDataHash = dataHash. If the server then pushes a
-    // DIFFERENT selection (rare in prereview — server state changes
+    // DIFFERENT selection (rare in handcar — server state changes
     // only on user action — but possible via cross-tab sync or a
     // server-driven update), the mirror's path-comparison would
     // have written the new file's hash and clobbered #hero. Fixed
@@ -1898,7 +1898,7 @@ describe("handleProxyBridgeDirectives (--external live-site bridge)", () => {
     makeStage();
     handleProxyBridgeDirectives(document.body, send);
 
-    beacon({ __prereview: true, type: "nav", url: "/pricing", docW: 800, docH: 4000 });
+    beacon({ __handcar: true, type: "nav", url: "/pricing", docW: 800, docH: 4000 });
     expect(send).toHaveBeenCalledWith({ action: "setProxyURL", data: { url: "/pricing" } });
   });
 
@@ -1907,12 +1907,12 @@ describe("handleProxyBridgeDirectives (--external live-site bridge)", () => {
     makeStage();
     handleProxyBridgeDirectives(document.body, send);
 
-    beacon({ __prereview: true, type: "nav", url: "/pricing", docW: 800, docH: 4000 });
-    beacon({ __prereview: true, type: "scroll", scrollY: 50, docW: 800, docH: 4000 });
-    beacon({ __prereview: true, type: "nav", url: "/pricing", docW: 800, docH: 4000 });
+    beacon({ __handcar: true, type: "nav", url: "/pricing", docW: 800, docH: 4000 });
+    beacon({ __handcar: true, type: "scroll", scrollY: 50, docW: 800, docH: 4000 });
+    beacon({ __handcar: true, type: "nav", url: "/pricing", docW: 800, docH: 4000 });
     expect(send).toHaveBeenCalledTimes(1);
 
-    beacon({ __prereview: true, type: "nav", url: "/dashboard", docW: 800, docH: 4000 });
+    beacon({ __handcar: true, type: "nav", url: "/dashboard", docW: 800, docH: 4000 });
     expect(send).toHaveBeenCalledTimes(2);
   });
 
@@ -1921,7 +1921,7 @@ describe("handleProxyBridgeDirectives (--external live-site bridge)", () => {
     const { pin } = makeStage();
     handleProxyBridgeDirectives(document.body, send);
 
-    beacon({ __prereview: true, type: "scroll", scrollX: 0, scrollY: 120, docW: 800, docH: 4000 });
+    beacon({ __handcar: true, type: "scroll", scrollX: 0, scrollY: 120, docW: 800, docH: 4000 });
     expect(pin.style.width).toBe("800px");
     expect(pin.style.height).toBe("4000px");
     expect(pin.style.transform).toBe("translate(0px, -120px)");
@@ -1932,7 +1932,7 @@ describe("handleProxyBridgeDirectives (--external live-site bridge)", () => {
     const { pin } = makeStage();
     handleProxyBridgeDirectives(document.body, send);
 
-    beacon({ __prereview: true, type: "nav", url: "/evil", docW: 9, docH: 9 }, "http://evil.example");
+    beacon({ __handcar: true, type: "nav", url: "/evil", docW: 9, docH: 9 }, "http://evil.example");
     expect(send).not.toHaveBeenCalled();
     expect(pin.style.transform).toBe("");
   });
@@ -1952,7 +1952,7 @@ describe("handleProxyBridgeDirectives (--external live-site bridge)", () => {
     handleProxyBridgeDirectives(document.body, send);
     teardownProxyBridgeForRoot(document.body);
 
-    beacon({ __prereview: true, type: "nav", url: "/after", docW: 1, docH: 1 });
+    beacon({ __handcar: true, type: "nav", url: "/after", docW: 1, docH: 1 });
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -1967,7 +1967,7 @@ describe("handleProxyBridgeDirectives (--external live-site bridge)", () => {
 
     handleProxyBridgeDirectives(document.body, jest.fn());
     expect(post).toHaveBeenCalledWith(
-      { __prereviewFocus: true, url: "/pricing", y: 0.42 },
+      { __handcarFocus: true, url: "/pricing", y: 0.42 },
       expect.any(String)
     );
 
@@ -2004,7 +2004,7 @@ describe("handleProxyBridgeDirectives (--external live-site bridge)", () => {
       warn.mock.calls.some((c) => String(c[0]).includes("exactly one bridge"))
     ).toBe(true);
     // A nav beacon still drives setProxyURL once (the single armed bridge).
-    beacon({ __prereview: true, type: "nav", url: "/p", docW: 1, docH: 1 });
+    beacon({ __handcar: true, type: "nav", url: "/p", docW: 1, docH: 1 });
     expect(send).toHaveBeenCalledTimes(1);
   });
 
@@ -2024,7 +2024,7 @@ describe("handleProxyBridgeDirectives (--external live-site bridge)", () => {
     handleProxyBridgeDirectives(document.body, send);
     window.dispatchEvent(
       new MessageEvent("message", {
-        data: { __prereview: true, type: "nav", url: "/x", docW: 1, docH: 1 },
+        data: { __handcar: true, type: "nav", url: "/x", docW: 1, docH: 1 },
         origin: "http://anything.example",
       })
     );
@@ -2043,7 +2043,7 @@ describe("handleProxyBridgeDirectives (--external live-site bridge)", () => {
   it("re-applies the pin-layer size/transform on re-render (morphdom-wipe recovery)", () => {
     const { pin } = makeStage();
     handleProxyBridgeDirectives(document.body, jest.fn());
-    beacon({ __prereview: true, type: "scroll", scrollX: 0, scrollY: 100, docW: 800, docH: 4000 });
+    beacon({ __handcar: true, type: "scroll", scrollX: 0, scrollY: 100, docW: 800, docH: 4000 });
     expect(pin.style.transform).toBe("translate(0px, -100px)");
 
     // A server render re-renders the pin layer; morphdom diffs it against the
@@ -2081,7 +2081,7 @@ describe("regionRectFromBox (viewport box → document fractions)", () => {
     window.dispatchEvent(
       new MessageEvent("message", {
         origin: ORIGIN,
-        data: { __prereview: true, type: "scroll", scrollX: 0, scrollY: 0, ...m },
+        data: { __handcar: true, type: "scroll", scrollX: 0, scrollY: 0, ...m },
       })
     );
   }

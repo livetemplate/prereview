@@ -1,6 +1,6 @@
-# Git hosts for `prereview exec`
+# Git hosts for `handcar exec`
 
-`prereview exec` needs git, and nothing else. What happens after it sends a
+`handcar exec` needs git, and nothing else. What happens after it sends a
 change depends on what serves the repository's git host. That is found once
 per repository, confirmed by you, and kept.
 
@@ -21,7 +21,7 @@ git.acme.example.
 
 ```sh
 #!/bin/sh
-# answers prereview's host requests with the acme CLI
+# answers handcar's host requests with the acme CLI
 ...
 ```
 ````
@@ -119,4 +119,4 @@ A program runs in the worktree, so it can read the base branch there.
 ## Changing the answer
 
 Edit or remove the repository's `"host"` in `exec-repos.json` in your library
-(`~/.config/prereview` by default). With it removed, the next run asks again.
+(`~/.config/handcar` by default). With it removed, the next run asks again.

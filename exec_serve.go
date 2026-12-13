@@ -40,12 +40,12 @@ func execServe(store execrun.Store, id string) error {
 	// One page per run: a second would take another port, and the run's
 	// address would move.
 	if pageUp(state) {
-		fmt.Fprintf(os.Stderr, "prereview: run %s's page is already running (pid %d)\n", r.ID, state.PID)
+		fmt.Fprintf(os.Stderr, "handcar: run %s's page is already running (pid %d)\n", r.ID, state.PID)
 		return nil
 	}
 	host, warn := netaddr.ResolveBindHost(r.Host != "", r.Host, netaddr.IsRemoteBox(), netaddr.Reached(), netaddr.Private())
 	if warn != "" {
-		fmt.Fprintln(os.Stderr, "prereview:", warn)
+		fmt.Fprintln(os.Stderr, "handcar:", warn)
 	}
 	// The port is kept for the run's life. If something else took it, the
 	// address changes rather than the page being lost.
@@ -62,7 +62,7 @@ func execServe(store execrun.Store, id string) error {
 	}
 	files := http.NewServeMux()
 	files.HandleFunc("/pico.min.css", serveBytes("text/css", assets.PicoCSS()))
-	files.HandleFunc("/prereview.css", serveBytes("text/css", assets.PrereviewCSS()))
+	files.HandleFunc("/handcar.css", serveBytes("text/css", assets.HandcarCSS()))
 	files.HandleFunc("/syntax.css", serveBytes("text/css", []byte(gitdiff.HighlightCSS)))
 	// Open to anyone, as on a review: asked before any token is held.
 	mux := http.NewServeMux()
@@ -77,7 +77,7 @@ func execServe(store execrun.Store, id string) error {
 		for range time.Tick(time.Second) {
 			if now, err := store.Load(r.ID); err == nil && now.Stage == execrun.StageCodeReview {
 				if err := execrun.SyncReview(context.Background(), store, now); err != nil {
-					fmt.Fprintln(os.Stderr, "prereview: the review's copy:", err)
+					fmt.Fprintln(os.Stderr, "handcar: the review's copy:", err)
 				}
 			}
 		}
@@ -148,6 +148,6 @@ func stopRunPage(store execrun.Store, id string, stderr io.Writer) {
 		return
 	}
 	if err := stopServer(state.PID); err != nil {
-		fmt.Fprintln(stderr, "prereview exec: the run's page is still running:", err)
+		fmt.Fprintln(stderr, "handcar exec: the run's page is still running:", err)
 	}
 }

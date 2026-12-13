@@ -84,8 +84,8 @@ func (d Deps) startBaseMerge(ctx context.Context, r *Run) (Stage, error) {
 	}
 	r.MergeTip, r.MergeFrom, r.ReviewBase = tip, base, auto
 	var b strings.Builder
-	b.WriteString("\n## From prereview\n\n")
-	fmt.Fprintf(&b, "The branch conflicts with %s, so it cannot merge and its checks do not run. prereview has started a merge of %s (%.10s) into the branch, with no commit.", base, base, tip)
+	b.WriteString("\n## From handcar\n\n")
+	fmt.Fprintf(&b, "The branch conflicts with %s, so it cannot merge and its checks do not run. handcar has started a merge of %s (%.10s) into the branch, with no commit.", base, base, tip)
 	if conflicts != "" {
 		b.WriteString(" These files have conflicts:\n\n" + fenced("", conflicts))
 	} else {
@@ -157,7 +157,7 @@ func newMergeRepo(ctx context.Context, r *Run) (*mergeRepo, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir, err := os.MkdirTemp("", "prereview-merge-")
+	dir, err := os.MkdirTemp("", "handcar-merge-")
 	if err != nil {
 		return nil, err
 	}

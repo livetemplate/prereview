@@ -1,10 +1,10 @@
-// Screenshot dev helper. Connects to a running prereview server and captures
+// Screenshot dev helper. Connects to a running handcar server and captures
 // PNGs at iPhone and laptop viewports so visual bugs can be checked without
 // asking the user to refresh and screenshot.
 //
 // Usage:
 //
-//	go run ./cmd/screenshot --url http://127.0.0.1:8765 --out /tmp/prereview
+//	go run ./cmd/screenshot --url http://127.0.0.1:8765 --out /tmp/handcar
 package main
 
 import (
@@ -25,15 +25,15 @@ import (
 )
 
 func main() {
-	url := flag.String("url", "http://127.0.0.1:8765", "running prereview URL")
-	outDir := flag.String("out", "/tmp/prereview-shots", "directory to write PNGs")
+	url := flag.String("url", "http://127.0.0.1:8765", "running handcar URL")
+	outDir := flag.String("out", "/tmp/handcar-shots", "directory to write PNGs")
 	debug := flag.Bool("debug", false, "also dump hamburger HTML + computed style to stdout")
 	readme := flag.Bool("readme", false, "capture the curated README screenshot set (needs a demo-repo server; see `make screenshots`)")
 	gifFlow := flag.String("gif", "", "capture a single animated GIF flow (hero); needs a demo-repo server")
 	repo := flag.String("repo", "", "demo repo working tree (the hero flow edits payment.go here to show Claude's fix)")
-	bin := flag.String("bin", "", "prereview binary, for flows that drive agent-side subcommands (status/reply) — versions/thread")
+	bin := flag.String("bin", "", "handcar binary, for flows that drive agent-side subcommands (status/reply) — versions/thread")
 	dump := flag.String("dump", "", "decode this GIF's frames to PNGs in --out, then exit (no browser)")
-	skipFirstLaunch := flag.Bool("skip-first-launch", false, "answer the first-launch offer (Not now) in $PREREVIEW_LIBRARY_DIR, then exit (no browser)")
+	skipFirstLaunch := flag.Bool("skip-first-launch", false, "answer the first-launch offer (Not now) in $HANDCAR_LIBRARY_DIR, then exit (no browser)")
 	flag.Parse()
 	defer exitOnFailure()
 
@@ -98,7 +98,7 @@ func main() {
 			chromedp.Sleep(300*time.Millisecond),
 			chromedp.Click(`.hamburger`, chromedp.ByQuery),
 			chromedp.Sleep(500*time.Millisecond),
-			chromedp.Click(`//button[@name='selectFile' and contains(., 'prereview.tmpl')]`, chromedp.BySearch),
+			chromedp.Click(`//button[@name='selectFile' and contains(., 'handcar.tmpl')]`, chromedp.BySearch),
 			chromedp.Sleep(700*time.Millisecond),
 			chromedp.Evaluate(`(() => {
 				const ic = document.querySelector('.inline-comment');
@@ -221,7 +221,7 @@ func main() {
 		{"laptop-unchanged-file", 1280, 800, []chromedp.Action{
 			// Pick a file without a diff status (no [M]/[A] badge). The
 			// drawer is sorted alphabetically, so we filter to "history" — a
-			// known-unchanged file in the prereview repo's working tree.
+			// known-unchanged file in the handcar repo's working tree.
 			chromedp.SendKeys(`#files-drawer input[name='filter']`, "history", chromedp.ByQuery),
 			chromedp.Sleep(400 * time.Millisecond),
 			chromedp.Click(`(//button[@name='selectFile'])[1]`, chromedp.BySearch),
@@ -260,14 +260,14 @@ func main() {
 		}},
 		{"laptop-all-comments-view", 1280, 800, []chromedp.Action{
 			// Open the inline comments-pill (only renders when there are
-			// existing comments — the repo's prereview.tmpl has a real one).
+			// existing comments — the repo's handcar.tmpl has a real one).
 			chromedp.Sleep(400 * time.Millisecond),
 			clickJS(`.toolbar-inline button[name="toggleCommentList"]`),
 			chromedp.Sleep(500 * time.Millisecond),
 		}},
 		// NOTE: mutating scenarios (clicking Done, adding comments, opening
 		// delete dialog) are intentionally omitted — they overwrite the live
-		// repo's .prereview/comments.csv. Enable them only against a throwaway
+		// repo's .handcar/comments.csv. Enable them only against a throwaway
 		// test repo.
 	}
 
@@ -310,7 +310,7 @@ func main() {
 // Captures the curated, captioned shots embedded in README.md against a demo
 // repo (see cmd/screenshot/demo-repo.sh + `make screenshots`). Comments are
 // created through the real UI — line, file, and image-area — so anchors are
-// authentic and nothing shows as "outdated". prereview's deep-link hash
+// authentic and nothing shows as "outdated". handcar's deep-link hash
 // (`#path`, `#path:Ln-Lm`) drives file/line navigation; clicks/drags handle the
 // rest. Run the server in --agent mode for the hero flow.
 

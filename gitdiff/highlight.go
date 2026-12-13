@@ -42,7 +42,7 @@ import (
 // Scheme is one curated, fully-coordinated color scheme: a data-scheme value,
 // a human label for the picker, and the chroma styles that color its syntax in
 // each mode. The chrome tokens (surfaces, diff tints) for the same scheme live
-// beside it in prereview.css under the matching [data-scheme="name"] block, so
+// beside it in handcar.css under the matching [data-scheme="name"] block, so
 // syntax and chrome stay one system. Adding a scheme = one row here + one CSS
 // token block (light + dark + @media).
 type Scheme struct {
@@ -261,7 +261,7 @@ func HighlightLines(filename string, contents []string) []template.HTML {
 			continue
 		}
 		// Pathologically long lines (minified bundles, one-liner config,
-		// the giant template-loop line in prereview.tmpl) tokenise into
+		// the giant template-loop line in handcar.tmpl) tokenise into
 		// hundreds of spans. That span-soup is the dominant cost in both
 		// HTML weight and client paint. Past maxHighlightLineChars,
 		// render the line as a single escaped string — still readable,

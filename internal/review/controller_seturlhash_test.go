@@ -18,8 +18,8 @@ import (
 // reach this action. Without the no-op guarantee, those would
 // silently mutate user state.
 func TestSetURLHash_UnrecognisedPath_NoOp(t *testing.T) {
-	c := &PrereviewController{RepoPath: t.TempDir(), Base: "HEAD"}
-	initial := PrereviewState{
+	c := &HandcarController{RepoPath: t.TempDir(), Base: "HEAD"}
+	initial := HandcarState{
 		SelectedFile:    "real-file.go",
 		SelectionAnchor: 5,
 		SelectionEnd:    5,
@@ -55,8 +55,8 @@ func TestSetURLHash_UnrecognisedPath_NoOp(t *testing.T) {
 // (directive fires with an empty hash because location.hash is
 // empty) doesn't mutate state.
 func TestSetURLHash_EmptyHash_NoOp(t *testing.T) {
-	c := &PrereviewController{RepoPath: t.TempDir(), Base: "HEAD"}
-	initial := PrereviewState{SelectedFile: "kept.go"}
+	c := &HandcarController{RepoPath: t.TempDir(), Base: "HEAD"}
+	initial := HandcarState{SelectedFile: "kept.go"}
 	ctx := livetemplate.NewContext(context.TODO(), "setURLHash",
 		map[string]interface{}{"hash": ""})
 	out, err := c.SetURLHash(initial, ctx)
@@ -98,10 +98,10 @@ func TestSetURLHash_RefreshesVersionList(t *testing.T) {
 		t.Fatalf("edit checkpoint: %v", err)
 	}
 
-	c := &PrereviewController{RepoPath: work, NoGit: true, Versions: store}
+	c := &HandcarController{RepoPath: work, NoGit: true, Versions: store}
 
 	// Start as Mount leaves it: mount-default file selected, its 1-entry timeline loaded.
-	state := PrereviewState{SelectedFile: "aaa.txt"}
+	state := HandcarState{SelectedFile: "aaa.txt"}
 	c.applyVersionList(&state)
 	if len(state.Versions) != 1 {
 		t.Fatalf("precondition: aaa.txt should have 1 version, got %d", len(state.Versions))

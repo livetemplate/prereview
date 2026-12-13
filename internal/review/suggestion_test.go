@@ -77,11 +77,11 @@ func TestLoadSuggestions_DedupLastWins(t *testing.T) {
 
 // ctrlWithSuggestions builds a controller whose store dir holds the given
 // suggestions file lines, plus an empty comments CSV path in the same dir.
-func ctrlWithSuggestions(t *testing.T, lines ...string) *PrereviewController {
+func ctrlWithSuggestions(t *testing.T, lines ...string) *HandcarController {
 	t.Helper()
 	path := writeSuggestionsFile(t, lines...)
 	csvPath := filepath.Join(filepath.Dir(path), "comments.csv")
-	return &PrereviewController{CSVPath: csvPath}
+	return &HandcarController{CSVPath: csvPath}
 }
 
 func TestApplySuggestions_AnchorFromOriginal(t *testing.T) {
@@ -90,7 +90,7 @@ func TestApplySuggestions_AnchorFromOriginal(t *testing.T) {
 	c := ctrlWithSuggestions(t,
 		`{"id":"s1","file":"a.md","from_line":3,"to_line":99,"original":"alpha\nbeta","proposed":"z"}`,
 	)
-	var st PrereviewState
+	var st HandcarState
 	c.applySuggestions(&st)
 	if len(st.Suggestions) != 1 {
 		t.Fatalf("want 1 suggestion, got %d", len(st.Suggestions))
@@ -112,7 +112,7 @@ func TestRelocateSuggestionsSelected_Drift(t *testing.T) {
 		`{"id":"moved","file":"a.md","from_line":1,"to_line":1,"original":"gamma","proposed":"G"}`,
 		`{"id":"gone","file":"a.md","from_line":1,"to_line":1,"original":"vanished","proposed":"V"}`,
 	)
-	st := PrereviewState{SelectedFile: "a.md"}
+	st := HandcarState{SelectedFile: "a.md"}
 	c.applySuggestions(&st)
 	// Live file: "alpha, beta, delta, gamma" — beta still at 2, gamma moved to 4,
 	// "vanished" absent.
@@ -135,7 +135,7 @@ func TestRelocateSuggestionsSelected_Drift(t *testing.T) {
 }
 
 func TestSuggestionViews_GroupingAndToggle(t *testing.T) {
-	st := PrereviewState{
+	st := HandcarState{
 		SelectedFile: "a.md",
 		Suggestions: []Suggestion{
 			{ID: "s1", File: "a.md", FromLine: 2, ToLine: 2},
@@ -188,7 +188,7 @@ func TestVisibleLines_SuggestionRevealsFoldedLine(t *testing.T) {
 	// A suggestion on an unchanged line far from the change would be folded away in
 	// diff view (hiding the box). Its row is kept out of the fold (#231), so the box
 	// renders. Toggling suggestions off folds the line again.
-	st := PrereviewState{SelectedFile: "a.md", CurrentDiff: fdWithChange(12)}
+	st := HandcarState{SelectedFile: "a.md", CurrentDiff: fdWithChange(12)}
 
 	// Baseline: no suggestions → line 8 is folded (far from the line-1 change).
 	if hasLine(st.VisibleLines(), 8) {
@@ -223,7 +223,7 @@ func TestRelocateSuggestionsSelected_PastEOF(t *testing.T) {
 	c := ctrlWithSuggestions(t,
 		`{"id":"far","file":"a.md","from_line":19,"to_line":19,"original":"gone line","proposed":"X"}`,
 	)
-	st := PrereviewState{SelectedFile: "a.md"}
+	st := HandcarState{SelectedFile: "a.md"}
 	c.applySuggestions(&st)
 	st.CurrentDiff = fd("alpha", "beta", "gamma")
 	c.relocateSuggestionsSelected(&st)

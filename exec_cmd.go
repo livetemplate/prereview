@@ -23,15 +23,15 @@ import (
 )
 
 const execUsage = `Usage:
-  prereview exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <d>] [--max-rounds <n>] <prompt or issue URL>
-  prereview exec next <run-id>            (an agent: the task it was given is done)
-  prereview exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
-  prereview exec ask <run-id> --file <questions.json>   (an agent: it needs the reviewer's choice)
-  prereview exec goal <run-id> --file <f> --reason "…"   (an agent: propose a new goal)
-  prereview exec stack <run-id> [--for 30m]   (an agent: start the dev or test stack the reviewer chose)
-  prereview exec resume [--agent] <run-id>   (also: --resume <run-id>)
-  prereview exec list [--json]
-  prereview exec abandon <run-id>
+  handcar exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <d>] [--max-rounds <n>] <prompt or issue URL>
+  handcar exec next <run-id>            (an agent: the task it was given is done)
+  handcar exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
+  handcar exec ask <run-id> --file <questions.json>   (an agent: it needs the reviewer's choice)
+  handcar exec goal <run-id> --file <f> --reason "…"   (an agent: propose a new goal)
+  handcar exec stack <run-id> [--for 30m]   (an agent: start the dev or test stack the reviewer chose)
+  handcar exec resume [--agent] <run-id>   (also: --resume <run-id>)
+  handcar exec list [--json]
+  handcar exec abandon <run-id>
 
 Takes a task, a prompt or an issue link, to a change sent for review the way
 your team sends changes: a GitHub pull request, a pushed branch, or commands
@@ -40,13 +40,13 @@ your judgment is needed. In a folder that is not a git repository, the agent
 first asks you whether to make it one.
 
 With --agent the agent that runs the command does the work: each call prints
-one task (a DO line) and the agent runs "prereview exec next <run-id>" when it
+one task (a DO line) and the agent runs "handcar exec next <run-id>" when it
 is done.
 
 Without it, exec starts Claude Code itself for each task ("claude -p") and
 keeps running until the change is sent or the run needs you. It uses the
 account Claude Code is signed in with, and has no time or spend limit.
-PREREVIEW_EXEC_CLAUDE names another claude binary.
+HANDCAR_EXEC_CLAUDE names another claude binary.
 
 One of the goal's check commands may run for an hour; --check-timeout changes
 that, also on next and resume.
@@ -63,7 +63,7 @@ pushed until you approve a last review of the commits and the pull request text.
 func execRuns() (execrun.Store, error) {
 	lib := library.Dir()
 	if lib == "" {
-		return execrun.Store{}, errors.New("no per-user folder to keep runs in (set PREREVIEW_LIBRARY_DIR)")
+		return execrun.Store{}, errors.New("no per-user folder to keep runs in (set HANDCAR_LIBRARY_DIR)")
 	}
 	return execrun.Store{Root: filepath.Join(lib, "runs")}, nil
 }
@@ -79,7 +79,7 @@ func selfCommand() string {
 	return exe
 }
 
-// runExec is `prereview exec`.
+// runExec is `handcar exec`.
 func runExec(args []string, stdout io.Writer) error {
 	// Asked for before the flags are parsed: the prompt is free text, so an
 	// unknown dash-word such as -h would otherwise be read as part of it.
@@ -131,7 +131,7 @@ func runExec(args []string, stdout io.Writer) error {
 	maxRounds := fs.String("max-rounds", "", "rounds of fixes on the pull request before the run asks you; 0 for no limit (default 5)")
 	noWatch := fs.Bool("no-watch", false, "end the run at the open pull request")
 	noOpen := fs.Bool("no-open", false, "do not open a review in this machine's browser")
-	host := fs.String("host", "", "address the run's reviews bind on, as for `prereview --host` (default: prereview chooses)")
+	host := fs.String("host", "", "address the run's reviews bind on, as for `handcar --host` (default: handcar chooses)")
 	if err := parseInterspersedText(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -237,7 +237,7 @@ func execContinue(store execrun.Store, verb string, args []string, stdout io.Wri
 		return err
 	}
 	if fs.NArg() != 1 {
-		return fmt.Errorf("%s takes exactly one run id (see `prereview exec list`)", verb)
+		return fmt.Errorf("%s takes exactly one run id (see `handcar exec list`)", verb)
 	}
 	return execDrive(store, fs.Arg(0), stdout, mode)
 }
@@ -388,7 +388,7 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	if mode.agent {
 		deps.Agent = execrun.Session{Out: stdout}
 	} else {
-		// Headless: prereview starts the agent, and nobody is at the terminal.
+		// Headless: handcar starts the agent, and nobody is at the terminal.
 		// A stage is not asked for again without end, and every stop is told.
 		claude := names.Env("EXEC_CLAUDE")
 		if claude == "" {
@@ -454,7 +454,7 @@ func execList(store execrun.Store, args []string, stdout io.Writer) error {
 
 func execAbandon(store execrun.Store, args []string, stdout io.Writer) error {
 	if len(args) != 1 {
-		return errors.New("abandon takes exactly one run id (see `prereview exec list`)")
+		return errors.New("abandon takes exactly one run id (see `handcar exec list`)")
 	}
 	r, err := store.Abandon(args[0])
 	if errors.Is(err, execrun.ErrActive) {
@@ -505,7 +505,7 @@ func stopReviewServer(store string) {
 	}
 	if rec, ok := readServerRecord(filepath.Join(store, serverPIDFileName)); ok && confirmServer(rec) {
 		if err := stopServer(rec.PID); err != nil {
-			fmt.Fprintln(os.Stderr, "prereview exec: the run's review is still running:", err)
+			fmt.Fprintln(os.Stderr, "handcar exec: the run's review is still running:", err)
 		}
 	}
 }
@@ -520,7 +520,7 @@ func execGoal(store execrun.Store, args []string, stdout io.Writer) error {
 		return err
 	}
 	if fs.NArg() != 1 || *file == "" {
-		return errors.New("usage: prereview exec goal <run-id> --file <new goal> --reason \"why\"")
+		return errors.New("usage: handcar exec goal <run-id> --file <new goal> --reason \"why\"")
 	}
 	text, err := os.ReadFile(*file)
 	if err != nil {
@@ -539,7 +539,7 @@ func execStack(store execrun.Store, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("exec stack", flag.ContinueOnError)
 	limit := fs.Duration("for", execrun.StackLimit, "how long to keep the stack running")
 	fs.Usage = func() {
-		fmt.Fprint(fs.Output(), "Usage: prereview exec stack <run> [--for 30m]\n\n  Start the run's dev or test stack, the one the reviewer chose, and record\n  what it prints in the run's evidence folder. It runs until you stop it or\n  --for passes. Run it as a background command.\n\n")
+		fmt.Fprint(fs.Output(), "Usage: handcar exec stack <run> [--for 30m]\n\n  Start the run's dev or test stack, the one the reviewer chose, and record\n  what it prints in the run's evidence folder. It runs until you stop it or\n  --for passes. Run it as a background command.\n\n")
 		fs.PrintDefaults()
 	}
 	if err := parseInterspersed(fs, args[1:]); err != nil {

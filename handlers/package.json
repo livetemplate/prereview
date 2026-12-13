@@ -1,9 +1,9 @@
 {
-  "name": "prereview-handlers",
+  "name": "handcar-handlers",
   "private": true,
-  "description": "prereview's livetemplate attribute handlers, built into internal/assets/handlers/",
+  "description": "handcar's livetemplate attribute handlers, built into internal/assets/handlers/",
   "scripts": {
-    "build": "tsc --noEmit && esbuild src/browser.ts --bundle --format=iife --minify --target=es2018 --legal-comments=none --external:@livetemplate/client --outfile=../internal/assets/handlers/prereview-handlers.js",
+    "build": "tsc --noEmit && esbuild src/browser.ts --bundle --format=iife --minify --target=es2018 --legal-comments=none --external:@livetemplate/client --outfile=../internal/assets/handlers/handcar-handlers.js",
     "test": "jest"
   },
   "devDependencies": {

@@ -111,7 +111,7 @@ func (c Claude) Args(t Task, taskFile string) []string {
 	switch t.Kind {
 	case TaskDraft:
 		mode = "plan"
-		text += "\n\nYou are working read-only and cannot write that file. Reply with the file's full text and nothing else: no introduction, no code fence. prereview saves your reply to it."
+		text += "\n\nYou are working read-only and cannot write that file. Reply with the file's full text and nothing else: no introduction, no code fence. handcar saves your reply to it."
 	case TaskGoal:
 		// The approved goal is the condition; how to work is in the system prompt.
 		text = "/goal " + strings.TrimSpace(t.Goal)
@@ -225,7 +225,7 @@ func OneLine(s string, max int) string {
 }
 
 // learnTools are all a headless learning task may use: reading the review's
-// store and the library, and the `prereview learn` commands its job text
+// store and the library, and the `handcar learn` commands its job text
 // names. Reading is by path, so the task cannot read a key or a token
 // elsewhere and copy it into a lesson. A chained command is denied whole, so
 // `learn finish x; rm y` runs nothing.

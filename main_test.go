@@ -268,7 +268,7 @@ func TestStaticFallback(t *testing.T) {
 // the path itself has no dot-components or ../ to spot syntactically.
 func TestStaticFallbackSymlinkEscape(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("symlink semantics differ on Windows; prereview e2e is Linux-only")
+		t.Skip("symlink semantics differ on Windows; handcar e2e is Linux-only")
 	}
 	root := t.TempDir()
 	outside := t.TempDir()
@@ -304,7 +304,7 @@ func TestStaticFallbackSymlinkEscape(t *testing.T) {
 // behind an allowlisted name, and a link to a servable file still works.
 func TestStaticFallbackInRootLinks(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("symlink semantics differ on Windows; prereview e2e is Linux-only")
+		t.Skip("symlink semantics differ on Windows; handcar e2e is Linux-only")
 	}
 	root := t.TempDir()
 	for name, body := range map[string]string{

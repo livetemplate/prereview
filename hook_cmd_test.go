@@ -15,10 +15,10 @@ import (
 // any so the agent reads them.
 func TestHookCheck(t *testing.T) {
 	sp := t.TempDir()
-	t.Setenv("PREREVIEW_LIBRARY_DIR", filepath.Join(sp, "lib"))
-	t.Setenv("PREREVIEW_UI_PREFS_PATH", filepath.Join(sp, "ui-prefs.json"))
-	t.Setenv("PREREVIEW_CHECKS_DIR", filepath.Join(sp, "checks"))
-	t.Setenv("PREREVIEW_HOME", filepath.Join(sp, "home"))
+	t.Setenv("HANDCAR_LIBRARY_DIR", filepath.Join(sp, "lib"))
+	t.Setenv("HANDCAR_UI_PREFS_PATH", filepath.Join(sp, "ui-prefs.json"))
+	t.Setenv("HANDCAR_CHECKS_DIR", filepath.Join(sp, "checks"))
+	t.Setenv("HANDCAR_HOME", filepath.Join(sp, "home"))
 	repo := t.TempDir()
 	doc := "# Notes\n\nThis clearly works.\n\nWe ship it on Friday.\n\nIt clearly helps the team.\n"
 	if err := os.WriteFile(filepath.Join(repo, "notes.md"), []byte(doc), 0o644); err != nil {

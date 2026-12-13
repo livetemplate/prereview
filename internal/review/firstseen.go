@@ -22,7 +22,7 @@ func firstSeenPath(csvPath string) string {
 // stampFirstSeen records fp for each key not yet seen and returns each key's
 // first-seen fingerprint. Missing or torn reads as empty, and the write is
 // atomic, so a crash can't leave a torn file behind.
-func (c *PrereviewController) stampFirstSeen(keys []string, fp string) map[string]string {
+func (c *HandcarController) stampFirstSeen(keys []string, fp string) map[string]string {
 	c.firstSeenMu.Lock()
 	defer c.firstSeenMu.Unlock()
 	path := firstSeenPath(c.CSVPath)

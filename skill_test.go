@@ -14,7 +14,7 @@ import (
 // survive between an install and the sync that follows it.
 func libFor(home string) string { return filepath.Join(filepath.Dir(home), filepath.Base(home)+"-lib") }
 
-// writeAsPrereview puts body at rel as an older prereview binary would have:
+// writeAsPrereview puts body at rel as an older binary would have:
 // recorded in the ownership record, so the next sync treats a difference as an
 // upgrade, not a hand edit.
 func writeAsPrereview(t *testing.T, home, rel, body string) {
@@ -77,7 +77,7 @@ func TestSyncInstalledSkills(t *testing.T) {
 		{"opencode", ".config/opencode/commands", "ship.md"},
 		{"aider", ".config/prereview", "ui-prefs.json"},
 	} {
-		t.Run(tc.id+": a shared folder without prereview's file → untouched", func(t *testing.T) {
+		t.Run(tc.id+": a shared folder without handcar's file → untouched", func(t *testing.T) {
 			home := t.TempDir()
 			mustWriteFile(t, filepath.Join(home, filepath.FromSlash(tc.dir), tc.other), []byte("theirs"))
 			if rs := syncInstalledSkills(home, libFor(home)); rs != nil {
@@ -152,7 +152,7 @@ func TestSyncInstalledSkills(t *testing.T) {
 		rule := filepath.Join(home, ".cursor/rules/handcar.mdc")
 		mustWriteFile(t, rule, []byte("my own rule"))
 		r := syncByClient(syncInstalledSkills(home, libFor(home)))["cursor"]
-		if r.State != skills.EditedThere || r.Fix() != "prereview --install-skill --client=cursor" {
+		if r.State != skills.EditedThere || r.Fix() != "handcar --install-skill --client=cursor" {
 			t.Errorf("cursor = %+v (fix %q), want edited with the install fix", r, r.Fix())
 		}
 		if read(t, home, ".cursor/rules/handcar.mdc") != "my own rule" {
@@ -214,8 +214,8 @@ func TestSyncInstalledSkills(t *testing.T) {
 		home := t.TempDir()
 		mustWriteFile(t, filepath.Join(home, ".gemini/commands/handcar.toml"), []byte("x"))
 		r := syncByClient(syncInstalledSkills(home, ""))["gemini"]
-		if r.State != skills.Failed || !strings.Contains(r.Status(), "PREREVIEW_LIBRARY_DIR") {
-			t.Errorf("gemini = %+v, want failed naming PREREVIEW_LIBRARY_DIR", r)
+		if r.State != skills.Failed || !strings.Contains(r.Status(), "HANDCAR_LIBRARY_DIR") {
+			t.Errorf("gemini = %+v, want failed naming HANDCAR_LIBRARY_DIR", r)
 		}
 	})
 }
@@ -229,7 +229,7 @@ func TestReportSkillSyncs(t *testing.T) {
 	out := b.String()
 	for _, want := range []string{
 		"refreshed the Claude Code integration", "/h/.claude/skills/handcar/SKILL.md", "reload it in Claude Code",
-		"cursor-agent integration was not updated", "edited there — not updated", "prereview --install-skill --client=cursor",
+		"cursor-agent integration was not updated", "edited there — not updated", "handcar --install-skill --client=cursor",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stderr missing %q:\n%s", want, out)
@@ -270,12 +270,12 @@ func TestSkill_HoldAndLock(t *testing.T) {
 	}
 }
 
-// #304 M2: the skill tells the agent that prereview applies an exact suggestion
+// #304 M2: the skill tells the agent that handcar applies an exact suggestion
 // itself, so the agent does not apply it a second time.
 func TestSkill_AcceptAppliedByPrereview(t *testing.T) {
 	for path, wants := range map[string][]string{
-		"skill/SKILL.md":     {`cause:"accept"`, `cause:"revert"`, "do not apply it and do not run `prereview applied`", "could not write itself"},
-		"skill/reference.md": {"`accept` and `revert`: prereview wrote the file itself", `"by":"prereview"`, "`clash`, `accept` or `revert`"},
+		"skill/SKILL.md":     {`cause:"accept"`, `cause:"revert"`, "do not apply it and do not run `handcar applied`", "could not write itself"},
+		"skill/reference.md": {"`accept` and `revert`: handcar wrote the file itself", `"by":"handcar"`, "`clash`, `accept` or `revert`"},
 	} {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -297,7 +297,7 @@ func TestSkill_ReviewerEditRules(t *testing.T) {
 		"skill/SKILL.md": {
 			"`suggest:true`", "no `hold_ended`",
 			"1. Read each range and the five lines around it.",
-			"2. Send at most three suggestions per event, with `prereview suggest`.",
+			"2. Send at most three suggestions per event, with `handcar suggest`.",
 			"3. Send none when the text is good.",
 			"4. Do not edit the file",
 			"5. Skip a range that already holds an open suggestion of yours whose",
@@ -324,9 +324,9 @@ func TestSkill_LearnFromEdits(t *testing.T) {
 	for path, wants := range map[string][]string{
 		"skill/SKILL.md": {
 			"`reviewer-edits.jsonl`", "Learn the pattern of a change", "two or more edits\n  with the same pattern",
-			"prereview learn ask --job", "\"A one-time fix, no rule\"", "at most two questions\n  per job",
+			"handcar learn ask --job", "\"A one-time fix, no rule\"", "at most two questions\n  per job",
 		},
-		"skill/reference.md": {"`prereview learn ask --job <id> --edit <record id>", "one per edit record"},
+		"skill/reference.md": {"`handcar learn ask --job <id> --edit <record id>", "one per edit record"},
 	} {
 		b, err := os.ReadFile(path)
 		if err != nil {

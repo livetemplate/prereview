@@ -15,7 +15,7 @@ import (
 // OpenSearch shows the search palette. Bound to the Mod+k keybinding and the
 // toolbar magnifier. Closes the overflow menu so the two overlays don't stack.
 // Leaves SearchQuery/SearchHits intact so reopening shows the last search.
-func (c *PrereviewController) OpenSearch(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) OpenSearch(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.SearchOpen = true
 	state.MoreMenuOpen = false
 	return state, nil
@@ -23,14 +23,14 @@ func (c *PrereviewController) OpenSearch(state PrereviewState, ctx *livetemplate
 
 // CloseSearch hides the palette (the close button; Esc also closes it via
 // ClearSelection). Keeps the query so a reopen resumes where the user left off.
-func (c *PrereviewController) CloseSearch(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) CloseSearch(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.SearchOpen = false
 	return state, nil
 }
 
 // SetSearchQuery updates the live query and recomputes the hit list. Bound to the
 // palette input via lvt-on:input + a debounce modifier (mirrors SetFileFilter).
-func (c *PrereviewController) SetSearchQuery(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetSearchQuery(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.SearchQuery = ctx.GetString("q")
 	state.SearchHits = c.computeSearch(state)
 	return state, nil
@@ -38,7 +38,7 @@ func (c *PrereviewController) SetSearchQuery(state PrereviewState, ctx *livetemp
 
 // ToggleSearchScope flips the search between the changed set (default) and all
 // files, recomputing against the new scope.
-func (c *PrereviewController) ToggleSearchScope(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleSearchScope(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.SearchScopeAll = !state.SearchScopeAll
 	state.SearchHits = c.computeSearch(state)
 	return state, nil
@@ -47,7 +47,7 @@ func (c *PrereviewController) ToggleSearchScope(state PrereviewState, ctx *livet
 // JumpToSearchResult selects the hit's file and, for a content hit, reveals the
 // full raw file and scrolls to the matched line (RevealFile + CursorKey — mirrors
 // JumpToComment). A filename hit (no line) just opens the file. Closes the palette.
-func (c *PrereviewController) JumpToSearchResult(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) JumpToSearchResult(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	file := ctx.GetString("file")
 	if file == "" {
 		return state, fmt.Errorf("jumpToSearchResult: missing file")

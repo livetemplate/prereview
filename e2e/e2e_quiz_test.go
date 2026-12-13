@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end coverage for issue #191: the comprehension quiz. The coding agent
-// calls `prereview quiz` with a generated quiz; the running review server (agent
+// calls `handcar quiz` with a generated quiz; the running review server (agent
 // mode) watches .handcar/quiz.jsonl and pushes it to every open tab — no reload
 // needed. The reviewer answers, sees the explanation, and can jump to the code a
 // question cites.
@@ -55,14 +55,14 @@ func submitQuiz(t *testing.T, p *runningPrereview, payload string) {
 	runAgentVerb(t, p, "quiz", payload)
 }
 
-// runAgentVerb plays the agent: `prereview <verb> --out <repo>` with payload on
+// runAgentVerb plays the agent: `handcar <verb> --out <repo>` with payload on
 // stdin (quiz, explain).
 func runAgentVerb(t *testing.T, p *runningPrereview, verb, payload string) {
 	t.Helper()
 	cmd := exec.Command(p.binary, verb, "--out", p.repo, "--file", "-")
 	cmd.Stdin = strings.NewReader(payload)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("prereview %s: %v\n%s", verb, err, out)
+		t.Fatalf("handcar %s: %v\n%s", verb, err, out)
 	}
 }
 
@@ -96,7 +96,7 @@ func waitForQuizEntry(t *testing.T, p *runningPrereview) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	t.Fatalf("quiz entry never appeared after `prereview quiz` (watcher fan-out)\nstderr: %s", p.stderr.String())
+	t.Fatalf("quiz entry never appeared after `handcar quiz` (watcher fan-out)\nstderr: %s", p.stderr.String())
 }
 
 // openQuiz clicks the toolbar's Understand button.
@@ -338,11 +338,11 @@ func TestE2E_QuizMeRequestsAQuiz(t *testing.T) {
 	body := rows[1][bodyCol]
 	// The body IS the contract the agent follows, so the two instructions that keep
 	// it from doing the wrong thing must survive into the queue.
-	if !strings.Contains(body, "prereview quiz") {
+	if !strings.Contains(body, "handcar quiz") {
 		t.Errorf("the request body must name the verb to answer with; got:\n%s", body)
 	}
-	if !strings.Contains(body, "prereview suggest") {
-		t.Errorf("the request body must say NOT to use `prereview suggest` — otherwise the\n"+
+	if !strings.Contains(body, "handcar suggest") {
+		t.Errorf("the request body must say NOT to use `handcar suggest` — otherwise the\n"+
 			"agent treats a quiz request like a prompt and proposes edits; got:\n%s", body)
 	}
 }
@@ -431,7 +431,7 @@ func TestE2E_QuizQuestionThread(t *testing.T) {
 	// — exactly as it would reply to a comment or a suggestion.
 	out, err := exec.Command(p.binary, "reply", "--out", p.repo, "--body", "AGENT-ANSWERS because rename is atomic", "z1:q1").CombinedOutput()
 	if err != nil {
-		t.Fatalf("prereview reply on a quiz question: %v\n%s", err, out)
+		t.Fatalf("handcar reply on a quiz question: %v\n%s", err, out)
 	}
 	// Poll for the CONTENT, not just for a thread element: the reviewer's own reply
 	// already created one, so waiting on `.thread` would pass instantly and prove

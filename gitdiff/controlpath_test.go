@@ -9,18 +9,18 @@ import (
 	"github.com/livetemplate/handcar/internal/names"
 )
 
-// prereview's own store must never appear in the file list.
+// handcar's own store must never appear in the file list.
 //
 // The store is UNTRACKED, so `git ls-files --others` hands it right back unless the repo
 // happens to .gitignore it. Nothing did — so in any repo without that ignore line, the drawer
 // listed .handcar/comments.csv and .handcar/server.pid, and since a leading dot sorts
-// first, auto-select opened prereview's OWN CSV as the file under review on launch.
+// first, auto-select opened handcar's OWN CSV as the file under review on launch.
 // ListFilesNoGit skipped the control dirs from the start; the git path never did.
 func TestListFiles_SkipsPrereviewStore(t *testing.T) {
 	repo := fixtureRepo(t, map[string]string{"app.go": "package app\n"})
 
 	// The store, exactly as a real run leaves it — untracked, not ignored —
-	// under its name and under the old .prereview name (TestDiff_ExcludesBothStores).
+	// under its name and under the old .handcar name (TestDiff_ExcludesBothStores).
 	for _, name := range []string{names.StoreDir, names.OldStoreDir} {
 		store := filepath.Join(repo, name)
 		if err := os.MkdirAll(store, 0o755); err != nil {
@@ -47,7 +47,7 @@ func TestListFiles_SkipsPrereviewStore(t *testing.T) {
 	for _, e := range got {
 		paths = append(paths, e.Path)
 		if names.IsStoreDir(strings.SplitN(e.Path, "/", 2)[0]) {
-			t.Errorf("prereview's own store leaked into the file list: %q — in a repo that "+
+			t.Errorf("handcar's own store leaked into the file list: %q — in a repo that "+
 				"hasn't gitignored .handcar/, this makes the tool open its own comments.csv "+
 				"as the file under review (it sorts first)", e.Path)
 		}

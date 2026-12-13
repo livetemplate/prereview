@@ -15,17 +15,17 @@ import (
 	"github.com/livetemplate/handcar/internal/review"
 )
 
-// runDone implements `prereview done [--out <dir>] [--file <f>]
+// runDone implements `handcar done [--out <dir>] [--file <f>]
 // [--all-open] <id>...`: the coding agent (via the skill) calls it after
 // addressing a comment so the running review UI badges it "worked on". It
-// APPENDS one JSON line per id to <store>/.prereview/processed.jsonl — an
+// APPENDS one JSON line per id to <store>/.handcar/processed.jsonl — an
 // append-only, agent-owned log the server watches. Kept a pure append (never
 // rewrites) so it never races the server's comments.csv writes: the server stays
 // the sole writer of the CSV.
 //
 // Ids come from positional args, from --file (a file, or "-" for stdin: bare
 // newline-delimited ids, a JSON array, or JSONL objects with an "id" — so
-// `prereview comments --json | jq -r '.[].id' | prereview done --file -`
+// `handcar comments --json | jq -r '.[].id' | handcar done --file -`
 // just works), or from --all-open (mark the whole current actionable set, the
 // "I addressed the batch" shortcut). Explicit ids are VALIDATED against
 // comments.csv first — an unknown id fails loudly with a non-zero exit instead
@@ -33,22 +33,22 @@ import (
 // guards against).
 //
 // --out is this review's store — the STORE path
-// prereview prints at launch — so the mark lands in the same store the server
+// handcar prints at launch — so the mark lands in the same store the server
 // watches (mirrors the skill's prereview_status <STORE> convention). Defaults to
 // the current directory.
 func runDone(args []string) error {
 	fs := flag.NewFlagSet("done", flag.ContinueOnError)
-	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .prereview/ holds the review, also work); defaults to the current directory")
+	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .handcar/ holds the review, also work); defaults to the current directory")
 	file := fs.String("file", "", "read comment ids from this file, or \"-\" for stdin (newline-delimited ids, a JSON array, or JSONL objects with an \"id\")")
 	allOpen := fs.Bool("all-open", false, "mark every comment in the current actionable set (the whole batch); cannot be combined with explicit ids or --file")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview done [--out <dir>] [--file <f>|-] [--all-open] <comment-id>...\n\n"+
+			"Usage: handcar done [--out <dir>] [--file <f>|-] [--all-open] <comment-id>...\n\n"+
 				"  Mark review comments as addressed so the live review UI badges them\n"+
 				"  \"worked on\". Run by the coding agent after it applies a comment; --out\n"+
 				"  must match the review's store (the STORE line). Explicit ids are\n"+
 				"  validated against comments.csv — unknown ids fail. Read ids from a stable\n"+
-				"  interface with `prereview comments --json`.\n")
+				"  interface with `handcar comments --json`.\n")
 	}
 	if err := parseInterspersed(fs, args); err != nil {
 		return err
@@ -126,7 +126,7 @@ func doneSummary(ids, sets int) string {
 }
 
 // validateDoneIDs accepts the ids `done` can close: comments, and question
-// sets the agent asked (`prereview ask`). Anything else fails, named. It
+// sets the agent asked (`handcar ask`). Anything else fails, named. It
 // returns how many of the ids are question sets.
 func validateDoneIDs(csvPath string, ids []string) (sets int, err error) {
 	var unknown []string
@@ -147,7 +147,7 @@ func validateDoneIDs(csvPath string, ids []string) (sets int, err error) {
 	case empty:
 		return 0, fmt.Errorf("no comments found at %s — is --out the review's directory?", csvPath)
 	}
-	return 0, fmt.Errorf("unknown comment or question set id(s): %s (use `prereview comments --json` to list comment ids)", strings.Join(unknown, ", "))
+	return 0, fmt.Errorf("unknown comment or question set id(s): %s (use `handcar comments --json` to list comment ids)", strings.Join(unknown, ", "))
 }
 
 // printNote emits a non-empty skip note on its own line.
@@ -207,7 +207,7 @@ func validateIDs(csvPath string, ids []string) error {
 		}
 	}
 	if len(unknown) > 0 {
-		return fmt.Errorf("unknown comment id(s): %s (use `prereview comments --json` to list valid ids)", strings.Join(unknown, ", "))
+		return fmt.Errorf("unknown comment id(s): %s (use `handcar comments --json` to list valid ids)", strings.Join(unknown, ", "))
 	}
 	return nil
 }
@@ -232,7 +232,7 @@ func readIDSource(file string) ([]byte, error) {
 // parseIDsInput extracts comment ids from a --file payload, accepting the three
 // shapes an agent naturally produces: bare newline-delimited ids
 // (`jq -r '.[].id'`), a JSON array (of `{"id":…}` objects or plain strings, e.g.
-// piping `prereview comments --json`), or JSONL objects each with an "id".
+// piping `handcar comments --json`), or JSONL objects each with an "id".
 func parseIDsInput(raw []byte) ([]string, error) {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 {
@@ -285,7 +285,7 @@ func parseIDsInput(raw []byte) ([]string, error) {
 }
 
 // idFromJSON pulls an id from one JSON-array element: a bare string, or an
-// object with an "id" field (a `prereview comments --json` entry).
+// object with an "id" field (a `handcar comments --json` entry).
 func idFromJSON(e json.RawMessage) (string, error) {
 	t := bytes.TrimSpace(e)
 	if len(t) == 0 {

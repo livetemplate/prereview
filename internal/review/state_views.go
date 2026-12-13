@@ -17,12 +17,12 @@ const lineEndSentinel = 1 << 30
 
 // CSVBasename returns just the filename portion of CSVPath — useful for
 // compact toast/banner display where the full repo path is noise.
-func (s PrereviewState) CSVBasename() string {
+func (s HandcarState) CSVBasename() string {
 	return filepath.Base(s.CSVPath)
 }
 
 // SelectionEmpty reports whether nothing is currently selected.
-func (s PrereviewState) SelectionEmpty() bool { return s.SelectionAnchor == 0 }
+func (s HandcarState) SelectionEmpty() bool { return s.SelectionAnchor == 0 }
 
 // CommentsByEndLine groups the current comments by their ToLine — the line
 // the comment trails. The template renders each line N, then inlines any
@@ -32,7 +32,7 @@ func (s PrereviewState) SelectionEmpty() bool { return s.SelectionAnchor == 0 }
 //
 // Restricted to the currently-selected file. Resolved comments are filtered
 // out when ShowResolved is false so the diff stays focused on open issues.
-func (s PrereviewState) CommentsByEndLine() map[int][]Comment {
+func (s HandcarState) CommentsByEndLine() map[int][]Comment {
 	if s.SelectedFile == "" {
 		return nil
 	}
@@ -48,13 +48,13 @@ func (s PrereviewState) CommentsByEndLine() map[int][]Comment {
 // inlineComment is the set of comments that render as cards in the file body (file-level
 // and area comments render in the head; resolved ones stay and collapse, #165).
 // CommentsByEndLine and the end-of-file block split exactly this set by whether a row exists.
-func (s PrereviewState) inlineComment(c Comment) bool {
+func (s HandcarState) inlineComment(c Comment) bool {
 	return c.File == s.SelectedFile && !c.IsFileLevel() && !c.IsAreaLevel() && !c.Hidden && s.annFilter(c.File).kindOn(navComment)
 }
 
 // inlineSuggestions is the suggestion counterpart: the selected file's visible
 // suggestions, split the same way by SuggestionsByEndLine and the end-of-file block.
-func (s PrereviewState) inlineSuggestions() []Suggestion {
+func (s HandcarState) inlineSuggestions() []Suggestion {
 	if s.SelectedFile == "" || s.HideSuggestions() {
 		return nil
 	}
@@ -71,7 +71,7 @@ func (s PrereviewState) inlineSuggestions() []Suggestion {
 // shrank below it (#218). Cards hang on their ToLine, so a range that merely ENDS past
 // the last line counts too. Items keep their recorded lines: clamping would re-point
 // them at unrelated content. Nil for a file with no lines to place on (binary, none).
-func (s PrereviewState) pastEndSet() ([]Comment, []Suggestion) {
+func (s HandcarState) pastEndSet() ([]Comment, []Suggestion) {
 	if s.SelectedFile == "" || s.CurrentDiff == nil || s.CurrentDiff.IsBinary {
 		return nil, nil
 	}
@@ -93,7 +93,7 @@ func (s PrereviewState) pastEndSet() ([]Comment, []Suggestion) {
 
 // pastEndRule reports whether an annotation ending on toLine (on side) has lost its
 // line. CurrentDiff must be non-nil.
-func (s PrereviewState) pastEndRule() func(side string, toLine int) bool {
+func (s HandcarState) pastEndRule() func(side string, toLine int) bool {
 	lastNew, lastOld := s.CurrentDiff.LastLine("new"), s.CurrentDiff.LastLine("old")
 	return func(side string, toLine int) bool {
 		if side == "old" {
@@ -104,25 +104,25 @@ func (s PrereviewState) pastEndRule() func(side string, toLine int) bool {
 }
 
 // PastEndComments / PastEndSuggestions are the end-of-file block's cards.
-func (s PrereviewState) PastEndComments() []Comment {
+func (s HandcarState) PastEndComments() []Comment {
 	cs, _ := s.pastEndSet()
 	return cs
 }
 
-func (s PrereviewState) PastEndSuggestions() []Suggestion {
+func (s HandcarState) PastEndSuggestions() []Suggestion {
 	_, sgs := s.pastEndSet()
 	return sgs
 }
 
 // PastEndCount is the end-of-file block's badge number.
-func (s PrereviewState) PastEndCount() int {
+func (s HandcarState) PastEndCount() int {
 	cs, sgs := s.pastEndSet()
 	return len(cs) + len(sgs)
 }
 
 // PastEndHasOpen reports open work in the end-of-file block (unresolved comment or
 // undecided suggestion), which colours its badge and sets its default fold (rowState).
-func (s PrereviewState) PastEndHasOpen() bool {
+func (s HandcarState) PastEndHasOpen() bool {
 	cs, sgs := s.pastEndSet()
 	for _, c := range cs {
 		if !c.Resolved {
@@ -139,7 +139,7 @@ func (s PrereviewState) PastEndHasOpen() bool {
 
 // PastEndHasAccepted reports an accepted-but-unapplied suggestion in the block: the
 // badge's middle state, as on a line row (AnnotationAcceptedLines).
-func (s PrereviewState) PastEndHasAccepted() bool {
+func (s HandcarState) PastEndHasAccepted() bool {
 	_, sgs := s.pastEndSet()
 	for _, sg := range sgs {
 		if s.suggestionAcceptedPending(sg.ID) {
@@ -157,7 +157,7 @@ func (s PrereviewState) PastEndHasAccepted() bool {
 // Zero-arg state methods (safe — a method on the nested *FileDiff wouldn't render).
 // SelectedFileStatus is the open file's git status letter (A, M, D, R…), the
 // badge the file list shows; "" when it has none (an unchanged file).
-func (s PrereviewState) SelectedFileStatus() string {
+func (s HandcarState) SelectedFileStatus() string {
 	for _, f := range s.Files {
 		if f.Path == s.SelectedFile {
 			return f.Status
@@ -169,7 +169,7 @@ func (s PrereviewState) SelectedFileStatus() string {
 // DiffOffReason says why the Diff toggle can't act on the open file, or "":
 // the HTML preview shows no diff, and a new file's every line is an addition,
 // so marking what changed shows nothing the plain file doesn't.
-func (s PrereviewState) DiffOffReason() string {
+func (s HandcarState) DiffOffReason() string {
 	switch {
 	case s.ShowRenderedHTML():
 		return "Not in the HTML preview"
@@ -182,7 +182,7 @@ func (s PrereviewState) DiffOffReason() string {
 // SelectedFileNote is the open file's note when the status badge can't say
 // it (a file too large to review); "" for the ones it does say: added,
 // deleted, binary.
-func (s PrereviewState) SelectedFileNote() string {
+func (s HandcarState) SelectedFileNote() string {
 	if s.CurrentDiff == nil {
 		return ""
 	}
@@ -197,11 +197,11 @@ func (s PrereviewState) SelectedFileNote() string {
 	}
 }
 
-func (s PrereviewState) SelectedFileBase() string {
+func (s HandcarState) SelectedFileBase() string {
 	return filepath.Base(s.SelectedFile)
 }
 
-func (s PrereviewState) SelectedFileDir() string {
+func (s HandcarState) SelectedFileDir() string {
 	d := filepath.Dir(s.SelectedFile)
 	if d == "." || d == "" || d == "/" {
 		return ""
@@ -215,7 +215,7 @@ func (s PrereviewState) SelectedFileDir() string {
 // (#128). Zero-arg; 0 when nothing's been read or the file length is unknown.
 // Because it's the high-water mark, it only grows — scrolling back up doesn't
 // shrink it (you've still reviewed that far).
-func (s PrereviewState) ReadPercent() int {
+func (s HandcarState) ReadPercent() int {
 	if len(s.ReadThrough) == 0 || s.SelectedFile == "" || s.CurrentDiff == nil {
 		return 0
 	}
@@ -237,7 +237,7 @@ func (s PrereviewState) ReadPercent() int {
 // the last rendered block's end in a Markdown preview (trailing blank lines
 // belong to no block, so the file's own last line is never reported and a
 // file read to the end stopped at 99%), else the file's last new-side line.
-func (s PrereviewState) lastReadableLine() int {
+func (s HandcarState) lastReadableLine() int {
 	if s.ShowRenderedMarkdown() {
 		if bs := s.CurrentDiff.MarkdownBlocks; len(bs) > 0 {
 			return bs[len(bs)-1].EndLine
@@ -247,10 +247,10 @@ func (s PrereviewState) lastReadableLine() int {
 }
 
 // scopedSuggestions drops the suggestions that belong to a DIFFERENT file than the one
-// this session is reviewing (see PrereviewState.inScope — a single-file review shares
-// its .prereview/ store with every other file in the parent directory). Scope only: the
+// this session is reviewing (see HandcarState.inScope — a single-file review shares
+// its .handcar/ store with every other file in the parent directory). Scope only: the
 // queue needs it without inheriting the reviewer's hide filter, which is view-only.
-func (s PrereviewState) scopedSuggestions() []Suggestion {
+func (s HandcarState) scopedSuggestions() []Suggestion {
 	if s.SingleFile == "" {
 		return s.Suggestions
 	}
@@ -270,7 +270,7 @@ func (s PrereviewState) scopedSuggestions() []Suggestion {
 // scopedSuggestions minus the suggestions the reviewer has individually hidden
 // (fingerprint-gated: a revised suggestion's content no longer matches the stored
 // hide, so it reappears).
-func (s PrereviewState) visibleSuggestions() []Suggestion {
+func (s HandcarState) visibleSuggestions() []Suggestion {
 	scoped := s.scopedSuggestions()
 	if len(s.Hidden) == 0 {
 		return scoped
@@ -289,7 +289,7 @@ func (s PrereviewState) visibleSuggestions() []Suggestion {
 // hiddenFingerprints maps each hidden suggestion's ID to the content fingerprint
 // it was hidden against, so visibleSuggestions can drop only suggestions whose
 // content still matches (a revision un-hides). Small (hidden set is tiny).
-func (s PrereviewState) hiddenFingerprints() map[string]string {
+func (s HandcarState) hiddenFingerprints() map[string]string {
 	m := make(map[string]string, len(s.Hidden))
 	for _, h := range s.Hidden {
 		m[h.SuggestionID] = h.Fingerprint
@@ -309,11 +309,11 @@ func isHidden(hidden map[string]string, sg Suggestion) bool {
 // HiddenSuggestionCount is how many of the SELECTED file's suggestions are
 // currently hidden (fingerprint-matching), driving the Annotations filter's
 // "Unhide suggestions". Zero-arg.
-func (s PrereviewState) HiddenSuggestionCount() int { return len(s.hiddenOnSelected()) }
+func (s HandcarState) HiddenSuggestionCount() int { return len(s.hiddenOnSelected()) }
 
 // hiddenOnSelected is the selected file's in-scope suggestions hidden against
 // their current content: visibleSuggestions' complement on this file.
-func (s PrereviewState) hiddenOnSelected() []Suggestion {
+func (s HandcarState) hiddenOnSelected() []Suggestion {
 	if len(s.Hidden) == 0 || s.SelectedFile == "" {
 		return nil
 	}
@@ -352,7 +352,7 @@ func (m *HiddenMark) add(id string) {
 
 // markerSuggestions is hiddenOnSelected for the markers: none while the global
 // Hide suggestions toggle is on, which already says suggestions are off.
-func (s PrereviewState) markerSuggestions() []Suggestion {
+func (s HandcarState) markerSuggestions() []Suggestion {
 	if s.HideSuggestions() {
 		return nil
 	}
@@ -371,7 +371,7 @@ func markAt(out map[string]*HiddenMark, key, id string) {
 // HiddenSuggestionBlocks is the block-view counterpart, keyed by markdownBlockKey,
 // over whichever block view is showing: rendered Markdown, or the HTML preview's
 // comment anchors (both render blockSuggestions).
-func (s PrereviewState) HiddenSuggestionBlocks() map[string]*HiddenMark {
+func (s HandcarState) HiddenSuggestionBlocks() map[string]*HiddenMark {
 	sgs := s.markerSuggestions()
 	if len(sgs) == 0 {
 		return nil
@@ -387,7 +387,7 @@ func (s PrereviewState) HiddenSuggestionBlocks() map[string]*HiddenMark {
 
 // PastEndHidden is the marker for hidden suggestions whose line is past the end of
 // the file (#218's block, by pastEndSet's rule), or nil.
-func (s PrereviewState) PastEndHidden() *HiddenMark {
+func (s HandcarState) PastEndHidden() *HiddenMark {
 	if s.CurrentDiff == nil || s.CurrentDiff.IsBinary {
 		return nil
 	}
@@ -419,13 +419,13 @@ func (s PrereviewState) PastEndHidden() *HiddenMark {
 // collapse it. Applied is terminal: green, collapsed, out of the queue. It reaches this
 // state without a verdict when the agent applies an edit the reviewer never accepted;
 // Peek / Show-resolved keep the card reachable, so the edit stays discoverable.
-func (s PrereviewState) suggestionUndecided(id string) bool {
+func (s HandcarState) suggestionUndecided(id string) bool {
 	return s.undecidedIn(s.DecisionsBySuggestion(), id)
 }
 
 // undecidedIn is suggestionUndecided against an already-built decisions map, for
 // callers that check many suggestions.
-func (s PrereviewState) undecidedIn(decisions map[string]SuggestionDecision, id string) bool {
+func (s HandcarState) undecidedIn(decisions map[string]SuggestionDecision, id string) bool {
 	if s.Applied[id] {
 		return false
 	}
@@ -435,12 +435,12 @@ func (s PrereviewState) undecidedIn(decisions map[string]SuggestionDecision, id 
 
 // suggestionAcceptedPending reports it was accepted but the agent has not applied it yet —
 // the badge is accentuated yellow, signalling "yet to be applied".
-func (s PrereviewState) suggestionAcceptedPending(id string) bool {
+func (s HandcarState) suggestionAcceptedPending(id string) bool {
 	return s.acceptedIn(s.DecisionsBySuggestion(), id)
 }
 
 // acceptedIn is suggestionAcceptedPending against an already-built decisions map.
-func (s PrereviewState) acceptedIn(decisions map[string]SuggestionDecision, id string) bool {
+func (s HandcarState) acceptedIn(decisions map[string]SuggestionDecision, id string) bool {
 	d, ok := decisions[id]
 	return ok && d.Verdict == verdictAccept && !s.Applied[id]
 }
@@ -448,7 +448,7 @@ func (s PrereviewState) acceptedIn(decisions map[string]SuggestionDecision, id s
 // SuggestionsByEndLine renders ALL of the selected file's suggestions inline (#165);
 // an applied suggestion collapses to a green count badge via CSS, not by exclusion
 // here (so the reviewer can still peek it open for the M4 status/revert controls).
-func (s PrereviewState) SuggestionsByEndLine() map[int][]Suggestion {
+func (s HandcarState) SuggestionsByEndLine() map[int][]Suggestion {
 	out := map[int][]Suggestion{}
 	for _, sg := range s.inlineSuggestions() {
 		out[sg.ToLine] = append(out[sg.ToLine], sg)
@@ -476,7 +476,7 @@ type rowAnnotation struct {
 // lineAnnotations is every annotation on the open file's diff rows, of every
 // kind: the one list the row badge, its colour, the row's default visibility
 // and the fold pins read. Adding a kind is one loop here.
-func (s PrereviewState) lineAnnotations() []rowAnnotation {
+func (s HandcarState) lineAnnotations() []rowAnnotation {
 	var out []rowAnnotation
 	for ln, cs := range s.CommentsByEndLine() {
 		for _, c := range cs {
@@ -506,7 +506,7 @@ func (s PrereviewState) lineAnnotations() []rowAnnotation {
 }
 
 // annotationLinesWhere keys every line annotation pred accepts to its row(s).
-func (s PrereviewState) annotationLinesWhere(pred func(rowAnnotation) bool) map[string]bool {
+func (s HandcarState) annotationLinesWhere(pred func(rowAnnotation) bool) map[string]bool {
 	out := map[string]bool{}
 	for _, a := range s.lineAnnotations() {
 		if pred(a) {
@@ -523,7 +523,7 @@ func (s PrereviewState) annotationLinesWhere(pred func(rowAnnotation) bool) map[
 
 // AnnotationCountLines is the per-row total of every kind of annotation,
 // driving the one right-margin badge (#165) and the fold pins.
-func (s PrereviewState) AnnotationCountLines() map[string]int {
+func (s HandcarState) AnnotationCountLines() map[string]int {
 	out := map[string]int{}
 	for _, a := range s.lineAnnotations() {
 		countRowSides(out, a.Line, a.Side)
@@ -536,7 +536,7 @@ func (s PrereviewState) AnnotationCountLines() map[string]int {
 
 // AnnotationOpenLines reports, per row, whether any annotation is open — the
 // unified badge is yellow.
-func (s PrereviewState) AnnotationOpenLines() map[string]bool {
+func (s HandcarState) AnnotationOpenLines() map[string]bool {
 	return s.annotationLinesWhere(func(a rowAnnotation) bool { return a.Open })
 }
 
@@ -544,7 +544,7 @@ func (s PrereviewState) AnnotationOpenLines() map[string]bool {
 // suggestion (#165) — the badge is accentuated yellow (else it falls through to open→yellow
 // or done→green). The template checks it AFTER AnnotationOpenLines, so open wins on a
 // mixed row.
-func (s PrereviewState) AnnotationAcceptedLines() map[string]bool {
+func (s HandcarState) AnnotationAcceptedLines() map[string]bool {
 	return s.annotationLinesWhere(func(a rowAnnotation) bool { return a.Accepted })
 }
 
@@ -571,20 +571,20 @@ const (
 
 // rowState is a row's DEFAULT card visibility — what the reviewer sees before any toggle.
 // Keyed like the badge: "<line>-<side>" in the diff, "MB-<start>-<end>" in the md-view.
-func (s PrereviewState) rowState(key string) string { return s.newRowStates().of(key) }
+func (s HandcarState) rowState(key string) string { return s.newRowStates().of(key) }
 
 // rowStates answers rowState for many keys, building each lookup (the showing
 // rows, the blocks, the file head) at most once: RowToggled asks for every
 // toggled row on each render.
 type rowStates struct {
-	s       PrereviewState
+	s       HandcarState
 	lines   map[string]bool
 	blocks  map[string]BlockAnn
 	head    *bool
 	pastEnd *bool
 }
 
-func (s PrereviewState) newRowStates() *rowStates { return &rowStates{s: s} }
+func (s HandcarState) newRowStates() *rowStates { return &rowStates{s: s} }
 
 func (r *rowStates) of(key string) string {
 	open := false
@@ -636,7 +636,7 @@ func (r *rowStates) of(key string) string {
 // mean HIDE, vanishing the card the reviewer is working on. Same for reopening a resolved
 // comment. Dropping the stale entry restores the default view, which is what the reviewer
 // wants to see the moment the row's state changes.
-func (s PrereviewState) RowToggled() map[string]bool {
+func (s HandcarState) RowToggled() map[string]bool {
 	if len(s.ToggledRows) == 0 {
 		return nil
 	}
@@ -656,7 +656,7 @@ func (s PrereviewState) RowToggled() map[string]bool {
 // HiddenSuggestionLines maps each diff row ("<line>-<side>", the keys
 // AnnotationCountLines uses) to the marker for the suggestions hidden there.
 // VisibleLines keeps these rows out of folds, so the marker stays where the card was.
-func (s PrereviewState) HiddenSuggestionLines() map[string]*HiddenMark {
+func (s HandcarState) HiddenSuggestionLines() map[string]*HiddenMark {
 	sgs := s.markerSuggestions()
 	if len(sgs) == 0 {
 		return nil
@@ -674,14 +674,14 @@ func (s PrereviewState) HiddenSuggestionLines() map[string]*HiddenMark {
 // suggestion ID), so a card renders its own thread with {{index $.Threads .ID}}.
 // Entries arrive already sorted (loadThreads), so each group is chronological.
 // Zero-arg so the framework pre-computes it; nil when there are no threads.
-func (s PrereviewState) Threads() map[string][]ThreadEntry {
+func (s HandcarState) Threads() map[string][]ThreadEntry {
 	return groupThreads(s.ThreadEntries)
 }
 
 // AwaitingAgent maps each target ID whose thread ends with a REVIEWER entry — the
 // reviewer replied and is waiting on the agent (#149) — so a card can badge itself
 // "awaiting agent". Zero-arg for the framework; nil when none.
-func (s PrereviewState) AwaitingAgent() map[string]bool {
+func (s HandcarState) AwaitingAgent() map[string]bool {
 	out := map[string]bool{}
 	resolved := map[string]bool{}
 	for _, c := range s.Comments {
@@ -727,7 +727,7 @@ func rowKeysFor(ln int, side string) []string {
 // so the #151 count badge on that row can show an unread dot. Derived from the same
 // filtered ByEndLine maps as the badges, gated by AwaitingAgent. Zero-arg; nil when
 // nothing is awaiting.
-func (s PrereviewState) AwaitingLines() map[string]bool {
+func (s HandcarState) AwaitingLines() map[string]bool {
 	awaiting := s.AwaitingAgent()
 	if len(awaiting) == 0 {
 		return nil
@@ -759,7 +759,7 @@ func (s PrereviewState) AwaitingLines() map[string]bool {
 // SuggestionCount is the number of suggestions on the selected file, used to
 // label the toolbar toggle and gate its visibility. Counts regardless of the
 // Annotations filter (it's the total available, not the shown count).
-func (s PrereviewState) SuggestionCount() int {
+func (s HandcarState) SuggestionCount() int {
 	if s.SelectedFile == "" {
 		return 0
 	}
@@ -781,7 +781,7 @@ func (s PrereviewState) SuggestionCount() int {
 //
 // Keyed off scopedSuggestions, so DecisionCount (its len) counts only this review's
 // decisions — and the by-ID lookups it serves are all made from already-scoped cards.
-func (s PrereviewState) DecisionsBySuggestion() map[string]SuggestionDecision {
+func (s HandcarState) DecisionsBySuggestion() map[string]SuggestionDecision {
 	scoped := s.scopedSuggestions()
 	if len(s.Decisions) == 0 || len(scoped) == 0 {
 		return nil
@@ -810,7 +810,7 @@ func (s PrereviewState) DecisionsBySuggestion() map[string]SuggestionDecision {
 
 // DecisionCount is the number of current suggestions carrying a live (fingerprint-
 // matching) decision — drives the "N decisions recorded" status. Zero-arg.
-func (s PrereviewState) DecisionCount() int {
+func (s HandcarState) DecisionCount() int {
 	return len(s.DecisionsBySuggestion())
 }
 
@@ -828,7 +828,7 @@ type SuggestionGroupInfo struct {
 // pre-computes it; the card looks up {{index $.SuggestionGroups .ID}}. Computed
 // over the SAME visible set the views render (hidden suggestions don't count), so
 // the "N of M" never over- or under-states what the reviewer can see.
-func (s PrereviewState) SuggestionGroups() map[string]SuggestionGroupInfo {
+func (s HandcarState) SuggestionGroups() map[string]SuggestionGroupInfo {
 	vis := s.visibleSuggestions()
 	if len(vis) < 2 {
 		return nil
@@ -871,7 +871,7 @@ func groupByKey(sugs []Suggestion) [][]Suggestion {
 // FileSuggestions returns the selected file's suggestions as a flat slice (nil
 // when toggled off): the input BlockSuggestions groups per block. The line/code
 // view uses SuggestionsByEndLine.
-func (s PrereviewState) FileSuggestions() []Suggestion {
+func (s HandcarState) FileSuggestions() []Suggestion {
 	if s.SelectedFile == "" || s.HideSuggestions() {
 		return nil
 	}
@@ -893,7 +893,7 @@ func (s PrereviewState) FileSuggestions() []Suggestion {
 // are excluded here so they don't accidentally try to anchor at line
 // 0 inside a block range. They're rendered in their own sections via
 // FileLevelComments() and AreaComments().
-func (s PrereviewState) FileComments() []Comment {
+func (s HandcarState) FileComments() []Comment {
 	if s.SelectedFile == "" {
 		return nil
 	}
@@ -920,12 +920,12 @@ func (s PrereviewState) FileComments() []Comment {
 // its source range. A block ranges over its own list, so a new comment changes
 // one block instead of every block's copy of the whole file's list. Zero-arg;
 // nil when none.
-func (s PrereviewState) BlockComments() map[string][]Comment {
+func (s HandcarState) BlockComments() map[string][]Comment {
 	return groupByBlock(s, s.FileComments(), func(c Comment) int { return c.ToLine })
 }
 
 // BlockSuggestions is BlockComments for FileSuggestions.
-func (s PrereviewState) BlockSuggestions() map[string][]Suggestion {
+func (s HandcarState) BlockSuggestions() map[string][]Suggestion {
 	return groupByBlock(s, s.FileSuggestions(), func(sg Suggestion) int { return sg.ToLine })
 }
 
@@ -933,7 +933,7 @@ func (s PrereviewState) BlockSuggestions() map[string][]Suggestion {
 // (rendered Markdown, or the HTML preview's comment anchors) whose source range
 // holds its line, keyed by markdownBlockKey, in the items' order. Blocks with no
 // items have no entry. This is the one place the block-membership rule lives.
-func groupByBlock[T any](s PrereviewState, items []T, line func(T) int) map[string][]T {
+func groupByBlock[T any](s HandcarState, items []T, line func(T) int) map[string][]T {
 	if len(items) == 0 {
 		return nil
 	}
@@ -988,7 +988,7 @@ type HTMLMarker struct {
 
 // HTMLMarkers lists the preview's commented blocks, in order. Zero-arg for the
 // template, which only ranges over these instead of every block.
-func (s PrereviewState) HTMLMarkers() []HTMLMarker {
+func (s HandcarState) HTMLMarkers() []HTMLMarker {
 	anns := s.BlockAnnotations()
 	if len(anns) == 0 {
 		return nil
@@ -1026,7 +1026,7 @@ func (s PrereviewState) HTMLMarkers() []HTMLMarker {
 // Markdown block, or each block of the HTML preview, by source line range, keyed
 // "MB-<start>-<end>" (the Markdown view's badge and the HTML preview's marker).
 // Zero-arg; nil when none.
-func (s PrereviewState) BlockAnnotations() map[string]BlockAnn {
+func (s HandcarState) BlockAnnotations() map[string]BlockAnn {
 	type span struct{ start, end int }
 	var blocks []span
 	for _, b := range s.RenderedMarkdown() {
@@ -1069,7 +1069,7 @@ func (s PrereviewState) BlockAnnotations() map[string]BlockAnn {
 // template indexes it with {{index $.LineDisplay $lkey}}, mirroring how
 // CommentsByEndLine / SelectedLines are consumed. (OldNum,NewNum) is unique per
 // line — adds are (0,n), dels (m,0), ctx (m,n) — so the key never collides.
-func (s PrereviewState) LineDisplay() map[string]template.HTML {
+func (s HandcarState) LineDisplay() map[string]template.HTML {
 	lines := s.VisibleLines()
 	findings := s.findingMarksByLine() // built once, not re-scanned per line
 	out := make(map[string]template.HTML, len(lines))
@@ -1091,7 +1091,7 @@ func (s PrereviewState) LineDisplay() map[string]template.HTML {
 // <mark class="comment-span">. Falls back to the escaped raw content when the
 // line carries no chroma highlight, and returns the fragment untouched when no
 // text comment covers the line — so an ordinary line pays only a slice scan.
-func (s PrereviewState) markedLineContent(line gitdiff.DiffLine, extra []gitdiff.ColRange) template.HTML {
+func (s HandcarState) markedLineContent(line gitdiff.DiffLine, extra []gitdiff.ColRange) template.HTML {
 	frag := line.HighlightedContent
 	if frag == "" {
 		frag = template.HTML(template.HTMLEscapeString(line.Content))
@@ -1128,7 +1128,7 @@ func spanOnLine(ln, fromLine, fromCol, toLine, toCol int) (from, to int, ok bool
 // [FromCol, ToCol). Outdated comments are skipped — their stored columns no
 // longer point at the intended content, so marking them would highlight the
 // wrong text (the card still shows, flagged, via CommentsByEndLine).
-func (s PrereviewState) textMarksForLine(line gitdiff.DiffLine) []gitdiff.ColRange {
+func (s HandcarState) textMarksForLine(line gitdiff.DiffLine) []gitdiff.ColRange {
 	if s.SelectedFile == "" {
 		return nil
 	}
@@ -1160,7 +1160,7 @@ func (s PrereviewState) textMarksForLine(line gitdiff.DiffLine) []gitdiff.ColRan
 // comments (Kind == "file") in creation order. Rendered in a dedicated
 // section above the per-line body so reviewers see "comments on the
 // file itself" before any line-anchored feedback.
-func (s PrereviewState) FileLevelComments() []Comment {
+func (s HandcarState) FileLevelComments() []Comment {
 	if s.SelectedFile == "" {
 		return nil
 	}
@@ -1185,7 +1185,7 @@ func (s PrereviewState) FileLevelComments() []Comment {
 // rectangle overlays inside the image wrapper, with paired list
 // entries for body + Resolve/Edit/Delete actions in the file-comments
 // section. Same shape as FileLevelComments — parallel iteration.
-func (s PrereviewState) AreaComments() []Comment {
+func (s HandcarState) AreaComments() []Comment {
 	if s.SelectedFile == "" {
 		return nil
 	}
@@ -1210,7 +1210,7 @@ func (s PrereviewState) AreaComments() []Comment {
 // Rendered as the re-pin overlay markers + paired list entries. Scoped by
 // CurrentURL (the page the iframe is on) rather than SelectedFile, since
 // external mode has no file. Zero-arg so the template can range over it.
-func (s PrereviewState) RegionComments() []Comment {
+func (s HandcarState) RegionComments() []Comment {
 	if !s.LiveAvailable() || s.CurrentURL == "" {
 		return nil
 	}
@@ -1229,7 +1229,7 @@ func (s PrereviewState) RegionComments() []Comment {
 // and a comment drawn on an HTML preview within its file. Resolved and hidden
 // annotations keep their numbers, so resolving one never renumbers the rest.
 // Zero-arg for the template.
-func (s PrereviewState) AnnotationNumbers() map[string]int {
+func (s HandcarState) AnnotationNumbers() map[string]int {
 	type surface struct {
 		live bool
 		key  string // the page's URL, or the file's path
@@ -1252,14 +1252,14 @@ func (s PrereviewState) AnnotationNumbers() map[string]int {
 	return out
 }
 
-// annotationColors are the colour classes, in prereview.css: ann marks a
+// annotationColors are the colour classes, in handcar.css: ann marks a
 // coloured annotation, ann-cN picks its colour.
 var annotationColors = [...]string{"ann ann-c1", "ann ann-c2", "ann ann-c3", "ann ann-c4", "ann ann-c5", "ann ann-c6"}
 
 // AnnotationColors gives each annotation the colour its box, marker and card
 // share, so overlapping boxes are easy to tell apart: its number
 // (AnnotationNumbers) cycles through the palette.
-func (s PrereviewState) AnnotationColors() map[string]string {
+func (s HandcarState) AnnotationColors() map[string]string {
 	nums := s.AnnotationNumbers()
 	out := make(map[string]string, len(nums))
 	for id, n := range nums {
@@ -1270,7 +1270,7 @@ func (s PrereviewState) AnnotationColors() map[string]string {
 
 // PreviewPendingBox is the box just drawn on an HTML file's preview while its
 // composer is open, so it stays on screen as you type. Nil otherwise.
-func (s PrereviewState) PreviewPendingBox() *Area {
+func (s HandcarState) PreviewPendingBox() *Area {
 	if s.SelectionAnchor == 0 || s.CommentMode != "" || s.SelectionArea.Empty() {
 		return nil
 	}
@@ -1298,7 +1298,7 @@ func (v PreviewCardView) Right() bool { return v.Box != nil && v.Box.X+v.Box.W/2
 // then the focused marker (a tap, or a jump: focusPreviewBlock). A save opens
 // none, so the reviewer is back on the page with the new marker, as on the
 // live site.
-func (s PrereviewState) PreviewCard() *PreviewCardView {
+func (s HandcarState) PreviewCard() *PreviewCardView {
 	if !s.ShowRenderedHTML() {
 		return nil
 	}
@@ -1334,7 +1334,7 @@ func (s PrereviewState) PreviewCard() *PreviewCardView {
 
 // replyLine is the source line of the comment or suggestion in this file whose
 // reply form is open, or 0.
-func (s PrereviewState) replyLine() int {
+func (s HandcarState) replyLine() int {
 	if s.ReplyingID == "" {
 		return 0
 	}
@@ -1353,7 +1353,7 @@ func (s PrereviewState) replyLine() int {
 
 // blockBoxes is the smallest area holding every box drawn for a comment on the
 // preview block b that is not hidden (HiddenBoxes), or nil when none is shown.
-func (s PrereviewState) blockBoxes(b gitdiff.HTMLBlock) *Area {
+func (s HandcarState) blockBoxes(b gitdiff.HTMLBlock) *Area {
 	var out *Area
 	for _, c := range s.FileComments() {
 		a := c.Anchor.Box
@@ -1374,24 +1374,24 @@ func (s PrereviewState) blockBoxes(b gitdiff.HTMLBlock) *Area {
 // scrollToComment and scrollToSuggestion point a jump at an item: its card
 // scrolls into view and, on an HTML preview, its block's card opens. A save
 // sets ScrollToCommentID alone, so it opens no card.
-func (s *PrereviewState) scrollToComment(id string, line int) {
+func (s *HandcarState) scrollToComment(id string, line int) {
 	s.ScrollToCommentID = id
 	s.focusPreviewBlock(line)
 }
 
-func (s *PrereviewState) scrollToSuggestion(id string, line int) {
+func (s *HandcarState) scrollToSuggestion(id string, line int) {
 	s.ScrollToItemKey = "sg:" + id
 	s.focusPreviewBlock(line)
 }
 
-func (s *PrereviewState) scrollToQuestion(id string, line int) {
+func (s *HandcarState) scrollToQuestion(id string, line int) {
 	s.ScrollToItemKey = "qs:" + id
 	s.focusPreviewBlock(line)
 }
 
 // focusPreviewBlock focuses the HTML preview's block holding line, the way a
 // marker tap does. It does nothing outside the HTML preview.
-func (s *PrereviewState) focusPreviewBlock(line int) {
+func (s *HandcarState) focusPreviewBlock(line int) {
 	if b, ok := s.previewBlockAt(line); ok {
 		s.FocusedHTMLBlock = markdownBlockKey(b.StartLine, b.EndLine)
 		s.HiddenBoxes = nil
@@ -1399,7 +1399,7 @@ func (s *PrereviewState) focusPreviewBlock(line int) {
 }
 
 // previewBlockAt is the HTML preview block whose source range holds line.
-func (s PrereviewState) previewBlockAt(line int) (gitdiff.HTMLBlock, bool) {
+func (s HandcarState) previewBlockAt(line int) (gitdiff.HTMLBlock, bool) {
 	for _, b := range s.RenderedHTML() {
 		if line >= b.StartLine && line <= b.EndLine {
 			return b, true
@@ -1410,24 +1410,24 @@ func (s PrereviewState) previewBlockAt(line int) (gitdiff.HTMLBlock, bool) {
 
 // regionVisible reports whether c is a live-site annotation that shows: the
 // rule the page's boxes, the live-only sidebar and the Annotations filter share.
-func (s PrereviewState) regionVisible(c Comment) bool {
+func (s HandcarState) regionVisible(c Comment) bool {
 	return c.IsRegionLevel() && !s.commentHiddenFromView(c)
 }
 
 // LiveAvailable reports that the session has a live site: live-only, or a
 // combined session (#114). Mount mirrors ProxyBaseURL from the controller on
 // every connect, so it is derived from that rather than stored.
-func (s PrereviewState) LiveAvailable() bool { return s.ProxyBaseURL != "" }
+func (s HandcarState) LiveAvailable() bool { return s.ProxyBaseURL != "" }
 
 // Combined reports a session with both files and a live site to switch between
 // (#114): the Live toggle, "l" and showLive key on it.
-func (s PrereviewState) Combined() bool { return s.LiveAvailable() && !s.ExternalMode }
+func (s HandcarState) Combined() bool { return s.LiveAvailable() && !s.ExternalMode }
 
 // LiveShowing reports that the live site is the surface on screen: always in a
 // live-only session, and in a combined one while Live is picked and no
 // full-page view covers it. The live stage's region toggle, overlay and
 // composer key on it.
-func (s PrereviewState) LiveShowing() bool {
+func (s HandcarState) LiveShowing() bool {
 	if s.ExternalMode {
 		return true
 	}
@@ -1437,7 +1437,7 @@ func (s PrereviewState) LiveShowing() bool {
 // CanAnnotate reports whether a surface you can draw a box on is showing in the
 // main view: the live site, an HTML file's preview or an image. The header's
 // Annotate toggle shows only then.
-func (s PrereviewState) CanAnnotate() bool {
+func (s HandcarState) CanAnnotate() bool {
 	if s.LiveShowing() {
 		return true
 	}
@@ -1451,12 +1451,12 @@ func (s PrereviewState) CanAnnotate() bool {
 // keeps the file loaded behind the live site, so CurrentDiff alone doesn't say
 // it shows; the file-only controls (the file header's view buttons, Prev/Next,
 // Focus, the TOC) key on this.
-func (s PrereviewState) FileShowing() bool { return s.CurrentDiff != nil && !s.LiveShowing() }
+func (s HandcarState) FileShowing() bool { return s.CurrentDiff != nil && !s.LiveShowing() }
 
 // FocusedComment returns the region annotation the user tapped to locate
 // (FocusedCommentID), or nil. The template reads its URL + Area to tell the
 // client which page to show and where to scroll the iframe.
-func (s PrereviewState) FocusedComment() *Comment {
+func (s HandcarState) FocusedComment() *Comment {
 	if s.FocusedCommentID == "" {
 		return nil
 	}
@@ -1472,7 +1472,7 @@ func (s PrereviewState) FocusedComment() *Comment {
 // --external sidebar, in creation order. Unlike RegionComments it is NOT
 // scoped to the current page, so the sidebar can show annotations across
 // every page the user has visited.
-func (s PrereviewState) AllRegionComments() []Comment {
+func (s HandcarState) AllRegionComments() []Comment {
 	if !s.ExternalMode {
 		return nil
 	}
@@ -1489,7 +1489,7 @@ func (s PrereviewState) AllRegionComments() []Comment {
 // after which the inline composer should render. Zero means "no selection,
 // don't render the composer". Order-independent so the user can pick
 // anchor=10 → end=5 and the composer still lands after line 10.
-func (s PrereviewState) SelectionEndMax() int {
+func (s HandcarState) SelectionEndMax() int {
 	if s.SelectionAnchor == 0 {
 		return 0
 	}
@@ -1505,7 +1505,7 @@ func (s PrereviewState) SelectionEndMax() int {
 // helper would not be callable from the template). The template membership-tests
 // with `{{index $.SelectedLines $n}}` — index returns the zero value (false)
 // for missing keys, which is exactly what we want for unselected lines.
-func (s PrereviewState) SelectedLines() map[int]bool {
+func (s HandcarState) SelectedLines() map[int]bool {
 	if s.SelectionAnchor == 0 {
 		return nil
 	}
@@ -1524,7 +1524,7 @@ func (s PrereviewState) SelectedLines() map[int]bool {
 // (e.g. "L42" or "L42-L48"; for a text selection "L42:6-12" or "L42:6-L48:3").
 // Empty string when nothing is selected. Kept consistent with
 // Comment.LineSpan so the composer heading matches the saved card's badge.
-func (s PrereviewState) SelectionLabel() string {
+func (s HandcarState) SelectionLabel() string {
 	if s.SelectionAnchor == 0 {
 		return ""
 	}
@@ -1558,7 +1558,7 @@ func (s PrereviewState) SelectionLabel() string {
 // ShowsDiffRows reports the open file shows diff rows with changes, the view the
 // whitespace setting applies to: not the file view, a rendered preview or a file
 // with nothing changed.
-func (s PrereviewState) ShowsDiffRows() bool {
+func (s HandcarState) ShowsDiffRows() bool {
 	if s.CurrentDiff == nil || s.FileView || s.ShowRenderedMarkdown() || s.ShowRenderedHTML() {
 		return false
 	}

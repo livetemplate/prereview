@@ -18,7 +18,7 @@ import (
 
 // calibration is every loaded judge's standing against its current rubric,
 // re-folded only when the label log or the rules change. Shared read-only.
-func (c *PrereviewController) calibration() map[string]library.Calibration {
+func (c *HandcarController) calibration() map[string]library.Calibration {
 	if c.LibraryDir == "" {
 		return nil
 	}
@@ -40,12 +40,12 @@ func (c *PrereviewController) calibration() map[string]library.Calibration {
 	return c.calCache
 }
 
-func (c *PrereviewController) calibrationPath() string {
+func (c *HandcarController) calibrationPath() string {
 	return filepath.Join(c.LibraryDir, library.CalibrationFile)
 }
 
 // calibrated is the set of judges that count in n/m.
-func (c *PrereviewController) calibrated() map[string]bool {
+func (c *HandcarController) calibrated() map[string]bool {
 	out := map[string]bool{}
 	for id, cal := range c.calibration() {
 		if cal.Calibrated {
@@ -59,7 +59,7 @@ func (c *PrereviewController) calibrated() map[string]bool {
 // watcher last looked (an answer in any review, or a rubric edit), keyed on the
 // standings rather than the log file — so another review's answer that changes
 // nothing here re-counts no tab.
-func (c *PrereviewController) calibrationChanged() bool {
+func (c *HandcarController) calibrationChanged() bool {
 	if c.LibraryDir == "" {
 		return false
 	}
@@ -75,7 +75,7 @@ func (c *PrereviewController) calibrationChanged() bool {
 
 // watchMoved records fp as the watcher's last look at one area and reports
 // whether it changed (every area's "fan it out once" check).
-func (c *PrereviewController) watchMoved(last *string, fp string) bool {
+func (c *HandcarController) watchMoved(last *string, fp string) bool {
 	c.watchMu.Lock()
 	defer c.watchMu.Unlock()
 	if fp == *last {

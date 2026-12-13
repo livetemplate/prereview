@@ -108,7 +108,7 @@ func TestE2E_FrozenViewStreamEmit(t *testing.T) {
 
 	// Agent starts working, then edits the file on disk (this is the emit's fresh
 	// content), then marks the comment processed, then finishes — the exact
-	// sequence the live agent ran. `prereview done` + the disk edit both
+	// sequence the live agent ran. `handcar done` + the disk edit both
 	// happen while the shared cache will be refreshed by the emit.
 	writeLLMStatusFile(t, p.repo, `{"state":"working","message":"renaming"}`)
 	waitJSTrue(t, p.ctx,

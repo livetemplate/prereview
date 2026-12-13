@@ -3,7 +3,7 @@
 // End-to-end coverage for issue #20: the rendered-Markdown view must show
 // the full GitHub-flavoured feature set — syntax-highlighted code fences,
 // GitHub alerts (> [!NOTE]), footnotes ([^1]), and emoji shortcodes
-// (:rocket:). Boots prereview against a repo holding one Markdown file that
+// (:rocket:). Boots handcar against a repo holding one Markdown file that
 // exercises all four, then reads the rendered DOM (the same per-block
 // .md-rendered surface the reviewer comments on). Per project convention the
 // failure path dumps browser console + server stderr + rendered HTML.

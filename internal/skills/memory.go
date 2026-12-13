@@ -23,14 +23,14 @@ type Memory struct {
 	Label string
 	File  string // relative to the agent home
 	// SetUp is the path (relative to the agent home) whose existence means the
-	// agent is set up here: its folder, which prereview never creates. For
+	// agent is set up here: its folder, which handcar never creates. For
 	// opencode it is the file itself: opencode reads ~/.claude/CLAUDE.md only
 	// while its own AGENTS.md is absent, so creating one would hide your
 	// CLAUDE.md from it.
 	SetUp string
 }
 
-// Memories are the memory files prereview adds its block to.
+// Memories are the memory files handcar adds its block to.
 var Memories = []Memory{
 	{Label: "Claude Code", File: ".claude/CLAUDE.md", SetUp: ".claude"},
 	{Label: "Codex", File: ".codex/AGENTS.md", SetUp: ".codex"},
@@ -52,7 +52,7 @@ const (
 func MemoryBlock(gen []Skill) string {
 	var b strings.Builder
 	b.WriteString(blockStart + "\n")
-	b.WriteString("The user's writing preferences, learned by prereview from their review comments, are skills. Before you write or edit prose (docs, plans, READMEs, release notes, commit and PR messages, and the replies, suggestions, quiz questions and walkthroughs you send through prereview), load the matching one and follow it:\n\n")
+	b.WriteString("The user's writing preferences, learned by handcar from their review comments, are skills. Before you write or edit prose (docs, plans, READMEs, release notes, commit and PR messages, and the replies, suggestions, quiz questions and walkthroughs you send through handcar), load the matching one and follow it:\n\n")
 	for _, s := range gen {
 		switch {
 		case s.Extends == "":
@@ -63,7 +63,7 @@ func MemoryBlock(gen []Skill) string {
 			fmt.Fprintf(&b, "- `%s`: %s (apply `%s` too)\n", s.ID, strings.ToLower(s.Name), s.Extends)
 		}
 	}
-	b.WriteString("\nBefore you finish, run `prereview check <files you changed>` and fix what it reports. prereview keeps this block up to date: change the learnings in prereview (Library → Learnings), not this text.\n")
+	b.WriteString("\nBefore you finish, run `handcar check <files you changed>` and fix what it reports. handcar keeps this block up to date: change the learnings in handcar (Library → Learnings), not this text.\n")
 	b.WriteString(blockEnd + "\n")
 	return b.String()
 }
@@ -104,7 +104,7 @@ func findBlock(data []byte) (start, end int, ok bool) {
 }
 
 // writeBlock puts block in the memory file at path, or removes it when block
-// is "", and reports whether the file changed. A block edited since prereview
+// is "", and reports whether the file changed. A block edited since handcar
 // wrote it is left (ErrEdited).
 func (o *Owner) writeBlock(path, block string) (bool, error) {
 	reg := o.Region(path, "learned-skills")

@@ -15,7 +15,7 @@ import (
 // everything after is dropped too.
 //
 // It wraps the --agent live channel (stdout), which the agent may never drain:
-// events.jsonl is what `prereview watch` reads, and snapshots are full, so a
+// events.jsonl is what `handcar watch` reads, and snapshots are full, so a
 // dropped line on the courtesy mirror is superseded by the next one.
 //
 // Nothing here logs synchronously from Write or Close: the caller holds a lock

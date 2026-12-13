@@ -1,4 +1,4 @@
-// Package execrun holds the state of a `prereview exec` run: one prompt or
+// Package execrun holds the state of a `handcar exec` run: one prompt or
 // issue driven through goal, plan, build and review to an open pull request.
 //
 // A run is a small state machine. Its state is one JSON file per run, kept in
@@ -361,7 +361,7 @@ var ErrNoRun = errors.New("no such run")
 type Options struct {
 	NoPlan  bool   // skip the plan stages
 	Notify  string // webhook to tell at each stop
-	Host    string // address the run's reviews bind on; empty lets prereview choose
+	Host    string // address the run's reviews bind on; empty lets handcar choose
 	NoOpen  bool   // do not open a review in this machine's browser
 	NoWatch bool   // end at the open pull request
 	// Workspace is the folder to take repositories from, when it holds more than
@@ -458,7 +458,7 @@ func (s Store) Load(id string) (*Run, error) {
 		return nil, fmt.Errorf("run %s: %w", id, err)
 	}
 	if !r.Stage.known() {
-		return nil, fmt.Errorf("run %s: unknown stage %q (written by a newer prereview?)", id, r.Stage)
+		return nil, fmt.Errorf("run %s: unknown stage %q (written by a newer handcar?)", id, r.Stage)
 	}
 	return &r, nil
 }
@@ -580,7 +580,7 @@ func (s Store) takePauseRequest(id string) (string, []review.QuestionStep) {
 }
 
 // ErrActive is returned when another process is driving the run.
-var ErrActive = errors.New("another prereview exec is working on this run")
+var ErrActive = errors.New("another handcar exec is working on this run")
 
 // lockAndLoad takes the run's lock, then reads it, so the caller sees the
 // state no other process can change. It does not wait for the lock: the holder
@@ -683,7 +683,7 @@ func (m Machine) Drive(ctx context.Context, id string) (*Run, error) {
 		act := m.Actions[r.Stage]
 		if act == nil {
 			return r, &StopError{Err: ErrNotBuilt, Reason: fmt.Sprintf(
-				"%s is not available in this version of prereview yet. The run is saved. Continue it later:  %s", r.Stage, r.resume)}
+				"%s is not available in this version of handcar yet. The run is saved. Continue it later:  %s", r.Stage, r.resume)}
 		}
 		if m.OnStage != nil {
 			m.OnStage(r)

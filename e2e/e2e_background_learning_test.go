@@ -17,7 +17,7 @@ import (
 	"github.com/livetemplate/handcar/internal/library"
 )
 
-// learnCLI runs a `prereview learn` verb the way the background learner does,
+// learnCLI runs a `handcar learn` verb the way the background learner does,
 // against the same library the servers read, and returns its output.
 func learnCLI(t *testing.T, p *runningPrereview, args ...string) string {
 	t.Helper()
@@ -25,7 +25,7 @@ func learnCLI(t *testing.T, p *runningPrereview, args ...string) string {
 	cmd.Env = prefsIsolatedEnv(p.repo)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("prereview learn %s: %v: %s", strings.Join(args, " "), err, out)
+		t.Fatalf("handcar learn %s: %v: %s", strings.Join(args, " "), err, out)
 	}
 	return string(out)
 }
@@ -106,7 +106,7 @@ func TestE2E_BackgroundLearning(t *testing.T) {
 	// The learner claims it and answers.
 	out := learnCLI(t, a, "wait", "--timeout", "0")
 	head, prompt, _ := strings.Cut(out, "\n\n")
-	if head != "job "+j.ID || !strings.Contains(prompt, "prereview learn propose --job "+j.ID) || !strings.Contains(prompt, "accepted as you propose it") {
+	if head != "job "+j.ID || !strings.Contains(prompt, "handcar learn propose --job "+j.ID) || !strings.Contains(prompt, "accepted as you propose it") {
 		t.Fatalf("`learn wait` printed:\n%s", out)
 	}
 	var ids []string

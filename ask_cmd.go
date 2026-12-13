@@ -9,7 +9,7 @@ import (
 	"github.com/livetemplate/handcar/internal/review"
 )
 
-// runAsk implements `prereview ask [--out <dir>] [--file <f>] [--check]`: the
+// runAsk implements `handcar ask [--out <dir>] [--file <f>] [--check]`: the
 // coding agent asks the reviewer to pick from two to four options, one of them
 // recommended, instead of asking in prose. Each set holds up to four questions,
 // answered as steps; the reviewer's answers reach the agent in a snapshot's
@@ -25,7 +25,7 @@ func runAsk(args []string) error {
 	check := fs.Bool("check", false, "validate the payload and print what would be asked, without asking")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview ask [--out <dir>] [--file <set.json>] [--check]\n\n"+
+			"Usage: handcar ask [--out <dir>] [--file <set.json>] [--check]\n\n"+
 				"  Ask the reviewer to choose, with clickable options, before you build:\n"+
 				"  a direction, or data that is missing or ambiguous. Reads a JSON payload\n"+
 				"  from --file or stdin: an object, a JSON array, or JSONL.\n\n"+
@@ -46,7 +46,7 @@ func runAsk(args []string) error {
 				"      ]\n"+
 				"    }\n\n"+
 				"  The reviewer can always type their own answer instead. When they send\n"+
-				"  it, the next snapshot carries it in \"questions\"; `prereview done <id>`\n"+
+				"  it, the next snapshot carries it in \"questions\"; `handcar done <id>`\n"+
 				"  closes it. Re-asking an open id revises the set; after done, ask with a\n"+
 				"  new id.\n")
 	}
@@ -161,7 +161,7 @@ func normalizeAsk(s review.QuestionSet) (review.QuestionSet, error) {
 }
 
 // checkAskFor checks a set's `for`: a thread the set can reply in, which is
-// any id `prereview reply` takes except another question set.
+// any id `handcar reply` takes except another question set.
 func checkAskFor(csvPath, id string) error {
 	if id == "" {
 		return nil
@@ -172,6 +172,6 @@ func checkAskFor(csvPath, id string) error {
 	case review.TargetQuestionSet:
 		return fmt.Errorf("\"for\": %s is a question set; ask a new set instead, or revise it with the same id", id)
 	default:
-		return fmt.Errorf("\"for\": unknown id %s (a comment, suggestion or quiz question; `prereview comments --json` lists comment ids)", id)
+		return fmt.Errorf("\"for\": unknown id %s (a comment, suggestion or quiz question; `handcar comments --json` lists comment ids)", id)
 	}
 }

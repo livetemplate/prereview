@@ -11,9 +11,9 @@ import (
 // prompt.go is the #147 prompt library: prebuilt instructions for a whole file,
 // such as asking the agent for inline suggestions. Since #275 each prompt is a
 // whole-file shortcut (shortcut.go): a chip in the file comment box whose Body
-// fills the box, so it rides the ordinary comment → `prereview suggest` path, with
+// fills the box, so it rides the ordinary comment → `handcar suggest` path, with
 // no new comment kind. Built-ins are embedded; a user overlay lives at
-// ~/.config/prereview/prompts/*.md and overrides/extends them by slug.
+// ~/.config/handcar/prompts/*.md and overrides/extends them by slug.
 
 //go:embed builtin_prompts/*.md
 var builtinPromptsFS embed.FS

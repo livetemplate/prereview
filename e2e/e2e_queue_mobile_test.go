@@ -104,8 +104,8 @@ func TestE2E_QueuePanelFitsMobileViewport(t *testing.T) {
 	}
 	t.Logf("queue panel rect: left=%.1f right=%.1f width=%.1f viewport=%.1f", rect.Left, rect.Right, rect.Width, rect.VW)
 
-	// Optional visual capture (set PREREVIEW_QUEUE_SHOTS=<dir>).
-	if dir := os.Getenv("PREREVIEW_QUEUE_SHOTS"); dir != "" {
+	// Optional visual capture (set HANDCAR_QUEUE_SHOTS=<dir>).
+	if dir := os.Getenv("HANDCAR_QUEUE_SHOTS"); dir != "" {
 		var buf []byte
 		if err := chromedp.Run(p.ctx, chromedp.FullScreenshot(&buf, 90)); err == nil {
 			_ = os.WriteFile(filepath.Join(dir, "queue-panel-mobile.png"), buf, 0o644)
@@ -226,7 +226,7 @@ func TestE2E_QueuePanelLongQueueScrolls(t *testing.T) {
 			}
 			t.Logf("%+v", m)
 
-			if dir := os.Getenv("PREREVIEW_QUEUE_SHOTS"); dir != "" {
+			if dir := os.Getenv("HANDCAR_QUEUE_SHOTS"); dir != "" {
 				var buf []byte
 				if err := chromedp.Run(p.ctx, chromedp.CaptureScreenshot(&buf)); err == nil {
 					_ = os.WriteFile(filepath.Join(dir, "queue-panel-long-"+vp.name+".png"), buf, 0o644)

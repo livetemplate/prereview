@@ -15,13 +15,13 @@ import (
 	"github.com/livetemplate/handcar/internal/names"
 )
 
-// Imported skills (checks M4b) are yours: prereview reads them by reference —
+// Imported skills (checks M4b) are yours: handcar reads them by reference —
 // path and content hash, re-read on every look — and never writes into their
 // folders. Learnings whose scope is an imported skill's name form its overlay:
 // they stay out of the generated skills, and Export patch turns them into a diff
 // for you to apply to the skill yourself.
 
-// Found is a skill on this machine that prereview could import: one per
+// Found is a skill on this machine that handcar could import: one per
 // distinct SKILL.md content (the same skill installed in several agents' folders
 // is one skill).
 type Found struct {
@@ -32,8 +32,8 @@ type Found struct {
 }
 
 // Discover lists the skills under every agent's skills root, deduped by content.
-// prereview's own skill and the ones it generated are skipped by name
-// (prereview, learned-*): every file it installs lives in a learned-* folder.
+// handcar's own skill and the ones it generated are skipped by name
+// (handcar, learned-*): every file it installs lives in a learned-* folder.
 func Discover(env Env) []Found {
 	byHash := map[string]*Found{}
 	for _, t := range Targets {
@@ -165,7 +165,7 @@ func OverlayPatch(imp Import, lines []Line) (string, error) {
 	text := string(b)
 	noEOL := text != "" && !strings.HasSuffix(text, "\n")
 	old := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	add := []string{"", "## Learned preferences", "", "Learned from your own review comments in prereview:", ""}
+	add := []string{"", "## Learned preferences", "", "Learned from your own review comments in handcar:", ""}
 	for _, l := range lines {
 		add = append(add, "- "+l.Text)
 	}

@@ -15,28 +15,28 @@ import (
 // (the half the CLI verb cannot check, because only the server holds the diff),
 // and toggles the quiz view.
 //
-// Grounding is the anti-slop lever. A question claims a line range; prereview
+// Grounding is the anti-slop lever. A question claims a line range; handcar
 // owns the diff, so it can verify that range actually exists. A hallucinated
 // question about code that isn't there is caught here and rendered with a
 // warning, rather than being presented to the reviewer as fact.
 
-// quizPath is the .prereview/quiz.jsonl path for this session's store.
-func (c *PrereviewController) quizPath() string { return QuizPath(c.CSVPath) }
+// quizPath is the .handcar/quiz.jsonl path for this session's store.
+func (c *HandcarController) quizPath() string { return QuizPath(c.CSVPath) }
 
-// quizAnswersPath is the .prereview/quiz-answers.jsonl path for this session's
+// quizAnswersPath is the .handcar/quiz-answers.jsonl path for this session's
 // store — the server-owned half of the pair.
-func (c *PrereviewController) quizAnswersPath() string { return QuizAnswersPath(c.CSVPath) }
+func (c *HandcarController) quizAnswersPath() string { return QuizAnswersPath(c.CSVPath) }
 
 // applyQuiz loads the agent's quizzes plus the reviewer's answers into state and
 // grounds every question. QuizSeen is quiz.jsonl's fingerprint at this load, so
 // the watcher reloads only when the file moved (grounding builds the change
 // index, too costly for every tick).
-func (c *PrereviewController) applyQuiz(state *PrereviewState) {
+func (c *HandcarController) applyQuiz(state *HandcarState) {
 	c.applyQuizWith(state, c.lazyCitable(state))
 }
 
 // applyQuizWith is applyQuiz on a grounding pass's files.
-func (c *PrereviewController) applyQuizWith(state *PrereviewState, citableFiles func() *citable) {
+func (c *HandcarController) applyQuizWith(state *HandcarState, citableFiles func() *citable) {
 	state.QuizSeen = statusFingerprint(c.quizPath())
 	state.Quizzes = loadQuizzes(c.quizPath())
 	state.QuizAnswers = loadQuizAnswers(c.quizAnswersPath())
@@ -50,7 +50,7 @@ func (c *PrereviewController) applyQuizWith(state *PrereviewState, citableFiles 
 // flag a question about a file the reviewer hasn't opened. A question that makes
 // no line claim (file/area/region) is "absent", which is deliberately not the
 // same state as a bad anchor.
-func (c *PrereviewController) groundQuizzes(state *PrereviewState, citableFiles func() *citable) {
+func (c *HandcarController) groundQuizzes(state *HandcarState, citableFiles func() *citable) {
 	if len(state.Quizzes) == 0 {
 		return
 	}
@@ -99,7 +99,7 @@ func findDiffLine(diff *gitdiff.FileDiff, side string, n int) (gitdiff.DiffLine,
 // (#147): "Quiz me" should be one tap, and there is rarely anything to tweak. The
 // request row is visible in the reviewer's queue, a record of what was asked
 // with the agent's reply threaded under it.
-func (c *PrereviewController) RequestQuiz(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RequestQuiz(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if state.SelectedFile == "" {
 		return state, fmt.Errorf("requestQuiz: no file selected")
 	}
@@ -142,7 +142,7 @@ func promptBody(prompts []Prompt, slug string) string {
 // An out-of-range choice is rejected rather than stored: the index is used to read
 // Options in the template, so a bad one would render nothing (or panic a future
 // caller) with no clue why.
-func (c *PrereviewController) AnswerQuestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) AnswerQuestion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	quizID, questionID := ctx.GetString("quizId"), ctx.GetString("questionId")
 	if quizID == "" || questionID == "" {
 		return state, fmt.Errorf("answerQuestion: missing quizId/questionId")
@@ -179,7 +179,7 @@ func (c *PrereviewController) AnswerQuestion(state PrereviewState, ctx *livetemp
 // RetakeQuiz clears the answers to every question the review shows, so the
 // reviewer can run the quiz again — retrieval practice works by repetition, and a
 // quiz you can only take once is a test, not a study tool.
-func (c *PrereviewController) RetakeQuiz(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RetakeQuiz(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	items := state.allQuizItems()
 	if len(items) == 0 {
 		return state, nil
@@ -199,7 +199,7 @@ func (c *PrereviewController) RetakeQuiz(state PrereviewState, ctx *livetemplate
 // "go look at the code" is one tap. It deliberately closes the quiz view (like
 // every other jump handler) rather than trying to show both: the reviewer asked
 // to see the code, and toggling back is one tap the other way.
-func (c *PrereviewController) JumpToQuizLine(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) JumpToQuizLine(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	raw := ctx.GetString("line")
 	line, err := strconv.Atoi(raw)
 	if err != nil || line < 1 {

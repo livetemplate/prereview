@@ -1,7 +1,8 @@
-/prereview
+/handcar
 /screenshot
 /bin/
 /dist/
+.handcar/
 .prereview/
 .worktrees/
 *.out

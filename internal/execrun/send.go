@@ -93,7 +93,7 @@ func (d Deps) sendWayQuestion(ctx context.Context, r *Run, plan string) (*review
 		// this question.
 		host, _ := d.hostFor(ctx, ref.Dir)
 		if p, ok := proposalFor(hostProposals, ref.Name); host != nil || (r.M5 && ok && p.Kind != "none") {
-			opts = append(opts, review.QuestionOption{Label: sendPR, Detail: "prereview opens it on the git host, then watches it and offers the merge."})
+			opts = append(opts, review.QuestionOption{Label: sendPR, Detail: "handcar opens it on the git host, then watches it and offers the merge."})
 		}
 		opts = append(opts, review.QuestionOption{Label: sendBranch, Detail: "The commits go to the run's branch; the review happens in your team's own tool."})
 		if len(opts) < 2 {

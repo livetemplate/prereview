@@ -75,7 +75,7 @@ func TestOpenStoreResetsStatusFile(t *testing.T) {
 func TestStoreDirFor(t *testing.T) {
 	root := "/home/u/plans"
 
-	// A repo / plain-directory / --external review is untouched: <root>/.prereview.
+	// A repo / plain-directory / --external review is untouched: <root>/.handcar.
 	if got, want := storeDirFor(root, ""), filepath.Join(root, ".handcar"); got != want {
 		t.Errorf("storeDirFor(root, \"\") = %q, want %q", got, want)
 	}

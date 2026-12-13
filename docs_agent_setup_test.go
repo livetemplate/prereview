@@ -7,7 +7,7 @@ import (
 )
 
 // TestAgentSetupDoc keeps docs/agent-setup.md (#113), the page an agent is
-// pointed at to install prereview, in step with clientTargets(): every agent
+// pointed at to install handcar, in step with clientTargets(): every agent
 // has its --client id and installed path in the table, and no command runs
 // --install-skill without --client (with no terminal, the menu silently
 // installs the Claude skill). The file's URL is public, so it must not move.

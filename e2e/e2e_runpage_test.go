@@ -1,6 +1,6 @@
 //go:build browser
 
-// End-to-end for the run page of `prereview exec` (#310, milestone 2): one
+// End-to-end for the run page of `handcar exec` (#310, milestone 2): one
 // address for the whole run, a timeline when nothing waits, a header on every
 // stop, and a page from an earlier stop that can no longer act.
 // Run with: go test -tags=browser -run 'TestE2E_Run' ./e2e/...
@@ -85,8 +85,8 @@ func TestE2E_RunPage(t *testing.T) {
 	// The first run on this repository also asks how its pull requests are
 	// written, once, beside the goal's question.
 	const styleCard = `[id^="qs-exec-page-pr-style-"]`
-	see("the pull request style question", styleCard, "How are pull requests written in", "prereview's guide", "Asked once")
-	tapIn(t, p, styleCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "pick prereview's guide", full)
+	see("the pull request style question", styleCard, "How are pull requests written in", "handcar's guide", "Asked once")
+	tapIn(t, p, styleCard+` .question-option-form:nth-of-type(1) button[name='pickQuestionOption']`, "pick handcar's guide", full)
 	// And how changes are sent from it, asked once: this repository has no
 	// GitHub remote and the plan proposed nothing, so the branch alone is offered.
 	const sendCard = `[id^="qs-exec-page-send-"]`
@@ -121,7 +121,7 @@ func TestE2E_RunPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() {
-		if dir := os.Getenv("PREREVIEW_SHOTS"); dir != "" {
+		if dir := os.Getenv("HANDCAR_SHOTS"); dir != "" {
 			var png []byte
 			if err := chromedp.Run(p.ctx, chromedp.CaptureScreenshot(&png)); err == nil {
 				_ = os.WriteFile(filepath.Join(dir, "code-review.png"), png, 0o600)
@@ -129,7 +129,7 @@ func TestE2E_RunPage(t *testing.T) {
 		}
 	}()
 	shot := func(name string) {
-		if dir := os.Getenv("PREREVIEW_SHOTS"); dir != "" {
+		if dir := os.Getenv("HANDCAR_SHOTS"); dir != "" {
 			var png []byte
 			if err := chromedp.Run(p.ctx, chromedp.CaptureScreenshot(&png)); err == nil {
 				_ = os.WriteFile(filepath.Join(dir, name), png, 0o600)

@@ -1,9 +1,9 @@
-# prereview
+# handcar
 
-prereview is a local review tool for what your agent produces. You comment
+handcar is a local review tool for what your agent produces. You comment
 right on the artifact (a diff, a plan, a rendered doc, an image or a running dev
 site) and the agent picks up each comment and makes the fix. The agent can also
-propose edits that you accept or reject inline. Over time, prereview turns your
+propose edits that you accept or reject inline. Over time, handcar turns your
 comments into skills your agents load, plus checks and judges that test what they
 write, so they learn what you want ([the learning loop](#the-learning-loop)). It
 runs on your machine, works with any agent, and you can review from your desk or
@@ -15,8 +15,8 @@ your phone.
 
 <p align="center"><sub><em>You comment on the diff, the agent edits the file, the fix appears in the diff, and you resolve it. Then the agent proposes an edit and you accept it.</em></sub></p>
 
-Run `prereview` in a repo, or point it at any file or folder, and it opens a web UI.
-Each comment is saved to `.prereview/comments.csv` and sent to your agent as soon
+Run `handcar` in a repo, or point it at any file or folder, and it opens a web UI.
+Each comment is saved to `.handcar/comments.csv` and sent to your agent as soon
 as you save it. Nothing is committed, and nothing leaves your machine.
 
 ## Use cases
@@ -42,17 +42,17 @@ as you save it. Nothing is committed, and nothing leaves your machine.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/livetemplate/prereview/main/install.sh | sh
-prereview --install-skill --client=claude   # once: the Claude Code integration
+handcar --install-skill --client=claude   # once: the Claude Code integration
 ```
 
-Then say `/prereview` in Claude Code, or "review my changes". The agent starts a
-review and prints a link; you comment, and it applies the fixes. Run `prereview` on
+Then say `/handcar` in Claude Code, or "review my changes". The agent starts a
+review and prints a link; you comment, and it applies the fixes. Run `handcar` on
 its own to review without an agent. Homebrew, Scoop and `go install`, plus upgrading
 and uninstalling, are in [docs/install.md](docs/install.md).
 
 Or have your agent set it up. Tell it:
 
-> Read https://raw.githubusercontent.com/livetemplate/prereview/main/docs/agent-setup.md and set up prereview.
+> Read https://raw.githubusercontent.com/livetemplate/prereview/main/docs/agent-setup.md and set up handcar.
 
 ## A tour
 
@@ -71,7 +71,7 @@ Select a word or phrase to comment on just those characters.
 <p align="center"><img src="docs/markdown-block.gif" alt="Clicking a rendered Markdown block; the comment anchors to its source lines" width="760"></p>
 
 **Comment on an image or a live site.** Drag a box on an image, or on a running dev
-server that prereview proxies with `--external`. Pass a directory too, and one session
+server that handcar proxies with `--external`. Pass a directory too, and one session
 reviews the code and the running app, with one queue for both.
 
 <p align="center"><img src="docs/image-area.gif" alt="Dragging a rectangle on an image and saving a comment on that area" width="760"></p>
@@ -94,7 +94,7 @@ would pick. You tap an answer or type your own, and the agent builds what you ch
 
 **Take the agent's edits.** Ask for suggestions, in your own words or with a
 ready-made prompt in the file comment box, and each one appears as a before →
-after box you accept or reject. prereview never edits your files: the agent applies
+after box you accept or reject. handcar never edits your files: the agent applies
 what you accept.
 
 <p align="center"><img src="docs/suggestion.gif" alt="An edit the agent proposes, shown as a before-after box; the reviewer accepts it" width="820"></p>
@@ -122,7 +122,7 @@ write your own. A judge is a yes/no rubric your agent answers for the whole file
 
 **Walk through the change, and quiz yourself on it.** **Understand** asks the agent
 to walk you through the whole change in the order it makes sense to read. A step bar
-takes you from step to step, file to file. prereview checks every line a step cites,
+takes you from step to step, file to file. handcar checks every line a step cites,
 and lists the changes no step explains as the last step. The agent can group the
 steps, fold mechanical changes such as a rename, flag risks, point at the code a
 step affects outside the diff, and draw flow diagrams. The Quiz tab asks for
@@ -135,7 +135,7 @@ again, and a file the agent edited since you last opened it marks the new lines.
 Moved code is labelled at both ends, and whitespace-only changes can be hidden.
 
 **Search, themes and your phone.** <kbd>⌘K</kbd> searches file names and contents.
-Three colour schemes come in light and dark. On a remote box prereview binds the
+Three colour schemes come in light and dark. On a remote box handcar binds the
 VPN address you reached it on, so the same review works from your phone.
 
 <p align="center"><img src="docs/search.gif" alt="The search palette matching text across files and jumping to a hit" width="760"></p>
@@ -155,16 +155,16 @@ comment in the next review.
 1. **You review.** Your comments, replies and accept/reject decisions are the
    evidence.
 2. **A helper agent draws lessons from them.** When your agent goes idle with five
-   or more new comments, replies or decisions, prereview passes them to a
+   or more new comments, replies or decisions, handcar passes them to a
    background learner, a helper agent started with the review. It proposes
-   lessons, and each one quotes the comments it rests on. prereview never calls a
+   lessons, and each one quotes the comments it rests on. handcar never calls a
    model itself. The first time you run it, the learner can also read your past
    reviews.
 3. **Lessons become skills, checks and judges.** Accepted lessons (accepted
    automatically unless you turn that off) are written into skills such as
    `learned-writing`, installed for each agent on the machine. A lesson that can
    be checked also brings a checker or a judge.
-4. **Your agents are told to use them.** prereview adds a short block naming the
+4. **Your agents are told to use them.** handcar adds a short block naming the
    skills to each agent's memory file, such as `~/.claude/CLAUDE.md`. In Claude
    Code, a hook runs your checks after every edit. The agent's replies,
    suggestions and quiz questions in a review get the skills and checks too.
@@ -178,34 +178,34 @@ turn the loop off there. The details are in [docs/usage.md](docs/usage.md#learni
 
 ## Works with any LLM CLI
 
-Comments are written to `.prereview/comments.csv` and streamed as JSON events. Any
-agent that can read the queue (`prereview watch`, or `prereview comments --json`)
+Comments are written to `.handcar/comments.csv` and streamed as JSON events. Any
+agent that can read the queue (`handcar watch`, or `handcar comments --json`)
 and edit files can work through your review.
 
 | Agent | Install | Then |
 |---|---|---|
-| **Claude Code** | `prereview --install-skill --client=claude` | `/prereview` (live `watch` loop, multi-round) |
-| **OpenAI Codex CLI** | `prereview --install-skill --client=codex` | `$prereview` / `/skills` |
-| **Gemini CLI** | `prereview --install-skill --client=gemini` | `/prereview` |
-| **opencode** | `prereview --install-skill --client=opencode` | `/prereview` or `opencode run --command prereview` |
-| **aider** | `prereview --install-skill --client=aider` | `~/.config/prereview/aider/prereview-aider.sh <files>` |
-| **cursor-agent** | `prereview --install-skill --client=cursor` | `cursor-agent -p --force "use prereview"` |
+| **Claude Code** | `handcar --install-skill --client=claude` | `/handcar` (live `watch` loop, multi-round) |
+| **OpenAI Codex CLI** | `handcar --install-skill --client=codex` | `$handcar` / `/skills` |
+| **Gemini CLI** | `handcar --install-skill --client=gemini` | `/handcar` |
+| **opencode** | `handcar --install-skill --client=opencode` | `/handcar` or `opencode run --command handcar` |
+| **aider** | `handcar --install-skill --client=aider` | `~/.config/handcar/aider/handcar-aider.sh <files>` |
+| **cursor-agent** | `handcar --install-skill --client=cursor` | `cursor-agent -p --force "use handcar"` |
 
 Only Claude Code runs the live `watch` loop. The other agents read
-`prereview comments --json` once per turn. Per-agent details, what has been tested,
+`handcar comments --json` once per turn. Per-agent details, what has been tested,
 and how to wire up your own agent are in [docs/integrations.md](docs/integrations.md).
 
 ## How it's different
 
-Most AI review tools have the model find the problems for you to read. prereview
+Most AI review tools have the model find the problems for you to read. handcar
 works the other way: you spot what's wrong, in any artifact, and your agent makes
 the fix before you push.
 
 - **AI reviewers** (CodeRabbit, Qodo, pre-commit model hooks) write the review.
-  prereview records yours as comments an agent acts on.
+  handcar records yours as comments an agent acts on.
 - **Team review tools** (Gerrit, Review Board) are multi-person, server-side and
-  code-only. prereview is single-user, local, and reviews any artifact.
-- **Diff viewers** (lazygit, tig, delta, difftastic) show changes. prereview adds
+  code-only. handcar is single-user, local, and reviews any artifact.
+- **Diff viewers** (lazygit, tig, delta, difftastic) show changes. handcar adds
   anchored comments and hands them to an agent.
 
 Other tools in the same space, worth a look:
@@ -227,14 +227,14 @@ Other tools in the same space, worth a look:
 - [docs/install.md](docs/install.md): installing, upgrading and uninstalling.
 - [docs/integrations.md](docs/integrations.md): each agent's integration.
 - [docs/agent-setup.md](docs/agent-setup.md): setup steps for an agent to follow.
-- [docs/security.md](docs/security.md): who can reach a review, and what prereview
+- [docs/security.md](docs/security.md): who can reach a review, and what handcar
   reads, writes, connects to and runs.
 - [skill/SKILL.md](skill/SKILL.md) and [skill/reference.md](skill/reference.md): the
   protocol the agent follows.
 
 ## Development
 
-prereview is built on [livetemplate](https://github.com/livetemplate/livetemplate):
+handcar is built on [livetemplate](https://github.com/livetemplate/livetemplate):
 the UI is server-rendered Go. The browser behaviour HTML can't express (text,
 area and region selection, deep links, the live-site bridge) is a set of
 livetemplate attribute handlers in `handlers/`, registered through the client's
@@ -242,11 +242,11 @@ public API.
 
 ```bash
 git clone https://github.com/livetemplate/prereview
-cd prereview
+cd handcar
 go build .         # the client and handler bundles are committed
 # After changing handlers/src: make build-handlers (needs Node; make test-handlers runs jest)
 # To vendor a new client: bump @livetemplate/client in handlers/package.json, then make sync-client
-./prereview
+./handcar
 ```
 
 Browser tests use chromedp and headless Chromium: `go test -tags=browser ./e2e/`.

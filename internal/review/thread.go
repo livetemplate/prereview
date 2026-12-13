@@ -23,7 +23,7 @@ const clockLayout = "3:04 PM"
 // processed.jsonl (agent) + reenqueued.jsonl (server) dual-writer idiom — never one
 // file with two writers:
 //
-//   - agent-replies.jsonl    — agent-owned, appended by `prereview reply <id>`.
+//   - agent-replies.jsonl    — agent-owned, appended by `handcar reply <id>`.
 //   - reviewer-replies.jsonl — server-owned, appended by the browser (added in the
 //                              reviewer-reply phase; the loader below already merges
 //                              it so this phase forward-declares the name).

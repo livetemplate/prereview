@@ -10,7 +10,7 @@ import (
 )
 
 func TestLearnPage_FiltersAndEmpty(t *testing.T) {
-	s := PrereviewState{ShowLibrary: true}
+	s := HandcarState{ShowLibrary: true}
 	if p := s.LearnPage(); p == nil || !strings.Contains(p.Empty, "No learnings yet") {
 		t.Fatalf("empty library: %+v", p)
 	}
@@ -53,7 +53,7 @@ func TestStoreLabel(t *testing.T) {
 
 func TestBootCard_WhenItShows(t *testing.T) {
 	stores := []library.StoreInfo{{Store: "/h/a/.handcar", Label: "~/a", Comments: 2}, {Store: "/h/b/.handcar", Label: "~/b", Comments: 1}}
-	s := PrereviewState{BootStores: stores}
+	s := HandcarState{BootStores: stores}
 	if s.BootCard() != nil {
 		t.Fatal("shown while the scan is still running")
 	}
@@ -112,7 +112,7 @@ func TestBootCard_WhenItShows(t *testing.T) {
 // TestEvidenceWhere: the card's location line names a reply on a quiz question
 // as one, and keeps a reply's file and line from what it replied to.
 func TestEvidenceWhere(t *testing.T) {
-	s := PrereviewState{LearnStore: "/r/.handcar"}
+	s := HandcarState{LearnStore: "/r/.handcar"}
 	for _, c := range []struct {
 		e    library.Evidence
 		want string

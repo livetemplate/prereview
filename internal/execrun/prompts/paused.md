@@ -11,7 +11,7 @@ Show the address itself, in full and on a line of its own, as the last line
 of your message. Do not put it behind link text such as "the review": a
 terminal shows only the text, and the reviewer cannot open that.
 
-It shows the work so far and one question: what should happen to the run. Watch the review as the prereview skill says, with
+It shows the work so far and one question: what should happen to the run. Watch the review as the handcar skill says, with
   --out "{{.Store}}"
 Their answer to that question is their decision. As soon as a snapshot holds
 it, run the command below. Do not wait for the review's end event, and do not

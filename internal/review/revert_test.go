@@ -49,7 +49,7 @@ func TestRevertLifecycle(t *testing.T) {
 	accept := SuggestionDecision{SuggestionID: "s1", Verdict: verdictAccept, Fingerprint: fp}
 
 	// APPLIED (not reverted): the applied suggestion is out of the agent snapshot.
-	applied := PrereviewState{Suggestions: []Suggestion{sg}, Decisions: []SuggestionDecision{accept}, Applied: map[string]bool{"s1": true}}
+	applied := HandcarState{Suggestions: []Suggestion{sg}, Decisions: []SuggestionDecision{accept}, Applied: map[string]bool{"s1": true}}
 	if d, ok := applied.DecisionsBySuggestion()["s1"]; !ok || d.Revert {
 		t.Fatalf("applied+not-reverting should be a plain accept; got %+v ok=%v", d, ok)
 	}

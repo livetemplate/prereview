@@ -34,11 +34,11 @@ func stopPrereview(t *testing.T, p *runningPrereview) {
 	select {
 	case <-done:
 	case <-time.After(15 * time.Second):
-		t.Fatal("prereview didn't stop")
+		t.Fatal("handcar didn't stop")
 	}
 }
 
-// TestE2E_SiteRunNeedsTrust: #299. .prereview.yml's run: commands start only
+// TestE2E_SiteRunNeedsTrust: #299. .handcar.yml's run: commands start only
 // after Run in the page; the trust holds for the next launch of the same
 // commands, a changed command asks again, and ending the review stops the site.
 func TestE2E_SiteRunNeedsTrust(t *testing.T) {
@@ -51,7 +51,7 @@ func TestE2E_SiteRunNeedsTrust(t *testing.T) {
 	}
 	writeCfg := func(extra string) {
 		cfg := fmt.Sprintf("external:\n  url: http://127.0.0.1:%d\n  run:\n    - %s -m http.server --bind 127.0.0.1 %d%s\n", port, py, port, extra)
-		if err := os.WriteFile(filepath.Join(repo, ".prereview.yml"), []byte(cfg), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(repo, ".handcar.yml"), []byte(cfg), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -225,7 +225,7 @@ func (d Deps) hostQuestion(ctx context.Context, r *Run, plan string) (*review.Qu
 			}
 		}
 		if d.Forge != nil && d.Forge.Hosts(key) && p.Kind != "gh" {
-			opts = append(opts, review.QuestionOption{Label: hostByGH, Detail: "prereview opens the pull request, watches it and offers the merge."})
+			opts = append(opts, review.QuestionOption{Label: hostByGH, Detail: "handcar opens the pull request, watches it and offers the merge."})
 		}
 		if p.Kind != "none" {
 			opts = append(opts, review.QuestionOption{Label: hostByNone, Detail: "The branch is pushed and watched with git; someone else merges it."})

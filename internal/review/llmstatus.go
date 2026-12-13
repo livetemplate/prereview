@@ -9,7 +9,7 @@ import (
 )
 
 // LLMStatusFileName is the fixed name of the status file the agent writes under
-// .prereview/ and the server watches. It is the INBOUND counterpart to
+// .handcar/ and the server watches. It is the INBOUND counterpart to
 // events.jsonl: where events.jsonl carries snapshots server→agent, llm-status.json
 // carries the agent's "what am I doing" echo agent→server, so the review UI can
 // show live status across every open tab. Reset on each launch by openStore.
@@ -46,7 +46,7 @@ type LLMStatus struct {
 }
 
 // LLMStatusPath returns the status-file path for a store whose CSV lives at
-// csvPath — i.e. <csv dir>/llm-status.json, the same .prereview/ directory that
+// csvPath — i.e. <csv dir>/llm-status.json, the same .handcar/ directory that
 // holds events.jsonl. Centralised so the launch reset (store.go), the watcher,
 // and Mount all agree on one location, including single-file reviews where the
 // store dir is the file's parent.

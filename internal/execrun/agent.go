@@ -14,19 +14,19 @@ import (
 	"github.com/livetemplate/handcar/internal/names"
 )
 
-// Agent does one stage's work. `prereview exec` runs two ways on the same
+// Agent does one stage's work. `handcar exec` runs two ways on the same
 // stages: in a session, where the agent that called exec does the work, and
 // headless, where exec starts the agent itself.
 type Agent interface {
 	// Do carries out t. A headless agent returns nil when the work is finished.
 	// A session agent prints the task and returns ErrHandedOff at once: the
-	// calling agent does the work, then runs `prereview exec next`. Either
+	// calling agent does the work, then runs `handcar exec next`. Either
 	// way, exec then looks at what the agent left on disk.
 	Do(ctx context.Context, t Task) error
 }
 
 // Task is one stage's work, in words an agent can act on. A session agent
-// reads Text and Notes. The rest is for an agent prereview starts itself: it
+// reads Text and Notes. The rest is for an agent handcar starts itself: it
 // has to be told where to work and what it may do, which a session already has.
 type Task struct {
 	Run   string // the run's id
@@ -65,23 +65,23 @@ const (
 	// TaskWait is nothing to do but wait: only a session agent is given it.
 	TaskWait
 	// TaskLearn reads a review's store and proposes learnings. Headless, it can
-	// read and run the `prereview learn` commands, nothing else.
+	// read and run the `handcar learn` commands, nothing else.
 	TaskLearn
 )
 
-// Command is how to call this prereview, in what an agent or the reviewer is
+// Command is how to call this handcar, in what an agent or the reviewer is
 // told to run. A build under another name sets it, so the commands it prints
 // reach it and not an installed release.
 var Command = names.Command
 
-// AgentError means an agent prereview started did not finish its task: it
+// AgentError means an agent handcar started did not finish its task: it
 // could not be started, it failed, or it ran into a limit.
 type AgentError struct{ Reason string }
 
 func (e *AgentError) Error() string { return e.Reason }
 
 // ErrHandedOff means the task is with the calling agent, and the run waits at
-// this stage for `prereview exec next`.
+// this stage for `handcar exec next`.
 var ErrHandedOff = errors.New("task handed to the calling agent")
 
 // ErrNoAgent is why a run stops at a stage that needs an agent when the call
@@ -102,7 +102,7 @@ func (e *StopError) Unwrap() error { return e.Err }
 // Session hands each task to the agent that called exec, by printing it.
 type Session struct{ Out io.Writer }
 
-// Do prints the task in the form the prereview skill teaches an agent to read:
+// Do prints the task in the form the handcar skill teaches an agent to read:
 // a DO line naming the stage, the task indented under it, and the command to
 // run when it is done.
 // outsideRun closes every task a session agent is handed. The run's checks
@@ -110,7 +110,7 @@ type Session struct{ Out io.Writer }
 // it does the work unchecked.
 const outsideRun = "If that command, or any other exec command, fails or is not found, stop and\n" +
 	"tell the user what it printed. Do not go on with this run's work outside it:\n" +
-	"prereview checks the work only when you call it."
+	"handcar checks the work only when you call it."
 
 func (s Session) Do(_ context.Context, t Task) error {
 	what := string(t.Stage)
@@ -138,7 +138,7 @@ func (s Session) Do(_ context.Context, t Task) error {
 //go:embed prompts/*.md
 var promptFS embed.FS
 
-// Parsed on first use, not at start-up: every prereview verb loads this
+// Parsed on first use, not at start-up: every handcar verb loads this
 // package, and most never print a task.
 var prompts = sync.OnceValue(func() *template.Template {
 	return template.Must(template.New("").Option("missingkey=error").ParseFS(promptFS, "prompts/*.md"))

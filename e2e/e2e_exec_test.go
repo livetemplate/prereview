@@ -1,6 +1,6 @@
 //go:build browser
 
-// End-to-end for `prereview exec` in an agent session (#310): the test plays
+// End-to-end for `handcar exec` in an agent session (#310): the test plays
 // the agent. It starts a run, writes the goal it was asked for, and says so;
 // exec opens a review of the goal. The reviewer (the browser) sees the commands
 // exec would run, answers, and approves; the next call moves the run on.
@@ -37,7 +37,7 @@ const execGoal = "## Done when\n" +
 	"## Must stay true\n" +
 	"- No test in `auth/` is deleted.\n"
 
-// execRun is one `prereview exec` run in an agent session, with the test
+// execRun is one `handcar exec` run in an agent session, with the test
 // playing the agent (the exec calls) and the reviewer (the browser).
 type execRun struct {
 	learned int // learning jobs the test finished, as the agent
@@ -56,7 +56,7 @@ func newExecRun(t *testing.T) *execRun {
 	t.Helper()
 	chromium := findChromium(t)
 	repo := execruntest.GitRepo(t)
-	e := &execRun{t: t, binary: prereviewBinary(t), env: append(prefsIsolatedEnv(repo), "PREREVIEW_EXEC_NO_OPEN=1"), repo: repo, goal: execGoal, runs: filepath.Join(libraryDirFor(repo), "runs")}
+	e := &execRun{t: t, binary: prereviewBinary(t), env: append(prefsIsolatedEnv(repo), "HANDCAR_EXEC_NO_OPEN=1"), repo: repo, goal: execGoal, runs: filepath.Join(libraryDirFor(repo), "runs")}
 	// exec starts each review as a server of its own, which outlives the call
 	// that started it. Stop every one this test's runs started: each names a
 	// path under this test's library.
@@ -70,7 +70,7 @@ func newExecRun(t *testing.T) *execRun {
 	return e
 }
 
-// exec runs `prereview exec <args>` and returns what it printed.
+// exec runs `handcar exec <args>` and returns what it printed.
 func (e *execRun) exec(args ...string) string {
 	e.t.Helper()
 	cmd := exec.Command(e.binary, append([]string{"exec"}, args...)...)
@@ -83,16 +83,16 @@ func (e *execRun) exec(args ...string) string {
 			b, _ := os.ReadFile(m[1])
 			logs = "\n--- " + m[1] + " ---\n" + string(b)
 		}
-		e.t.Fatalf("prereview exec %v: %v\n%s%s", args, err, out, logs)
+		e.t.Fatalf("handcar exec %v: %v\n%s%s", args, err, out, logs)
 	}
 	// After an approval exec hands out learning from that review. The test is
-	// the agent: it finishes the job, as `prereview learn finish` would after
+	// the agent: it finishes the job, as `handcar learn finish` would after
 	// proposing lessons, and says so; what that call prints follows.
 	if m := learnJob.FindStringSubmatch(string(out)); m != nil && strings.Contains(string(out), "DO     learn from the review you approved") {
 		finish := exec.Command(e.binary, "learn", "finish", m[1])
 		finish.Env = e.env
 		if fout, err := finish.CombinedOutput(); err != nil {
-			e.t.Fatalf("prereview learn finish %s: %v\n%s", m[1], err, fout)
+			e.t.Fatalf("handcar learn finish %s: %v\n%s", m[1], err, fout)
 		}
 		e.learned++
 		return string(out) + e.exec("next", e.id)
@@ -128,11 +128,11 @@ func (e *execRun) execAsking(args ...string) (*asking, string) {
 		}
 		select {
 		case err := <-a.done:
-			e.t.Fatalf("prereview exec %v ended before it asked: %v\n%s", args, err, a.out)
+			e.t.Fatalf("handcar exec %v ended before it asked: %v\n%s", args, err, a.out)
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
-	e.t.Fatalf("prereview exec %v never asked on the run's page:\n%s", args, a.out)
+	e.t.Fatalf("handcar exec %v never asked on the run's page:\n%s", args, a.out)
 	return nil, ""
 }
 
@@ -142,10 +142,10 @@ func (a *asking) wait() string {
 	select {
 	case err := <-a.done:
 		if err != nil {
-			a.e.t.Fatalf("prereview exec: %v\n%s", err, a.out)
+			a.e.t.Fatalf("handcar exec: %v\n%s", err, a.out)
 		}
 	case <-time.After(60 * time.Second):
-		a.e.t.Fatalf("prereview exec still waits after the answer:\n%s", a.out)
+		a.e.t.Fatalf("handcar exec still waits after the answer:\n%s", a.out)
 	}
 	return a.out.String()
 }
@@ -170,7 +170,7 @@ func (e *execRun) runPage(url string) (*runningPrereview, func() string) {
 	}
 }
 
-var learnJob = regexp.MustCompile(`prereview learn finish (j[0-9a-f]+)`)
+var learnJob = regexp.MustCompile(`handcar learn finish (j[0-9a-f]+)`)
 
 // field is the first word after key at the start of a line of out.
 func (e *execRun) field(out, key string) string {
@@ -512,7 +512,7 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 		cmd.Env = e.env
 		b, err := cmd.CombinedOutput()
 		if err != nil {
-			t.Fatalf("prereview %v: %v\n%s%s", args, err, b, diag())
+			t.Fatalf("handcar %v: %v\n%s%s", args, err, b, diag())
 		}
 		return string(b)
 	}
@@ -626,7 +626,7 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The task asked the agent to write the quiz first. The test is the agent:
-	// it submits one through prereview quiz, and the reviewer answers it on
+	// it submits one through handcar quiz, and the reviewer answers it on
 	// the page. Approving before that answer would push nothing.
 	if !strings.Contains(out, "write a quiz for the reviewer") {
 		t.Fatalf("the last review does not ask for the quiz:\n%s", out)
@@ -661,7 +661,7 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	}
 }
 
-// TestE2E_ExecHeadless: a run with no agent session. One `prereview exec`
+// TestE2E_ExecHeadless: a run with no agent session. One `handcar exec`
 // process starts a (fake) Claude Code for each task and keeps going; only the
 // reviewer, in the browser, moves it on. They approve the goal, comment on the
 // work, allow the commit and the push, and approve. No `exec next` is called.
@@ -687,8 +687,8 @@ echo "$*" >> '` + calls + `'
 rundir=""; prev=""
 for a in "$@"; do [ "$prev" = "--add-dir" ] && rundir="$a"; prev="$a"; done
 case "$*" in
-*"prereview learn finish"*)
-	job=$(printf '%s' "$*" | grep -o 'prereview learn finish j[0-9a-f]*' | head -1 | sed 's/.* //')
+*"handcar learn finish"*)
+	job=$(printf '%s' "$*" | grep -o 'handcar learn finish j[0-9a-f]*' | head -1 | sed 's/.* //')
 	'` + e.binary + `' learn finish "$job" > /dev/null
 	` + ok + ` ;;
 *"write a quiz for the reviewer"*)
@@ -720,7 +720,7 @@ esac
 	if err := os.WriteFile(filepath.Join(tools, "claude"), []byte(claude), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"), "PREREVIEW_EXEC_CLAUDE="+filepath.Join(tools, "claude"))
+	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"), "HANDCAR_EXEC_CLAUDE="+filepath.Join(tools, "claude"))
 
 	// One process for the whole run.
 	logPath := filepath.Join(tools, "exec.out")
@@ -873,7 +873,7 @@ func (e *execRun) sendsByPR(remote string) {
 }
 
 // submitQuiz submits lastQuiz to the review at store, as the agent does with
-// prereview quiz.
+// handcar quiz.
 func (e *execRun) submitQuiz(store string) {
 	e.t.Helper()
 	file := filepath.Join(e.t.TempDir(), "quiz.json")
@@ -883,7 +883,7 @@ func (e *execRun) submitQuiz(store string) {
 	cmd := exec.Command(e.binary, "quiz", "--out", store, "--file", file)
 	cmd.Env = e.env
 	if out, err := cmd.CombinedOutput(); err != nil {
-		e.t.Fatalf("prereview quiz: %v\n%s", err, out)
+		e.t.Fatalf("handcar quiz: %v\n%s", err, out)
 	}
 }
 

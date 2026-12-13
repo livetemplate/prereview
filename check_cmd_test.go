@@ -14,8 +14,8 @@ import (
 
 func TestRunCheck(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("PREREVIEW_CHECKS_DIR", filepath.Join(dir, "checks"))
-	t.Setenv("PREREVIEW_UI_PREFS_PATH", filepath.Join(dir, "prefs.json"))
+	t.Setenv("HANDCAR_CHECKS_DIR", filepath.Join(dir, "checks"))
+	t.Setenv("HANDCAR_UI_PREFS_PATH", filepath.Join(dir, "prefs.json"))
 	t.Chdir(dir)
 	os.WriteFile("bad.md", []byte("# Doc\n\nThis is very clearly fine.\n"), 0o644)
 	os.WriteFile("good.md", []byte("# Doc\n\nThis is fine.\n"), 0o644)
@@ -50,7 +50,7 @@ func TestRunCheck(t *testing.T) {
 	}
 }
 
-// `prereview check` honours the panel's Vale trust: an untrusted repo's config
+// `handcar check` honours the panel's Vale trust: an untrusted repo's config
 // never runs vale.
 func TestRunCheck_ValeNeedsTrust(t *testing.T) {
 	dir := t.TempDir()
@@ -58,9 +58,9 @@ func TestRunCheck_ValeNeedsTrust(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "vale-ran")
 	os.WriteFile(filepath.Join(bin, "vale"), []byte("#!/bin/sh\n: > '"+marker+"'\necho '{}'\n"), 0o755)
 	t.Setenv("PATH", bin)
-	t.Setenv("PREREVIEW_CHECKS_DIR", filepath.Join(dir, "checks"))
+	t.Setenv("HANDCAR_CHECKS_DIR", filepath.Join(dir, "checks"))
 	prefs := filepath.Join(dir, "prefs.json")
-	t.Setenv("PREREVIEW_UI_PREFS_PATH", prefs)
+	t.Setenv("HANDCAR_UI_PREFS_PATH", prefs)
 	repo := filepath.Join(dir, "repo")
 	os.MkdirAll(repo, 0o755)
 	t.Chdir(repo)

@@ -17,8 +17,8 @@ func TestDiscover_DedupesAndSkipsOurs(t *testing.T) {
 	for _, root := range []string{".claude/skills", ".agents/skills"} {
 		mustMkdir(t, filepath.Join(home, root, "house-style"))
 		mustWrite(t, filepath.Join(home, root, "house-style", "SKILL.md"), house)
-		mustMkdir(t, filepath.Join(home, root, "prereview"))
-		mustWrite(t, filepath.Join(home, root, "prereview", "SKILL.md"), "ours")
+		mustMkdir(t, filepath.Join(home, root, "handcar"))
+		mustWrite(t, filepath.Join(home, root, "handcar", "SKILL.md"), "ours")
 	}
 	mustMkdir(t, filepath.Join(home, ".claude/skills/house-style/evals"))
 	if _, err := Sync(env, []library.Learning{acc("l1", "Plain words.", library.DefaultScope, "2026-11-01T00:00:00Z")}); err != nil {
@@ -71,7 +71,7 @@ func TestOverlay_PatchAppliesAndFolderUntouched(t *testing.T) {
 			t.Fatalf("git apply: %v %s\n%s", err, out, patch)
 		}
 		got := read(t, filepath.Join(dir, "SKILL.md"))
-		if !strings.HasPrefix(got, strings.TrimSuffix(body, "\n")) || !strings.HasSuffix(got, "## Learned preferences\n\nLearned from your own review comments in prereview:\n\n- Lead with the change.\n") {
+		if !strings.HasPrefix(got, strings.TrimSuffix(body, "\n")) || !strings.HasSuffix(got, "## Learned preferences\n\nLearned from your own review comments in handcar:\n\n- Lead with the change.\n") {
 			t.Fatalf("patched SKILL.md:\n%s", got)
 		}
 		if !imp.Changed() {

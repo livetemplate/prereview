@@ -46,8 +46,8 @@
 {{else}}
   <div class="empty quiz-empty">
     <p>No walkthrough yet.</p>
-    <p><small>Ask the agent to walk you through the whole change, step by step, in the order it makes sense to read. prereview checks every line it cites.</small></p>
-    {{if $.CanExplain}}{{template "explainButton" $}}{{else}}<p><small>Run prereview with <code>--agent</code> to ask an agent for one.</small></p>{{end}}
+    <p><small>Ask the agent to walk you through the whole change, step by step, in the order it makes sense to read. handcar checks every line it cites.</small></p>
+    {{if $.CanExplain}}{{template "explainButton" $}}{{else}}<p><small>Run handcar with <code>--agent</code> to ask an agent for one.</small></p>{{end}}
   </div>
 {{end}}
 {{- end}}

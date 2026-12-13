@@ -2,7 +2,7 @@
  * lvt-fx:resize directive — unit coverage for the deterministic, non-pointer
  * logic: restore-from-localStorage with clamping, idempotent re-arm, sweep on
  * attribute removal, and the missing-var warning. The live pointer drag is
- * covered end-to-end by the prereview chromedp test (jsdom has no PointerEvent).
+ * covered end-to-end by the handcar chromedp test (jsdom has no PointerEvent).
  */
 import { handleResizeDirectives, teardownResizeForRoot } from "../src/resize";
 

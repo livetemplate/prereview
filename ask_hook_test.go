@@ -109,8 +109,8 @@ func TestAskHook_CardOnTheReview(t *testing.T) {
 // and the hook blocks the tool with a message for the agent.
 func TestAskHook_PausesTheRun(t *testing.T) {
 	repo := execRepo(t) // and a library folder of its own
-	lib := os.Getenv("PREREVIEW_LIBRARY_DIR")
-	t.Setenv("PREREVIEW_ASK", "")
+	lib := os.Getenv("HANDCAR_LIBRARY_DIR")
+	t.Setenv("HANDCAR_ASK", "")
 	store := execrun.Store{Root: filepath.Join(lib, "runs")}
 	r, err := store.Create(repo, "a task", execrun.Options{})
 	if err != nil {
@@ -132,18 +132,18 @@ func TestAskHook_PausesTheRun(t *testing.T) {
 	}
 
 	// Asked to keep questions in the terminal, it does nothing.
-	t.Setenv("PREREVIEW_ASK", "terminal")
+	t.Setenv("HANDCAR_ASK", "terminal")
 	stderr.Reset()
 	if err := runAskHook(strings.NewReader(askInput(t, repo)), &stderr); err != nil || stderr.Len() > 0 {
-		t.Errorf("PREREVIEW_ASK=terminal: err %v stderr %q", err, stderr.String())
+		t.Errorf("HANDCAR_ASK=terminal: err %v stderr %q", err, stderr.String())
 	}
 }
 
 // With no review and no run for the folder, the question opens in the
 // terminal: exit 0, nothing written.
 func TestAskHook_NothingRunningLetsItThrough(t *testing.T) {
-	t.Setenv("PREREVIEW_LIBRARY_DIR", t.TempDir())
-	t.Setenv("PREREVIEW_ASK", "")
+	t.Setenv("HANDCAR_LIBRARY_DIR", t.TempDir())
+	t.Setenv("HANDCAR_ASK", "")
 	var stderr bytes.Buffer
 	if err := runAskHook(strings.NewReader(askInput(t, t.TempDir())), &stderr); err != nil || stderr.Len() > 0 {
 		t.Errorf("err %v stderr %q", err, stderr.String())

@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end for the reviewed-file watch (Tier A / A1): a RAW edit to the
-// reviewed file — with NO prereview command at all — surfaces the refresh nudge
+// reviewed file — with NO handcar command at all — surfaces the refresh nudge
 // to the reviewer. This is the deterministic signal that replaces relying on the
 // agent to run `status`; the agent forgetting a command can no longer hide that
 // it edited the plan.
@@ -23,7 +23,7 @@ import (
 
 func TestE2E_ReviewedFileEditNudge(t *testing.T) {
 	// #198: the nudge waits for the edits to settle; shrink the window from 45s.
-	t.Setenv("PREREVIEW_EDIT_SETTLE", "2s")
+	t.Setenv("HANDCAR_EDIT_SETTLE", "2s")
 	// A NoGit dir review of a single plan (muster reviews the plan file the same
 	// way; a dir with one file scopes identically and is simplest to boot).
 	repo := t.TempDir()
@@ -45,8 +45,8 @@ func TestE2E_ReviewedFileEditNudge(t *testing.T) {
 		t.Fatal("refresh nudge present before any edit")
 	}
 
-	// THE TEST: a raw os.WriteFile edit — zero prereview commands.
-	if err := os.WriteFile(plan, []byte("# Plan\n\nRewritten on disk — no prereview command was run.\n\n## Approach\nAdded a section.\n"), 0o644); err != nil {
+	// THE TEST: a raw os.WriteFile edit — zero handcar commands.
+	if err := os.WriteFile(plan, []byte("# Plan\n\nRewritten on disk — no handcar command was run.\n\n## Approach\nAdded a section.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

@@ -37,7 +37,7 @@ func writeAt(t *testing.T, dir, rel, content string) {
 
 // explainFixture is a git repo with a.go and b.go changed and c.go unchanged, and
 // a controller and state over it, as Mount would have them.
-func explainFixture(t *testing.T) (*PrereviewController, PrereviewState) {
+func explainFixture(t *testing.T) (*HandcarController, HandcarState) {
 	t.Helper()
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q", "-b", "main")
@@ -56,11 +56,11 @@ func explainFixture(t *testing.T) (*PrereviewController, PrereviewState) {
 		t.Fatal(err)
 	}
 	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
-	c := &PrereviewController{RepoPath: dir, Base: "HEAD", CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
-	return c, PrereviewState{Files: files, Base: "HEAD", SelectedFile: "a.go", ShowAllFiles: true}
+	c := &HandcarController{RepoPath: dir, Base: "HEAD", CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
+	return c, HandcarState{Files: files, Base: "HEAD", SelectedFile: "a.go", ShowAllFiles: true}
 }
 
-func writeExplanations(t *testing.T, c *PrereviewController, exps ...Explanation) {
+func writeExplanations(t *testing.T, c *HandcarController, exps ...Explanation) {
 	t.Helper()
 	var b strings.Builder
 	for _, e := range exps {
@@ -141,7 +141,7 @@ func TestApplyExplainStale(t *testing.T) {
 
 	writeAt(t, c.RepoPath, "b.go", "edited\n")
 	writeExplanations(t, c, Explanation{ID: "e1", Steps: step}, Explanation{ID: "e2", Steps: step})
-	relaunch := &PrereviewController{RepoPath: c.RepoPath, Base: c.Base, CSVPath: c.CSVPath}
+	relaunch := &HandcarController{RepoPath: c.RepoPath, Base: c.Base, CSVPath: c.CSVPath}
 	relaunch.applyExplain(&state)
 	byID := map[string]bool{}
 	for _, e := range state.Explanations {
@@ -205,7 +205,7 @@ func TestRequestExplain(t *testing.T) {
 	if last.Request != csv.RequestExplain || last.File != "a.go" || last.Kind != "file" {
 		t.Fatalf("the request isn't an explain request on the open file: %+v", last)
 	}
-	if !strings.Contains(last.Body, "prereview explain") || !strings.Contains(last.Body, "2 changed file(s) against `HEAD`") {
+	if !strings.Contains(last.Body, "handcar explain") || !strings.Contains(last.Body, "2 changed file(s) against `HEAD`") {
 		t.Errorf("the body must name the command and the whole-change scope:\n%s", last.Body)
 	}
 	if !got.ExplainPending() {
@@ -218,7 +218,7 @@ func TestRequestExplain(t *testing.T) {
 	if !reloaded.ExplainPending() {
 		t.Error("pending must survive a reload: it is derived from the queued request")
 	}
-	// `prereview explain` stamps created_at; a walkthrough written after the
+	// `handcar explain` stamps created_at; a walkthrough written after the
 	// request ends the wait.
 	writeExplanations(t, c, Explanation{ID: "e1", CreatedAt: time.Now().UTC().Add(time.Second).Format(time.RFC3339),
 		Steps: []Step{{Title: "t", Anchors: []Anchor{{File: "a.go", Kind: AnchorKindFile}}}}})
@@ -238,7 +238,7 @@ func TestExplainPromptBuiltin(t *testing.T) {
 	if n := len(strings.Split(ps[0].Body, "\n")); n > 16 {
 		t.Errorf("the built-in prompt is %d lines; keep it under 16 and put detail in the skill", n)
 	}
-	for _, must := range []string{"prereview explain", "prereview suggest", "Cite\nthe lines"} {
+	for _, must := range []string{"handcar explain", "handcar suggest", "Cite\nthe lines"} {
 		if !strings.Contains(ps[0].Body, must) {
 			t.Errorf("the prompt must mention %q", must)
 		}
@@ -301,7 +301,7 @@ func TestUnderstandTabs(t *testing.T) {
 
 // walkFixture: the explain fixture with a grounded three-step walkthrough on
 // disk: b.go first, then a step citing nothing the review has, then a.go.
-func walkFixture(t *testing.T) (*PrereviewController, PrereviewState) {
+func walkFixture(t *testing.T) (*HandcarController, HandcarState) {
 	t.Helper()
 	c, state := explainFixture(t)
 	writeExplanations(t, c, Explanation{ID: "w", Steps: []Step{
@@ -338,7 +338,7 @@ func TestWalkthroughSteps(t *testing.T) {
 	if s.ShowNav() {
 		t.Error("the step bar takes the stepper's slot: ShowNav must be false while walking")
 	}
-	next := func(s PrereviewState) PrereviewState {
+	next := func(s HandcarState) HandcarState {
 		t.Helper()
 		out, err := c.WalkNext(s, checksCtx("walkNext", nil))
 		if err != nil {
@@ -425,7 +425,7 @@ func TestStepMarkLines(t *testing.T) {
 // TestDrawerWalkOrder: in walkthrough order a file sorts by the first step that
 // cites it, a directory by the earliest step under it, and uncited files last.
 func TestDrawerWalkOrder(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		Files: []gitdiff.FileEntry{
 			{Path: "a.go", Status: "M"}, {Path: "docs/z.md", Status: "M"}, {Path: "m.go", Status: "M"}, {Path: "web/b.js", Status: "M"},
 		},
@@ -504,7 +504,7 @@ func TestNotExplained(t *testing.T) {
 func TestWalkStepsAppendsNotExplained(t *testing.T) {
 	steps := make([]Step, 1, 4) // spare capacity: an unclipped append would write into it
 	steps[0] = Step{ID: "s1", Title: "one"}
-	s := PrereviewState{Explanations: []Explanation{{ID: "e", Steps: steps}},
+	s := HandcarState{Explanations: []Explanation{{ID: "e", Steps: steps}},
 		NotExplained: []Anchor{{File: "x.go", Kind: AnchorKindLine, Side: "new", FromLine: 1, ToLine: 1, Status: anchorOK}}}
 	ws := s.walkSteps()
 	if len(ws) != 2 || !ws[1].Derived || ws[0].Derived || ws[1].Anchors[0].File != "x.go" {
@@ -635,7 +635,7 @@ func TestNotExplainedIgnoresImpactAndDiagrams(t *testing.T) {
 // or a single-file review doesn't hold its file.
 func TestWalkStepsConcernsAndImpact(t *testing.T) {
 	ok := []Anchor{{File: "a.go", Kind: AnchorKindLine, Side: "new", FromLine: 1, ToLine: 1, Status: anchorOK}}
-	state := PrereviewState{ShowUnderstand: true, UnderstandTab: understandTabWalkthrough, Explanations: []Explanation{{
+	state := HandcarState{ShowUnderstand: true, UnderstandTab: understandTabWalkthrough, Explanations: []Explanation{{
 		ID:       "e",
 		Concerns: []Concern{{ID: "c1", Title: "Retry"}, {ID: "c2", Title: "Rename", Mechanical: true}},
 		Steps: []Step{
@@ -841,8 +841,8 @@ func TestViewedByContent(t *testing.T) {
 	if got := marks(); got != "viewed=true changed=false" {
 		t.Errorf("after undoing the edit: %s", got)
 	}
-	relaunched := &PrereviewController{RepoPath: c.RepoPath, CSVPath: c.CSVPath}
-	fresh := PrereviewState{}
+	relaunched := &HandcarController{RepoPath: c.RepoPath, CSVPath: c.CSVPath}
+	fresh := HandcarState{}
 	relaunched.applyViewed(&fresh)
 	if !fresh.ViewedFiles["b.go"] {
 		t.Errorf("a relaunch lost the mark: %+v", fresh.ViewedFiles)

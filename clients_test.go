@@ -208,8 +208,8 @@ func TestAiderWrapper(t *testing.T) {
 		t.Fatalf("installClient(aider): %v", err)
 	}
 	p := paths[0]
-	if filepath.Base(p) != "prereview-aider.sh" {
-		t.Errorf("aider artifact should be prereview-aider.sh, got %s", p)
+	if filepath.Base(p) != "handcar-aider.sh" {
+		t.Errorf("aider artifact should be handcar-aider.sh, got %s", p)
 	}
 	info, err := os.Stat(p)
 	if err != nil {
@@ -298,7 +298,7 @@ func skillText(s string) string { return strings.ToLower(strings.Join(strings.Fi
 
 // TestSkillBodiesCarryForkGuidance (#206) pins the fork rules, not their wording.
 // SKILL.md offers alternatives on a taste call; body.md asks instead, because
-// `prereview comments --json` carries no suggestion decisions, so a fork offered from
+// `handcar comments --json` carries no suggestion decisions, so a fork offered from
 // body.md would never see the reviewer's pick.
 func TestSkillBodiesCarryForkGuidance(t *testing.T) {
 	skill, body := skillText(skillMD), skillText(clientBody)
@@ -310,13 +310,13 @@ func TestSkillBodiesCarryForkGuidance(t *testing.T) {
 	if !strings.Contains(body, "taste call") || !strings.Contains(body, "reply --answered") {
 		t.Error("skill/clients/body.md must tell agents to ask on a taste call (#206)")
 	}
-	if strings.Contains(body, "prereview suggest") {
-		t.Error("skill/clients/body.md must not offer `prereview suggest`: `comments --json` never returns the reviewer's pick")
+	if strings.Contains(body, "handcar suggest") {
+		t.Error("skill/clients/body.md must not offer `handcar suggest`: `comments --json` never returns the reviewer's pick")
 	}
 }
 
 // TestSkill_ExecSection: every agent that reads a skill is taught the
-// `prereview exec` loop, so a run in a session works whichever agent it is.
+// `handcar exec` loop, so a run in a session works whichever agent it is.
 // Aider is the exception: its integration is a wrapper script that runs one
 // review, not instructions an agent follows.
 func TestSkill_ExecSection(t *testing.T) {
@@ -328,7 +328,7 @@ func TestSkill_ExecSection(t *testing.T) {
 			if !strings.HasSuffix(f.rel, "SKILL.md") && len(target.files) > 1 {
 				continue // a reference file beside the skill
 			}
-			for _, want := range []string{"prereview exec --agent", "prereview exec next", "`STOP`", "never in the user's checkout"} {
+			for _, want := range []string{"handcar exec --agent", "handcar exec next", "`STOP`", "never in the user's checkout"} {
 				if !strings.Contains(f.body, want) {
 					t.Errorf("%s: %s has no %q", target.id, f.rel, want)
 				}

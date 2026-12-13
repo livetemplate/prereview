@@ -18,13 +18,13 @@ func TestUsagePageShell(t *testing.T) {
 		t.Error("usage page missing the themed .theme-root wrapper")
 	}
 	// Same stylesheets the SPA head loads, so tokens + syntax colors apply.
-	for _, css := range []string{"/pico.min.css", "/syntax.css", "/prereview.css"} {
+	for _, css := range []string{"/pico.min.css", "/syntax.css", "/handcar.css"} {
 		if !strings.Contains(got, css) {
 			t.Errorf("usage page missing stylesheet %q", css)
 		}
 	}
 	// The curated guide's own content rendered through the Markdown pipeline.
-	if !strings.Contains(got, "Using prereview") {
+	if !strings.Contains(got, "Using handcar") {
 		t.Error("usage page missing the rendered guide heading")
 	}
 	if !strings.Contains(got, `class="md-rendered"`) {

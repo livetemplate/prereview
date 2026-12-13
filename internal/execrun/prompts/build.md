@@ -17,7 +17,7 @@ If the goal itself is wrong, propose a new one and stop:
   {{.Cmd}} exec goal {{.Run}} --file <the whole new goal> --reason "<why>"
 Only the reviewer's approval changes the goal.
 {{if .Checks}}
-When you say you are done, prereview runs these commands in the worktree, and
+When you say you are done, handcar runs these commands in the worktree, and
 the work goes on to the reviewer only if they pass:
 {{range .Checks}}  {{.}}
 {{end}}{{end}}
@@ -27,7 +27,7 @@ The reviewer approved these house rules for this work. Follow them while you wor
 {{end}}{{if .ReviewRules}}
 Before you say you are done, run each of these on your change, fix what it
 reports, and write {{.HouseChecks}}: a part headed "## <its name>" for each,
-with what it found and what you changed. prereview takes the work to the
+with what it found and what you changed. handcar takes the work to the
 reviewer only once that file has a part for every one:
 {{.ReviewRules}}
 {{end}}{{if .Stack}}

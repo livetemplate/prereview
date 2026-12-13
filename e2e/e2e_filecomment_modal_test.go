@@ -82,8 +82,8 @@ func TestE2E_FileCommentModalKeepsFocus(t *testing.T) {
 		t.Fatalf("typing through re-renders must accumulate in the modal textarea; focused=%v val=%q", f, v)
 	}
 
-	// Optional visual capture (set PREREVIEW_MODAL_SHOT=<dir>).
-	if dir := os.Getenv("PREREVIEW_MODAL_SHOT"); dir != "" {
+	// Optional visual capture (set HANDCAR_MODAL_SHOT=<dir>).
+	if dir := os.Getenv("HANDCAR_MODAL_SHOT"); dir != "" {
 		var buf []byte
 		if err := chromedp.Run(p.ctx, chromedp.FullScreenshot(&buf, 90)); err == nil {
 			_ = os.WriteFile(filepath.Join(dir, "file-comment-modal.png"), buf, 0o644)

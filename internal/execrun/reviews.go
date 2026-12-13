@@ -18,13 +18,13 @@ import (
 )
 
 // Reviews is the review a stage stops at: opening it, asking on it, and
-// reading how it stands. The real one runs a prereview server and reads its
+// reading how it stands. The real one runs a handcar server and reads its
 // store; tests use a fake.
 type Reviews interface {
 	// Open starts a review and returns once it is reachable. It takes over a
 	// review already running for the same store, so it is safe to call again.
 	Open(ctx context.Context, o OpenRequest) (Review, error)
-	// Ask puts a question with options on the review, as `prereview ask` does.
+	// Ask puts a question with options on the review, as `handcar ask` does.
 	Ask(store string, set review.QuestionSet) error
 	// Settle closes the run's questions in store, for a review that asks
 	// none: an earlier opening's question no longer waits.
@@ -41,7 +41,7 @@ type Reviews interface {
 	// Outcome reports whether the reviewer has ended the review, and how.
 	Outcome(store string) (ReviewOutcome, error)
 	// Watch waits for the review's next events after seq since (-1 for all
-	// since it opened), as `prereview watch` does, and says what they hold.
+	// since it opened), as `handcar watch` does, and says what they hold.
 	Watch(ctx context.Context, store string, since int) (ReviewEvents, error)
 }
 
@@ -78,9 +78,9 @@ type OpenRequest struct {
 	Target string // a file, or a folder
 	Base   string // the git base to diff a folder against; empty for the default
 	// Out is the folder the review's store goes under; empty puts it in the
-	// target, as prereview does by default.
+	// target, as handcar does by default.
 	Out  string
-	Host string // address to bind on; empty lets prereview choose
+	Host string // address to bind on; empty lets handcar choose
 	Log  string // file the review's output goes to
 	// CopyOf is the folder Target is a copy of, kept in step by exec: edits
 	// go there. Empty for a review of the files themselves.
@@ -106,9 +106,9 @@ func (r Review) Link() string {
 	return r.Ready
 }
 
-// BinReviews runs reviews with a prereview binary.
+// BinReviews runs reviews with a handcar binary.
 type BinReviews struct {
-	Bin string // the prereview binary: os.Executable() in the CLI
+	Bin string // the handcar binary: os.Executable() in the CLI
 }
 
 // openTimeout is how long a review server may take to print its links.
@@ -198,7 +198,7 @@ func readLinks(logPath string) (Review, bool) {
 	return rv, rv.Ready != "" && rv.Store != ""
 }
 
-// Ask validates set as `prereview ask` does and adds it to the store's
+// Ask validates set as `handcar ask` does and adds it to the store's
 // questions, where the running review picks it up.
 func (BinReviews) Ask(store string, set review.QuestionSet) error {
 	set = review.NormalizeQuestionSet(set)
@@ -266,7 +266,7 @@ func (BinReviews) StepAnswer(store, id, step string) (picked []string, typed str
 	return picked, typed, nil
 }
 
-// Acknowledge runs `prereview reply` and `prereview done` on the set.
+// Acknowledge runs `handcar reply` and `handcar done` on the set.
 func (b BinReviews) Acknowledge(ctx context.Context, store, id, body string) error {
 	for _, args := range [][]string{{"reply", "--out", store, id, "--body", body}, {"done", "--out", store, id}} {
 		if out, err := exec.CommandContext(ctx, b.Bin, args...).CombinedOutput(); err != nil {
@@ -276,7 +276,7 @@ func (b BinReviews) Acknowledge(ctx context.Context, store, id, body string) err
 	return nil
 }
 
-// Watch runs `prereview watch`, which also shows the reviewer that an agent
+// Watch runs `handcar watch`, which also shows the reviewer that an agent
 // is connected to the review.
 func (b BinReviews) Watch(ctx context.Context, store string, since int) (ReviewEvents, error) {
 	cmd := exec.CommandContext(ctx, b.Bin, "watch", "--out", store, "--since", strconv.Itoa(since))

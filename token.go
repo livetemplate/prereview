@@ -23,7 +23,7 @@ const tokenParam = "token"
 const filesRoute = "/_files/"
 
 // launchToken is the per-launch secret a browser must present: in the query of
-// the URL prereview printed, then in a cookie. The cookie is named after the
+// the URL handcar printed, then in a cookie. The cookie is named after the
 // token because cookies ignore ports, so every server on one host shares a
 // cookie jar; one fixed name would let a second review's cookie evict the
 // first's.
@@ -101,7 +101,7 @@ func (t launchToken) guard(next http.Handler) http.Handler {
 			http.Redirect(w, r, dest, http.StatusSeeOther)
 			return
 		}
-		http.Error(w, "Forbidden: open the URL prereview printed; it carries this session's token.", http.StatusForbidden)
+		http.Error(w, "Forbidden: open the URL handcar printed; it carries this session's token.", http.StatusForbidden)
 	})
 }
 
@@ -137,7 +137,7 @@ func noReferrer(next http.Handler) http.Handler {
 
 // privateOutput makes f readable by its owner only when it is a regular file:
 // the server's stdout carries the launch token, and an agent's usual
-// `> /tmp/prereview-$$.log` would otherwise leave it world-readable under a
+// `> /tmp/handcar-$$.log` would otherwise leave it world-readable under a
 // default umask. A pipe or terminal is left alone. It reports a file it could
 // not tighten, such as one another user created first.
 func privateOutput(f *os.File) error {

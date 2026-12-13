@@ -7,11 +7,11 @@
   name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover"
 >
-<title>prereview · /repo</title>
+<title>handcar · /repo</title>
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/livetemplate.css">
 <link rel="stylesheet" href="/syntax.css">
-<link rel="stylesheet" href="/prereview.css">
+<link rel="stylesheet" href="/handcar.css">
 </head>
 <body
   data-lvt-loading-debounce-ms="200"
@@ -649,7 +649,7 @@
   data-resize-handle=".resize-handle"
   data-resize-min="200"
   data-resize-max="560"
-  data-resize-store="prereview.drawerW"
+  data-resize-store="handcar.drawerW"
 >
   
   <div class="drawer-collapse">
@@ -853,7 +853,7 @@
   <section class="boot" data-key="boot" aria-label="Learn from your past reviews">
     
     <h2>Learn from your past reviews</h2>
-    <p>prereview found 2 reviews with comments on this machine. Your agent can read the comments, replies and accept/reject decisions in the ones you tick, in the background, and add what it learns to your skills: you're told each time, and can undo it. Nothing is read until you ask.</p>
+    <p>handcar found 2 reviews with comments on this machine. Your agent can read the comments, replies and accept/reject decisions in the ones you tick, in the background, and add what it learns to your skills: you're told each time, and can undo it. Nothing is read until you ask.</p>
     <ul class="boot-list">
       <li data-key="boot-/home/u/notes/.handcar"><form method="POST"><input type="hidden" name="store" value="/home/u/notes/.handcar"><button type="submit" name="toggleBootStore" class="boot-item" role="checkbox" aria-checked="true" title="/home/u/notes/.handcar"><span class="boot-box" aria-hidden="true">✓</span><span class="bp">~/notes</span><span class="bc">16 comments · 6 suggestions · 3 versions</span></button></form></li>
       <li data-key="boot-/home/u/code/app/.handcar"><form method="POST"><input type="hidden" name="store" value="/home/u/code/app/.handcar"><button type="submit" name="toggleBootStore" class="boot-item" role="checkbox" aria-checked="false" title="/home/u/code/app/.handcar"><span class="boot-box" aria-hidden="true"></span><span class="bp">~/code/app</span><span class="bc">1 comment</span></button></form></li>
@@ -1014,7 +1014,7 @@
 </div>
 
 <footer class="app-footer" role="contentinfo">
-  prereview v · built with <a
+  handcar v · built with <a
     href="https://github.com/livetemplate/livetemplate"
     target="_blank"
     rel="noopener noreferrer"
@@ -1023,7 +1023,7 @@
 
 
 
-<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops, and the agent asks you what comes next. This can't be undone.</small></p><footer>
+<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and handcar stops, and the agent asks you what comes next. This can't be undone.</small></p><footer>
     <form method="POST">
       <fieldset role="group">
         <button
@@ -1044,7 +1044,7 @@
 
 </div>
 </div><script defer src="/livetemplate-client.js"></script>
-<script defer src="/prereview-handlers.js"></script>
+<script defer src="/handcar-handlers.js"></script>
 </body>
 </html>
 

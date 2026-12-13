@@ -2,7 +2,7 @@
 
 // End-to-end for #215: in --agent mode the live event channel is stdout. An agent
 // that never drains that pipe (or closes it) must not be able to stop emission —
-// `prereview watch` reads events.jsonl, so every event has to keep landing there.
+// `handcar watch` reads events.jsonl, so every event has to keep landing there.
 //
 //   - Undrained: the event stream used to write unbuffered stdout BEFORE the
 //     durable append, so a snapshot bigger than the pipe buffer (64 KiB on Linux)
@@ -71,7 +71,7 @@ func hasHugeSnapshot(evs []review.StreamEvent) bool {
 	return false
 }
 
-// waitDurable polls the store's events.jsonl — what `prereview watch` reads.
+// waitDurable polls the store's events.jsonl — what `handcar watch` reads.
 func waitDurable(t *testing.T, p *runningPrereview, pred func([]review.StreamEvent) bool, what string, diag func() string) {
 	t.Helper()
 	waitEvents(t, "events.jsonl", func() string { return readEvents(t, p.repo) }, pred, what, diag)

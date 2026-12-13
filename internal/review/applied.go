@@ -4,7 +4,7 @@ import "path/filepath"
 
 // applied.go wires the agent's "I applied this accepted suggestion" ack (#159) into the
 // review UI. It is the suggestion sibling of processed.jsonl: an append-only, agent-owned
-// log of accepted-suggestion ids the agent has WRITTEN to disk (via `prereview applied
+// log of accepted-suggestion ids the agent has WRITTEN to disk (via `handcar applied
 // <id>`). The server reads the set every Mount and (a) marks the suggestion "applied" — a
 // state distinct from "accepted (pending apply)" — and (b) drops it from the agent's
 // actionable snapshot, since the agent is done with it. Kept a pure append, so it never
@@ -48,7 +48,7 @@ func loadAppliedSet(csvPath string) map[string]bool {
 
 // RevertedFileName is the agent-written, append-only revert-ack file: one {"id":…}
 // line each time the agent RESTORES an applied suggestion's original text to disk
-// (via `prereview reverted <id>`), the mirror of applied.jsonl. See loadAppliedSet
+// (via `handcar reverted <id>`), the mirror of applied.jsonl. See loadAppliedSet
 // for how the two counts net out to the live "applied" state.
 const RevertedFileName = "reverted.jsonl"
 

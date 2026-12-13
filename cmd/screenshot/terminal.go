@@ -1,6 +1,6 @@
 // Terminal pane + compositor for the README hero GIF.
 //
-// The hero GIF closes prereview's review→fix loop: the browser pane shows the
+// The hero GIF closes handcar's review→fix loop: the browser pane shows the
 // human commenting and handing off; this terminal pane shows the Claude Code
 // skill reading that comment and editing the file. The transcript is scripted
 // (deterministic — no live LLM call, so `make gifs` reproduces byte-for-byte)
@@ -109,7 +109,7 @@ const termSkeletonJS = `(() => {
   document.body.innerHTML =
     '<div class="term">' +
       '<div class="term-bar"><span class="dot r"></span><span class="dot y"></span>' +
-        '<span class="dot g"></span><span class="title">claude — prereview</span></div>' +
+        '<span class="dot g"></span><span class="title">claude — handcar</span></div>' +
       '<div class="term-body" id="term-body"></div>' +
     '</div>';
 })()`

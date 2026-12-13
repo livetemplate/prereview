@@ -7,11 +7,11 @@
   name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover"
 >
-<title>prereview · /repo</title>
+<title>handcar · /repo</title>
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/livetemplate.css">
 <link rel="stylesheet" href="/syntax.css">
-<link rel="stylesheet" href="/prereview.css">
+<link rel="stylesheet" href="/handcar.css">
 </head>
 <body
   data-lvt-loading-debounce-ms="200"
@@ -295,7 +295,7 @@
       command="show-modal"
       commandfor="confirm-quit"
       class="contrast"
-      title="Stop the prereview server"
+      title="Stop the handcar server"
     >Quit</button>
   </form>
   
@@ -607,7 +607,7 @@
   data-resize-handle=".resize-handle"
   data-resize-min="200"
   data-resize-max="560"
-  data-resize-store="prereview.drawerW"
+  data-resize-store="handcar.drawerW"
 >
   
   <div class="drawer-collapse">
@@ -832,22 +832,22 @@ If the file has an appendix, check that everything in it supports something in t
 body. Flag appendix content that the main body never uses, and main-body content that
 only makes sense after reading the appendix.
 
-Propose each change as a `prereview suggest` edit (a before→after on the exact lines) so
+Propose each change as a `handcar suggest` edit (a before→after on the exact lines) so
 I can accept or reject it. Do not modify files directly.">Check consistency</button><button type="submit" name="useShortcut" value="file-code-review" class="sc-chip" formnovalidate title="Review this file for bugs, edge cases, error handling, naming, and clarity. Focus on
 correctness and readability over style nits. For each concrete improvement, propose the
 change with a short rationale.
 
-Propose each change as a `prereview suggest` edit (a before→after on the exact lines)
+Propose each change as a `handcar suggest` edit (a before→after on the exact lines)
 so I can accept or reject it. Do not modify files directly.">Code review</button><button type="submit" name="useShortcut" value="file-preamble" class="sc-chip" formnovalidate title="Find the phrases and sentences that add nothing: ones that defend what the text already
 says, announce what comes next, or prepare the reader for it instead of saying it. Cut
 them, or fold the one useful word into the sentence it introduces. Keep everything that
 carries information.
 
-Propose each cut as a `prereview suggest` edit (a before→after on the exact lines) so I
+Propose each cut as a `handcar suggest` edit (a before→after on the exact lines) so I
 can accept or reject it. Do not modify files directly.">Cut empty preamble</button><button type="submit" name="useShortcut" value="file-grammar" class="sc-chip" formnovalidate title="Proofread this file for grammar, spelling, and punctuation. For each issue, propose
 the corrected text — keep the author&#39;s voice and meaning; change only what&#39;s wrong.
 
-Propose each fix as a `prereview suggest` edit (a before→after on the exact lines) so I
+Propose each fix as a `handcar suggest` edit (a before→after on the exact lines) so I
 can accept or reject it. Do not modify files directly.">Fix grammar &amp; spelling</button><button type="submit" name="showMoreShortcutChips" class="sc-chip sc-more" formnovalidate>More…</button><button type="submit" name="openShortcutLibrary" class="sc-add" formnovalidate>Add your own</button></div>
     <textarea
       name="body"
@@ -1005,7 +1005,7 @@ can accept or reject it. Do not modify files directly.">Fix grammar &amp; spelli
 </div>
 
 <footer class="app-footer" role="contentinfo">
-  prereview v · built with <a
+  handcar v · built with <a
     href="https://github.com/livetemplate/livetemplate"
     target="_blank"
     rel="noopener noreferrer"
@@ -1015,7 +1015,7 @@ can accept or reject it. Do not modify files directly.">Fix grammar &amp; spelli
 
 
 
-<dialog id="confirm-quit"><article><header><strong>Quit prereview?</strong></header><p><small>Stops the prereview server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p><footer>
+<dialog id="confirm-quit"><article><header><strong>Quit handcar?</strong></header><p><small>Stops the handcar server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p><footer>
     <form method="POST">
       <fieldset role="group">
         <button
@@ -1035,7 +1035,7 @@ can accept or reject it. Do not modify files directly.">Fix grammar &amp; spelli
 
 </div>
 </div><script defer src="/livetemplate-client.js"></script>
-<script defer src="/prereview-handlers.js"></script>
+<script defer src="/handcar-handlers.js"></script>
 </body>
 </html>
 

@@ -2,7 +2,7 @@
 
 // End-to-end for judges (checks M2): a judge is a Markdown rubric in the user's
 // checks folder; "Run judges" in the file bar queues one request to the agent;
-// the agent answers with `prereview judge` (the test plays the agent); verdicts
+// the agent answers with `handcar judge` (the test plays the agent); verdicts
 // render live, join the bar, carry a critique card with Show in file and
 // Agree/Disagree, count in the header's one n/m, and go stale when the file
 // changes.
@@ -43,7 +43,7 @@ func playJudge(t *testing.T, p *runningPrereview, repo, request string, args ...
 	cmd := exec.Command(p.binary, args...)
 	cmd.Env = prefsIsolatedEnv(repo)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("prereview judge: %v: %s", err, out)
+		t.Fatalf("handcar judge: %v: %s", err, out)
 	}
 }
 
@@ -181,7 +181,7 @@ func TestE2E_Judges(t *testing.T) {
 					t.Fatalf("judges on the page: %s: %v%s", st.name, err, diag())
 				}
 			}
-			if dir := os.Getenv("PREREVIEW_JUDGE_SHOTS"); dir != "" { // the verdict row shares the card's action groups
+			if dir := os.Getenv("HANDCAR_JUDGE_SHOTS"); dir != "" { // the verdict row shares the card's action groups
 				var buf []byte
 				if err := chromedp.Run(ctx, chromedp.Screenshot(pageRow("reader-first")+` .ckp-file.jv`, &buf, chromedp.ByQuery)); err == nil {
 					_ = os.WriteFile(filepath.Join(dir, strings.NewReplacer("/", "-").Replace(t.Name())+"-page.png"), buf, 0o644)
@@ -251,7 +251,7 @@ func assertQueued(t *testing.T, p *runningPrereview, diag func() string) {
 // judgeCardFits checks the judge card's action row: the act group (Queue or
 // Queued, Show in file) and the calibration group (Agree? …, model) each stay
 // on one line inside the card. layout "wrap" wants the calibration group on its
-// own line (a phone), "one line" both groups side by side (desktop). PREREVIEW_JUDGE_SHOTS saves a screenshot of the card as <name>.png.
+// own line (a phone), "one line" both groups side by side (desktop). HANDCAR_JUDGE_SHOTS saves a screenshot of the card as <name>.png.
 func judgeCardFits(t *testing.T, p *runningPrereview, name, layout string, diag func() string) {
 	t.Helper()
 	var m struct {
@@ -278,7 +278,7 @@ func judgeCardFits(t *testing.T, p *runningPrereview, name, layout string, diag 
 	if wrapped := m.Agree.Top > m.FirstTop+m.Height/2; wrapped != (layout == "wrap") {
 		t.Errorf("the calibration group should be %q, wrapped=%v: %+v%s", layout, wrapped, m, diag())
 	}
-	if dir := os.Getenv("PREREVIEW_JUDGE_SHOTS"); dir != "" {
+	if dir := os.Getenv("HANDCAR_JUDGE_SHOTS"); dir != "" {
 		var buf []byte
 		if err := chromedp.Run(p.ctx, // back to the top: a file-level Queue scrolled to the new comment inside main.viewer
 			chromedp.Evaluate(`(() => { const v = document.querySelector('main.viewer') || document.scrollingElement; v.scrollTop = 0; window.scrollTo(0, 0); })()`, nil),

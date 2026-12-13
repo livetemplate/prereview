@@ -18,7 +18,7 @@ const askPayload = `{"id":"q-refresh","file":"auth/session.go","from_line":41,"t
  "steps":[{"id":"on-fail","prompt":"When a token refresh fails, what should happen?",
    "options":[{"label":"Retry twice, then sign out"},{"label":"Sign out at once"}],"recommended":0}]}`
 
-// askWith runs `prereview ask` with payload against store root and extra args.
+// askWith runs `handcar ask` with payload against store root and extra args.
 func askWith(t *testing.T, root, payload string, extra ...string) runResult {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "ask.json")
@@ -168,7 +168,7 @@ func TestAsk_DoneAndReplyTakeSetIDs(t *testing.T) {
 	}
 }
 
-// TestQuestions_ListsWhatToActOn: `prereview questions --json` is the polling
+// TestQuestions_ListsWhatToActOn: `handcar questions --json` is the polling
 // read of a snapshot's questions: nothing until the reviewer sends a set, then
 // the set with its labels, and --all lists unanswered sets too.
 func TestQuestions_ListsWhatToActOn(t *testing.T) {

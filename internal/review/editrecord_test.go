@@ -13,7 +13,7 @@ import (
 
 // recordHarness opens doc.md, holding body, in Editing mode on a review with
 // no git, and gives the controller and the state.
-func recordHarness(t *testing.T, body string) (*PrereviewController, PrereviewState) {
+func recordHarness(t *testing.T, body string) (*HandcarController, HandcarState) {
 	t.Helper()
 	repo := t.TempDir()
 	if err := os.WriteFile(filepath.Join(repo, "doc.md"), []byte(body), 0o644); err != nil {
@@ -24,9 +24,9 @@ func recordHarness(t *testing.T, body string) (*PrereviewController, PrereviewSt
 		t.Fatal(err)
 	}
 	csvPath := filepath.Join(store, "comments.csv")
-	c := &PrereviewController{RepoPath: repo, NoGit: true, SingleFile: "doc.md", CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath),
+	c := &HandcarController{RepoPath: repo, NoGit: true, SingleFile: "doc.md", CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath),
 		UIPrefsPath: filepath.Join(repo, "ui-prefs.json")}
-	state := PrereviewState{SelectedFile: "doc.md"}
+	state := HandcarState{SelectedFile: "doc.md"}
 	c.reloadLiveDiff(&state)
 	c.setEditing(&state, true)
 	t.Cleanup(c.endHold)
@@ -34,7 +34,7 @@ func recordHarness(t *testing.T, body string) (*PrereviewController, PrereviewSt
 }
 
 // editOps applies ops to doc.md as the reviewer's typing.
-func editOps(t *testing.T, c *PrereviewController, state PrereviewState, ops ...map[string]any) PrereviewState {
+func editOps(t *testing.T, c *HandcarController, state HandcarState, ops ...map[string]any) HandcarState {
 	t.Helper()
 	state, err := c.Edit(state, editCtx("doc.md", ops...))
 	if err != nil {
@@ -44,7 +44,7 @@ func editOps(t *testing.T, c *PrereviewController, state PrereviewState, ops ...
 }
 
 // closedRecords closes the edit windows and returns the store's records.
-func closedRecords(t *testing.T, c *PrereviewController) []library.EditRecord {
+func closedRecords(t *testing.T, c *HandcarController) []library.EditRecord {
 	t.Helper()
 	c.closeEditWindows()
 	return library.LoadEditRecords(filepath.Dir(c.CSVPath))
@@ -115,11 +115,11 @@ func TestEditRecord_AgentLinesSkipped(t *testing.T) {
 	}
 }
 
-// A suggestion the reviewer accepts is written by prereview: no record. The
+// A suggestion the reviewer accepts is written by handcar: no record. The
 // decision is evidence already.
 func TestEditRecord_AcceptSkipped(t *testing.T) {
 	c, state := recordHarness(t, recordDoc)
-	// A reviewer edit opens the window; then prereview writes line 3 itself.
+	// A reviewer edit opens the window; then handcar writes line 3 itself.
 	editOps(t, c, state, map[string]any{"seq": 1, "after": state.EditIDs[4], "insert": []any{map[string]any{"id": "n1", "text": "new"}}})
 	full := filepath.Join(c.RepoPath, "doc.md")
 	if err := c.swapLines([]lineSwap{{file: "doc.md", full: full, from: 3, to: 3, want: "Run it in order to start the review.", text: "Run it to start the review."}}); err != nil {

@@ -18,8 +18,8 @@ import (
 )
 
 // Library versions (checks M3): every edit to a rule file in your checks folder
-// is checkpointed into the library's own store — <library>/.prereview, the same
-// store `prereview <library>` (Edit library) uses — so the Checks tab shows
+// is checkpointed into the library's own store — <library>/.handcar, the same
+// store `handcar <library>` (Edit library) uses — so the Checks tab shows
 // a rule's history with diffs and Restore, and the library review shows the same
 // timeline. Every running server watches the folder and checkpoints into it; the
 // store's cross-process lock and SHA dedupe make that one version per edit.
@@ -31,7 +31,7 @@ func LibraryStoreDir(libraryDir string) string {
 
 // libVersionStore opens the library's version store once; nil when there's no
 // library or it can't be opened (versions are a safety net, never a blocker).
-func (c *PrereviewController) libVersionStore() *VersionStore {
+func (c *HandcarController) libVersionStore() *VersionStore {
 	c.libVersionsOnce.Do(func() {
 		if c.LibraryDir == "" || c.ChecksDir == "" {
 			return
@@ -57,7 +57,7 @@ func (c *PrereviewController) libVersionStore() *VersionStore {
 // libraryKey is a rule file's timeline key: its path in the library folder
 // ("checks/filler.yml"), the same key the library review uses for it. "" for a
 // built-in (no file) or a checks folder moved outside the library.
-func (c *PrereviewController) libraryKey(rulePath string) string {
+func (c *HandcarController) libraryKey(rulePath string) string {
 	if rulePath == "" || c.LibraryDir == "" {
 		return ""
 	}
@@ -71,7 +71,7 @@ func (c *PrereviewController) libraryKey(rulePath string) string {
 // checkpointLibrary records the library's versioned files as they are now — your
 // rule files and the generated skills' sources — with changelog (a no-op when
 // nothing changed since the last version).
-func (c *PrereviewController) checkpointLibrary(trigger, changelog string) {
+func (c *HandcarController) checkpointLibrary(trigger, changelog string) {
 	vs := c.libVersionStore()
 	if vs == nil {
 		return
@@ -90,7 +90,7 @@ func (c *PrereviewController) checkpointLibrary(trigger, changelog string) {
 
 // libraryScope is every file the library versions: your rule files (the loaded
 // user rules) and each generated skill's source (skills/<id>/SKILL.md).
-func (c *PrereviewController) libraryScope() []FileRef {
+func (c *HandcarController) libraryScope() []FileRef {
 	r := c.runner()
 	r.mu.Lock()
 	var refs []FileRef
@@ -144,7 +144,7 @@ const (
 // applyRuleHistory loads the expanded rule's history while the Checks tab shows
 // it (newest first). The versions are built once per timeline change and shared
 // by every tab (ruleHistory); reapplying checks reruns this on every broadcast.
-func (c *PrereviewController) applyRuleHistory(state *PrereviewState) {
+func (c *HandcarController) applyRuleHistory(state *HandcarState) {
 	state.CheckHistory = nil
 	if !state.ShowLibrary || !state.LibraryOnChecks() || state.ExpandedCheck == "" {
 		return
@@ -155,7 +155,7 @@ func (c *PrereviewController) applyRuleHistory(state *PrereviewState) {
 }
 
 // ruleHistory is key's versions, cached by the library timeline's fingerprint.
-func (c *PrereviewController) ruleHistory(key string) []RuleVersion {
+func (c *HandcarController) ruleHistory(key string) []RuleVersion {
 	vs := c.libVersionStore()
 	if vs == nil {
 		return nil
@@ -222,7 +222,7 @@ func ruleDiff(key string, prev, cur []byte) (stat string, rows []RuleDiffRow, mo
 }
 
 // rulePath is a loaded rule's file ("" for a built-in or an unknown id).
-func (c *PrereviewController) rulePath(id string) string {
+func (c *HandcarController) rulePath(id string) string {
 	r := c.runner()
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -236,7 +236,7 @@ func (c *PrereviewController) rulePath(id string) string {
 
 // RestoreRuleVersion writes a rule file back to an earlier version (itself a new
 // version, so the restore can be undone the same way) and reloads the checks.
-func (c *PrereviewController) RestoreRuleVersion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RestoreRuleVersion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	vs := c.libVersionStore()
 	path := c.rulePath(ctx.GetString("id"))
 	key := c.libraryKey(path)

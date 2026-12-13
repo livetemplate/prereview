@@ -17,7 +17,7 @@ import (
 // An edit record says what the reviewer changed and not why. When the learner
 // sees two lessons that fit one edit, or an edit with nothing beside it, a
 // guess would put a wrong rule into everything the agent writes afterwards. So
-// it asks: `prereview learn ask` puts a question card on the edited line, with
+// it asks: `handcar learn ask` puts a question card on the edited line, with
 // two or three reasons to tap. The answer is evidence for a lesson. The last
 // option, which the server adds, says the edit was a one-time fix: the record
 // is then marked and never counted again.
@@ -86,7 +86,7 @@ func AskAboutEdit(store, job, editID string, reasons []string) (QuestionSet, err
 // The one-time-fix option marks the edit's record, so it is evidence of
 // nothing from now on. Any other answer is a reason, which is evidence: a
 // learning job is queued for this review, so the learner reads it.
-func (c *PrereviewController) learnerAnswered(set QuestionSet, a QuestionAnswer) {
+func (c *HandcarController) learnerAnswered(set QuestionSet, a QuestionAnswer) {
 	if c.CSVPath == "" || len(set.Steps) == 0 {
 		return
 	}

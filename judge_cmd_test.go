@@ -22,7 +22,7 @@ func judgeFixture(t *testing.T) (root, store string) {
 	os.MkdirAll(checksDir, 0o755)
 	os.WriteFile(filepath.Join(checksDir, "reader-first.md"), []byte("---\nkind: judge\nname: Reader first\n---\nLead with the action?\n"), 0o644)
 	os.WriteFile(filepath.Join(checksDir, "house.yml"), []byte("extends: existence\ntokens: [x]\n"), 0o644)
-	t.Setenv("PREREVIEW_CHECKS_DIR", checksDir)
+	t.Setenv("HANDCAR_CHECKS_DIR", checksDir)
 	return root, store
 }
 

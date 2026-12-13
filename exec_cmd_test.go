@@ -18,11 +18,11 @@ import (
 // folder at a temp dir so the test never touches the developer's own runs.
 func execRepo(t *testing.T) string {
 	t.Helper()
-	t.Setenv("PREREVIEW_LIBRARY_DIR", filepath.Join(t.TempDir(), "library"))
+	t.Setenv("HANDCAR_LIBRARY_DIR", filepath.Join(t.TempDir(), "library"))
 	// No test starts the real Claude Code: a run without --agent finds none.
-	t.Setenv("PREREVIEW_EXEC_CLAUDE", filepath.Join(t.TempDir(), "no-claude"))
-	t.Setenv("PREREVIEW_EXEC_NO_PAGE", "1") // nor start a server that outlives it
-	t.Setenv("PREREVIEW_EXEC_NO_OPEN", "1") // a test must not open the developer's browser
+	t.Setenv("HANDCAR_EXEC_CLAUDE", filepath.Join(t.TempDir(), "no-claude"))
+	t.Setenv("HANDCAR_EXEC_NO_PAGE", "1") // nor start a server that outlives it
+	t.Setenv("HANDCAR_EXEC_NO_OPEN", "1") // a test must not open the developer's browser
 	return execruntest.GitRepo(t)
 }
 
@@ -65,7 +65,7 @@ func TestExecCmd_ListAndAbandon(t *testing.T) {
 	if !strings.Contains(out, "RUN    "+r.ID+"   worktree "+r.Worktree+"   branch exec/"+r.ID) {
 		t.Errorf("no RUN line in:\n%s", out)
 	}
-	if !strings.Contains(out, "prereview exec resume --agent "+r.ID) {
+	if !strings.Contains(out, "handcar exec resume --agent "+r.ID) {
 		t.Errorf("the stop does not say how to continue:\n%s", out)
 	}
 	if r.Input != "login fails after refresh" || !r.NoPlan || r.Notify != "https://ntfy.example/t" || r.Stage != execrun.StageGoalDraft {
@@ -182,7 +182,7 @@ func TestExecCmd_AbandonOfALiveRun(t *testing.T) {
 func TestExecCmd_HelpStartsNoRun(t *testing.T) {
 	execRepo(t)
 	for _, arg := range []string{"-h", "--help", "help"} {
-		if got := execOut(t, arg); !strings.Contains(got, "prereview exec next <run-id>") {
+		if got := execOut(t, arg); !strings.Contains(got, "handcar exec next <run-id>") {
 			t.Errorf("exec %s printed %q", arg, got)
 		}
 	}
@@ -197,7 +197,7 @@ func TestExecCmd_AgentGetsATask(t *testing.T) {
 	repo := execRepo(t)
 	out := execOut(t, "--agent", "--repo", repo, "fix the login")
 	r := onlyRun(t)
-	for _, want := range []string{"DO     plan-draft", "Draft the plan", "Then run:  prereview exec next " + r.ID} {
+	for _, want := range []string{"DO     plan-draft", "Draft the plan", "Then run:  handcar exec next " + r.ID} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
@@ -247,7 +247,7 @@ func TestExec_HeadlessStartsClaude(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "claude"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PREREVIEW_EXEC_CLAUDE", filepath.Join(dir, "claude"))
+	t.Setenv("HANDCAR_EXEC_CLAUDE", filepath.Join(dir, "claude"))
 	out := execOut(t, "--repo", repo, "--no-plan", "fix the login")
 	r := onlyRun(t)
 	// The fake's goal has no parts, so the draft is asked for three times, then the run stops.
@@ -256,7 +256,7 @@ func TestExec_HeadlessStartsClaude(t *testing.T) {
 		t.Errorf("claude was started %d times for the draft, want 3:\n%s", n, data)
 	}
 	if !strings.Contains(out, "AGENT  goal-draft   started (read-only") || !strings.Contains(out, "STOP   The agent's work at goal-draft was not accepted 3 times in a row") ||
-		!strings.Contains(out, "prereview exec resume "+r.ID) || strings.Contains(out, "DO     ") {
+		!strings.Contains(out, "handcar exec resume "+r.ID) || strings.Contains(out, "DO     ") {
 		t.Errorf("out:\n%s", out)
 	}
 }

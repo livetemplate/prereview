@@ -24,7 +24,7 @@ func TestE2E_SessionName(t *testing.T) {
 	if got != "handcar first" {
 		t.Errorf("desktop toolbar name = %q, want it first%s", got, diag())
 	}
-	if title := evalStr(t, p, `document.title`); !strings.HasPrefix(title, "handcar · prereview") {
+	if title := evalStr(t, p, `document.title`); !strings.HasPrefix(title, "handcar · handcar") {
 		t.Errorf("tab title = %q%s", title, diag())
 	}
 	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844)); err != nil {

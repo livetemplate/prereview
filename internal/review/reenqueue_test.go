@@ -15,20 +15,20 @@ import (
 func TestReenqueue_DoneBackToQueued(t *testing.T) {
 	dir := t.TempDir()
 	csvPath := filepath.Join(dir, "comments.csv")
-	c := &PrereviewController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
+	c := &HandcarController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
 
 	// Agent marked c1 done.
 	if err := appendMark(c.processedPath(), "c1"); err != nil {
 		t.Fatal(err)
 	}
-	st := &PrereviewState{Comments: []Comment{{ID: "c1", Body: "n"}}}
+	st := &HandcarState{Comments: []Comment{{ID: "c1", Body: "n"}}}
 	c.applyProcessed(st)
 	if !st.Comments[0].Processed || st.Comments[0].QueueState() != queueDone {
 		t.Fatalf("c1 should be done, got processed=%v state=%q", st.Comments[0].Processed, st.Comments[0].QueueState())
 	}
 
 	// Reviewer re-enqueues it → back to queued.
-	if _, err := c.ReenqueueComment(PrereviewState{Comments: st.Comments}, reqCtx("c1")); err != nil {
+	if _, err := c.ReenqueueComment(HandcarState{Comments: st.Comments}, reqCtx("c1")); err != nil {
 		t.Fatalf("ReenqueueComment: %v", err)
 	}
 	st.Comments[0].Processed = false // re-derive

@@ -15,7 +15,7 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-// Edit on a Library row opens the row's file in prereview's own editor, and
+// Edit on a Library row opens the row's file in handcar's own editor, and
 // Edit in IDE opens the outside editor (#304, M5).
 
 const libRule = "extends: existence\nname: House\ncategory: Style\ntokens: [Plain]\n"
@@ -232,7 +232,7 @@ func nonLoopbackIP() string {
 // only to https and localhost) and the page's own policy removes the Referer,
 // so the Library's routes refused their own links. Every other test here uses
 // 127.0.0.1, where the header is sent, and could not see it. Edit and Review in
-// prereview both open from an address that is not loopback.
+// handcar both open from an address that is not loopback.
 func TestE2E_LibraryLinksOverPlainHTTP(t *testing.T) {
 	ip := nonLoopbackIP()
 	if ip == "" {

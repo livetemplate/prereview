@@ -18,12 +18,12 @@ func hasKind(lines []gitdiff.DiffLine, kind string) bool {
 // #231: a card's row must survive Diff view's folding, whatever kind of
 // annotation hangs on it, while unrelated unchanged runs still fold.
 func TestVisibleLines_AnnotationKeepsRowOutOfFold(t *testing.T) {
-	base := PrereviewState{SelectedFile: "a.md", CurrentDiff: fdWithChange(30)}
+	base := HandcarState{SelectedFile: "a.md", CurrentDiff: fdWithChange(30)}
 	if hasLine(base.VisibleLines(), 15) {
 		t.Fatal("precondition: line 15 is folded with no annotation")
 	}
 
-	cases := map[string]PrereviewState{}
+	cases := map[string]HandcarState{}
 	c := base
 	c.Comments = []Comment{{ID: "c", File: "a.md", FromLine: 8, ToLine: 15, Side: "new", Kind: "line"}}
 	cases["comment"] = c
@@ -63,7 +63,7 @@ func TestVisibleLines_SuggestionKeepsDelRows(t *testing.T) {
 	for i := 2; i <= 30; i++ {
 		d.Lines = append(d.Lines, gitdiff.DiffLine{Kind: "ctx", OldNum: i, NewNum: i})
 	}
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "a.md", CurrentDiff: d,
 		Suggestions: []Suggestion{{ID: "s", File: "a.md", FromLine: 20, ToLine: 20, Side: "new", OriginalText: "x", ProposedText: "y"}},
 		Comments:    []Comment{{ID: "old", File: "a.md", FromLine: 1, ToLine: 1, Side: "old", Kind: "line"}},

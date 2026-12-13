@@ -3,7 +3,7 @@
 // #213: when a reviewed file changes under the agent — the reviewer restores a
 // version, or edits the file on disk — the agent's event stream gets ONE
 // files_changed event naming the files, so the agent re-reads them before its
-// next edit. Asserted on the durable events.jsonl that `prereview watch` reads.
+// next edit. Asserted on the durable events.jsonl that `handcar watch` reads.
 //
 // Run: go test -tags=browser -run TestE2E_FilesChangedEvent ./e2e/...
 
@@ -37,8 +37,8 @@ func TestE2E_FilesChangedEvent(t *testing.T) {
 		working  = "package edited\n\nfunc Hello() string {\n\treturn \"hello world\"\n}\n"
 		settle   = 2 * time.Second
 	)
-	t.Setenv("PREREVIEW_EDIT_SETTLE", settle.String())
-	t.Setenv("PREREVIEW_EDIT_HOLD", settle.String())
+	t.Setenv("HANDCAR_EDIT_SETTLE", settle.String())
+	t.Setenv("HANDCAR_EDIT_HOLD", settle.String())
 	repo := setupFixtureRepo(t)
 	seedVersionStore(t, repo, "edited.go", original, working)
 

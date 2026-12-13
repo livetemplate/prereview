@@ -20,9 +20,9 @@ import (
 //
 // The storage copies the quiz's split (see quiz.go), one writer per file:
 //
-//   - .prereview/questions.jsonl        is AGENT-owned and append-only (written
-//     by `prereview ask`), deduped by set id, last write wins.
-//   - .prereview/question-answers.jsonl is SERVER-owned: the reviewer's picks,
+//   - .handcar/questions.jsonl        is AGENT-owned and append-only (written
+//     by `handcar ask`), deduped by set id, last write wins.
+//   - .handcar/question-answers.jsonl is SERVER-owned: the reviewer's picks,
 //     rewritten atomically.
 const (
 	QuestionsFileName       = library.QuestionsFile
@@ -44,7 +44,7 @@ const (
 // image areas are not supported yet.
 var askKinds = []string{QuestionKindLine, QuestionKindText, QuestionKindFile}
 
-// QuestionSet is one `prereview ask` payload: up to four questions about one
+// QuestionSet is one `handcar ask` payload: up to four questions about one
 // place, answered as steps and delivered to the agent together.
 type QuestionSet struct {
 	ID string `json:"id"`
@@ -154,7 +154,7 @@ func loadQuestionStatus(path string) map[string]QuestionStatus {
 func (a QuestionAnswer) answered() bool { return len(a.Picked) > 0 || a.Other != "" }
 
 // NormalizeQuestionSet fills the defaults the agent may omit, so a payload
-// round-trips through the loader unchanged. Applied by `prereview ask` before
+// round-trips through the loader unchanged. Applied by `handcar ask` before
 // validation.
 func NormalizeQuestionSet(s QuestionSet) QuestionSet {
 	if s.ID == "" {
@@ -306,7 +306,7 @@ type StreamQuestion struct {
 	// Resolved: the reviewer closed the set. Build nothing new for it, and
 	// `done` it so it stops coming.
 	// Replaced: a newer set in the same thread took its place before the
-	// reviewer submitted it (prereview questions --all only).
+	// reviewer submitted it (handcar questions --all only).
 	Replaced bool                   `json:"replaced,omitempty"`
 	Resolved bool                   `json:"resolved,omitempty"`
 	Answers  []StreamQuestionAnswer `json:"answers"`
@@ -360,7 +360,7 @@ func toStreamQuestion(s QuestionSet, answers map[string]QuestionAnswer, resolved
 	return q
 }
 
-// LoadQuestions is `prereview questions`: the question sets of the store whose
+// LoadQuestions is `handcar questions`: the question sets of the store whose
 // CSV is at csvPath, as the agent reads them. By default only the ones to act
 // on, as a snapshot's questions field carries them (less anchor_status, which
 // needs the change index only the server builds); with all, every set,
@@ -372,7 +372,7 @@ func LoadQuestions(csvPath string, all bool) ([]StreamQuestion, error) {
 	}
 	// Suggestions and quizzes too: a set in their threads is replaced the same
 	// way (questionReplaced needs to find its thread).
-	st := PrereviewState{SingleFile: SessionScope(csvPath), Comments: CommentsFromRows(rows), ThreadEntries: loadThreads(csvPath),
+	st := HandcarState{SingleFile: SessionScope(csvPath), Comments: CommentsFromRows(rows), ThreadEntries: loadThreads(csvPath),
 		Suggestions: LoadSuggestions(csvPath), Quizzes: LoadQuizzes(csvPath)}
 	loadQuestionState(csvPath, &st)
 	threads := st.Threads()

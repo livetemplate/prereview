@@ -16,7 +16,7 @@ import (
 // loadQuestions loads the agent's question sets, the reviewer's answers and
 // the sets the agent marked done. Grounding is separate (groundQuestions):
 // Mount grounds once with the quizzes, after the file list is in.
-func (c *PrereviewController) loadQuestions(state *PrereviewState) {
+func (c *HandcarController) loadQuestions(state *HandcarState) {
 	state.QuestionsSeen = statusFingerprint(QuestionsPath(c.CSVPath))
 	loadQuestionState(c.CSVPath, state)
 	c.placeQuestions(state)
@@ -24,7 +24,7 @@ func (c *PrereviewController) loadQuestions(state *PrereviewState) {
 
 // applyQuestions loads and grounds the question sets: the watcher's and the
 // emit's path, where no later grounding pass follows.
-func (c *PrereviewController) applyQuestions(state *PrereviewState) {
+func (c *HandcarController) applyQuestions(state *HandcarState) {
 	c.loadQuestions(state)
 	c.groundQuestions(state, c.lazyCitable(state))
 }
@@ -32,7 +32,7 @@ func (c *PrereviewController) applyQuestions(state *PrereviewState) {
 // groundQuestions stamps AnchorStatus on every set against the change index:
 // a file set's file must be in the review; a line or text set's range must
 // exist in its file.
-func (c *PrereviewController) groundQuestions(state *PrereviewState, citableFiles func() *citable) {
+func (c *HandcarController) groundQuestions(state *HandcarState, citableFiles func() *citable) {
 	if len(state.QuestionSets) == 0 {
 		return
 	}
@@ -49,13 +49,13 @@ func (c *PrereviewController) groundQuestions(state *PrereviewState, citableFile
 // applyQuestionAnswers reloads what can change without the sets moving: the
 // reviewer's answers and the agent's done marks. A review with no sets reads
 // neither file.
-func (c *PrereviewController) applyQuestionAnswers(state *PrereviewState) {
+func (c *HandcarController) applyQuestionAnswers(state *HandcarState) {
 	loadQuestionAnswerState(c.CSVPath, state)
 }
 
 // loadQuestionState loads the store's question sets and everything said about
-// them: the one loader the live review and `prereview questions` share.
-func loadQuestionState(csvPath string, state *PrereviewState) {
+// them: the one loader the live review and `handcar questions` share.
+func loadQuestionState(csvPath string, state *HandcarState) {
 	state.QuestionSets = LoadQuestionSets(csvPath)
 	loadQuestionAnswerState(csvPath, state)
 }
@@ -63,7 +63,7 @@ func loadQuestionState(csvPath string, state *PrereviewState) {
 // loadQuestionAnswerState loads what changes while the sets stay put: the
 // reviewer's answers and status marks, and the agent's done marks. A review with
 // no sets reads none of them.
-func loadQuestionAnswerState(csvPath string, state *PrereviewState) {
+func loadQuestionAnswerState(csvPath string, state *HandcarState) {
 	if len(state.QuestionSets) == 0 {
 		state.QuestionAnswers, state.QuestionsDone, state.QuestionStatus = nil, nil, nil
 		return
@@ -93,14 +93,14 @@ func loadQuestionAnswerState(csvPath string, state *PrereviewState) {
 }
 
 // streamQuestions is the sets the agent must act on, as it reads them: the
-// snapshot's questions field and `prereview questions`.
-func (s PrereviewState) streamQuestions(threads map[string][]ThreadEntry) []StreamQuestion {
+// snapshot's questions field and `handcar questions`.
+func (s HandcarState) streamQuestions(threads map[string][]ThreadEntry) []StreamQuestion {
 	return actionableQuestions(s.scopedQuestionSets(), s.QuestionAnswers, s.questionsResolved(), s.QuestionsDone, threads)
 }
 
 // emitSnapshotOf emits state's snapshot: the one argument list both the
 // debounced emit and the final flush send.
-func (c *PrereviewController) emitSnapshotOf(st *PrereviewState) error {
+func (c *HandcarController) emitSnapshotOf(st *HandcarState) error {
 	threads := st.Threads()
 	questions := st.streamQuestions(threads)
 	return c.Emitter.EmitSnapshot(st.scopedComments(), st.scopedSuggestions(), st.DecisionsBySuggestion(), threads, st.Applied, st.QuizResults(), questions, c.WriteWith(), c.isPaused(), time.Now())
@@ -108,7 +108,7 @@ func (c *PrereviewController) emitSnapshotOf(st *PrereviewState) error {
 
 // scopedQuestionSets is QuestionSets limited to the review's scope, like
 // scopedComments: a single-file review hands the agent that file's sets only.
-func (s PrereviewState) scopedQuestionSets() []QuestionSet {
+func (s HandcarState) scopedQuestionSets() []QuestionSet {
 	return slices.DeleteFunc(slices.Clone(s.shownQuestionSets()), QuestionSet.FromLearner)
 }
 
@@ -118,7 +118,7 @@ func (s PrereviewState) scopedQuestionSets() []QuestionSet {
 // scopedQuestionSets, which everything else reads, is the agent's sets alone:
 // a new reader then cannot hand a learner's question to the agent or the
 // Queue by oversight.
-func (s PrereviewState) shownQuestionSets() []QuestionSet {
+func (s HandcarState) shownQuestionSets() []QuestionSet {
 	if s.SingleFile == "" {
 		return s.QuestionSets
 	}
@@ -136,7 +136,7 @@ func (s PrereviewState) shownQuestionSets() []QuestionSet {
 // still shows its options.
 var errQuestionReplaced = errors.New("a newer question replaced this one")
 
-func findQuestionSet(state *PrereviewState, id string) (*QuestionSet, error) {
+func findQuestionSet(state *HandcarState, id string) (*QuestionSet, error) {
 	i := slices.IndexFunc(state.QuestionSets, func(s QuestionSet) bool { return s.ID == id })
 	if i < 0 {
 		return nil, fmt.Errorf("no question set %q", id)
@@ -145,7 +145,7 @@ func findQuestionSet(state *PrereviewState, id string) (*QuestionSet, error) {
 }
 
 // questionTarget returns the set and the index of the step a card's form names.
-func questionTarget(state *PrereviewState, setID, stepID string) (*QuestionSet, int, error) {
+func questionTarget(state *HandcarState, setID, stepID string) (*QuestionSet, int, error) {
 	set, err := findQuestionSet(state, setID)
 	if err != nil {
 		return nil, 0, err
@@ -181,7 +181,7 @@ func withoutEntry[V any](m map[string]V, k string) map[string]V {
 // saveAnswer records a for a set's question and saves the answers file. A
 // one-tap set is sent at once. Otherwise a pick-one answer or a typed one moves
 // the card to the next unanswered question, if any; a pick-any toggle stays.
-func (c *PrereviewController) saveAnswer(state *PrereviewState, set *QuestionSet, step int, a QuestionAnswer) error {
+func (c *HandcarController) saveAnswer(state *HandcarState, set *QuestionSet, step int, a QuestionAnswer) error {
 	a.SetID, a.StepID, a.At = set.ID, set.Steps[step].ID, time.Now().UnixNano()
 	a.Sent = set.OneTap()
 	answers := withEntry(state.QuestionAnswers, questionAnswerKey(set.ID, a.StepID), a)
@@ -207,7 +207,7 @@ func (c *PrereviewController) saveAnswer(state *PrereviewState, set *QuestionSet
 
 // PickQuestionOption answers a tap on an option. On a pick-one step it is the
 // answer, and the card moves on; on a pick-any step it toggles the option.
-func (c *PrereviewController) PickQuestionOption(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) PickQuestionOption(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	set, step, err := questionTarget(&state, ctx.GetString("set"), ctx.GetString("step"))
 	if err != nil {
 		return state, err
@@ -231,7 +231,7 @@ func (c *PrereviewController) PickQuestionOption(state PrereviewState, ctx *live
 
 // OpenQuestionOther and CloseQuestionOther show and hide a step's "Something
 // else" box.
-func (c *PrereviewController) OpenQuestionOther(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) OpenQuestionOther(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	set, step, err := questionTarget(&state, ctx.GetString("set"), ctx.GetString("step"))
 	if err != nil {
 		return state, err
@@ -240,13 +240,13 @@ func (c *PrereviewController) OpenQuestionOther(state PrereviewState, ctx *livet
 	return state, nil
 }
 
-func (c *PrereviewController) CloseQuestionOther(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) CloseQuestionOther(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.QuestionOther = withoutEntry(state.QuestionOther, ctx.GetString("set"))
 	return state, nil
 }
 
 // AnswerQuestionOther records a typed answer to a step, in place of a pick.
-func (c *PrereviewController) AnswerQuestionOther(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) AnswerQuestionOther(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	set, step, err := questionTarget(&state, ctx.GetString("set"), ctx.GetString("step"))
 	if err != nil {
 		return state, err
@@ -259,7 +259,7 @@ func (c *PrereviewController) AnswerQuestionOther(state PrereviewState, ctx *liv
 }
 
 // QuestionStepTo shows a set's question by index: a tap on its tab.
-func (c *PrereviewController) QuestionStepTo(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) QuestionStepTo(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	set, err := findQuestionSet(&state, ctx.GetString("set"))
 	if err != nil {
 		return state, err
@@ -274,13 +274,13 @@ func (c *PrereviewController) QuestionStepTo(state PrereviewState, ctx *livetemp
 
 // SendQuestionAnswers is Submit: it sends a set's answers to the agent, once
 // every question is answered.
-func (c *PrereviewController) SendQuestionAnswers(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SendQuestionAnswers(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.markQuestionSent(state, ctx.GetString("set"), true)
 }
 
 // ChangeQuestionAnswers takes a sent set back, until the agent marks it done:
 // the card reopens on its first question, and Submit sends the new answers.
-func (c *PrereviewController) ChangeQuestionAnswers(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ChangeQuestionAnswers(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	setID := ctx.GetString("set")
 	if state.QuestionsDone[setID] {
 		return state, fmt.Errorf("the agent has already handled %s", setID)
@@ -291,7 +291,7 @@ func (c *PrereviewController) ChangeQuestionAnswers(state PrereviewState, ctx *l
 // markQuestionSent sets or clears Sent on every step of a set, saves, and
 // re-emits so the agent's snapshot follows. Either way the card's tab resets:
 // a sent card folds, and one taken back opens on its first question.
-func (c *PrereviewController) markQuestionSent(state PrereviewState, setID string, sent bool) (PrereviewState, error) {
+func (c *HandcarController) markQuestionSent(state HandcarState, setID string, sent bool) (HandcarState, error) {
 	set, err := findQuestionSet(&state, setID)
 	if err != nil {
 		return state, err
@@ -322,7 +322,7 @@ func (c *PrereviewController) markQuestionSent(state PrereviewState, setID strin
 
 // setQuestionStatus changes one set's status with edit, saves the file and
 // re-emits, so a resolve reaches the agent.
-func (c *PrereviewController) setQuestionStatus(state PrereviewState, id string, edit func(*QuestionStatus)) (PrereviewState, error) {
+func (c *HandcarController) setQuestionStatus(state HandcarState, id string, edit func(*QuestionStatus)) (HandcarState, error) {
 	set, err := findQuestionSet(&state, id)
 	if err != nil {
 		return state, err
@@ -343,16 +343,16 @@ func (c *PrereviewController) setQuestionStatus(state PrereviewState, id string,
 // ToggleQuestionResolved is Resolve and Reopen on a question card, as on a
 // comment's. A resolved set leaves the queue; the agent is told once (until it
 // marks the set done) so it stops waiting on it.
-func (c *PrereviewController) ToggleQuestionResolved(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleQuestionResolved(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.setQuestionStatus(state, ctx.GetString("id"), func(st *QuestionStatus) { st.Resolved = !st.Resolved })
 }
 
 // HideQuestion and ShowQuestion take a card out of view and bring it back, as
 // for a suggestion. View-only: the agent is not told.
-func (c *PrereviewController) HideQuestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) HideQuestion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.setQuestionStatus(state, ctx.GetString("id"), func(st *QuestionStatus) { st.Hidden = true })
 }
 
-func (c *PrereviewController) ShowQuestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ShowQuestion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.setQuestionStatus(state, ctx.GetString("id"), func(st *QuestionStatus) { st.Hidden = false })
 }

@@ -55,7 +55,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		return fmt.Errorf("--external can't review a single file alongside the live site: pass its directory (%s) instead", tgt.RepoPath)
 	}
 	// Normalize: RepoPath is always a directory from here on, so the
-	// .prereview/ store and every filepath.Join(absRepo, relPath) stay
+	// .handcar/ store and every filepath.Join(absRepo, relPath) stay
 	// valid whether the path was a repo, a loose dir, or a single file.
 	absRepo = tgt.RepoPath
 
@@ -148,9 +148,9 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	switch {
 	case publicURL != "" && !explicitHost:
 		// The private-network hint doesn't apply behind a proxy; this one does.
-		fmt.Fprintf(os.Stderr, "prereview: bound %s for --public-url; if the proxy can't reach it there, pass --host (e.g. 0.0.0.0 behind a private proxy)\n", bindHost)
+		fmt.Fprintf(os.Stderr, "handcar: bound %s for --public-url; if the proxy can't reach it there, pass --host (e.g. 0.0.0.0 behind a private proxy)\n", bindHost)
 	case warn != "" && publicURL == "":
-		fmt.Fprintf(os.Stderr, "prereview: %s\n", warn)
+		fmt.Fprintf(os.Stderr, "handcar: %s\n", warn)
 	}
 
 	tmpl, err := newTemplate(tmplFiles, netaddr.AllowedOrigins(publicURL, bindHost, privIP, privName, port))
@@ -163,7 +163,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 	// carries the files base.
 	token := newLaunchToken()
 	if err := privateOutput(os.Stdout); err != nil {
-		fmt.Fprintf(os.Stderr, "prereview: %v\n", err)
+		fmt.Fprintf(os.Stderr, "handcar: %v\n", err)
 	}
 	gitdiff.SetPreviewFilesBase(token.filesBase())
 	review.SetLibraryLinkKey(randomKey())
@@ -182,12 +182,12 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		proxy.set(srv)
 	}
 
-	// A bad timing in .prereview.yml must not stop a review: say so and go on
+	// A bad timing in .handcar.yml must not stop a review: say so and go on
 	// with the defaults.
 	if err := applyTurnTimings(absRepo); err != nil {
-		fmt.Fprintln(os.Stderr, "prereview:", err)
+		fmt.Fprintln(os.Stderr, "handcar:", err)
 	}
-	controller := &review.PrereviewController{
+	controller := &review.HandcarController{
 		ProxyBaseURL: proxyBaseURL,
 		TargetURL:    externalURL,
 		RepoPath:     absRepo,
@@ -227,7 +227,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 
 	// A comment whose file no longer exists is work nobody can do (#171). Flag those
 	// outdated once, up front, so the store is true from the first moment: the CLI readers
-	// (`prereview comments` / `done`) read the CSV directly, and without this they keep
+	// (`handcar comments` / `done`) read the CSV directly, and without this they keep
 	// handing the agent work on deleted files until something happens to trigger a
 	// relocate. The comments stay visible to the reviewer to resolve or delete.
 	controller.SweepGoneFiles()
@@ -239,7 +239,7 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		slog.Info("imported remote comments", "count", n)
 	}
 
-	initial := &review.PrereviewState{
+	initial := &review.HandcarState{
 		RepoPath:  absRepo,
 		Base:      base,
 		NoGit:     tgt.NoGit,
@@ -325,23 +325,23 @@ func run(repo, base, host string, explicitHost, explicitBase bool, port int, pub
 		fmt.Printf("PROXY %s\n", proxyBaseURL)
 	}
 	// Print the resolved review directory so the agent can locate the store
-	// under <dir>/.prereview/ even when the path was a single file (RepoPath
+	// under <dir>/.handcar/ even when the path was a single file (RepoPath
 	// is normalized to the file's parent). For a git repo this equals the
 	// path argument, so the existing contract is unchanged.
 	fmt.Printf("REPO %s\n", storeRoot)
 	// STORE is where the annotations actually live, and the value the agent
-	// subcommands take as --out. It is <REPO>/.prereview for a repo or directory
+	// subcommands take as --out. It is <REPO>/.handcar for a repo or directory
 	// review, and a per-target subdirectory for a single-file one (#199) — so it
 	// is printed unconditionally and REPO never has to mean two things.
 	fmt.Printf("STORE %s\n", store)
 	warnBothStores(storeRoot)
-	slog.Info("prereview started", "url", url, "repo", absRepo, "store", store, "base", base, "noGit", tgt.NoGit, "bindHost", bindHost)
+	slog.Info("handcar started", "url", url, "repo", absRepo, "store", store, "base", base, "noGit", tgt.NoGit, "bindHost", bindHost)
 
 	// Emit the `ready` event AFTER the plaintext preamble so the agent's
 	// READY/REPO parse is never interleaved with JSON. No-op when not in agent mode.
 	emitReady(emitter, storeRoot, csvPath, skills.AnyRefreshed(skillSyncs, "claude"))
 
-	// Watch the agent's inbound status file (.prereview/llm-status.json) and
+	// Watch the agent's inbound status file (.handcar/llm-status.json) and
 	// push each change to every open tab. Agent mode only — that's when an
 	// agent is running and writing status. Stops on shutdown.
 	if agentMode {
@@ -390,7 +390,7 @@ const liveQueueDepth = 8
 const liveFlushTimeout = 500 * time.Millisecond
 
 // newStreamEmitter builds the agent-mode event emitter targeting
-// <store>/.prereview/events.jsonl (durable mirror) and stdout (live channel),
+// <store>/.handcar/events.jsonl (durable mirror) and stdout (live channel),
 // or returns nil outside agent mode so callers attach it unconditionally.
 // Stdout goes through a LossyWriter so an undrained pipe can never block
 // emission (#215). The returned func flushes it; callers defer it so whatever
@@ -407,7 +407,7 @@ func newStreamEmitter(agentMode bool, csvPath string) (*review.EventStream, func
 // instead of process death (#215). By default the Go runtime re-raises SIGPIPE
 // for a broken fd 1/2, which kills the server with no log — the reviewer's tab
 // just goes dead. Notify (not signal.Ignore) because SIG_IGN is inherited across
-// exec, and the git children prereview runs should keep dying on a closed pipe.
+// exec, and the git children handcar runs should keep dying on a closed pipe.
 func catchSIGPIPE() {
 	signal.Notify(make(chan os.Signal, 1), syscall.SIGPIPE)
 }
@@ -446,12 +446,12 @@ func guardedHandler(token launchToken, page, files http.Handler) http.Handler {
 // serverPIDRoute, shared by repo mode and external (proxy) mode.
 func registerAssetRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/livetemplate-client.js", serveBytes("application/javascript", assets.ClientJS()))
-	mux.HandleFunc("/prereview-handlers.js", serveBytes("application/javascript", assets.HandlersJS()))
+	mux.HandleFunc("/handcar-handlers.js", serveBytes("application/javascript", assets.HandlersJS()))
 	mux.HandleFunc("/mermaid.min.js", serveBytes("application/javascript", assets.MermaidJS()))
 	mux.HandleFunc("/pico.min.css", serveBytes("text/css", assets.PicoCSS()))
 	mux.HandleFunc("/livetemplate.css", serveBytes("text/css", assets.ClientCSS()))
 	mux.HandleFunc("/syntax.css", serveBytes("text/css", []byte(gitdiff.HighlightCSS)))
-	mux.HandleFunc("/prereview.css", serveBytes("text/css", assets.PrereviewCSS()))
+	mux.HandleFunc("/handcar.css", serveBytes("text/css", assets.HandcarCSS()))
 	mux.HandleFunc("/fonts/jetbrains-mono-regular.woff2", serveBytes("font/woff2", assets.FontRegular()))
 	mux.HandleFunc("/fonts/jetbrains-mono-bold.woff2", serveBytes("font/woff2", assets.FontBold()))
 	mux.HandleFunc("/fonts/geist-regular.woff2", serveBytes("font/woff2", assets.GeistRegular()))
@@ -510,9 +510,9 @@ func serveAndWait(srv *http.Server, ln net.Listener, extra interface{ Shutdown(c
 // it (stopGrace), so the two can't drift apart.
 const shutdownTimeout = 5 * time.Second
 
-// runExternal serves `prereview --external <url>`: a reverse proxy fronting the
+// runExternal serves `handcar --external <url>`: a reverse proxy fronting the
 // live local site on its own port (a separate origin so the app's root-relative
-// URLs forward cleanly — see proxy.go) plus the prereview UI that frames it and
+// URLs forward cleanly — see proxy.go) plus the handcar UI that frames it and
 // overlays the region-annotation overlay. Annotations save to <out>/comments.csv.
 func runExternal(externalURL, outDir, host string, explicitHost bool, port int, agentMode bool, skillSyncs []skills.ClientSync, replace bool) error {
 	target, err := parseExternalURL(externalURL)
@@ -529,7 +529,7 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 	}
 
 	// External mode annotates a live site, not files, so there is no single-file
-	// target to key on: the store is always <out>/.prereview (storeDirFor's
+	// target to key on: the store is always <out>/.handcar (storeDirFor's
 	// no-target form).
 	store := storeDirFor(absOut, "")
 
@@ -570,12 +570,12 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 	privIP, privName := reach.IP, reach.Name
 	bindHost, warn := netaddr.ResolveBindHost(explicitHost, host, netaddr.IsRemoteBox(), reach, netaddr.Private())
 	if warn != "" {
-		fmt.Fprintf(os.Stderr, "prereview: %s\n", warn)
+		fmt.Fprintf(os.Stderr, "handcar: %s\n", warn)
 	}
 
 	token := newLaunchToken()
 	if err := privateOutput(os.Stdout); err != nil {
-		fmt.Fprintf(os.Stderr, "prereview: %v\n", err)
+		fmt.Fprintf(os.Stderr, "handcar: %v\n", err)
 	}
 
 	proxySrv, proxyBaseURL, err := startProxy(target, bindHost, token)
@@ -584,7 +584,7 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 	}
 
 	shutdownReq := make(chan struct{}, 1)
-	controller := &review.PrereviewController{
+	controller := &review.HandcarController{
 		ExternalMode: true,
 		ProxyBaseURL: proxyBaseURL,
 		TargetURL:    externalURL,
@@ -598,7 +598,7 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 		Emitter:      emitter,
 		ShutdownReq:  shutdownReq,
 	}
-	initial := &review.PrereviewState{
+	initial := &review.HandcarState{
 		ExternalMode: true,
 		ProxyBaseURL: proxyBaseURL,
 		TargetURL:    externalURL,
@@ -633,12 +633,12 @@ func runExternal(externalURL, outDir, host string, explicitHost bool, port int, 
 	running := recordRunning(links)
 	defer running.remove()
 	fmt.Printf("PROXY %s\n", proxyBaseURL)
-	// REPO points at the annotation store root so the agent can locate <out>/.prereview/;
+	// REPO points at the annotation store root so the agent can locate <out>/.handcar/;
 	// STORE names the store itself — the --out for the subcommands, same as repo mode.
 	fmt.Printf("REPO %s\n", absOut)
 	fmt.Printf("STORE %s\n", store)
 	warnBothStores(absOut)
-	slog.Info("prereview started (external)", "url", uiURL, "proxy", proxyBaseURL, "target", externalURL, "out", absOut, "store", store, "bindHost", bindHost)
+	slog.Info("handcar started (external)", "url", uiURL, "proxy", proxyBaseURL, "target", externalURL, "out", absOut, "store", store, "bindHost", bindHost)
 
 	emitReady(emitter, absOut, csvPath, skills.AnyRefreshed(skillSyncs, "claude"))
 
@@ -712,7 +712,7 @@ var staticAllowedExt = map[string]bool{
 // URL path has an allowlisted extension and resolves (after symlink
 // eval + traversal checks) to an existing regular file under root.
 // Every other request — wrong method, dot-component path
-// (.git/.prereview/.env), non-allowlisted extension, WebSocket
+// (.git/.handcar/.env), non-allowlisted extension, WebSocket
 // upgrade on `/` — is delegated to next, which is the LiveHandler.
 //
 // The dot-segment and extension rules apply to both the URL path and the
@@ -764,7 +764,7 @@ func staticFallback(root string, next http.Handler) http.Handler {
 		w.Header().Set("Content-Disposition", "inline")
 		// Files from the reviewed tree are content under review, not part of
 		// the app: run them in a sandbox (an opaque origin, no access to
-		// prereview's cookies or socket) and never let a browser guess a type.
+		// handcar's cookies or socket) and never let a browser guess a type.
 		w.Header().Set("Content-Security-Policy", "sandbox")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// http.ServeContent sets Content-Type via mime.TypeByExtension,
@@ -788,7 +788,7 @@ func servableTarget(rootResolved, resolved string) bool {
 }
 
 // hasDotComponent returns true if any segment of cleaned (a slash-rooted
-// path) begins with "." — guards against /.git/, /.prereview/, /.env etc.
+// path) begins with "." — guards against /.git/, /.handcar/, /.env etc.
 func hasDotComponent(cleaned string) bool {
 	for seg := range strings.SplitSeq(strings.TrimPrefix(cleaned, "/"), "/") {
 		if strings.HasPrefix(seg, ".") {
@@ -819,5 +819,5 @@ func newTemplate(files []string, origins []string) (*livetemplate.Template, erro
 	if len(origins) > 0 {
 		opts = append(opts, livetemplate.WithAllowedOrigins(origins))
 	}
-	return livetemplate.New("prereview", opts...)
+	return livetemplate.New("handcar", opts...)
 }

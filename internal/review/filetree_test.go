@@ -17,7 +17,7 @@ func findChild(nodes []*TreeNode, name string) *TreeNode {
 }
 
 func TestFileTree_NestingAndDepth(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		ShowAllFiles: true,
 		Files: []gitdiff.FileEntry{
 			{Path: "cmd/main.go", Status: "M"},
@@ -42,7 +42,7 @@ func TestFileTree_NestingAndDepth(t *testing.T) {
 }
 
 func TestFileTree_DirsFirstAlphabetical(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		ShowAllFiles: true,
 		Files: []gitdiff.FileEntry{
 			{Path: "zeta.go"},
@@ -74,7 +74,7 @@ func TestFileTree_DirsFirstAlphabetical(t *testing.T) {
 }
 
 func TestFileTree_RollUps(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		ShowAllFiles: true,
 		Files: []gitdiff.FileEntry{
 			{Path: "pkg/a.go", Status: "M", Added: 10, Deleted: 2, CommentCount: 1},
@@ -100,7 +100,7 @@ func TestFileTree_RollUps(t *testing.T) {
 }
 
 func TestFileTree_DefaultOpen(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		ShowAllFiles: true,
 		SelectedFile: "docs/guide/intro.md",
 		Files: []gitdiff.FileEntry{
@@ -129,7 +129,7 @@ func TestFileTree_DefaultOpen(t *testing.T) {
 }
 
 func TestFileTree_SelectedAndViewed(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		ShowAllFiles: true,
 		SelectedFile: "a/sel.go",
 		ViewedFiles:  map[string]bool{"a/seen.go": true},
@@ -150,7 +150,7 @@ func TestFileTree_SelectedAndViewed(t *testing.T) {
 }
 
 func TestFileTree_FlatRepoNoFolders(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		ShowAllFiles: true,
 		Files: []gitdiff.FileEntry{
 			{Path: "main.go", Status: "M"},
@@ -169,7 +169,7 @@ func TestFileTree_FlatRepoNoFolders(t *testing.T) {
 }
 
 func TestFileTree_SingleFile(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		ShowAllFiles: true,
 		Files:        []gitdiff.FileEntry{{Path: "only.txt", Status: "A"}},
 	}
@@ -180,7 +180,7 @@ func TestFileTree_SingleFile(t *testing.T) {
 }
 
 func TestFileTree_Empty(t *testing.T) {
-	s := PrereviewState{ShowAllFiles: true}
+	s := HandcarState{ShowAllFiles: true}
 	if got := s.FileTree(); len(got) != 0 {
 		t.Fatalf("empty repo: got %d nodes, want 0", len(got))
 	}
@@ -189,7 +189,7 @@ func TestFileTree_Empty(t *testing.T) {
 func TestFileTree_ChangedScopeExcludesUnchanged(t *testing.T) {
 	// Default scope (ShowAllFiles=false) should drop unchanged files, so a dir
 	// that only holds unchanged files disappears from the tree entirely.
-	s := PrereviewState{
+	s := HandcarState{
 		Files: []gitdiff.FileEntry{
 			{Path: "src/changed.go", Status: "M"},
 			{Path: "vendor/lib.go"}, // unchanged

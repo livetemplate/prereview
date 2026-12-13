@@ -3039,7 +3039,7 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   font-weight: 600;
 }
 .inline-comment .body { white-space: pre-wrap; word-break: break-word; }
-/* A request prereview queued (judges, benchmark, quiz): one line, the prompt
+/* A request handcar queued (judges, benchmark, quiz): one line, the prompt
    written for the agent behind Read more. Pico already hides the native marker;
    its chevron (summary::after) gives way to the text label, which CSS swaps when
    the details opens. */
@@ -3498,7 +3498,7 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   /* A finding card's row keeps its auto width, as a comment's does: on a
      max-content row the card stretched to the line's full width and its buttons
      landed off-screen. Prose goes further and wraps on desktop too
-     (PrereviewState.WrapLines): a Markdown or text line is a sentence or a
+     (HandcarState.WrapLines): a Markdown or text line is a sentence or a
      paragraph, which is read, not scanned sideways. */
   .code.wrap-lines { overflow-x: hidden; }
   .code.wrap-lines .content { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -3907,7 +3907,7 @@ dialog#files-drawer .file-row > .viewed-changed {
 /* The stepper centres its target, and the sticky bar sits above it: keep a quiz
    card clear of the bar when the head is scrolled to. */
 .quiz-card { scroll-margin-top: 7rem; }
-/* The agent's question (questionCard, `prereview ask`): a card like a quiz
+/* The agent's question (questionCard, `handcar ask`): a card like a quiz
    question's, with options sized as 44px tap targets, the recommended one
    outlined, and a step row when the set has several questions. */
 .question-card { white-space: normal; scroll-margin-top: 7rem; }
@@ -4725,7 +4725,7 @@ html[data-edit-typing] .ann-nav { display: none; }
   .code.editing { font-size: 16px; }
 }
 
-/* The header of a review a `prereview exec` run opened. */
+/* The header of a review a `handcar exec` run opened. */
 .run-header { display: flex; flex-direction: column; gap: .1rem; padding: .45rem .8rem; border-bottom: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); font-size: .85rem; flex: 0 0 auto; }
 .run-header-step { font-size: .75rem; }
 /* The next step's button (--next): small, on the run header's title line, or

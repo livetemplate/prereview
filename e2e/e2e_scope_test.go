@@ -9,7 +9,7 @@
 //     the new one. Annotations that land in this review's own store but name another
 //     file — the shape a carried-over store can still have — stay scoped out.
 //  2. An accepted-but-unapplied edit must be impossible to miss: an amber count in the
-//     Queue, and a warning on the End-session confirm. prereview never writes user files;
+//     Queue, and a warning on the End-session confirm. handcar never writes user files;
 //     if the agent's turn has ended, nothing else ever will.
 //
 // Run: go test -tags=browser -run TestE2E_SingleFileScope ./e2e/...
@@ -111,7 +111,7 @@ func TestE2E_SingleFileScope(t *testing.T) {
 	// and edits a document nobody is reviewing.
 	out, err := exec.Command(p.binary, "comments", "--out", p.store, "--json").Output()
 	if err != nil {
-		t.Fatalf("prereview comments: %v", err)
+		t.Fatalf("handcar comments: %v", err)
 	}
 	var listed []struct {
 		ID   string `json:"id"`
@@ -122,12 +122,12 @@ func TestE2E_SingleFileScope(t *testing.T) {
 	}
 	for _, c := range listed {
 		if c.File != "b.md" {
-			t.Errorf("`prereview comments` listed %s (%s) — the agent would act on a file the "+
+			t.Errorf("`handcar comments` listed %s (%s) — the agent would act on a file the "+
 				"reviewer isn't reviewing", c.ID, c.File)
 		}
 	}
 	if len(listed) != 1 {
-		t.Errorf("`prereview comments` = %d comments, want 1 (only b.md's)\n%s", len(listed), out)
+		t.Errorf("`handcar comments` = %d comments, want 1 (only b.md's)\n%s", len(listed), out)
 	}
 
 	// And the load-bearing safety property: neither scoping the VIEW nor carrying rows
@@ -252,7 +252,7 @@ func TestE2E_AwaitingApply(t *testing.T) {
 	  {"id":"s1","file":"app.go","from_line":4,"to_line":4,"original":"return \"hello world\"","proposed":"return \"hi\""}
 	]`)
 
-	// Accept it. prereview does NOT write the file — the agent does. Until it does, the
+	// Accept it. handcar does NOT write the file — the agent does. Until it does, the
 	// review is owed a file write, and that has to be visible.
 	if err := chromedp.Run(p.ctx,
 		chromedp.WaitVisible(`.inline-suggestion .sg-old`, chromedp.ByQuery),
@@ -281,7 +281,7 @@ func TestE2E_AwaitingApply(t *testing.T) {
 
 	// The agent applies it and acks → the debt is settled, the warning goes away.
 	if out, err := exec.Command(p.binary, "applied", "--out", p.repo, "s1").CombinedOutput(); err != nil {
-		t.Fatalf("prereview applied: %v\n%s", err, out)
+		t.Fatalf("handcar applied: %v\n%s", err, out)
 	}
 	if err := chromedp.Run(p.ctx, chromedp.WaitNotPresent(`.q-awaiting`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("the awaiting-apply count should clear once the agent acks the apply: %v%s", err, diag())

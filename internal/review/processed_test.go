@@ -46,10 +46,10 @@ func TestLoadMarkCounts(t *testing.T) {
 // disturbing the rest of the comment.
 func TestApplyProcessed(t *testing.T) {
 	dir := t.TempDir()
-	c := &PrereviewController{CSVPath: filepath.Join(dir, "comments.csv")}
+	c := &HandcarController{CSVPath: filepath.Join(dir, "comments.csv")}
 	writeProcessed(t, c.processedPath(), `{"id":"a"}`+"\n"+`{"id":"c"}`+"\n")
 
-	st := PrereviewState{Comments: []Comment{
+	st := HandcarState{Comments: []Comment{
 		{ID: "a"}, {ID: "b"}, {ID: "c", Resolved: true},
 	}}
 	c.applyProcessed(&st)
@@ -67,10 +67,10 @@ func TestApplyProcessed(t *testing.T) {
 
 // TestAgentSignalFingerprint pins that appending a processed marker changes the
 // watcher's combined fingerprint even when llm-status.json is untouched — that's
-// what makes a `prereview processed` write fan out a live badge update.
+// what makes a `handcar processed` write fan out a live badge update.
 func TestAgentSignalFingerprint(t *testing.T) {
 	dir := t.TempDir()
-	c := &PrereviewController{CSVPath: filepath.Join(dir, "comments.csv")}
+	c := &HandcarController{CSVPath: filepath.Join(dir, "comments.csv")}
 
 	before := c.agentSignalFingerprint()
 	writeProcessed(t, c.processedPath(), `{"id":"a"}`+"\n")

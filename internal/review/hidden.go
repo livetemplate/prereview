@@ -23,7 +23,7 @@ import (
 // #116 makes for the global toggle).
 
 // HiddenSuggestionFileName is the fixed name of the server-owned hidden-set file
-// under .prereview/. Durable across launches (openStore does NOT reset it).
+// under .handcar/. Durable across launches (openStore does NOT reset it).
 const HiddenSuggestionFileName = "hidden-suggestions.jsonl"
 
 // HiddenSuggestion marks one suggestion hidden from view, pinned to the content
@@ -86,12 +86,12 @@ func loadHidden(path string) []HiddenSuggestion {
 // applyHidden loads the server-owned hidden set into state (like Decisions — the
 // file is the source of truth, reloaded every Mount). Fingerprint gating happens
 // at render time, in visibleSuggestions.
-func (c *PrereviewController) applyHidden(state *PrereviewState) {
+func (c *HandcarController) applyHidden(state *HandcarState) {
 	state.Hidden = loadHidden(c.hiddenPath())
 }
 
-// hiddenPath is the .prereview/hidden-suggestions.jsonl path for this store.
-func (c *PrereviewController) hiddenPath() string {
+// hiddenPath is the .handcar/hidden-suggestions.jsonl path for this store.
+func (c *HandcarController) hiddenPath() string {
 	return HiddenSuggestionPath(c.CSVPath)
 }
 
@@ -103,7 +103,7 @@ func writeHidden(path string, list []HiddenSuggestion) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("mkdir %s: %w", dir, err)
 	}
-	tmp, err := os.CreateTemp(dir, ".prereview-hidden-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".handcar-hidden-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create tmp: %w", err)
 	}

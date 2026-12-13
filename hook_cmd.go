@@ -12,7 +12,7 @@ import (
 	"github.com/livetemplate/handcar/internal/checks"
 )
 
-// errHookFindings makes `prereview check --hook` exit 2: Claude Code shows a
+// errHookFindings makes `handcar check --hook` exit 2: Claude Code shows a
 // PostToolUse hook's stderr to the agent only on exit 2 (the edit already ran).
 var errHookFindings = errors.New("findings on the edited lines")
 
@@ -30,14 +30,14 @@ type hookInput struct {
 	} `json:"tool_input"`
 }
 
-// runHook implements `prereview check --hook`, the command of the Claude Code hook
-// prereview adds while you have learned skills (internal/skills/claudehook.go).
+// runHook implements `handcar check --hook`, the command of the Claude Code hook
+// handcar adds while you have learned skills (internal/skills/claudehook.go).
 // It reads the hook input on stdin and, for a prose file, runs the same checks
-// as `prereview check`, reporting only the findings on the lines the edit wrote,
+// as `handcar check`, reporting only the findings on the lines the edit wrote,
 // so the agent fixes its own words, not the file's older ones.
 //
 // It's a flag on `check`, not a verb of its own, because the hook calls
-// whichever prereview is on PATH, which can be older than the one that wrote
+// whichever handcar is on PATH, which can be older than the one that wrote
 // the hook: an older binary rejects the unknown flag at once, where it would
 // read an unknown verb as a folder to review and start a server.
 func runHook(stdin io.Reader, stderr io.Writer) error {
@@ -85,7 +85,7 @@ func runHook(stdin io.Reader, stderr io.Writer) error {
 	if len(out) == 0 {
 		return nil
 	}
-	fmt.Fprintf(stderr, "prereview check found these on the lines you just wrote. Fix them before you finish:\n%s\n", strings.Join(out, "\n"))
+	fmt.Fprintf(stderr, "handcar check found these on the lines you just wrote. Fix them before you finish:\n%s\n", strings.Join(out, "\n"))
 	return errHookFindings
 }
 

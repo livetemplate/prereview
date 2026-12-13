@@ -16,7 +16,7 @@ import (
 
 // holdEmit installs a hook that blocks c's FIRST emit right after it has read the CSV,
 // runs during() there, and lets later emits through untouched.
-func holdEmit(t *testing.T, c *PrereviewController, during func()) {
+func holdEmit(t *testing.T, c *HandcarController, during func()) {
 	t.Helper()
 	var once sync.Once
 	emitSnapshotHook = func() { once.Do(during) }
@@ -41,7 +41,7 @@ func eventually(t *testing.T, cond func() bool) bool {
 // quiesce stops c's emit engine and waits for an in-flight emit to finish, at cleanup.
 // Registered after fastDebounce/holdEmit, so it runs BEFORE they reset the globals a
 // trailing emit still reads (cleanups run last-in, first-out).
-func quiesce(t *testing.T, c *PrereviewController) {
+func quiesce(t *testing.T, c *HandcarController) {
 	t.Cleanup(func() {
 		c.emitDisabled.Store(true)
 		c.stopPendingEmit()
@@ -56,7 +56,7 @@ func quiesce(t *testing.T, c *PrereviewController) {
 // newRepoStreamController is newStreamController in repo mode (not external), so a comment
 // on a file that is not on disk is "gone" and relocateAll self-heals it to outdated — the
 // cheapest way to make the emit WRITE, with no git fixture.
-func newRepoStreamController(t *testing.T) (*PrereviewController, *syncBuffer) {
+func newRepoStreamController(t *testing.T) (*HandcarController, *syncBuffer) {
 	t.Helper()
 	c, buf, _ := newStreamController(t)
 	c.ExternalMode = false
@@ -69,7 +69,7 @@ func goneFileComment(id string) Comment {
 	return Comment{ID: id, File: "gone.md", FromLine: 1, ToLine: 1, Side: "new", Body: "on a deleted file", Created: fixedTS}
 }
 
-func readRows(t *testing.T, c *PrereviewController) map[string]csv.Row {
+func readRows(t *testing.T, c *HandcarController) map[string]csv.Row {
 	t.Helper()
 	rows, err := csv.Read(c.CSVPath)
 	if err != nil {
@@ -182,7 +182,7 @@ func TestEmit_NoSnapshotAfterEndWithEmitInFlight(t *testing.T) {
 		if err := c.persist([]Comment{regionComment("a", "one"), regionComment("b", "two")}); err != nil {
 			t.Error(err)
 		}
-		if _, err := c.EndSession(PrereviewState{Comments: []Comment{regionComment("a", "one"), regionComment("b", "two")}}, regionCtx("endSession", nil)); err != nil {
+		if _, err := c.EndSession(HandcarState{Comments: []Comment{regionComment("a", "one"), regionComment("b", "two")}}, regionCtx("endSession", nil)); err != nil {
 			t.Error(err)
 		}
 	})

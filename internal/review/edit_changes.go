@@ -61,7 +61,7 @@ func lineChanges(lines []gitdiff.DiffLine, n int) []string {
 // compares it with the file. With no git the live diff calls every line new,
 // so the base is the file's first recorded version: what it held when the
 // review of it began.
-func (c *PrereviewController) editChanges(state *PrereviewState, data []byte, n int) []string {
+func (c *HandcarController) editChanges(state *HandcarState, data []byte, n int) []string {
 	d := state.CurrentDiff
 	if d == nil {
 		return nil
@@ -78,7 +78,7 @@ func (c *PrereviewController) editChanges(state *PrereviewState, data []byte, n 
 
 // firstVersion is the content of path's first recorded version. It never
 // changes, so it is read once: editChanges asks on every batch of edit ops.
-func (c *PrereviewController) firstVersion(path string) ([]byte, bool) {
+func (c *HandcarController) firstVersion(path string) ([]byte, bool) {
 	if v, ok := c.firstVersions.Load(path); ok {
 		return v.([]byte), true
 	}

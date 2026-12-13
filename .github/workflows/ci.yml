@@ -49,7 +49,7 @@ jobs:
     # prereview's attribute handlers (handlers/src) and the vendored client are
     # committed as built files, so `go install` needs no Node. This job runs
     # their jest suite and fails when either committed file no longer matches
-    # what its source builds: handlers/src for prereview-handlers.js, and the
+    # what its source builds: handlers/src for handcar-handlers.js, and the
     # @livetemplate/client pin in handlers/package-lock.json for the client.
     # Node and esbuild are pinned (here and by the lockfile), so a rebuild is
     # byte-identical.

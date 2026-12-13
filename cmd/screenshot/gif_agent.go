@@ -22,11 +22,11 @@ import (
 // The four agent-loop flows (checks, learning, understand, alternatives). The agent's
 // side is the real binary, played by agentOut, as in the versions/thread flows.
 
-// agentOut runs the prereview binary as the coding agent, with optional stdin,
+// agentOut runs the handcar binary as the coding agent, with optional stdin,
 // and returns its stdout.
 func agentOut(bin, stdin string, args ...string) (string, error) {
 	cmd := exec.Command(bin, args...)
-	cmd.Env = append(os.Environ(), "PREREVIEW_NO_UPDATE=1")
+	cmd.Env = append(os.Environ(), "HANDCAR_NO_UPDATE=1")
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
@@ -52,7 +52,7 @@ func agentComments(bin, repo string) ([]review.StreamComment, error) {
 	return list, nil
 }
 
-// requestComment is the open request prereview queued for the agent.
+// requestComment is the open request handcar queued for the agent.
 func requestComment(bin, repo, kind string) (review.StreamComment, error) {
 	cs, err := agentComments(bin, repo)
 	if err != nil {
@@ -97,7 +97,7 @@ func gifChecks(allocCtx context.Context, url, repo, bin, outDir string) {
 		// filler word in guide.md is added before the server starts
 		// (capture-gifs.sh): a reviewed file changing under the server would
 		// show the "changing on disk" notice in every frame.
-		dir := os.Getenv("PREREVIEW_CHECKS_DIR")
+		dir := os.Getenv("HANDCAR_CHECKS_DIR")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
@@ -187,9 +187,9 @@ func gifChecks(allocCtx context.Context, url, repo, bin, outDir string) {
 func gifLearning(allocCtx context.Context, url, repo, bin, outDir string) {
 	withCtx(allocCtx, "gif:learning", func(ctx context.Context) error {
 		rec := &gifRec{}
-		store := filepath.Join(repo, ".prereview")
+		store := filepath.Join(repo, ".handcar")
 		// A skills folder, so Claude Code counts as set up on the Skills tab.
-		if err := os.MkdirAll(filepath.Join(os.Getenv("PREREVIEW_HOME"), ".claude", "skills"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(os.Getenv("HANDCAR_HOME"), ".claude", "skills"), 0o755); err != nil {
 			return err
 		}
 		if err := chromedp.Run(ctx, base(url, "guide.md:L12", 1280, 800)...); err != nil {

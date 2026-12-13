@@ -17,11 +17,11 @@ import (
 	"github.com/livetemplate/livetemplate"
 )
 
-func checksController(t *testing.T) *PrereviewController {
+func checksController(t *testing.T) *HandcarController {
 	t.Helper()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "comments.csv")
-	return &PrereviewController{
+	return &HandcarController{
 		RepoPath: dir, CSVPath: path, CSVWriter: csv.NewWriter(path),
 		UIPrefsPath: filepath.Join(dir, "ui-prefs.json"),
 		ChecksDir:   filepath.Join(dir, "checks"),
@@ -47,7 +47,7 @@ func mdDiff() *gitdiff.FileDiff {
 	return d
 }
 
-func resultByID(t *testing.T, s PrereviewState, id string) checks.Result {
+func resultByID(t *testing.T, s HandcarState, id string) checks.Result {
 	t.Helper()
 	r, ok := s.checkResult(id)
 	if !ok {
@@ -58,7 +58,7 @@ func resultByID(t *testing.T, s PrereviewState, id string) checks.Result {
 
 func TestApplyChecks_BuiltinsOnMarkdown(t *testing.T) {
 	c := checksController(t)
-	var s PrereviewState
+	var s HandcarState
 	s.SelectedFile = "doc.md"
 	c.showDiff(&s, mdDiff())
 	if !s.ShowChecks() {
@@ -89,7 +89,7 @@ func TestApplyChecks_BuiltinsOnMarkdown(t *testing.T) {
 
 func TestApplyChecks_CodeFileHasNone(t *testing.T) {
 	c := checksController(t)
-	var s PrereviewState
+	var s HandcarState
 	c.showDiff(&s, &gitdiff.FileDiff{Path: "main.go", Lines: []gitdiff.DiffLine{{NewNum: 1, Kind: "add", Content: "// very"}}})
 	if s.ShowChecks() {
 		t.Errorf("prose rules ran on a .go file: %+v", s.Checks)
@@ -98,7 +98,7 @@ func TestApplyChecks_CodeFileHasNone(t *testing.T) {
 
 func TestApplyChecks_HistoricalVersionHasNone(t *testing.T) {
 	c := checksController(t)
-	var s PrereviewState
+	var s HandcarState
 	c.showDiff(&s, mdDiff())
 	c.showHistoricalDiff(&s, mdDiff())
 	if s.Checks != nil {
@@ -110,7 +110,7 @@ func TestApplyChecks_HistoricalVersionHasNone(t *testing.T) {
 // annotation total) never includes findings.
 func TestSelectedCheck_UnfoldsAndMarks(t *testing.T) {
 	c := checksController(t)
-	var s PrereviewState
+	var s HandcarState
 	s.SelectedFile = "doc.md"
 	c.showDiff(&s, mdDiff())
 	if hasLine(s.VisibleLines(), 25) {
@@ -150,7 +150,7 @@ func TestNoisyCheckBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(c.ChecksDir, "noisy.yml"), []byte("extends: existence\ntokens: [Plain]\n"), 0o644)
-	var s PrereviewState
+	var s HandcarState
 	c.showDiff(&s, mdDiff())
 	if r := resultByID(t, s, "noisy"); len(r.Findings) < 30 {
 		t.Fatalf("noisy rule findings %d", len(r.Findings))
@@ -162,7 +162,7 @@ func TestNoisyCheckBounded(t *testing.T) {
 
 func TestQueueFinding_CreatesTextComment(t *testing.T) {
 	c := checksController(t)
-	var s PrereviewState
+	var s HandcarState
 	s.SelectedFile = "doc.md"
 	c.showDiff(&s, mdDiff())
 	s, err := c.QueueFinding(s, checksCtx("queueFinding", map[string]interface{}{"id": "filler-intensifiers", "index": 0}))
@@ -195,7 +195,7 @@ func TestRuleEditReruns(t *testing.T) {
 	os.MkdirAll(c.ChecksDir, 0o755)
 	rule := filepath.Join(c.ChecksDir, "mine.yml")
 	os.WriteFile(rule, []byte("extends: existence\ntokens: [Title]\n"), 0o644)
-	var s PrereviewState
+	var s HandcarState
 	c.showDiff(&s, mdDiff())
 	if r := resultByID(t, s, "mine"); r.Status != checks.StatusFail {
 		t.Fatalf("mine %+v", r)
@@ -225,7 +225,7 @@ func TestAsyncCommandCheck(t *testing.T) {
 	sh := filepath.Join(c.ChecksDir, "slow.sh")
 	os.WriteFile(sh, []byte("#!/bin/sh\ncat >/dev/null\nsleep 0.3\necho '[{\"line\":2,\"from_col\":0,\"to_col\":5,\"message\":\"slow\"}]'\n"), 0o755)
 	os.WriteFile(filepath.Join(c.ChecksDir, "slow.yml"), []byte("extends: command\ncommand: ['./slow.sh']\n"), 0o644)
-	var s PrereviewState
+	var s HandcarState
 	start := time.Now()
 	c.showDiff(&s, mdDiff())
 	if time.Since(start) > 200*time.Millisecond {
@@ -255,7 +255,7 @@ func TestAsyncCommandCheck(t *testing.T) {
 
 func TestCopyCheckToUserFolder(t *testing.T) {
 	c := checksController(t)
-	var s PrereviewState
+	var s HandcarState
 	c.showDiff(&s, mdDiff())
 	s, err := c.CopyCheckToUserFolder(s, checksCtx("copyCheckToUserFolder", map[string]interface{}{"id": "weasel-words"}))
 	if err != nil {
@@ -331,7 +331,7 @@ func TestSelectCheck_RevealsWithoutTouchingPrefs(t *testing.T) {
 	c := checksController(t)
 	d := mdDiff()
 	d.MarkdownBlocks = []gitdiff.MarkdownBlock{{HTML: "<p>x</p>", StartLine: 1, EndLine: 40}}
-	var s PrereviewState
+	var s HandcarState
 	s.SelectedFile = "doc.md"
 	c.showDiff(&s, d)
 	if !s.ShowRenderedMarkdown() {
@@ -370,7 +370,7 @@ func TestVale_RunsOnlyWhenTrusted(t *testing.T) {
 	c := checksController(t)
 	os.WriteFile(filepath.Join(c.RepoPath, ".vale.ini"), []byte("StylesPath = styles\n"), 0o644)
 
-	var s PrereviewState
+	var s HandcarState
 	c.showDiff(&s, mdDiff())
 	if !s.Checks.ValeTrust || !strings.Contains(s.Checks.ValeNotice, "trust") {
 		t.Fatalf("untrusted config must offer trust: %+v", s.Checks)
@@ -418,7 +418,7 @@ func TestVale_RunsOnlyWhenTrusted(t *testing.T) {
 // not a second time as a finding card; resolving the comment brings it back.
 func TestFindingsByRow_SkipsQueued(t *testing.T) {
 	c := checksController(t)
-	s := PrereviewState{SelectedFile: "doc.md", CurrentDiff: mdDiff()}
+	s := HandcarState{SelectedFile: "doc.md", CurrentDiff: mdDiff()}
 	c.applyChecks(&s)
 	s.SelectedCheck = "filler-intensifiers"
 	if n := len(s.FindingsByRow()); n != 1 {
@@ -468,7 +468,7 @@ func TestIgnoreAndHideFinding(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(c.RepoPath, "doc.md"), []byte(strings.Join(text, "\n")+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	s := PrereviewState{SelectedFile: "doc.md", CurrentDiff: d}
+	s := HandcarState{SelectedFile: "doc.md", CurrentDiff: d}
 	c.applyChecks(&s)
 	before := s.CheckSummary()
 	s.SelectedCheck = "filler-intensifiers"
@@ -495,7 +495,7 @@ func TestIgnoreAndHideFinding(t *testing.T) {
 	if got := s.CheckSummary(); got.Passed != before.Passed+1 || got.Failing {
 		t.Fatalf("an ignored finding still counts: %+v (was %+v)", got, before)
 	}
-	fresh := PrereviewState{SelectedFile: "doc.md", CurrentDiff: mdDiff()}
+	fresh := HandcarState{SelectedFile: "doc.md", CurrentDiff: mdDiff()}
 	if c.applyChecks(&fresh); resultByID(t, fresh, "filler-intensifiers").Status != checks.StatusPass {
 		t.Fatal("the dismissal didn't survive a reload")
 	}

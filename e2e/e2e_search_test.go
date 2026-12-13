@@ -1,6 +1,6 @@
 //go:build browser
 
-// End-to-end coverage for issue #91: the cmd+k search palette. Boots prereview
+// End-to-end coverage for issue #91: the cmd+k search palette. Boots handcar
 // against a fixture with (a) a content match deep in an UNCHANGED region (folded
 // away in diff view), (b) a Markdown match (rendered as blocks by default), and
 // (c) an UNCHANGED file (outside the default changed scope). Asserts: the toolbar

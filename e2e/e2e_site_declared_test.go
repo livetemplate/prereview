@@ -17,14 +17,14 @@ import (
 )
 
 // TestE2E_SiteDeclaredAttaches: #299. A repo that declares its site in
-// .prereview.yml gets the live site without --external. When the site starts
+// .handcar.yml gets the live site without --external. When the site starts
 // after the review, the open tab gains the Live toggle without a reload, on the
 // same link, and the framed site loads through the proxy.
 func TestE2E_SiteDeclaredAttaches(t *testing.T) {
 	port := freePort(t)
 
 	repo := setupFixtureRepo(t)
-	if err := os.WriteFile(filepath.Join(repo, ".prereview.yml"), []byte(fmt.Sprintf("external:\n  url: http://127.0.0.1:%d\n", port)), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".handcar.yml"), []byte(fmt.Sprintf("external:\n  url: http://127.0.0.1:%d\n", port)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	out := newBytesBuf()
@@ -67,7 +67,7 @@ func TestE2E_SiteDeclaredAttaches(t *testing.T) {
 func TestE2E_NoExternalKeepsFilesOnly(t *testing.T) {
 	app := newLiveApp(t)
 	repo := setupFixtureRepo(t)
-	if err := os.WriteFile(filepath.Join(repo, ".prereview.yml"), []byte("external:\n  url: "+app.srv.URL+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(repo, ".handcar.yml"), []byte("external:\n  url: "+app.srv.URL+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	p := bootChromeAgainstRepo(t, repo, 1280, 900, "--agent", "--no-external")

@@ -357,7 +357,7 @@ func TestScan_FindsNestedSkipsExcludedRespectsDepth(t *testing.T) {
 	home := t.TempDir()
 	a := seedStore(t, filepath.Join(home, "code", "proj"))
 	b := seedStore(t, filepath.Join(home, "notes"))
-	// A per-target store (#199) one level inside a .prereview.
+	// A per-target store (#199) one level inside a .handcar.
 	perTarget := filepath.Join(b, TargetsDir, "plan.md-1a2b")
 	must(t, os.MkdirAll(perTarget, 0o755))
 	writeComments(t, perTarget, csv.Row{ID: "c9", File: "plan.md", FromLine: 1, ToLine: 1, Body: "hm", CreatedAt: time.Now()})
@@ -434,7 +434,7 @@ func TestExtractionPrompt(t *testing.T) {
 	}
 	p := ExtractionPrompt(j, ls)
 	for _, want := range []string{"from 2 review stores", "`/a/.handcar`", "`/b/.handcar`", "`l1` [accepted · Email] Keep it short.",
-		"<target_id>@<at>", "prereview learn propose --job jabc", "prereview learn finish jabc", "--replaces <id>", "`request` column",
+		"<target_id>@<at>", "handcar learn propose --job jabc", "handcar learn finish jabc", "--replaces <id>", "`request` column",
 		"waits for the reviewer to accept"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt lacks %q:\n%s", want, p)

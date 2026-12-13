@@ -37,7 +37,7 @@ package gitdiff
 // trick — the parent directive attaches only after the deferred client connects
 // and postMessage is not queued for listeners that attach after a post.
 //
-// The first line sets --prereview-vh, the basis rewriteViewportUnits pins the
+// The first line sets --handcar-vh, the basis rewriteViewportUnits pins the
 // page's vh units to: 1% of the screen height, set before the page lays out.
 //
 // height() is the backstop for growth the rewrite can't see: runtime CSS (the
@@ -52,7 +52,7 @@ package gitdiff
 // html/template's attribute autoescaper when placed in srcdoc="…" (same path as
 // the <base>/<style> in headInject); the browser reconstitutes and runs it.
 const previewBridgeJS = `<script>(function(){
-try{document.documentElement.style.setProperty('--prereview-vh',((screen.availHeight||900)/100)+'px');}catch(e){}
+try{document.documentElement.style.setProperty('--handcar-vh',((screen.availHeight||900)/100)+'px');}catch(e){}
 function box(el){var r=el.getBoundingClientRect();if(r.width||r.height)return{left:r.left,top:r.top,right:r.right,bottom:r.bottom};var u=null,c=el.children;for(var i=0;i<c.length;i++){var b=box(c[i]);if(!b)continue;u=u?{left:Math.min(u.left,b.left),top:Math.min(u.top,b.top),right:Math.max(u.right,b.right),bottom:Math.max(u.bottom,b.bottom)}:b;}return u;}
 function faded(a,m){if(!a||a===document.documentElement)return false;if(m.has(a))return m.get(a);var v=getComputedStyle(a).opacity==='0'||faded(a.parentElement,m);m.set(a,v);return v;}
 function ownText(el){for(var n=el.firstChild;n;n=n.nextSibling)if(n.nodeType===3&&/\S/.test(n.data))return true;return false;}

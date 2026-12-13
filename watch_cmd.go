@@ -20,9 +20,9 @@ import (
 // server's WatchLLMStatus poll idiom).
 const eventsPollInterval = 250 * time.Millisecond
 
-// runWatch implements `prereview watch [--out <dir>] [--since <seq>]` — the ONE
+// runWatch implements `handcar watch [--out <dir>] [--since <seq>]` — the ONE
 // supported way for the coding agent to consume the review event stream. It
-// reads the durable, append-only <store>/.prereview/events.jsonl (the same log
+// reads the durable, append-only <store>/.handcar/events.jsonl (the same log
 // the server writes in --agent mode), so it never drops events the way a bare
 // `tail -f` does: the log is durable and each line carries a monotonic `seq`, so
 // the agent resumes past anything that landed while it was away by re-running
@@ -35,11 +35,11 @@ const eventsPollInterval = 250 * time.Millisecond
 // the last seq to pick up seamlessly.
 func runWatch(args []string) error {
 	fs := flag.NewFlagSet("watch", flag.ContinueOnError)
-	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .prereview/ holds the review, also work); defaults to the current directory")
+	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .handcar/ holds the review, also work); defaults to the current directory")
 	since := fs.Int("since", -1, "print only events whose seq is greater than this cursor (-1 = from the start); resume by passing the seq of the last line you saw")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview watch [--out <dir>] [--since <seq>]\n\n"+
+			"Usage: handcar watch [--out <dir>] [--since <seq>]\n\n"+
 				"  Deliver the next batch of review events (one JSON event per line). Prints\n"+
 				"  every event after --since; if none are waiting, blocks for the next, then\n"+
 				"  returns — exiting immediately on the terminating `end`. Each line\n"+
@@ -67,7 +67,7 @@ func cursorStamper(dir string) func(state string, seq int) {
 	return func(state string, seq int) {
 		err := review.WriteAgentCursor(dir, review.AgentCursor{Mode: review.AgentCursorWatch, State: state, DeliveredSeq: seq})
 		if err != nil && !warned {
-			fmt.Fprintf(os.Stderr, "prereview watch: could not record the agent cursor (the review UI will not show this watch): %v\n", err)
+			fmt.Fprintf(os.Stderr, "handcar watch: could not record the agent cursor (the review UI will not show this watch): %v\n", err)
 			warned = true
 		}
 	}
@@ -117,7 +117,7 @@ func followEvents(path string, since int, w io.Writer, poll time.Duration, stamp
 		}
 	}
 	if maxSeq >= 0 && maxSeq < since {
-		fmt.Fprintln(os.Stderr, "prereview watch: event log reset (new session) — resuming from seq 0")
+		fmt.Fprintln(os.Stderr, "handcar watch: event log reset (new session) — resuming from seq 0")
 		since = -1
 	}
 	// Deliver the catch-up batch; when already caught up, block — heartbeating
@@ -221,7 +221,7 @@ func waitOpen(path string, poll time.Duration) (*os.File, error) {
 			return nil, fmt.Errorf("open %s: %w", path, err)
 		}
 		if !warned {
-			fmt.Fprintf(os.Stderr, "prereview watch: waiting for %s — is the review running with --agent (and --out correct)?\n", path)
+			fmt.Fprintf(os.Stderr, "handcar watch: waiting for %s — is the review running with --agent (and --out correct)?\n", path)
 			warned = true
 		}
 		time.Sleep(poll)

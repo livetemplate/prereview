@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end for #194: the Queue shows who is consuming it, observed from
-// <STORE>/agent-cursor.json (written by `prereview watch` / `comments --json`),
+// <STORE>/agent-cursor.json (written by `handcar watch` / `comments --json`),
 // not from anything the agent has to volunteer.
 //
 // Run: go test -tags=browser -run 'TestE2E_AgentCursor' ./e2e/...
@@ -27,7 +27,7 @@ import (
 )
 
 // cursorHarness boots an --agent server on the line-comment fixture with the
-// captureDiag dump. Set any PREREVIEW_AGENT_* timing env BEFORE calling it.
+// captureDiag dump. Set any HANDCAR_AGENT_* timing env BEFORE calling it.
 func cursorHarness(t *testing.T) (*runningPrereview, func() string) {
 	t.Helper()
 	p := bootChromeAgainstRepo(t, setupFixtureRepo(t), 1200, 800, "--agent")
@@ -129,8 +129,8 @@ func stallPromptShown(p *runningPrereview) bool {
 // from the sidecar alone, and checks the stall prompt appears only with work
 // outstanding and clears on the next stamp.
 func TestE2E_AgentCursorPhases(t *testing.T) {
-	t.Setenv("PREREVIEW_AGENT_STALE", "2s")
-	t.Setenv("PREREVIEW_AGENT_STALL_AFTER", "4s")
+	t.Setenv("HANDCAR_AGENT_STALE", "2s")
+	t.Setenv("HANDCAR_AGENT_STALL_AFTER", "4s")
 	p, diag := cursorHarness(t)
 
 	waitPhase(t, p, "idle", "No agent has picked this queue up yet", 5*time.Second, diag)
@@ -198,7 +198,7 @@ func TestE2E_AgentCursorHeartbeatsAreSilent(t *testing.T) {
 	}
 }
 
-// startWatch runs the real `prereview watch` and returns what it delivered.
+// startWatch runs the real `handcar watch` and returns what it delivered.
 func startWatch(t *testing.T, p *runningPrereview, since int) <-chan []review.StreamEvent {
 	t.Helper()
 	res := make(chan []review.StreamEvent, 1)

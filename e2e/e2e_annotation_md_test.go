@@ -58,12 +58,12 @@ func TestE2E_AnnotationBadgesMarkdown(t *testing.T) {
 	// it → the card collapses and, since the block's other annotation (c1) is resolved, the
 	// block badge goes ACCENTUATED yellow (accepted-pending).
 	// The original carries an indent the line does not have: it still anchors, and
-	// prereview cannot write it itself (#304), so Accept leaves it for the agent.
+	// handcar cannot write it itself (#304), so Accept leaves it for the agent.
 	submitSuggestions(t, p.binary, p.repo, `[
 	  {"id":"s1","file":"docs.md","from_line":4,"to_line":4,"original":"  Second clause EDITED here.","proposed":"Second clause revised here."}
 	]`)
 	sgBlock := `.md-block:has(.inline-suggestion[data-key="sg-s1"])`
-	// Bounded: were prereview to write this one itself, the pending badge would
+	// Bounded: were handcar to write this one itself, the pending badge would
 	// never show, and the test must fail, not hang.
 	pending, cancelPending := context.WithTimeout(p.ctx, 20*time.Second)
 	defer cancelPending()
@@ -78,7 +78,7 @@ func TestE2E_AnnotationBadgesMarkdown(t *testing.T) {
 	// The agent APPLIES it → the block badge goes GREEN, counting 2 (resolved comment +
 	// applied suggestion). Done cards stay collapsed.
 	if out, err := exec.Command(p.binary, "applied", "--out", p.repo, "s1").CombinedOutput(); err != nil {
-		t.Fatalf("prereview applied s1: %v\n%s", err, out)
+		t.Fatalf("handcar applied s1: %v\n%s", err, out)
 	}
 	if err := chromedp.Run(p.ctx,
 		chromedp.WaitVisible(sgBlock+` .md-block-marks .line-mark.is-done`, chromedp.ByQuery),

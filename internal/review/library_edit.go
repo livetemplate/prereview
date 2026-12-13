@@ -40,7 +40,7 @@ func LibraryLinkKey() string {
 }
 
 // LibKey is the link key, for the templates.
-func (s PrereviewState) LibKey() string { return LibraryLinkKey() }
+func (s HandcarState) LibKey() string { return LibraryLinkKey() }
 
 // ErrNoLibraryRow is LibraryEditTarget's answer for a row the Library does not list.
 var ErrNoLibraryRow = errors.New("the Library lists no such file to edit")
@@ -48,7 +48,7 @@ var ErrNoLibraryRow = errors.New("the Library lists no such file to edit")
 // LibraryEditTarget is the file behind a Library row, and its key in the
 // library's own review ("" for a file outside the library folder). It is an
 // error when the Library lists no such row, or the editor cannot hold the file.
-func (c *PrereviewController) LibraryEditTarget(kind, id string) (path, key string, err error) {
+func (c *HandcarController) LibraryEditTarget(kind, id string) (path, key string, err error) {
 	switch kind {
 	case LibEditCheck:
 		if r := c.rulesByID()[id]; r != nil && r.Source != checks.SourceLearned {
@@ -78,11 +78,11 @@ func (c *PrereviewController) LibraryEditTarget(kind, id string) (path, key stri
 	}
 	data, rerr := os.ReadFile(path)
 	if rerr != nil || !editableText(data) {
-		return "", "", errors.New("prereview's editor cannot hold this file: it is over 1 MB or it is not text")
+		return "", "", errors.New("handcar's editor cannot hold this file: it is over 1 MB or it is not text")
 	}
 	f, werr := os.OpenFile(path, os.O_WRONLY, 0)
 	if werr != nil {
-		return "", "", errors.New("prereview cannot write this file")
+		return "", "", errors.New("handcar cannot write this file")
 	}
 	f.Close()
 	return path, c.libraryKey(path), nil

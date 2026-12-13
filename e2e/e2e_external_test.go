@@ -1,6 +1,6 @@
 //go:build browser
 
-// End-to-end test for `prereview --external`: a live local site proxied on a
+// End-to-end test for `handcar --external`: a live local site proxied on a
 // second origin, framed in the UI, region-annotated through the parent overlay.
 // Run with: go test -tags=browser -run TestE2E_External ./...
 package e2e
@@ -99,7 +99,7 @@ func startPrereviewExternal(t *testing.T, binary, target, out string, extraArgs 
 		var p preamble
 		for sc.Scan() {
 			line := sc.Text()
-			t.Logf("prereview stdout: %s", line)
+			t.Logf("handcar stdout: %s", line)
 			switch {
 			case strings.HasPrefix(line, "READY "):
 				p.url = strings.TrimPrefix(line, "READY ")
@@ -121,7 +121,7 @@ func startPrereviewExternal(t *testing.T, binary, target, out string, extraArgs 
 		return p.url, p.store, cmd, stderr
 	case <-time.After(10 * time.Second):
 		_ = cmd.Process.Kill()
-		t.Fatalf("prereview never printed READY + STORE\nstderr: %s", stderr.String())
+		t.Fatalf("handcar never printed READY + STORE\nstderr: %s", stderr.String())
 	}
 	return "", "", nil, nil
 }

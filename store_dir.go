@@ -15,11 +15,11 @@ import (
 // review named by out. It accepts the three things a user or agent plausibly has in
 // hand, so --out is never a guessing game:
 //
-//  1. a STORE path (any path with a .prereview segment) — the STORE line printed at
+//  1. a STORE path (any path with a .handcar segment) — the STORE line printed at
 //     launch, used verbatim;
 //  2. the reviewed FILE — resolved to that target's own store (#199), so --out takes
 //     the same path the review was launched with;
-//  3. a directory — <dir>/.prereview, the repo / plain-directory review's store, and
+//  3. a directory — <dir>/.handcar, the repo / plain-directory review's store, and
 //     the historical meaning of --out.
 //
 // An empty out means the current directory (form 3). Form 2 assumes the review used
@@ -54,14 +54,14 @@ func storeDir(out string) (string, error) {
 
 // hasStoreSegment reports whether p already names a store — i.e. some path segment
 // is the store directory. That is what makes the printed STORE line usable as --out
-// verbatim, in both its forms (<dir>/.prereview and a per-target subdirectory of it).
+// verbatim, in both its forms (<dir>/.handcar and a per-target subdirectory of it).
 func hasStoreSegment(p string) bool {
 	return slices.ContainsFunc(strings.Split(filepath.ToSlash(p), "/"), names.IsStoreDir)
 }
 
 // errIfOnlyTargetStores turns the one silent failure the #199 store split can
-// produce into a loud one. A skill installed by an older prereview still runs
-// `prereview watch --out "<REPO>"`, which resolves to the directory's own store —
+// produce into a loud one. A skill installed by an older handcar still runs
+// `handcar watch --out "<REPO>"`, which resolves to the directory's own store —
 // and for a directory whose only reviews are single-file ones, nothing writes there
 // any more, so the agent would block forever on an event log that never appears.
 //

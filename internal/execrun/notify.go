@@ -122,7 +122,7 @@ func (d Deps) notify(ctx context.Context, r *Run, summary, link, hint string) {
 	if d.Notifier == nil {
 		return
 	}
-	n := Notice{Run: r.ID, Stage: r.Stage, Summary: summary, URL: link, Text: "prereview " + r.ID + ": " + summary + hint}
+	n := Notice{Run: r.ID, Stage: r.Stage, Summary: summary, URL: link, Text: "handcar " + r.ID + ": " + summary + hint}
 	if link != "" {
 		n.Text += " " + link
 	}

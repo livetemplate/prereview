@@ -18,7 +18,7 @@ import (
 	"github.com/livetemplate/handcar/internal/review"
 )
 
-// The agent's questions (`prereview ask`): a card with clickable options,
+// The agent's questions (`handcar ask`): a card with clickable options,
 // answered by a tap and delivered to the agent in a snapshot.
 
 // lastQuestions is the questions field of the newest snapshot in the store's
@@ -635,7 +635,7 @@ func TestE2E_QuestionFromTheHook(t *testing.T) {
  "tool_input":{"questions":[{"question":"HOOK-ASK Which way?","header":"Way","multiSelect":false,
   "options":[{"label":"Left","description":"Go left."},{"label":"Right (Recommended)","description":"Go right."}]}]}}`
 	cmd := exec.Command(p.binary, "check", "--ask-hook")
-	cmd.Env = append(prefsIsolatedEnv(p.repo), "PREREVIEW_ASK=")
+	cmd.Env = append(prefsIsolatedEnv(p.repo), "HANDCAR_ASK=")
 	cmd.Stdin = strings.NewReader(in)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr

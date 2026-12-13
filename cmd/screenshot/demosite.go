@@ -7,7 +7,7 @@
 //	go run cmd/screenshot/demosite.go --port 0
 //
 // It prints "READY http://127.0.0.1:PORT" so the capture script can pick up
-// the address, mirroring prereview's own startup protocol.
+// the address, mirroring handcar's own startup protocol.
 package main
 
 import (
@@ -52,7 +52,7 @@ const page = `<!doctype html>
     <div class="card"><h3>Any granularity</h3><p>Line, block, file, or a dragged region.</p></div>
     <div class="card"><h3>Hand off to an LLM</h3><p>Your comments become fixes, before you push.</p></div>
   </section>
-  <footer>© Acme, Inc. — demo site for prereview --external</footer>
+  <footer>© Acme, Inc. — demo site for handcar --external</footer>
 </body></html>`
 
 func main() {

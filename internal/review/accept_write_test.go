@@ -11,7 +11,7 @@ const acceptDoc = "one\ntwo\nthree\nfour\n"
 
 // acceptHarness is a review of doc.md holding acceptDoc and the suggestions sgs,
 // with the editor closed.
-func acceptHarness(t *testing.T, sgs ...Suggestion) (*settleHarness, PrereviewState) {
+func acceptHarness(t *testing.T, sgs ...Suggestion) (*settleHarness, HandcarState) {
 	t.Helper()
 	h, state := turnHarness(t, time.Hour, time.Hour)
 	h.c.setEditing(&state, false)
@@ -55,7 +55,7 @@ func (h *settleHarness) lastFilesChanged(cause string) *StreamEvent {
 }
 
 // Accept on lines that still hold the original text writes the file and
-// records the suggestion as applied by prereview. Revert puts the text back.
+// records the suggestion as applied by handcar. Revert puts the text back.
 func TestAccept_WritesTheFile(t *testing.T) {
 	h, state := acceptHarness(t, Suggestion{ID: "s1", FromLine: 2, ToLine: 2, OriginalText: "two", ProposedText: "TWO\nand a half"})
 	state, err := h.c.AcceptSuggestion(state, decisionCtx("acceptSuggestion", "s1"))
@@ -92,7 +92,7 @@ func TestAccept_WritesTheFile(t *testing.T) {
 	}
 }
 
-// The agent is never handed a suggestion that prereview applied: no snapshot
+// The agent is never handed a suggestion that handcar applied: no snapshot
 // carries an accept for it, and the files_changed event names the lines.
 func TestStream_AppliedByPrereview(t *testing.T) {
 	h, state := acceptHarness(t, Suggestion{ID: "s1", FromLine: 3, ToLine: 3, OriginalText: "three", ProposedText: "3"})
@@ -107,7 +107,7 @@ func TestStream_AppliedByPrereview(t *testing.T) {
 		}
 		for _, d := range *ev.Suggestions {
 			if d.ID == "s1" {
-				t.Fatalf("a snapshot handed the agent a suggestion prereview applied: %+v", d)
+				t.Fatalf("a snapshot handed the agent a suggestion handcar applied: %+v", d)
 			}
 		}
 	}

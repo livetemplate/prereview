@@ -38,7 +38,7 @@ type serverRecord struct {
 
 // claimServerLock records that THIS process owns the review server for the store
 // under prereviewDir (via prereviewDir/server.pid), refusing to start a second
-// server for the same store — two servers fighting over one .prereview/ corrupt
+// server for the same store — two servers fighting over one .handcar/ corrupt
 // the queue. If a live server already holds the lock: with replace it is stopped
 // (SIGTERM, then Kill) and taken over, once confirmServer shows the pid is that
 // server; without replace an error is returned. The
@@ -52,7 +52,7 @@ func claimServerLock(prereviewDir string, replace bool) (release func(), err err
 
 	if rec, ok := readServerRecord(pidPath); ok && processAlive(rec.PID) {
 		if !replace {
-			return nil, fmt.Errorf("prereview is already running for this store (pid %d); pass --replace to take over", rec.PID)
+			return nil, fmt.Errorf("handcar is already running for this store (pid %d); pass --replace to take over", rec.PID)
 		}
 		switch {
 		case confirmServer(rec):
@@ -64,7 +64,7 @@ func claimServerLock(prereviewDir string, replace bool) (release func(), err err
 			// it no longer answers: it is let finish, and nothing is signalled to
 			// a pid that could not be confirmed.
 		default:
-			return nil, fmt.Errorf("--replace: can't confirm pid %d is the prereview server for this store, so it was not stopped; stop that server yourself, or delete %s if it has exited", rec.PID, pidPath)
+			return nil, fmt.Errorf("--replace: can't confirm pid %d is the handcar server for this store, so it was not stopped; stop that server yourself, or delete %s if it has exited", rec.PID, pidPath)
 		}
 	}
 
@@ -113,7 +113,7 @@ func stopServer(pid int) error {
 	if waitExit(pid, stopKillWait) {
 		return nil
 	}
-	return fmt.Errorf("existing prereview server (pid %d) did not exit after --replace", pid)
+	return fmt.Errorf("existing handcar server (pid %d) did not exit after --replace", pid)
 }
 
 // waitExit polls until pid has exited or d has passed, reporting whether it exited.

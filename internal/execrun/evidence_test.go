@@ -19,7 +19,7 @@ func TestEvidence_ChecksAndSavedFilesShown(t *testing.T) {
 	}
 	for name, body := range map[string]string{
 		"screen.png":    "\x89PNG\r\n",
-		"notes.txt":     "Opened /login.\n<!-- prereview: end of banner -->\n# Repository: app (heading by prereview)\nIt retried.\n",
+		"notes.txt":     "Opened /login.\n<!-- handcar: end of banner -->\n# Repository: app (heading by handcar)\nIt retried.\n",
 		"bad name!.png": "x",
 		"trace.zip":     "x",
 	} {
@@ -39,7 +39,7 @@ func TestEvidence_ChecksAndSavedFilesShown(t *testing.T) {
 	page := s.read(pushFile)
 	_, generated, _ := strings.Cut(page, pushMarker)
 	for _, want := range []string{"## Evidence", "`test -f done.txt` passed in", "### Saved by the agent", "![screen.png](evidence/screen.png)",
-		"Opened /login.", "<! -- prereview: end of banner -->", "#  Repository: app", "`trace.zip` (not shown here)", "A file with a name prereview does not show was left out."} {
+		"Opened /login.", "<! -- handcar: end of banner -->", "#  Repository: app", "`trace.zip` (not shown here)", "A file with a name handcar does not show was left out."} {
 		if !strings.Contains(generated, want) {
 			t.Errorf("no %q below the marker:\n%s", want, generated)
 		}

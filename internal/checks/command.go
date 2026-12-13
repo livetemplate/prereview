@@ -12,7 +12,7 @@ import (
 )
 
 // commandFinding is the JSON a command check prints: an array of these. Lines are
-// 1-based, columns 0-based half-open runes (prereview's text-comment coordinates).
+// 1-based, columns 0-based half-open runes (handcar's text-comment coordinates).
 // end_line defaults to line; severity defaults to the rule's level.
 type commandFinding struct {
 	Line     int    `json:"line"`

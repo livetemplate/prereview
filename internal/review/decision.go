@@ -23,7 +23,7 @@ import (
 //
 // Nothing is applied to the reviewed files here. A recorded decision is PENDING
 // until the reviewer hands off (Phase 3), at which point the batch ships to the
-// LLM, which applies the accepted edits itself — prereview stays read-only.
+// LLM, which applies the accepted edits itself — handcar stays read-only.
 //
 // A decision carries a Fingerprint of the suggestion content it was made against,
 // so it auto-invalidates when the suggestion changes: if the LLM revises a
@@ -33,7 +33,7 @@ import (
 // verdict can never silently ride a changed proposal.
 
 // SuggestionDecisionFileName is the fixed name of the server-owned decisions file
-// under .prereview/. Durable across launches (openStore does NOT reset it).
+// under .handcar/. Durable across launches (openStore does NOT reset it).
 const SuggestionDecisionFileName = library.DecisionsFile
 
 // Decision verdicts. accept/reject are STORED on a decision; "revert" is
@@ -153,7 +153,7 @@ func writeDecisions(path string, decisions []SuggestionDecision) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("mkdir %s: %w", dir, err)
 	}
-	tmp, err := os.CreateTemp(dir, ".prereview-decisions-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".handcar-decisions-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create tmp: %w", err)
 	}
@@ -187,11 +187,11 @@ func writeDecisions(path string, decisions []SuggestionDecision) error {
 // applyDecisions loads the server-owned decisions into state (like Comments from
 // the CSV — the file is the source of truth, reloaded every Mount). The
 // fingerprint gating happens later, at render time, in DecisionsBySuggestion.
-func (c *PrereviewController) applyDecisions(state *PrereviewState) {
+func (c *HandcarController) applyDecisions(state *HandcarState) {
 	state.Decisions = loadDecisions(c.decisionsPath())
 }
 
-// decisionsPath is the .prereview/suggestion-decisions.jsonl path for this store.
-func (c *PrereviewController) decisionsPath() string {
+// decisionsPath is the .handcar/suggestion-decisions.jsonl path for this store.
+func (c *HandcarController) decisionsPath() string {
 	return SuggestionDecisionPath(c.CSVPath)
 }

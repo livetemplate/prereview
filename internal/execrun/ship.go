@@ -382,7 +382,7 @@ func pushRemoteName(ctx context.Context, r *Run) (string, error) {
 }
 
 // openPR has the agent commit the approved work and write the pull request
-// text; prereview makes no commit of its own. It pushes nothing: the commits
+// text; handcar makes no commit of its own. It pushes nothing: the commits
 // and the text go to the reviewer's last review first.
 //
 // The commits are taken only when the last one holds exactly the approved
@@ -507,9 +507,9 @@ func (d Deps) approvedCommit(ctx context.Context, r *Run) (string, Stage, error)
 }
 
 // pushMarker divides the last review's file. Above it is the pull request
-// text, which the reviewer's comments may change. Below it is what prereview
+// text, which the reviewer's comments may change. Below it is what handcar
 // wrote: the commits and their change.
-const pushMarker = "<!-- prereview: everything below this line is written by prereview. Do not edit it. -->"
+const pushMarker = "<!-- handcar: everything below this line is written by handcar. Do not edit it. -->"
 
 // pushDoc is the file the last review shows: the pull request text, then the
 // commits to be pushed and the change they make.
@@ -538,7 +538,7 @@ func lastBanner(r *Run, text string) string {
 // what was committed.
 const maxPushDiffLines = 2000
 
-// pushSummary is what prereview writes below the marker: where the commits
+// pushSummary is what handcar writes below the marker: where the commits
 // go, each commit's message, and the change against the run's base.
 func pushSummary(ctx context.Context, r *Run) (string, error) {
 	var b strings.Builder
@@ -552,7 +552,7 @@ func pushSummary(ctx context.Context, r *Run) (string, error) {
 	fmt.Fprintf(&b, "## To be pushed\n\nPush pushes these commits to the branch `%s` and opens the pull request with the text above. Nothing is pushed if you end the review any other way. They go to %s\n\n", r.Branch, where)
 	// A commit's message is the agent's text. It is shown as it is, in a
 	// fenced block, so nothing in it is read as Markdown or HTML: it cannot
-	// hide a line, draw a heading, or pass for prereview's own words.
+	// hide a line, draw a heading, or pass for handcar's own words.
 	hashes, err := git(ctx, r.Worktree, "rev-list", "--reverse", "--first-parent", r.commitsFrom()+".."+r.Committed)
 	if err != nil {
 		return "", err
@@ -599,7 +599,7 @@ func fenced(lang, text string) string {
 // sent to the pull request as it is, so the reviewer must see all of it.
 func hiddenText(body string) string {
 	if strings.Contains(body, pushMarker) {
-		return "The pull request text holds prereview's own marker line. Take it out."
+		return "The pull request text holds handcar's own marker line. Take it out."
 	}
 	// Read as a Markdown page reads it, not by pattern: what is code and what
 	// is HTML depends on the whole document. The word after the text shows

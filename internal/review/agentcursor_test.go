@@ -56,7 +56,7 @@ func TestAgentCursor_AttachedAndPickedUp(t *testing.T) {
 // fingerprint nor the presence key, or every beat re-renders every tab.
 func TestAgentWatchKey_StableAcrossHeartbeats(t *testing.T) {
 	dir := t.TempDir()
-	c := &PrereviewController{CSVPath: filepath.Join(dir, CommentsFileName)}
+	c := &HandcarController{CSVPath: filepath.Join(dir, CommentsFileName)}
 	key := func() string { return c.agentSignalFingerprint() + c.agentPresence(time.Now(), time.Time{}).key() }
 	beat := func() {
 		if err := WriteAgentCursor(dir, AgentCursor{Mode: AgentCursorWatch, State: AgentCursorWaiting, DeliveredSeq: 2}); err != nil {
@@ -84,7 +84,7 @@ func TestAgentWatchKey_StableAcrossHeartbeats(t *testing.T) {
 func TestAgentPresence(t *testing.T) {
 	dir := t.TempDir()
 	es := NewEventStream(&syncBuffer{}, "")
-	c := &PrereviewController{CSVPath: filepath.Join(dir, CommentsFileName), Emitter: es}
+	c := &HandcarController{CSVPath: filepath.Join(dir, CommentsFileName), Emitter: es}
 	now := time.Now()
 	if p := c.agentPresence(now, time.Time{}); p != (AgentPresence{}) {
 		t.Fatalf("no cursor: %+v, want zero (never picked up)", p)
@@ -136,28 +136,28 @@ func TestEventStream_LastSeq(t *testing.T) {
 
 func TestAgentPhase(t *testing.T) {
 	queued := []Comment{{ID: "c", File: "a.go", ToLine: 1}}
-	agent := func(p AgentPresence) PrereviewState { return PrereviewState{AgentMode: true, Agent: p} }
+	agent := func(p AgentPresence) HandcarState { return HandcarState{AgentMode: true, Agent: p} }
 	picked := AgentPresence{PickedUp: true, PickupAt: "2:03 PM"}
-	with := func(s PrereviewState, f func(*PrereviewState)) PrereviewState { f(&s); return s }
+	with := func(s HandcarState, f func(*HandcarState)) HandcarState { f(&s); return s }
 	cases := []struct {
 		name  string
-		s     PrereviewState
+		s     HandcarState
 		phase string
 		label string
 	}{
-		{"not agent mode", PrereviewState{Agent: AgentPresence{Attached: true}}, "", ""},
+		{"not agent mode", HandcarState{Agent: AgentPresence{Attached: true}}, "", ""},
 		{"never read", agent(AgentPresence{}), AgentPhaseIdle, "No agent has picked this queue up yet"},
-		{"paused wins", with(agent(AgentPresence{Attached: true}), func(s *PrereviewState) { s.AgentPaused = true }), AgentPhasePaused, ""},
+		{"paused wins", with(agent(AgentPresence{Attached: true}), func(s *HandcarState) { s.AgentPaused = true }), AgentPhasePaused, ""},
 		{"attached", agent(AgentPresence{Attached: true}), AgentPhaseWatching, "Agent connected — watching your queue"},
 		{"picked up, has latest", agent(picked), AgentPhaseWorking, "Agent picked up your queue at 2:03 PM"},
-		{"picked up, newer comments", agent(AgentPresence{PickedUp: true, PickupAt: "2:03 PM", Behind: true}), AgentPhaseWorking, "Agent read your queue at 2:03 PM — newer comments reach it on its next prereview watch"},
+		{"picked up, newer comments", agent(AgentPresence{PickedUp: true, PickupAt: "2:03 PM", Behind: true}), AgentPhaseWorking, "Agent read your queue at 2:03 PM — newer comments reach it on its next handcar watch"},
 		{"poll", agent(AgentPresence{PickedUp: true, Polled: true, PickupAt: "2:03 PM"}), AgentPhaseWorking, "Agent last read your queue at 2:03 PM"},
 		{"quiet, nothing outstanding", agent(AgentPresence{PickedUp: true, Quiet: true, PickupAt: "2:03 PM"}), AgentPhaseWorking, "Agent picked up your queue at 2:03 PM"},
-		{"quiet with queued work on another file", with(agent(AgentPresence{PickedUp: true, Quiet: true, QuietSince: "2:05 PM"}), func(s *PrereviewState) { s.Comments, s.SelectedFile = queued, "other.go" }), AgentPhaseStalled, "No word from the agent since 2:05 PM — if its turn ended, ask it to run prereview watch"},
-		{"a stale working echo does not hide the stall", with(agent(AgentPresence{PickedUp: true, Quiet: true, QuietSince: "2:05 PM"}), func(s *PrereviewState) {
+		{"quiet with queued work on another file", with(agent(AgentPresence{PickedUp: true, Quiet: true, QuietSince: "2:05 PM"}), func(s *HandcarState) { s.Comments, s.SelectedFile = queued, "other.go" }), AgentPhaseStalled, "No word from the agent since 2:05 PM — if its turn ended, ask it to run handcar watch"},
+		{"a stale working echo does not hide the stall", with(agent(AgentPresence{PickedUp: true, Quiet: true, QuietSince: "2:05 PM"}), func(s *HandcarState) {
 			s.Comments, s.LLMState, s.LLMMessage = queued, LLMStateWorking, "Applying your review"
-		}), AgentPhaseStalled, "No word from the agent since 2:05 PM — if its turn ended, ask it to run prereview watch"},
-		{"agent's own message wins", with(agent(AgentPresence{Attached: true}), func(s *PrereviewState) { s.LLMState, s.LLMMessage = LLMStateWorking, "editing a.go" }), AgentPhaseWatching, "editing a.go"},
+		}), AgentPhaseStalled, "No word from the agent since 2:05 PM — if its turn ended, ask it to run handcar watch"},
+		{"agent's own message wins", with(agent(AgentPresence{Attached: true}), func(s *HandcarState) { s.LLMState, s.LLMMessage = LLMStateWorking, "editing a.go" }), AgentPhaseWatching, "editing a.go"},
 	}
 	for _, c := range cases {
 		if got := c.s.AgentPhase(); got != c.phase {

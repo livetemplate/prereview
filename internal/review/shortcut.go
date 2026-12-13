@@ -57,7 +57,7 @@ func LoadShortcuts(userDir string) []Prompt {
 // allShortcuts is every shortcut, most used first (ties by label): the line
 // built-ins and your shortcuts folder, the whole-file prompts (built-in and your
 // prompts folder), then each accepted learning that adds one.
-func (c *PrereviewController) allShortcuts() []Shortcut {
+func (c *HandcarController) allShortcuts() []Shortcut {
 	var uses map[string]int
 	var hidden map[string]bool
 	if c.LibraryDir != "" {
@@ -113,7 +113,7 @@ func unwrapParagraphs(s string) string {
 // Library's Shortcuts tab, from one pass. It runs at Mount and when the Library
 // changes, never on a tap, so a tap doesn't move the chips under the reviewer's
 // finger; new use counts reorder them on the next load.
-func (c *PrereviewController) applyShortcuts(state *PrereviewState) {
+func (c *HandcarController) applyShortcuts(state *HandcarState) {
 	all := c.allShortcuts()
 	state.ShortcutsTab = nil
 	if state.ShowLibrary && state.LibraryOnShortcuts() {
@@ -139,15 +139,15 @@ type ShortcutsTab struct {
 
 // HideShortcut / ShowShortcut take a chip out of the comment box or put it back
 // (the button's value is its slug). The chips refresh at once; nothing is deleted.
-func (c *PrereviewController) HideShortcut(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) HideShortcut(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.setShortcutHidden(state, ctx.GetString("value"), true)
 }
 
-func (c *PrereviewController) ShowShortcut(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ShowShortcut(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.setShortcutHidden(state, ctx.GetString("value"), false)
 }
 
-func (c *PrereviewController) setShortcutHidden(state PrereviewState, slug string, hidden bool) (PrereviewState, error) {
+func (c *HandcarController) setShortcutHidden(state HandcarState, slug string, hidden bool) (HandcarState, error) {
 	if c.LibraryDir == "" || slug == "" {
 		return state, nil
 	}
@@ -163,7 +163,7 @@ const chipsShown = 4
 
 // ShowShortcuts gates the chips: a line, block, text or file composer, not an area
 // or region one, and not while re-anchoring a comment.
-func (s PrereviewState) ShowShortcuts() bool {
+func (s HandcarState) ShowShortcuts() bool {
 	switch s.CommentMode {
 	case "", "text", "file":
 	default:
@@ -174,7 +174,7 @@ func (s PrereviewState) ShowShortcuts() bool {
 
 // composerScope is every chip for the open comment box: whole-file ones for the
 // file composer, line ones for the rest, most used first.
-func (s PrereviewState) composerScope() []Shortcut {
+func (s HandcarState) composerScope() []Shortcut {
 	if s.CommentMode == "file" {
 		return s.shortcutsIn(ScopeFile)
 	}
@@ -182,7 +182,7 @@ func (s PrereviewState) composerScope() []Shortcut {
 }
 
 // shortcutsIn is the shortcuts of one scope, most used first.
-func (s PrereviewState) shortcutsIn(scope string) []Shortcut {
+func (s HandcarState) shortcutsIn(scope string) []Shortcut {
 	var out []Shortcut
 	for _, sc := range s.Shortcuts {
 		if sc.Scope == scope {
@@ -194,7 +194,7 @@ func (s PrereviewState) shortcutsIn(scope string) []Shortcut {
 
 // ComposerShortcuts is the chips the open comment box shows: the first chipsShown
 // until More is tapped, then all of them.
-func (s PrereviewState) ComposerShortcuts() []Shortcut {
+func (s HandcarState) ComposerShortcuts() []Shortcut {
 	all := s.composerScope()
 	if !s.ShowMoreShortcuts && len(all) > chipsShown {
 		return all[:chipsShown]
@@ -203,13 +203,13 @@ func (s PrereviewState) ComposerShortcuts() []Shortcut {
 }
 
 // HasMoreShortcuts reports chips held back behind More.
-func (s PrereviewState) HasMoreShortcuts() bool {
+func (s HandcarState) HasMoreShortcuts() bool {
 	return !s.ShowMoreShortcuts && len(s.composerScope()) > chipsShown
 }
 
 // ShowMoreShortcutChips shows every chip for the open box (More). The chip submits with the
 // composer's form, so what was typed is kept.
-func (c *PrereviewController) ShowMoreShortcutChips(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ShowMoreShortcutChips(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.ShowMoreShortcuts = true
 	state.DraftBody = ctx.GetString("body")
 	state.ComposerNonce++
@@ -218,7 +218,7 @@ func (c *PrereviewController) ShowMoreShortcutChips(state PrereviewState, ctx *l
 
 // OpenShortcutLibrary opens the Library's Shortcuts tab: a comment box's "Add your
 // own" (#275), where both folders are named.
-func (c *PrereviewController) OpenShortcutLibrary(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) OpenShortcutLibrary(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if !state.ShowLibrary {
 		toggleFullView(&state, &state.ShowLibrary)
 	}
@@ -233,7 +233,7 @@ func (c *PrereviewController) OpenShortcutLibrary(state PrereviewState, ctx *liv
 // selection (or the file comment) is kept. Bumping ComposerNonce remounts the
 // composer: livetemplate never writes into the focused textarea it would otherwise
 // patch.
-func (c *PrereviewController) UseShortcut(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) UseShortcut(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	c.fillShortcut(&state, ctx.GetString("value"), ctx.GetString("body"))
 	return state, nil
 }
@@ -241,7 +241,7 @@ func (c *PrereviewController) UseShortcut(state PrereviewState, ctx *livetemplat
 // fillShortcut puts the shortcut slug's text into the comment box, after what
 // the reviewer typed, and counts the use. An unknown slug (a stale chip)
 // changes nothing.
-func (c *PrereviewController) fillShortcut(state *PrereviewState, slug, typed string) {
+func (c *HandcarController) fillShortcut(state *HandcarState, slug, typed string) {
 	i := slices.IndexFunc(state.Shortcuts, func(s Shortcut) bool { return s.Slug == slug })
 	if i < 0 {
 		return

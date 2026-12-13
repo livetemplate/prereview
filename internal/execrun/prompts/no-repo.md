@@ -1,6 +1,6 @@
-{{.Dir}} is not a git repository, and holds none. A prereview run needs one: it
+{{.Dir}} is not a git repository, and holds none. A handcar run needs one: it
 works on its own copy of the files, and its reviews and checks compare against
-what is committed. prereview does not make the repository itself.
+what is committed. handcar does not make the repository itself.
 
 Ask the user, with your options UI (in Claude Code, AskUserQuestion), whether
 to make {{.Dir}} a git repository. Say why in one sentence. If the folder is
@@ -17,5 +17,5 @@ If they agree:
 Then run the same command again:
   {{.Again}}
 
-If they do not agree, stop and tell them that prereview exec needs a git
+If they do not agree, stop and tell them that handcar exec needs a git
 repository. Do nothing else.

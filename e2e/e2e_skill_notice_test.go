@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end: the #208 skill notice. A launch that refreshes one agent's
-// prereview skill and finds another's edited shows both in a banner above the
+// handcar skill and finds another's edited shows both in a banner above the
 // page, which covers nothing, and is gone after Dismiss for the rest of the
 // launch (a reload doesn't bring it back).
 // Run with: go test -tags=browser -run TestE2E_SkillNotice ./e2e/...
@@ -21,16 +21,16 @@ import (
 )
 
 // seedSkills puts, in the isolated agent home a server for dir will use, a
-// Claude skill from an older prereview (no ownership record: it gets adopted
-// and refreshed) and a Cursor rule prereview wrote that has since been edited
+// Claude skill from an older handcar (no ownership record: it gets adopted
+// and refreshed) and a Cursor rule handcar wrote that has since been edited
 // by hand (left alone and reported).
 func seedSkills(t *testing.T, dir string) {
 	t.Helper()
 	home := agentHomeFor(dir)
-	mustWrite(t, home, ".claude/skills/prereview/SKILL.md", "# skill from an older prereview\n")
-	rule := filepath.Join(home, ".cursor", "rules", "prereview.mdc")
+	mustWrite(t, home, ".claude/skills/handcar/SKILL.md", "# skill from an older handcar\n")
+	rule := filepath.Join(home, ".cursor", "rules", "handcar.mdc")
 	if err := skills.Own(libraryDirFor(dir), func(o *skills.Owner) error {
-		return o.Put(rule, []byte("prereview's rule\n"), 0o644)
+		return o.Put(rule, []byte("handcar's rule\n"), 0o644)
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func checkNotice(t *testing.T, p *runningPrereview, diag func() string, ready ch
 	for _, want := range []string{
 		"Claude Code: refreshed",
 		"cursor-agent: edited there — not updated",
-		"prereview --install-skill --client=cursor",
+		"handcar --install-skill --client=cursor",
 		"Reload the skill in your agent",
 	} {
 		if !strings.Contains(text, want) {
@@ -89,7 +89,7 @@ func TestE2E_SkillNotice(t *testing.T) {
 	if got := p.stderr.String(); !strings.Contains(got, "refreshed the Claude Code integration") || !strings.Contains(got, "cursor-agent integration was not updated") {
 		t.Errorf("stderr doesn't report the sync:\n%s", got)
 	}
-	if b, _ := os.ReadFile(filepath.Join(agentHomeFor(repo), ".cursor", "rules", "prereview.mdc")); string(b) != "my own rule\n" {
+	if b, _ := os.ReadFile(filepath.Join(agentHomeFor(repo), ".cursor", "rules", "handcar.mdc")); string(b) != "my own rule\n" {
 		t.Errorf("the edited rule was overwritten: %q", b)
 	}
 

@@ -32,7 +32,7 @@ const (
 	planMarker = "# The plan (not locked: it can change while the agent builds)"
 	// goalTitle opens the goal's part of the page, so the two read as two.
 	goalTitle = "# The goal (locked when you approve: what must be true at the end)"
-	// goalMarker divides what prereview says about a change from the goal
+	// goalMarker divides what handcar says about a change from the goal
 	// that approving it accepts.
 	goalMarker = "<!-- handcar: the new goal starts below this line -->"
 	// oldGoalMarker is the line a page written by prereview, the tool's old
@@ -140,7 +140,7 @@ func goalDiff(now, proposed string) []string {
 	return diff
 }
 
-// changeSummary is what prereview says above a new goal: why, what differs,
+// changeSummary is what handcar says above a new goal: why, what differs,
 // and which files stop being protected.
 func changeSummary(r *Run, now, proposed, reason string) string {
 	var b strings.Builder

@@ -77,7 +77,7 @@ func (c Comment) QueueState() string {
 // so it counts as "queued" whatever its base state (resolved / outdated / done / rejected
 // → queued). This keeps the toolbar count and panel in step with the agent's actionable
 // snapshot, which re-surfaces the same replied-on items (see actionableComments /
-// actionableDecisions). awaiting is PrereviewState.AwaitingAgent(); a draft never has a
+// actionableDecisions). awaiting is HandcarState.AwaitingAgent(); a draft never has a
 // thread, so it is never reopened here.
 func reopenIfReplied(base, id string, awaiting map[string]bool) string {
 	if awaiting[id] {
@@ -89,7 +89,7 @@ func reopenIfReplied(base, id string, awaiting map[string]bool) string {
 // CommentQueueStates maps each comment id to the state its queue row shows — QueueState
 // under the reply-reopen overlay — so a card badge says what the queue panel says (#205:
 // a pushed-back answered comment reads queued, not answered). Zero-arg for the framework.
-func (s PrereviewState) CommentQueueStates() map[string]string {
+func (s HandcarState) CommentQueueStates() map[string]string {
 	awaiting := s.AwaitingAgent()
 	out := make(map[string]string, len(s.Comments))
 	for _, c := range s.Comments {
@@ -102,7 +102,7 @@ func (s PrereviewState) CommentQueueStates() map[string]string {
 // reviewer's turn, to "Worked on" / "Answered" (#248). Region boxes (live page and
 // image) draw these acted-on and put the label in the tooltip. It follows
 // CommentQueueStates, so resolving or replying drops it. Zero-arg for the framework.
-func (s PrereviewState) AgentActedLabels() map[string]string {
+func (s HandcarState) AgentActedLabels() map[string]string {
 	out := map[string]string{}
 	for id, st := range s.CommentQueueStates() {
 		switch st {
@@ -121,7 +121,7 @@ func (s PrereviewState) AgentActedLabels() map[string]string {
 // "queued" (the agent still has to write it). Anything else — rejected, revised,
 // or undecided — has not entered the queue and returns "". A suggestion is never
 // a draft (there's no held-back state for an accept).
-func (s PrereviewState) suggestionQueueState(sg Suggestion) string {
+func (s HandcarState) suggestionQueueState(sg Suggestion) string {
 	if s.Applied[sg.ID] {
 		return queueDone
 	}
@@ -149,7 +149,7 @@ func (s PrereviewState) suggestionQueueState(sg Suggestion) string {
 // it done. An unsubmitted set is the reviewer's own work, so it is not queued
 // (""). A NoWork set is never queued: nobody marks it done, so "queued" would
 // read as an agent ignoring the reviewer.
-func (s PrereviewState) questionQueueState(set QuestionSet) string {
+func (s HandcarState) questionQueueState(set QuestionSet) string {
 	switch {
 	case set.NoWork:
 		return ""
@@ -165,13 +165,13 @@ func (s PrereviewState) questionQueueState(set QuestionSet) string {
 
 // questionRowState is a set's queue state under the reply-reopen overlay: what
 // its Queue row and its card's badge say.
-func (s PrereviewState) questionRowState(set QuestionSet, awaiting map[string]bool) string {
+func (s HandcarState) questionRowState(set QuestionSet, awaiting map[string]bool) string {
 	return reopenIfReplied(s.questionQueueState(set), set.ID, awaiting)
 }
 
 // queueQuestionSets is the queue panel's question sets: this file's, or with
 // QueueGlobal the whole review's, like queueSuggestions.
-func (s PrereviewState) queueQuestionSets() []QuestionSet {
+func (s HandcarState) queueQuestionSets() []QuestionSet {
 	scoped := s.scopedQuestionSets()
 	if s.QueueGlobal {
 		return scoped
@@ -198,7 +198,7 @@ func (s PrereviewState) queueQuestionSets() []QuestionSet {
 //
 // Both go through scoped* first, so an out-of-review file can't leak in through the Global
 // door either: "global" means the whole REVIEW, never the whole shared store.
-func (s PrereviewState) queueComments() []Comment {
+func (s HandcarState) queueComments() []Comment {
 	scoped := s.scopedComments()
 	if s.QueueGlobal {
 		return scoped
@@ -215,11 +215,11 @@ func (s PrereviewState) queueComments() []Comment {
 // inQueueFile reports whether c belongs to the Queue's "This file" view. A
 // live-site annotation (#114) has no file, so it belongs to every file's view
 // rather than to none.
-func (s PrereviewState) inQueueFile(c Comment) bool {
+func (s HandcarState) inQueueFile(c Comment) bool {
 	return c.File == s.SelectedFile || c.IsRegionLevel()
 }
 
-func (s PrereviewState) queueSuggestions() []Suggestion {
+func (s HandcarState) queueSuggestions() []Suggestion {
 	scoped := s.scopedSuggestions()
 	if s.QueueGlobal {
 		return scoped
@@ -235,7 +235,7 @@ func (s PrereviewState) queueSuggestions() []Suggestion {
 
 // QueueScopeLabel names what the queue is currently showing — the switch's label, and the
 // honest answer to "why is this count different from the one I saw a second ago".
-func (s PrereviewState) QueueScopeLabel() string {
+func (s HandcarState) QueueScopeLabel() string {
 	if s.QueueGlobal {
 		return "All files"
 	}
@@ -246,7 +246,7 @@ func (s PrereviewState) QueueScopeLabel() string {
 // exists elsewhere in the review. Zero when Global (nothing is hidden) and zero in a
 // single-file review (there is nowhere else). It is what stops the per-file default from
 // concealing a backlog: the switch advertises what is behind it.
-func (s PrereviewState) QueueHiddenCount() int {
+func (s HandcarState) QueueHiddenCount() int {
 	if s.QueueGlobal {
 		return 0
 	}
@@ -270,7 +270,7 @@ func (s PrereviewState) QueueHiddenCount() int {
 	return n
 }
 
-func (s PrereviewState) countQueue(state string) int {
+func (s HandcarState) countQueue(state string) int {
 	awaiting := s.AwaitingAgent()
 	n := 0
 	for _, c := range s.queueComments() {
@@ -293,32 +293,32 @@ func (s PrereviewState) countQueue(state string) int {
 
 // QueuedCount is the number of enqueued-but-not-yet-done comments + accepted-but-
 // not-yet-applied suggestions — the "remaining" work the agent still has to pick up.
-func (s PrereviewState) QueuedCount() int { return s.countQueue(queueQueued) }
+func (s HandcarState) QueuedCount() int { return s.countQueue(queueQueued) }
 
 // DoneCount is the number of comments the agent marked worked-on + suggestions it
 // applied.
-func (s PrereviewState) DoneCount() int { return s.countQueue(queueDone) }
+func (s HandcarState) DoneCount() int { return s.countQueue(queueDone) }
 
 // AnsweredCount is the number of comments the agent settled with a reply and no
 // edit (#205).
-func (s PrereviewState) AnsweredCount() int { return s.countQueue(queueAnswered) }
+func (s HandcarState) AnsweredCount() int { return s.countQueue(queueAnswered) }
 
 // BlockedCount is the number of enqueued comments the agent can no longer be handed
 // because their anchor is gone.
-func (s PrereviewState) BlockedCount() int { return s.countQueue(queueBlocked) }
+func (s HandcarState) BlockedCount() int { return s.countQueue(queueBlocked) }
 
 // DraftCount is the number of held (not-yet-enqueued) comments.
-func (s PrereviewState) DraftCount() int { return s.countQueue(queueDraft) }
+func (s HandcarState) DraftCount() int { return s.countQueue(queueDraft) }
 
 // NextStepWaits reports whether something on the page still waits on the
 // reviewer: a question, a fork to pick, or an accepted edit the agent has not
 // applied. The next step's button then asks first, and the reviewer may go
 // on anyway: an unanswered question keeps its default, as ending did (#278).
-func (s PrereviewState) NextStepWaits() bool { return s.NextStepWaitText() != "" }
+func (s HandcarState) NextStepWaits() bool { return s.NextStepWaitText() != "" }
 
 // NextStepWaitText says what still waits on the reviewer, such as "2
 // unanswered questions and 1 fork to pick", or "" when nothing does.
-func (s PrereviewState) NextStepWaitText() string {
+func (s HandcarState) NextStepWaitText() string {
 	var parts []string
 	add := func(n int, one, many string) {
 		switch {
@@ -344,7 +344,7 @@ func (s PrereviewState) NextStepWaitText() string {
 // reviewer: not submitted, resolved or hidden. Whole review, like
 // AwaitingPickCount: it warns before End session, and a count limited to the
 // open file would let a question on another file be left unanswered.
-func (s PrereviewState) AwaitingAnswerCount() int {
+func (s HandcarState) AwaitingAnswerCount() int {
 	n := 0
 	for _, set := range s.scopedQuestionSets() {
 		if s.questionAwaitingAnswer(set) {
@@ -357,9 +357,9 @@ func (s PrereviewState) AwaitingAnswerCount() int {
 // AwaitingApplyCount is how many suggestions the reviewer has ACCEPTED but the agent has
 // not yet written to the file (#171).
 //
-// Accepting only records a verdict — prereview never writes user files (#103); the agent
-// applies the edit and acks with `prereview applied <id>`. That works while an agent is
-// looping on `prereview watch`, but accept an edit after its turn has ended and nothing
+// Accepting only records a verdict — handcar never writes user files (#103); the agent
+// applies the edit and acks with `handcar applied <id>`. That works while an agent is
+// looping on `handcar watch`, but accept an edit after its turn has ended and nothing
 // ever applies it: the verdict sits in suggestion-decisions.jsonl, the file is untouched,
 // and the card has already collapsed to an amber badge (#165) that is trivially missed.
 // The document silently never becomes clean.
@@ -373,7 +373,7 @@ func (s PrereviewState) AwaitingAnswerCount() int {
 // that only saw the file you happen to be looking at would cheerfully let you end the
 // session with unapplied accepts stranded on another file, which is the exact failure it
 // exists to prevent.
-func (s PrereviewState) AwaitingApplyCount() int {
+func (s HandcarState) AwaitingApplyCount() int {
 	n := 0
 	for _, sg := range s.scopedSuggestions() {
 		if s.suggestionAcceptedPending(sg.ID) {
@@ -395,7 +395,7 @@ func (s PrereviewState) AwaitingApplyCount() int {
 // is gone, so counting it would show a number the reviewer can't clear. Grouped over
 // scopedSuggestions, not visibleSuggestions: hiding cards is view-only and must not zero
 // the count.
-func (s PrereviewState) AwaitingPickCount() int {
+func (s HandcarState) AwaitingPickCount() int {
 	decided := s.DecisionsBySuggestion()
 	n := 0
 	for _, g := range groupByKey(s.scopedSuggestions()) {
@@ -423,7 +423,7 @@ func (s PrereviewState) AwaitingPickCount() int {
 // whole-review and surfaced independently of the per-file HasQueue gate, so replies are
 // always visible on the Queue badge whatever file you are on. A draft never has a thread,
 // so it never contributes.
-func (s PrereviewState) AwaitingReplyCount() int {
+func (s HandcarState) AwaitingReplyCount() int {
 	threads := s.Threads()
 	if len(threads) == 0 {
 		return 0
@@ -448,14 +448,14 @@ func (s PrereviewState) AwaitingReplyCount() int {
 // any lifecycle state, so a file whose only work is blocked (#203) or answered (#205)
 // never renders the panel's empty state over the rows that need the reviewer. Gates
 // the toolbar indicator so it stays hidden on an empty review.
-func (s PrereviewState) HasQueue() bool {
+func (s HandcarState) HasQueue() bool {
 	return len(s.QueueItems()) > 0
 }
 
 // AgentWorking mirrors the llm-status echo: true while the agent is applying a
 // batch. Drives the "in progress" state of the queue (the queued set is being
 // worked) and a live pill.
-func (s PrereviewState) AgentWorking() bool { return s.LLMState == LLMStateWorking }
+func (s HandcarState) AgentWorking() bool { return s.LLMState == LLMStateWorking }
 
 // AgentWorkingLabel is the text for the live "working" pill/toast — non-empty only while
 // the agent is working (llm-status=working). It prefers the agent's own status message;
@@ -463,7 +463,7 @@ func (s PrereviewState) AgentWorking() bool { return s.LLMState == LLMStateWorki
 // still await a response (#164 secondary — the reviewer wants to see their reply being
 // applied), else the generic handoff message. Empty when the agent is idle, so the caller
 // can gate on it directly.
-func (s PrereviewState) AgentWorkingLabel() string {
+func (s HandcarState) AgentWorkingLabel() string {
 	if !s.AgentWorking() {
 		return ""
 	}
@@ -501,7 +501,7 @@ var queueOrder = []string{queueQueued, queueBlocked, queueAnswered, queueDone, q
 // Resolved comments and un-queued suggestions are excluded (QueueState "") — UNLESS the
 // reviewer replied on one last (#164), which reopens it as "queued" work via
 // reopenIfReplied.
-func (s PrereviewState) QueueItems() []QueueItem {
+func (s HandcarState) QueueItems() []QueueItem {
 	buckets := map[string][]QueueItem{}
 	add := func(item QueueItem) { buckets[item.State] = append(buckets[item.State], item) }
 	awaiting := s.AwaitingAgent()
@@ -555,7 +555,7 @@ const (
 // AgentPhase is the consumer phase, "" outside --agent mode. Precedence: paused
 // (the reviewer's own choice explains any silence), watching, stalled, working,
 // idle.
-func (s PrereviewState) AgentPhase() string {
+func (s HandcarState) AgentPhase() string {
 	switch {
 	case !s.AgentMode:
 		return ""
@@ -580,7 +580,7 @@ func (s PrereviewState) AgentPhase() string {
 // line already says "Batching". The stall copy never asserts the agent is dead: a
 // reasoning turn writes nothing, so silence is ambiguous, and the line says what
 // to do if its turn ended.
-func (s PrereviewState) AgentPhaseLabel() string {
+func (s HandcarState) AgentPhaseLabel() string {
 	phase := s.AgentPhase()
 	if l := s.AgentWorkingLabel(); l != "" && phase != AgentPhaseStalled {
 		return l
@@ -591,13 +591,13 @@ func (s PrereviewState) AgentPhaseLabel() string {
 	case AgentPhaseIdle:
 		return "No agent has picked this queue up yet"
 	case AgentPhaseStalled:
-		return "No word from the agent since " + s.Agent.QuietSince + " — if its turn ended, ask it to run prereview watch"
+		return "No word from the agent since " + s.Agent.QuietSince + " — if its turn ended, ask it to run handcar watch"
 	case AgentPhaseWorking:
 		switch {
 		case s.Agent.Polled:
 			return "Agent last read your queue at " + s.Agent.PickupAt
 		case s.Agent.Behind:
-			return "Agent read your queue at " + s.Agent.PickupAt + " — newer comments reach it on its next prereview watch"
+			return "Agent read your queue at " + s.Agent.PickupAt + " — newer comments reach it on its next handcar watch"
 		default:
 			return "Agent picked up your queue at " + s.Agent.PickupAt
 		}
@@ -613,7 +613,7 @@ func (s PrereviewState) AgentPhaseLabel() string {
 // blocked (#205): a comment whose thread ends with the agent — `answered`, or a plain
 // reply-only answer from a skill that predates `--answered` (#208) — gives the agent
 // nothing to do, so its silence is not a stall.
-func (s PrereviewState) outstandingAgentWork() int {
+func (s HandcarState) outstandingAgentWork() int {
 	awaiting := s.AwaitingAgent()
 	threads := s.Threads()
 	n := 0
@@ -636,4 +636,4 @@ func (s PrereviewState) outstandingAgentWork() int {
 }
 
 // AgentStalled gates the stall prompt (banners.tmpl).
-func (s PrereviewState) AgentStalled() bool { return s.AgentPhase() == AgentPhaseStalled }
+func (s HandcarState) AgentStalled() bool { return s.AgentPhase() == AgentPhaseStalled }

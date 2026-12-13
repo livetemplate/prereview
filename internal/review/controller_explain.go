@@ -15,13 +15,13 @@ import (
 // against the live index, and marks the ones written before the latest edit.
 // Called from Mount (which RefreshDiff reuses) and, when explain.jsonl moved,
 // from the watcher reload.
-func (c *PrereviewController) applyExplain(state *PrereviewState) {
+func (c *HandcarController) applyExplain(state *HandcarState) {
 	c.applyExplainWith(state, c.lazyCitable(state))
 }
 
 // applyExplainWith is applyExplain on a grounding pass's files, which the quiz
 // may share (groundUnderstand).
-func (c *PrereviewController) applyExplainWith(state *PrereviewState, citableFiles func() *citable) {
+func (c *HandcarController) applyExplainWith(state *HandcarState, citableFiles func() *citable) {
 	state.ExplainSeen = statusFingerprint(ExplainPath(c.CSVPath))
 	state.Explanations = LoadExplanations(c.CSVPath)
 	c.placeExplanation(state)
@@ -125,7 +125,7 @@ func mechanicalHunks(idx *gitdiff.ChangedIndex, e Explanation) map[string][]Mech
 	return out
 }
 
-func (c *PrereviewController) RevealMechanical(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RevealMechanical(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if hunk := ctx.GetString("hunk"); hunk != "" {
 		state.MechRevealed = withKey(state.MechRevealed, mechRevealKey(state.SelectedFile, hunk))
 	}
@@ -137,7 +137,7 @@ func mechRevealKey(file, hunk string) string { return file + "\x00" + hunk }
 
 // openFoldAt opens the mechanical fold holding row l of the open file, if any:
 // a jump that lands on a folded line must leave it readable after its reveal.
-func openFoldAt(state *PrereviewState, l gitdiff.DiffLine) {
+func openFoldAt(state *HandcarState, l gitdiff.DiffLine) {
 	if m := state.mechHunkOf(l); m != nil {
 		state.MechRevealed = withKey(state.MechRevealed, mechRevealKey(state.SelectedFile, m.Key))
 	}
@@ -154,7 +154,7 @@ func withKey(m map[string]bool, k string) map[string]bool {
 
 // ToggleFoldMechanical turns every mechanical fold off or back on: a durable
 // view pref, so hidden code is one switch away from never hiding.
-func (c *PrereviewController) ToggleFoldMechanical(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleFoldMechanical(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.UnfoldMechanical = !state.UnfoldMechanical
 	state.MoreMenuOpen = false
 	c.savePrefs(state)
@@ -235,7 +235,7 @@ func understandTab(tab string) string {
 // An optional "tab" opens it on that tab ("quiz" from the stepper's Overview).
 // Closes the overflow menu so the page is visible at once; not persisted, like
 // the Annotations page.
-func (c *PrereviewController) ToggleUnderstand(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleUnderstand(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	toggleFullView(&state, &state.ShowUnderstand)
 	state.MoreMenuOpen = false
 	if state.ShowUnderstand {
@@ -248,7 +248,7 @@ func (c *PrereviewController) ToggleUnderstand(state PrereviewState, ctx *livete
 }
 
 // SetUnderstandTab switches the Understand page's tab.
-func (c *PrereviewController) SetUnderstandTab(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetUnderstandTab(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.UnderstandTab = understandTab(ctx.GetString("tab"))
 	return state, nil
 }
@@ -258,7 +258,7 @@ func (c *PrereviewController) SetUnderstandTab(state PrereviewState, ctx *livete
 // walkthrough covers the whole change, not the file the request is filed on. It
 // files on the open file because every reader of a comment assumes one (the same
 // as Quiz me and Run judges).
-func (c *PrereviewController) RequestExplain(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RequestExplain(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if state.SelectedFile == "" {
 		return state, fmt.Errorf("requestExplain: no file selected")
 	}
@@ -276,7 +276,7 @@ func (c *PrereviewController) RequestExplain(state PrereviewState, ctx *livetemp
 
 // changeScope is a request's scope line: the whole change (or review), not the
 // open file the request row is anchored on.
-func (c *PrereviewController) changeScope(state *PrereviewState) string {
+func (c *HandcarController) changeScope(state *HandcarState) string {
 	n := len(state.changedFiles())
 	if c.NoGit {
 		return fmt.Sprintf("\n\nScope: the whole review, %d file(s), not only this one.", n)
@@ -286,7 +286,7 @@ func (c *PrereviewController) changeScope(state *PrereviewState) string {
 
 // JumpToAnchor opens the file a walkthrough step cites, at the cited line. The
 // file comes with the action, never from SelectedFile: a walkthrough spans files.
-func (c *PrereviewController) JumpToAnchor(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) JumpToAnchor(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	file := ctx.GetString("file")
 	if file == "" {
 		return state, fmt.Errorf("jumpToAnchor: missing file")
@@ -299,7 +299,7 @@ func (c *PrereviewController) JumpToAnchor(state PrereviewState, ctx *livetempla
 // full-page view. The raw view is revealed, as for a search hit, so the row is in
 // the DOM even inside a fold or a rendered-Markdown file. line 0 just opens the
 // file. Shared by every "go read the code this cites" link.
-func (c *PrereviewController) jumpToLine(state PrereviewState, file, side string, line int) (PrereviewState, error) {
+func (c *HandcarController) jumpToLine(state HandcarState, file, side string, line int) (HandcarState, error) {
 	state, err := c.selectFileForJump(state, file)
 	if err != nil {
 		return state, err
@@ -315,7 +315,7 @@ func (c *PrereviewController) jumpToLine(state PrereviewState, file, side string
 // StartWalkthrough begins walking the current walkthrough (#115 A3) at a step
 // ("step", 1-based; the first when absent): it shows that step's first stop and
 // opens its file there, closing the Understand page.
-func (c *PrereviewController) StartWalkthrough(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) StartWalkthrough(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	e := state.CurrentExplanation()
 	if e == nil {
 		return state, fmt.Errorf("startWalkthrough: no walkthrough")
@@ -329,15 +329,15 @@ func (c *PrereviewController) StartWalkthrough(state PrereviewState, ctx *livete
 }
 
 // WalkNext / WalkPrev move to the next or previous stop; at either end they stay.
-func (c *PrereviewController) WalkNext(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) WalkNext(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.stepWalk(state, +1)
 }
 
-func (c *PrereviewController) WalkPrev(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) WalkPrev(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.stepWalk(state, -1)
 }
 
-func (c *PrereviewController) stepWalk(state PrereviewState, delta int) (PrereviewState, error) {
+func (c *HandcarController) stepWalk(state HandcarState, delta int) (HandcarState, error) {
 	steps, stops, i, ok := state.walkPos()
 	if !ok {
 		state.WalkExplanation = ""
@@ -347,7 +347,7 @@ func (c *PrereviewController) stepWalk(state PrereviewState, delta int) (Prerevi
 }
 
 // EndWalkthrough puts the step bar away.
-func (c *PrereviewController) EndWalkthrough(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) EndWalkthrough(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.WalkExplanation = ""
 	return state, nil
 }
@@ -355,7 +355,7 @@ func (c *PrereviewController) EndWalkthrough(state PrereviewState, ctx *livetemp
 // showWalkStop makes at the current stop and opens its file at its line. A stop
 // with nothing to jump to (no anchor resolves) stays on the file being read and
 // only closes any page over it; the bar says why.
-func (c *PrereviewController) showWalkStop(state PrereviewState, steps []Step, at walkStop) (PrereviewState, error) {
+func (c *HandcarController) showWalkStop(state HandcarState, steps []Step, at walkStop) (HandcarState, error) {
 	state.WalkStep, state.WalkAnchor = at.step, at.anchor
 	if at.anchor < 0 {
 		closeFullViews(&state)
@@ -367,7 +367,7 @@ func (c *PrereviewController) showWalkStop(state PrereviewState, steps []Step, a
 
 // ToggleDrawerOrder switches the file drawer between alphabetical and
 // walkthrough order.
-func (c *PrereviewController) ToggleDrawerOrder(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleDrawerOrder(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.DrawerWalkOrder = !state.DrawerWalkOrder
 	return state, nil
 }

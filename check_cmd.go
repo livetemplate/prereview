@@ -18,11 +18,11 @@ import (
 	"github.com/livetemplate/handcar/internal/skills"
 )
 
-// errChecksFailed makes `prereview check` exit 1 without an extra error line: the
+// errChecksFailed makes `handcar check` exit 1 without an extra error line: the
 // findings already printed are the message.
 var errChecksFailed = errors.New("checks failed")
 
-// runCheck implements `prereview check [--json] <file>...`: the same checks the
+// runCheck implements `handcar check [--json] <file>...`: the same checks the
 // Checks page shows (built-ins, your checks folder, the repo's Vale config when
 // vale is installed), run once from the CLI so an agent can self-check before it
 // marks work done. Checks you turned off on the Checks page are skipped here too. Exits 1
@@ -34,7 +34,7 @@ func runCheck(args []string, stdout io.Writer) error {
 	askHook := fs.Bool("ask-hook", false, "run as Claude Code's PreToolUse hook on AskUserQuestion: put the question on the running review or exec run for the agent's folder, and exit 2 so the agent waits for the answer there")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview check [--json] <file>...\n\n"+
+			"Usage: handcar check [--json] <file>...\n\n"+
 				"  Run the review's checks on each file: the built-in prose rules, the rules in\n"+
 				"  your checks folder ("+userChecksDir()+"), and the repo's Vale\n"+
 				"  config when you've trusted it on the Checks page and vale is installed. Prints each finding as path:line:col; exits 1\n"+
@@ -88,7 +88,7 @@ func runCheck(args []string, stdout io.Writer) error {
 	return nil
 }
 
-// checkRun is the checks `prereview check` runs in a repo: built-ins, your
+// checkRun is the checks `handcar check` runs in a repo: built-ins, your
 // checks folder and learned checks, the repo's Vale config when trusted, minus
 // the checks turned off on the Checks page.
 type checkRun struct {

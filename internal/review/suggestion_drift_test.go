@@ -61,14 +61,14 @@ func TestSuggestionDrift_121_DropsFromSnapshotWhenTargetEditedAway(t *testing.T)
 	// syncBuffer, not bytes.Buffer: flushSnapshot also arms the debounced emit,
 	// whose timer goroutine writes here while the test reads.
 	buf := &syncBuffer{}
-	c := &PrereviewController{
+	c := &HandcarController{
 		RepoPath: repo, Base: "HEAD", CSVPath: csvPath,
 		CSVWriter: csv.NewWriter(csvPath), AgentMode: true,
 		Emitter: NewEventStream(buf, ""),
 	}
 
 	sg := seededSuggestion("s1", "app.go", 4, orig)
-	st := PrereviewState{
+	st := HandcarState{
 		Suggestions: []Suggestion{sg},
 		Decisions:   []SuggestionDecision{{SuggestionID: "s1", Verdict: verdictAccept, Fingerprint: suggestionFingerprint(sg)}},
 	}

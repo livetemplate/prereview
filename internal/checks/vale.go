@@ -101,7 +101,7 @@ func RunVale(ctx context.Context, bin, repo, rel string) []Result {
 }
 
 // ParseValeJSON turns vale's JSON (a map of file → alerts) into one Result per
-// check, converting Span to prereview's 0-based half-open rune columns.
+// check, converting Span to handcar's 0-based half-open rune columns.
 func ParseValeJSON(data []byte) ([]Result, error) {
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 {

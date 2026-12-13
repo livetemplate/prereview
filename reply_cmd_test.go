@@ -13,7 +13,7 @@ import (
 	"github.com/livetemplate/handcar/internal/skills"
 )
 
-// agentReplies reads the agent-replies.jsonl thread entries under <root>/.prereview.
+// agentReplies reads the agent-replies.jsonl thread entries under <root>/.handcar.
 func agentReplies(t *testing.T, root string) []review.ThreadEntry {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(root, ".handcar", review.AgentRepliesFileName))
@@ -275,8 +275,8 @@ func TestRunReply_Check(t *testing.T) {
 	dir := t.TempDir()
 	seedStore(t, dir, []csv.Row{row("c1")})
 	lib, prefs := t.TempDir(), filepath.Join(t.TempDir(), "prefs.json")
-	t.Setenv("PREREVIEW_LIBRARY_DIR", lib)
-	t.Setenv("PREREVIEW_UI_PREFS_PATH", prefs)
+	t.Setenv("HANDCAR_LIBRARY_DIR", lib)
+	t.Setenv("HANDCAR_UI_PREFS_PATH", prefs)
 	learned := skills.LearnedChecksDir(lib)
 	if err := os.MkdirAll(learned, 0o755); err != nil {
 		t.Fatal(err)

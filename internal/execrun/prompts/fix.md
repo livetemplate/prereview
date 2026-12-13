@@ -8,7 +8,7 @@ true.
 
 When you change a file, write the commit message for the change to
 {{.CommitMsg}}: a subject line, a blank line, then what changed and why.
-The reviewer reads it at the code review. prereview commits with it once they
+The reviewer reads it at the code review. handcar commits with it once they
 approve, and pushes. If the change makes the pull request text in {{.PRText}}
 wrong, correct that file too. Its first line is the title.
 

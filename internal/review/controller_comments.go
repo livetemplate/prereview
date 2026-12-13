@@ -12,7 +12,7 @@ import (
 
 // SaveDraft updates DraftBody as the user types. Bound to the textarea's
 // change event so the draft survives reconnect (state has lvt:"persist").
-func (c *PrereviewController) SaveDraft(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SaveDraft(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	// The input is debounced, so its last saveDraft can land AFTER the Save that
 	// closed the composer (type, then click Save within the debounce). Applying it
 	// then would resurrect the saved text in the next composer you open, so a
@@ -40,7 +40,7 @@ func (c *PrereviewController) SaveDraft(state PrereviewState, ctx *livetemplate.
 //
 // Called at the START of the composer-abandon navigation actions — NOT from
 // clearSelection (Cancel/Esc), which the reviewer chose to keep as "discard".
-func (c *PrereviewController) materializeDraft(state PrereviewState) PrereviewState {
+func (c *HandcarController) materializeDraft(state HandcarState) HandcarState {
 	if state.EditingCommentID != "" || state.ReanchorCommentID != "" {
 		return state // editing an existing comment — abandoning reverts, doesn't draft
 	}
@@ -64,7 +64,7 @@ func (c *PrereviewController) materializeDraft(state PrereviewState) PrereviewSt
 // AddComment validates body+selection, appends a Comment, writes the CSV
 // atomically, and clears selection + draft for the next round. Save enqueues
 // (the comment is actionable); the draft path is materializeDraft.
-func (c *PrereviewController) AddComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) AddComment(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state, err := c.addCommentBody(state, strings.TrimSpace(ctx.GetString("body")))
 	state.noteNav()
 	return state, err
@@ -73,7 +73,7 @@ func (c *PrereviewController) AddComment(state PrereviewState, ctx *livetemplate
 // addCommentBody is AddComment's core, parameterized on the body so
 // materializeDraft can reuse the full kind-dispatch with the autosaved DraftBody
 // instead of a form value.
-func (c *PrereviewController) addCommentBody(state PrereviewState, body string) (PrereviewState, error) {
+func (c *HandcarController) addCommentBody(state HandcarState, body string) (HandcarState, error) {
 	if body == "" {
 		return state, fmt.Errorf("comment body cannot be empty")
 	}
@@ -243,7 +243,7 @@ func (c *PrereviewController) addCommentBody(state PrereviewState, body string) 
 // request (quiz, judges) or a judge's critique — closing whatever composer was
 // open and scrolling to the new card: Quiz me, Run judges and Queue as comment
 // all go through it.
-func (c *PrereviewController) queueFileComment(state PrereviewState, cm Comment) (PrereviewState, error) {
+func (c *HandcarController) queueFileComment(state HandcarState, cm Comment) (HandcarState, error) {
 	resetToFileComment(&state)
 	state.CommentMode, state.DraftBody, state.LastDeletedComment = "", "", nil
 	state, err := c.appendQueued(state, cm)
@@ -259,7 +259,7 @@ func (c *PrereviewController) queueFileComment(state PrereviewState, cm Comment)
 // every line-range / anchor concern. Edits to an existing file-level
 // comment update in place when EditingCommentID is set — same rule as
 // the line-comment path.
-func (c *PrereviewController) addFileLevelComment(state PrereviewState, body string) (PrereviewState, error) {
+func (c *HandcarController) addFileLevelComment(state HandcarState, body string) (HandcarState, error) {
 	var rollback func()
 	if state.EditingCommentID != "" {
 		idx := slices.IndexFunc(state.Comments, func(cm Comment) bool { return cm.ID == state.EditingCommentID })
@@ -310,7 +310,7 @@ func (c *PrereviewController) addFileLevelComment(state PrereviewState, body str
 // tag and no anchor — but also carries the SelectionArea rectangle.
 // Edits to an existing area comment update body + rectangle in place
 // when EditingCommentID is set.
-func (c *PrereviewController) addAreaComment(state PrereviewState, body string) (PrereviewState, error) {
+func (c *HandcarController) addAreaComment(state HandcarState, body string) (HandcarState, error) {
 	if state.SelectionArea.Empty() {
 		return state, fmt.Errorf("no image area selected")
 	}
@@ -367,7 +367,7 @@ func (c *PrereviewController) addAreaComment(state PrereviewState, body string) 
 // (CurrentURL), with no file / line / anchor. Mirrors addAreaComment; the
 // only differences are the URL anchor and Kind. Edits (EditingCommentID)
 // update body + rectangle in place.
-func (c *PrereviewController) addRegionComment(state PrereviewState, body string) (PrereviewState, error) {
+func (c *HandcarController) addRegionComment(state HandcarState, body string) (HandcarState, error) {
 	if state.SelectionArea.Empty() {
 		return state, fmt.Errorf("no region selected")
 	}
@@ -426,7 +426,7 @@ func (c *PrereviewController) addRegionComment(state PrereviewState, body string
 // shifts the lines) — plus FromCol/ToCol and the exact selected substring
 // (Anchor.Snippet) that pin the sub-line range. Edits update body + range +
 // columns in place when EditingCommentID is set.
-func (c *PrereviewController) addTextComment(state PrereviewState, body string) (PrereviewState, error) {
+func (c *HandcarController) addTextComment(state HandcarState, body string) (HandcarState, error) {
 	if state.SelectionAnchor == 0 || state.SelectionText == "" {
 		return state, fmt.Errorf("no text selected")
 	}
@@ -505,7 +505,7 @@ func newTextComment(file string, from, to, fromCol, toCol int, side, body string
 // state.Comments — AddComment detects EditingCommentID and updates
 // in place rather than appending. This keeps Cancel non-destructive:
 // if the user opens Edit and changes their mind, the original survives.
-func (c *PrereviewController) EditComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) EditComment(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if id == "" {
 		return state, fmt.Errorf("editComment: missing id")
@@ -578,7 +578,7 @@ func (c *PrereviewController) EditComment(state PrereviewState, ctx *livetemplat
 // re-captures its content anchor. This is the only sanctioned way to
 // move an outdated comment; Edit is hidden for outdated comments
 // precisely so it can't silently re-anchor against stale content.
-func (c *PrereviewController) ReanchorComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ReanchorComment(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if id == "" {
 		return state, fmt.Errorf("reanchorComment: missing id")
@@ -608,7 +608,7 @@ func (c *PrereviewController) ReanchorComment(state PrereviewState, ctx *livetem
 // DeleteComment removes the named comment, rewrites the CSV, and stashes
 // the deleted comment in state.LastDeletedComment so the user can undo
 // for the remainder of the session (or until another mutation).
-func (c *PrereviewController) DeleteComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) DeleteComment(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if id == "" {
 		return state, fmt.Errorf("deleteComment: missing id")
@@ -637,7 +637,7 @@ func (c *PrereviewController) DeleteComment(state PrereviewState, ctx *livetempl
 // the CSV. Unlike DeleteComment, this keeps the comment as a historical
 // record; the skill should treat resolved comments as "addressed" and
 // only act on unresolved ones.
-func (c *PrereviewController) ToggleResolved(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleResolved(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if id == "" {
 		return state, fmt.Errorf("toggleResolved: missing id")
@@ -653,7 +653,7 @@ func (c *PrereviewController) ToggleResolved(state PrereviewState, ctx *livetemp
 }
 
 // ResolveAll resolves every open comment the Annotations page lists, in one write, and keeps their IDs for the notice's Undo.
-func (c *PrereviewController) ResolveAll(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ResolveAll(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	ids := state.resolvableIDs()
 	if len(ids) == 0 {
 		return state, nil
@@ -667,12 +667,12 @@ func (c *PrereviewController) ResolveAll(state PrereviewState, ctx *livetemplate
 
 // clearUndo drops the undo notice (a deleted comment's, or Resolve all's):
 // any other change to the comments makes it stale.
-func clearUndo(state *PrereviewState) {
+func clearUndo(state *HandcarState) {
 	state.LastDeletedComment, state.LastResolvedIDs = nil, nil
 }
 
 // UndoResolveAll reopens what the last Resolve all resolved.
-func (c *PrereviewController) UndoResolveAll(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) UndoResolveAll(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	ids := state.LastResolvedIDs
 	if err := c.setResolved(&state, ids, false); err != nil {
 		state.LastResolvedIDs = ids // the notice stays, to try again
@@ -682,7 +682,7 @@ func (c *PrereviewController) UndoResolveAll(state PrereviewState, ctx *livetemp
 }
 
 // DismissResolveUndo closes Resolve all's notice; the comments stay resolved.
-func (c *PrereviewController) DismissResolveUndo(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) DismissResolveUndo(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	clearUndo(&state)
 	return state, nil
 }
@@ -690,7 +690,7 @@ func (c *PrereviewController) DismissResolveUndo(state PrereviewState, ctx *live
 // setResolved sets Resolved on the comments named by ids (in place: Comments is
 // the CSV's write-back buffer) and persists once, rolling back on a write error.
 // A change clears the undo notice.
-func (c *PrereviewController) setResolved(state *PrereviewState, ids []string, resolved bool) error {
+func (c *HandcarController) setResolved(state *HandcarState, ids []string, resolved bool) error {
 	want := map[string]bool{}
 	for _, id := range ids {
 		want[id] = true
@@ -720,7 +720,7 @@ func (c *PrereviewController) setResolved(state *PrereviewState, ids []string, r
 // on a write error so disk and memory stay in sync. The only remaining move is
 // draft→queued (via the enqueue path); a draft is now created solely by
 // materializeDraft (unsaved-text recovery), never by a manual "move to draft" (#119).
-func (c *PrereviewController) setCommentDraft(state PrereviewState, id string, draft bool) (PrereviewState, error) {
+func (c *HandcarController) setCommentDraft(state HandcarState, id string, draft bool) (HandcarState, error) {
 	if id == "" {
 		return state, fmt.Errorf("setCommentDraft: missing id")
 	}
@@ -752,7 +752,7 @@ func (c *PrereviewController) setCommentDraft(state PrereviewState, id string, d
 // The earlier split was the bug (#126 follow-up): the card's "Enqueue" only
 // cleared Draft, so a worked-on comment toggled draft→enqueued fell through
 // QueueState's Draft>Processed>Queued ladder to "done" and was never re-queued.
-func (c *PrereviewController) enqueueForAgent(state PrereviewState, id string) (PrereviewState, error) {
+func (c *HandcarController) enqueueForAgent(state HandcarState, id string) (HandcarState, error) {
 	if id == "" {
 		return state, fmt.Errorf("enqueue: missing id")
 	}
@@ -770,7 +770,7 @@ func (c *PrereviewController) enqueueForAgent(state PrereviewState, id string) (
 	}
 	// 2. Un-mark a worked-on comment so it returns to "queued". GUARDED on
 	//    Processed: reenqueueComment appends one count-based tombstone, so doing it
-	//    on a never-processed comment would make its NEXT `prereview processed`
+	//    on a never-processed comment would make its NEXT `handcar processed`
 	//    mark a no-op (pc==rc), silently losing the "worked on" badge forever.
 	if processed {
 		// A done comment usually also carries the agent's reply, and once a thread
@@ -802,15 +802,15 @@ const reenqueueNote = "Re-enqueued — please redo this."
 // queued set — a new saved comment, or an explicit (re)enqueue — never on edit,
 // resolve, delete, or reconnect, so the pulse always means "your comment was
 // queued". Persisted, so a reconnect restoring the same value doesn't re-pulse.
-func noteEnqueue(state *PrereviewState) { state.EnqueueTick++ }
+func noteEnqueue(state *HandcarState) { state.EnqueueTick++ }
 
 // EnqueueComment is the per-card "Enqueue" / "Re-enqueue" action.
-func (c *PrereviewController) EnqueueComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) EnqueueComment(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.enqueueForAgent(state, ctx.GetString("id"))
 }
 
 // ReenqueueComment is the queue-panel ↺ action — the same unified path.
-func (c *PrereviewController) ReenqueueComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ReenqueueComment(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.enqueueForAgent(state, ctx.GetString("id"))
 }
 
@@ -820,7 +820,7 @@ func (c *PrereviewController) ReenqueueComment(state PrereviewState, ctx *livete
 // otherwise (still resolved, still in the CSV, already excluded from the
 // handoff). Recovered in bulk via UnhideAllResolved. Mirrors ToggleResolved's
 // persist-and-rollback shape.
-func (c *PrereviewController) HideComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) HideComment(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if id == "" {
 		return state, fmt.Errorf("hideComment: missing id")
@@ -843,7 +843,7 @@ func (c *PrereviewController) HideComment(state PrereviewState, ctx *livetemplat
 // the recovery for HideComment, surfaced as "Unhide N" next to the Show-resolved
 // toggle. Rewrites the CSV; rolls back the in-memory flags on a write error so
 // disk and memory stay in sync.
-func (c *PrereviewController) UnhideAllResolved(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) UnhideAllResolved(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	hiddenIdx := make([]int, 0)
 	for i := range state.Comments {
 		if state.Comments[i].Hidden {
@@ -867,7 +867,7 @@ func (c *PrereviewController) UnhideAllResolved(state PrereviewState, ctx *livet
 // UndoDelete restores the most recently deleted comment to state.Comments
 // and rewrites the CSV. No-op if LastDeletedComment is nil (the undo
 // affordance shouldn't even render in that case, but defending in depth).
-func (c *PrereviewController) UndoDelete(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) UndoDelete(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if state.LastDeletedComment == nil {
 		return state, nil
 	}
@@ -887,7 +887,7 @@ func (c *PrereviewController) UndoDelete(state PrereviewState, ctx *livetemplate
 // deletion stands. This backs the undo toast's ✕ button, the manual
 // counterpart to UndoDelete's restore. Mirror of ClearFlash: a one-field clear
 // with no persistence (the CSV already reflects the deletion).
-func (c *PrereviewController) DismissUndo(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) DismissUndo(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	clearUndo(&state)
 	return state, nil
 }

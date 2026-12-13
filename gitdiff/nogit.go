@@ -17,7 +17,7 @@ import (
 //   - single != "" → exactly one entry (single-file review). single is
 //     the basename relative to repo (repo is its parent directory).
 //   - single == "" → walk repo recursively. Skips the .git/ and
-//     .prereview/ control dirs, dotfiles and dotdirs (editor/state
+//     .handcar/ control dirs, dotfiles and dotdirs (editor/state
 //     cruft a non-git tree has no .gitignore to hide), and files over
 //     the render cap (reviewing megabytes in a browser is pointless and
 //     would only render a "too large" placeholder anyway).

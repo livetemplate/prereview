@@ -3,7 +3,7 @@
 // flow and encodes them as a looping GIF.
 //
 // Encoding is pure-Go (image/gif) — there is no ffmpeg/gifsicle dependency,
-// matching prereview's "single binary, no external tools" ethos. Frames are
+// matching handcar's "single binary, no external tools" ethos. Frames are
 // captured at the desktop viewport, downscaled to the README display width
 // (golang.org/x/image/draw, high-quality CatmullRom), then quantized to a
 // 256-colour paletted image for GIF. The quantizer is pluggable (see
@@ -176,7 +176,7 @@ func runGif(allocCtx context.Context, url, name, repo, bin, outDir string) {
 	}
 }
 
-// agentRun invokes the prereview binary as the coding agent would (status/reply)
+// agentRun invokes the handcar binary as the coding agent would (status/reply)
 // against the demo store, propagating failures. It is deliberately NOT best-effort:
 // a swallowed `reply`/`status` error produces a GIF missing its payload, so the
 // caller aborts the flow rather than encode a misleading recording.
@@ -277,7 +277,7 @@ func gifVersions(allocCtx context.Context, url, repo, bin, outDir string) {
 	// Terminal: the agent finished a batch, so a new version was recorded.
 	term := []termLine{
 		{"$ claude", "dim"},
-		{"> /prereview", "prompt"},
+		{"> /handcar", "prompt"},
 		{"● Applied your comment — payment.go", "bullet"},
 		{"Edit payment.go", "bullet"},
 		{`+   ctx, cancel := context.WithTimeout(…, 5*time.Second)`, "add"},
@@ -345,7 +345,7 @@ func gifVersions(allocCtx context.Context, url, repo, bin, outDir string) {
 }
 
 // gifThread — the two-way conversation (#149): the reviewer comments, the agent
-// replies (`prereview reply`) to explain what it did and ask a follow-up question,
+// replies (`handcar reply`) to explain what it did and ask a follow-up question,
 // and the reviewer answers back inline. Composite (browser over terminal) so both
 // sides of the thread are visible. Runs against its OWN fresh demo-repo server (the
 // retry-loop working tree), so the "no backoff or ctx" comment lands naturally.
@@ -368,7 +368,7 @@ func gifThread(allocCtx context.Context, url, repo, bin, outDir string) {
 
 	idle := []termLine{
 		{"$ claude", "dim"},
-		{"> /prereview", "prompt"},
+		{"> /handcar", "prompt"},
 		{"● Review session live — open in your browser:", "bullet"},
 		{"  http://127.0.0.1:8420  (tap to open →)", "link"},
 		{"", "sp"},
@@ -413,7 +413,7 @@ func gifThread(allocCtx context.Context, url, repo, bin, outDir string) {
 		return
 	}
 
-	// Agent reads the comment and replies (`prereview reply` appends to
+	// Agent reads the comment and replies (`handcar reply` appends to
 	// agent-replies.jsonl). No status choreography here — the flow is about the
 	// conversation, and the scripted terminal narrates the agent side.
 	recv := append(idle[:4:4],
@@ -523,7 +523,7 @@ func Refund(orderID string) error {
 // appears (browser); the human resolves the comment (browser). Per SKILL.md the
 // terminal never claims to resolve — resolving is the human's action.
 func gifHero(allocCtx context.Context, url, repo, outDir string) {
-	// Two tabs: browser (prereview) above, terminal (Claude) below.
+	// Two tabs: browser (handcar) above, terminal (Claude) below.
 	bctx, bcancel := chromedp.NewContext(allocCtx)
 	defer bcancel()
 	bctx, bt := context.WithTimeout(bctx, 120*time.Second)
@@ -536,10 +536,10 @@ func gifHero(allocCtx context.Context, url, repo, outDir string) {
 	rec := &gifRec{}
 
 	// Terminal pane: launched, idle, waiting for the snapshot. Mirrors the real
-	// skill flow — /prereview prints a review URL the user taps to open.
+	// skill flow — /handcar prints a review URL the user taps to open.
 	idle := []termLine{
 		{"$ claude", "dim"},
-		{"> /prereview", "prompt"},
+		{"> /handcar", "prompt"},
 		{"● Review session live — open in your browser:", "bullet"},
 		{"  http://127.0.0.1:8420  (tap to open →)", "link"},
 		{"", "sp"},
@@ -692,11 +692,11 @@ func gifHero(allocCtx context.Context, url, repo, outDir string) {
 }
 
 // appendSuggestion writes one suggestion JSON line to the demo repo's
-// .prereview/suggestions.jsonl so the hero flow can show the agent proposing an
+// .handcar/suggestions.jsonl so the hero flow can show the agent proposing an
 // edit that the human then accepts (issue #98). The running server surfaces it on
 // the next navigation (Mount re-reads the file).
 func appendSuggestion(repo, line string) error {
-	dir := filepath.Join(repo, ".prereview")
+	dir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -710,7 +710,7 @@ func appendSuggestion(repo, line string) error {
 }
 
 // applyHeroFix writes the scripted "Claude edit" into the demo repo's working
-// tree so prereview re-renders the improved diff on the next mount.
+// tree so handcar re-renders the improved diff on the next mount.
 func applyHeroFix(repo string) error {
 	return os.WriteFile(filepath.Join(repo, "payment.go"), []byte(heroFixedPayment), 0o644)
 }
@@ -842,7 +842,7 @@ func gifExternal(allocCtx context.Context, url, outDir string) {
 }
 
 // gifSuggestion — the REVERSE loop (issue #98): the agent proposes an edit
-// (terminal, `prereview suggest`), it renders inline as a before→after box
+// (terminal, `handcar suggest`), it renders inline as a before→after box
 // (browser), and the human accepts it (browser). Composite (browser over
 // terminal), like gifHero, to show both sides of the round-trip. The suggestion
 // is seeded by capture-gifs.sh before this flow runs (a suggest subcommand call),
@@ -862,7 +862,7 @@ func gifSuggestion(allocCtx context.Context, url, outDir string) {
 	// Terminal: the agent was asked to review the doc and proposed one edit.
 	proposed := []termLine{
 		{"$ claude", "dim"},
-		{"> review guide.md and suggest edits in prereview", "prompt"},
+		{"> review guide.md and suggest edits in handcar", "prompt"},
 		{"● Submitted 1 suggestion — guide.md:12", "bullet"},
 		{`-   Transient gateway errors are retried with backoff.`, "del"},
 		{`+   …retried with exponential backoff, up to maxRetries attempts.`, "add"},
@@ -913,7 +913,7 @@ func gifSuggestion(allocCtx context.Context, url, outDir string) {
 	)
 
 	// Terminal: the accept arrives in the next queue snapshot; the agent applies
-	// it and acks with `prereview applied`.
+	// it and acks with `handcar applied`.
 	accepted := append(proposed[:5:5],
 		termLine{"", "sp"},
 		termLine{"✓ Accepted — applying the edit now", "bullet"},

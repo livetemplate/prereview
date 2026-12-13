@@ -15,17 +15,17 @@ import (
 // or writes the developer's own library, prefs or agent folders.
 func isolatedEnv(dir string) []string {
 	return append(os.Environ(),
-		"PREREVIEW_LIBRARY_DIR="+filepath.Join(dir, "library"),
-		"PREREVIEW_UI_PREFS_PATH="+filepath.Join(dir, "prefs.json"),
-		"PREREVIEW_CHECKS_DIR="+filepath.Join(dir, "checks"),
-		"PREREVIEW_SCAN_HOME="+filepath.Join(dir, "scan"),
-		"PREREVIEW_HOME="+filepath.Join(dir, "home"),
-		"PREREVIEW_NO_UPDATE=1",
+		"HANDCAR_LIBRARY_DIR="+filepath.Join(dir, "library"),
+		"HANDCAR_UI_PREFS_PATH="+filepath.Join(dir, "prefs.json"),
+		"HANDCAR_CHECKS_DIR="+filepath.Join(dir, "checks"),
+		"HANDCAR_SCAN_HOME="+filepath.Join(dir, "scan"),
+		"HANDCAR_HOME="+filepath.Join(dir, "home"),
+		"HANDCAR_NO_UPDATE=1",
 	)
 }
 
 // TestLinksListsTheRunningReview: #292. A running review records the links it
-// printed, privately, and `prereview links` prints them back; once the review
+// printed, privately, and `handcar links` prints them back; once the review
 // ends, it prints nothing and the record is gone.
 func TestLinksListsTheRunningReview(t *testing.T) {
 	home := t.TempDir()

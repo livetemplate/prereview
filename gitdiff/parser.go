@@ -167,7 +167,7 @@ func LoadDiff(repo, base, path string) (*FileDiff, error) {
 // (`<span class="kn">` per token); past this the highlighted payload
 // + client parse/diff-apply dominates file-switch latency. 40 KB of
 // plain source covers the vast majority of hand-written files; only
-// genuinely huge ones (prereview.tmpl at 52 KB, vendored bundles,
+// genuinely huge ones (handcar.tmpl at 52 KB, vendored bundles,
 // generated code) fall back to plain text. Computing MaxLineChars
 // still happens so horizontal scroll-width stays correct.
 const maxHighlightTotalBytes = 40 << 10 // 40 KB

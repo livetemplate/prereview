@@ -7,11 +7,11 @@
   name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover"
 >
-<title>prereview · /repo</title>
+<title>handcar · /repo</title>
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/livetemplate.css">
 <link rel="stylesheet" href="/syntax.css">
-<link rel="stylesheet" href="/prereview.css">
+<link rel="stylesheet" href="/handcar.css">
 </head>
 <body
   data-lvt-loading-debounce-ms="200"
@@ -28,7 +28,7 @@
 
 
 <header class="bar bar-external">
-  <span class="ext-target">prereview · annotating <code>http://localhost:3000</code> <span class="ext-page">http://localhost:3000/</span></span>
+  <span class="ext-target">handcar · annotating <code>http://localhost:3000</code> <span class="ext-page">http://localhost:3000/</span></span>
   <span class="bar-actions"><form method="POST" class="region-toggle">
   <button
     type="submit"
@@ -51,17 +51,17 @@
         command="show-modal"
         commandfor="confirm-quit"
         class="contrast"
-        title="Stop the prereview server"
+        title="Stop the handcar server"
       >Quit</button>
     </form></span>
 </header>
 <div class="banner-slot" data-key="banners">
 <div class="skill-notice" role="status">
   <div class="skill-notice-body">
-    <strong>prereview's agent skill</strong>
+    <strong>handcar's agent skill</strong>
     <ul>
       <li><b>Claude Code</b>: refreshed</li>
-      <li><b>cursor-agent</b>: edited there — not updated. Run <code>prereview --install-skill --client=cursor</code> to replace it with this version's copy.</li>
+      <li><b>cursor-agent</b>: edited there — not updated. Run <code>handcar --install-skill --client=cursor</code> to replace it with this version's copy.</li>
     </ul>
     <p>Reload the skill in your agent: a session that's already running still has the old copy.</p>
   </div>
@@ -113,12 +113,12 @@
     <div class="ext-sidebar-body"><p class="empty"><small>No annotations yet — tap Annotate, then drag a box on the page.</small></p></div>
   </aside>
 </div>
-<footer class="app-footer" role="contentinfo"><small>prereview v · external mode · <code>http://localhost:3000</code></small></footer>
+<footer class="app-footer" role="contentinfo"><small>handcar v · external mode · <code>http://localhost:3000</code></small></footer>
 
 
 
 
-<dialog id="confirm-quit"><article><header><strong>Quit prereview?</strong></header><p><small>Stops the prereview server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p><footer>
+<dialog id="confirm-quit"><article><header><strong>Quit handcar?</strong></header><p><small>Stops the handcar server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p><footer>
     <form method="POST">
       <fieldset role="group">
         <button
@@ -138,7 +138,7 @@
 
 </div>
 </div><script defer src="/livetemplate-client.js"></script>
-<script defer src="/prereview-handlers.js"></script>
+<script defer src="/handcar-handlers.js"></script>
 </body>
 </html>
 

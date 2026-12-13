@@ -14,7 +14,7 @@ import (
 	"github.com/livetemplate/handcar/internal/skills"
 )
 
-// Generated skills (checks M4): accepted learnings become prereview-owned
+// Generated skills (checks M4): accepted learnings become handcar-owned
 // skills, installed where each agent loads skills, and the checkers and judges
 // they carry land in the library's learned-checks folder. skills.Sync is
 // idempotent, so every server runs it after any library change (its own, or
@@ -22,7 +22,7 @@ import (
 
 // skillEnv is where generated skills are read and written; ok is false with no
 // library or no agent home (both injected at launch).
-func (c *PrereviewController) skillEnv() (skills.Env, bool) {
+func (c *HandcarController) skillEnv() (skills.Env, bool) {
 	if c.LibraryDir == "" || c.AgentHome == "" {
 		return skills.Env{}, false
 	}
@@ -30,7 +30,7 @@ func (c *PrereviewController) skillEnv() (skills.Env, bool) {
 }
 
 // learnedDir is the learned-checks folder the checks runner loads ("" with no library).
-func (c *PrereviewController) learnedDir() string { return skills.LearnedChecksDir(c.LibraryDir) }
+func (c *HandcarController) learnedDir() string { return skills.LearnedChecksDir(c.LibraryDir) }
 
 // syncSkills brings the generated skills and learned checks in line with the
 // accepted learnings, records a library version when anything moved (changelog
@@ -43,7 +43,7 @@ func (c *PrereviewController) learnedDir() string { return skills.LearnedChecksD
 // moved: it syncs only when a sync's inputs did (skills.InputsKey). When only
 // generated files moved, another server synced, and this one leaves its output
 // alone, whatever version wrote it.
-func (c *PrereviewController) syncIfInputsMoved(changelog func() string) {
+func (c *HandcarController) syncIfInputsMoved(changelog func() string) {
 	env, ok := c.skillEnv()
 	if !ok {
 		return
@@ -59,7 +59,7 @@ func (c *PrereviewController) syncIfInputsMoved(changelog func() string) {
 	c.syncSkills(changelog())
 }
 
-func (c *PrereviewController) syncSkills(changelog string) {
+func (c *HandcarController) syncSkills(changelog string) {
 	env, ok := c.skillEnv()
 	if !ok {
 		return
@@ -86,7 +86,7 @@ func (c *PrereviewController) syncSkills(changelog string) {
 }
 
 // lastSkillReport is the latest sync's report, for the Skills tab.
-func (c *PrereviewController) lastSkillReport() skills.Report {
+func (c *HandcarController) lastSkillReport() skills.Report {
 	c.reportMu.Lock()
 	defer c.reportMu.Unlock()
 	return c.skillReport
@@ -97,7 +97,7 @@ func (c *PrereviewController) lastSkillReport() skills.Report {
 // mid-review reaches the agent in the next one; it's re-read only when the
 // learnings or skill records change. A review with no library of its own
 // (--external) reads SkillsLibDir.
-func (c *PrereviewController) WriteWith() map[string][]string {
+func (c *HandcarController) WriteWith() map[string][]string {
 	lib := cmp.Or(c.LibraryDir, c.SkillsLibDir)
 	if lib == "" {
 		return nil
@@ -121,7 +121,7 @@ type SkillsTab struct {
 	Pointers    []SkillInstall
 	PointersOff bool
 	// Always are set up whatever the switch says: the questions hook, which
-	// PREREVIEW_ASK=terminal turns off.
+	// HANDCAR_ASK=terminal turns off.
 	Always    []SkillInstall
 	Cards     []SkillCard
 	Proposals []skills.Proposal
@@ -134,7 +134,7 @@ type SkillsTab struct {
 type ImportedCard struct {
 	Name, PathRel, Path string
 	EditorURL           template.URL
-	EditURL             string   // Edit in prereview's editor (#304), or ""
+	EditURL             string   // Edit in handcar's editor (#304), or ""
 	Changed             bool     // its SKILL.md differs from when you imported it
 	Overlay             int      // accepted learnings attached to it (scope = its name)
 	Checks              int      // checks read from its evals/
@@ -153,10 +153,10 @@ type SkillCard struct {
 	ID, Name, Scope   string
 	Source, SourceRel string // its SKILL.md in the library, and as shown (~/…)
 	EditorURL         template.URL
-	EditURL           string // Edit in prereview's editor (#304), or ""
+	EditURL           string // Edit in handcar's editor (#304), or ""
 	Lines             int
 	Checkers, Judges  int
-	Edited            bool // you edited SKILL.md: prereview stopped regenerating it
+	Edited            bool // you edited SKILL.md: handcar stopped regenerating it
 	Installs          []SkillInstall
 	Versions          int          // its versions in the library
 	History           *HistoryView // only while expanded
@@ -171,7 +171,7 @@ type SkillInstall struct {
 
 // applySkillsTab builds the Skills tab while it's open (nil otherwise), from the
 // latest sync's report; only the expanded skill carries its history.
-func (c *PrereviewController) applySkillsTab(state *PrereviewState) {
+func (c *HandcarController) applySkillsTab(state *HandcarState) {
 	state.SkillsTab = nil
 	env, ok := c.skillEnv()
 	if !state.ShowLibrary || state.libraryTab() != libTabSkills || !ok {
@@ -236,7 +236,7 @@ func (c *PrereviewController) applySkillsTab(state *PrereviewState) {
 
 // ToggleAgentPointers turns "Tell agents to use these skills" on or off, and
 // syncs at once so the memory blocks and the hook follow the switch.
-func (c *PrereviewController) ToggleAgentPointers(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleAgentPointers(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.AgentPointersOff = !state.AgentPointersOff
 	c.savePrefs(state)
 	c.syncSkills("")
@@ -245,7 +245,7 @@ func (c *PrereviewController) ToggleAgentPointers(state PrereviewState, ctx *liv
 }
 
 // ExpandSkill shows (again hides) one skill's version history.
-func (c *PrereviewController) ExpandSkill(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ExpandSkill(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if state.ExpandedSkill == id {
 		id = ""
@@ -256,7 +256,7 @@ func (c *PrereviewController) ExpandSkill(state PrereviewState, ctx *livetemplat
 }
 
 // CreateSkill gives a proposed scope its own skill.
-func (c *PrereviewController) CreateSkill(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) CreateSkill(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	scope := ctx.GetString("scope")
 	if err := skills.CreateSkill(c.LibraryDir, scope, scope); err != nil {
 		return state, err
@@ -265,7 +265,7 @@ func (c *PrereviewController) CreateSkill(state PrereviewState, ctx *livetemplat
 }
 
 // DismissSkillScope stops offering a skill for a scope ("Not now").
-func (c *PrereviewController) DismissSkillScope(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) DismissSkillScope(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if err := skills.DismissScope(c.LibraryDir, ctx.GetString("scope")); err != nil {
 		return state, err
 	}
@@ -274,7 +274,7 @@ func (c *PrereviewController) DismissSkillScope(state PrereviewState, ctx *livet
 
 // RegenerateSkill discards your edit to a generated skill and writes it from
 // the learnings again (installed by the sync that follows).
-func (c *PrereviewController) RegenerateSkill(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RegenerateSkill(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	env, ok := c.skillEnv()
 	if !ok {
 		return state, errors.New("no library folder")
@@ -286,9 +286,9 @@ func (c *PrereviewController) RegenerateSkill(state PrereviewState, ctx *livetem
 }
 
 // RestoreSkillVersion puts an earlier version of a generated skill back. That is
-// an edit like any other: prereview stops regenerating the skill (Regenerate
+// an edit like any other: handcar stops regenerating the skill (Regenerate
 // returns to the learnings) and its installs follow the restored text.
-func (c *PrereviewController) RestoreSkillVersion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RestoreSkillVersion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	env, ok := c.skillEnv()
 	vs := c.libVersionStore()
 	if !ok || vs == nil {
@@ -308,7 +308,7 @@ func (c *PrereviewController) RestoreSkillVersion(state PrereviewState, ctx *liv
 
 // ImportSkill imports a skill found on this machine, by reference, with the
 // checks its evals/ carries.
-func (c *PrereviewController) ImportSkill(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ImportSkill(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	env, ok := c.skillEnv()
 	if !ok {
 		return state, errors.New("no library folder")
@@ -319,7 +319,7 @@ func (c *PrereviewController) ImportSkill(state PrereviewState, ctx *livetemplat
 			if err := skills.ImportSkill(c.LibraryDir, f); err != nil {
 				return state, err
 			}
-			state.Flash = "Imported " + f.Name + " (prereview never edits its folder)"
+			state.Flash = "Imported " + f.Name + " (handcar never edits its folder)"
 			return c.libraryWritten(state, "Imported the “"+f.Name+"” skill"), nil
 		}
 	}
@@ -327,7 +327,7 @@ func (c *PrereviewController) ImportSkill(state PrereviewState, ctx *livetemplat
 }
 
 // ForgetImport drops an imported skill from the library; its folder is untouched.
-func (c *PrereviewController) ForgetImport(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ForgetImport(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	name := ctx.GetString("name")
 	if err := skills.ForgetImport(c.LibraryDir, name); err != nil {
 		return state, err

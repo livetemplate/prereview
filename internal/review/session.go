@@ -8,10 +8,10 @@ import (
 
 // SessionFileName records the CURRENT session's review scope inside the store (#171).
 //
-// The .prereview/ store is keyed to a DIRECTORY (for a single-file review, the file's
+// The .handcar/ store is keyed to a DIRECTORY (for a single-file review, the file's
 // parent — see resolveTarget), so it is shared by every file ever reviewed from there.
 // The server knows the session's scope in memory, but the agent subcommands don't: they
-// are handed `--out <dir>` and nothing else, so `prereview comments` / `done` would list
+// are handed `--out <dir>` and nothing else, so `handcar comments` / `done` would list
 // the whole directory's rows while the reviewer's UI shows one file. This file is how
 // that scope reaches them.
 //
@@ -49,7 +49,7 @@ func WriteSessionScope(csvPath, singleFile string) error {
 
 // SessionScope reports the file this session's review is scoped to, or "" when the
 // review spans the whole store (a directory / git review, or a store written by a
-// version of prereview that predates this file).
+// version of handcar that predates this file).
 //
 // Every failure reads as unscoped. That is the safe direction: an unreadable scope
 // shows the reviewer MORE than they asked for, which is the pre-#171 behaviour — never

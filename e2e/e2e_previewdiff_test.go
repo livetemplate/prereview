@@ -42,7 +42,7 @@ func setupFixturePreviewDiffRepo(t *testing.T) string {
 	runCmd(t, dir, "git", "config", "user.name", "Test")
 	runCmd(t, dir, "git", "config", "commit.gpgsign", "false")
 
-	// prereview's own version store lives under .handcar/ and is always
+	// handcar's own version store lives under .handcar/ and is always
 	// gitignored in real repos; without this it pollutes the review file tree
 	// (untracked blobs) and churns the render.
 	mustWrite(t, dir, ".gitignore", ".handcar/\n")

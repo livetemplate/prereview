@@ -20,7 +20,7 @@
         <button type="submit" name="setEditor" class="outline">Save</button>
       </form>
     </details>
-    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review?k={{$.LibKey}}" target="_blank" rel="noopener" title="Open the library folder in prereview's editor: every rule, skill and benchmark. Comments there go to your agent.">Edit library</a>
+    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review?k={{$.LibKey}}" target="_blank" rel="noopener" title="Open the library folder in handcar's editor: every rule, skill and benchmark. Comments there go to your agent.">Edit library</a>
     <form method="POST" class="lib-back"><button type="submit" name="toggleLibrary" class="outline contrast">Back</button></form></span>
   </header>
   <div class="lib-tabs" role="tablist">
@@ -127,7 +127,7 @@
 {{/* #204: the Shortcuts tab — every comment-box chip, where it comes from and how
      often it's used; Hide takes one out of the comment box without deleting it. */}}
 {{define "shortcutsTab"}}<section class="lib-shortcuts">
-  <p class="sc-intro">One-tap comments. The ones you use most come first. Add your own as Markdown files: line shortcuts in <code>~/.config/prereview/shortcuts/</code>, whole-file ones in <code>~/.config/prereview/prompts/</code>. An accepted learning can add either.</p>
+  <p class="sc-intro">One-tap comments. The ones you use most come first. Add your own as Markdown files: line shortcuts in <code>~/.config/handcar/shortcuts/</code>, whole-file ones in <code>~/.config/handcar/prompts/</code>. An accepted learning can add either.</p>
   <h3 class="sc-group">On a line</h3>
   <ul class="lib-list">
     {{range .Line}}{{template "shortcutRow" .}}{{end}}
@@ -216,7 +216,7 @@
                 <span>{{.Detail}} · category <b>{{.Category}}</b>{{with .Agreement}} · {{.}}{{end}}{{with .RulePath}} · <code>{{.}}</code>{{end}}</span>
                 <span class="ckp-rule-actions">
                   {{if eq .Source "learned"}}<span class="ck-src">from a learning: change it on the Learnings tab</span>
-                  {{else if or .EditURL .EditorURL}}{{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit this rule in prereview">Edit</a>{{end}}{{if .EditorURL}} <a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.RulePath}}">Edit in IDE</a>{{end}}
+                  {{else if or .EditURL .EditorURL}}{{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit this rule in handcar">Edit</a>{{end}}{{if .EditorURL}} <a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.RulePath}}">Edit in IDE</a>{{end}}
                   {{else if eq .Source "builtin"}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="copyCheckToUserFolder" class="outline" title="Copy this built-in to your checks folder to change it">Edit a copy</button></form>{{end}}
                   {{if ne .Source "vale"}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="toggleCheckEnabled" class="outline">{{if eq .Status "off"}}Turn on{{else}}Turn off{{end}}</button></form>{{end}}
                 </span>
@@ -235,7 +235,7 @@
     {{if .Reading}}
     <h2>Learning from your reviews…</h2>
     <div class="boot-progress" aria-hidden="true"><span></span></div>
-    {{if .Stalled}}<p>Waiting for your agent's learner. It starts one in the background when it launches the review; if it didn't, ask it to start it (<code>prereview learn wait</code>).</p>
+    {{if .Stalled}}<p>Waiting for your agent's learner. It starts one in the background when it launches the review; if it didn't, ask it to start it (<code>handcar learn wait</code>).</p>
     {{else}}<p>Your agent's learner is reading them in the background{{if .Waiting}} · {{.Waiting}} learning{{if ne .Waiting 1}}s{{end}} waiting for you below{{end}}. You can keep reviewing; you'll be told when learnings are added.</p>{{end}}
     {{else if .Scanning}}
     <h2>Looking for past reviews…</h2>
@@ -245,7 +245,7 @@
     <p>No review on this machine has comments yet. Learnings come from what you say in reviews.</p>
     {{else}}
     <h2>Learn from your past reviews</h2>
-    <p>prereview found {{len .Stores}} review{{if ne (len .Stores) 1}}s{{end}} with comments on this machine. Your agent can read the comments, replies and accept/reject decisions in the ones you tick, in the background, and {{if .AutoAccept}}add what it learns to your skills: you're told each time, and can undo it{{else}}propose learnings for you to accept: nothing takes effect until you do{{end}}. Nothing is read until you ask.</p>
+    <p>handcar found {{len .Stores}} review{{if ne (len .Stores) 1}}s{{end}} with comments on this machine. Your agent can read the comments, replies and accept/reject decisions in the ones you tick, in the background, and {{if .AutoAccept}}add what it learns to your skills: you're told each time, and can undo it{{else}}propose learnings for you to accept: nothing takes effect until you do{{end}}. Nothing is read until you ask.</p>
     <ul class="boot-list">
       {{range .Stores}}<li data-key="boot-{{.Store}}"><form method="POST"><input type="hidden" name="store" value="{{.Store}}"><button type="submit" name="toggleBootStore" class="boot-item" role="checkbox" aria-checked="{{if .Picked}}true{{else}}false{{end}}" title="{{.Store}}"><span class="boot-box" aria-hidden="true">{{if .Picked}}✓{{end}}</span><span class="bp">{{.Label}}</span><span class="bc">{{.Counts}}</span></button></form></li>
       {{end}}
@@ -253,7 +253,7 @@
     <div class="boot-actions">
       <form method="POST"><button type="submit" name="readPastReviews"{{if or (not .CanRead) (not .Picked)}} disabled{{end}}>Read {{.Picked}} with my agent</button></form>
       <form method="POST"><button type="submit" name="dismissPastReviews" class="outline secondary">Not now</button></form>
-      <span class="boot-note">{{if .CanRead}}Later: Library → Learnings → Read past reviews{{else}}Reading needs an agent: start prereview with <code>--agent</code>.{{end}}</span>
+      <span class="boot-note">{{if .CanRead}}Later: Library → Learnings → Read past reviews{{else}}Reading needs an agent: start handcar with <code>--agent</code>.{{end}}</span>
     </div>
     {{end}}
   </section>
@@ -277,9 +277,9 @@
      Called with the SkillsTab as `.`. */}}
 {{define "skillsTab"}}
   {{if .Cards}}<div class="lib-pointers">
-    <form method="POST" class="lib-auto-form"><button type="submit" name="toggleAgentPointers" class="lib-auto" role="switch" aria-checked="{{if .PointersOff}}false{{else}}true{{end}}" title="Add a short note to each agent's memory file saying to load these skills before writing prose, and have Claude Code run prereview check after each doc edit"><span class="ck-switch{{if .PointersOff}} off{{end}}" aria-hidden="true"></span>Tell agents to use these skills</button></form>
+    <form method="POST" class="lib-auto-form"><button type="submit" name="toggleAgentPointers" class="lib-auto" role="switch" aria-checked="{{if .PointersOff}}false{{else}}true{{end}}" title="Add a short note to each agent's memory file saying to load these skills before writing prose, and have Claude Code run handcar check after each doc edit"><span class="ck-switch{{if .PointersOff}} off{{end}}" aria-hidden="true"></span>Tell agents to use these skills</button></form>
     {{if .Pointers}}<div class="lc-agents">{{range .Pointers}}<span class="ck-pill {{if .OK}}ck-pass{{else}}ck-muted{{end}}" title="{{.Where}}: {{.State}}">{{.Label}}{{if .OK}} ✓{{else}} — {{.State}}{{end}}</span>{{end}}</div>{{end}}{{if .Always}}
-    <div class="lc-agents lib-always"><small>Not set by this switch; <code>PREREVIEW_ASK=terminal</code> turns it off:</small> {{range .Always}}<span class="ck-pill {{if .OK}}ck-pass{{else}}ck-muted{{end}}" title="{{.Where}}: {{.State}}">{{.Label}}{{if .OK}} ✓{{else}} — {{.State}}{{end}}</span>{{end}}</div>{{end}}
+    <div class="lc-agents lib-always"><small>Not set by this switch; <code>HANDCAR_ASK=terminal</code> turns it off:</small> {{range .Always}}<span class="ck-pill {{if .OK}}ck-pass{{else}}ck-muted{{end}}" title="{{.Where}}: {{.State}}">{{.Label}}{{if .OK}} ✓{{else}} — {{.State}}{{end}}</span>{{end}}</div>{{end}}
   </div>{{end}}
   <ul class="lib-list">
     {{range .Proposals}}<li class="lib-card is-proposed" data-key="skill-proposal-{{.Scope}}">
@@ -289,16 +289,16 @@
       <div class="lc-actions"><form method="POST"><input type="hidden" name="scope" value="{{.Scope}}"><button type="submit" name="createSkill" class="accept">Create skill</button></form><form method="POST"><input type="hidden" name="scope" value="{{.Scope}}"><button type="submit" name="dismissSkillScope" class="outline secondary">Not now</button></form></div>
     </li>
     {{end}}{{range .Cards}}<li class="lib-card" data-key="skill-{{.ID}}">
-      <header><span class="ck-pill ck-pass">prereview's</span><span><code>{{.SourceRel}}</code></span></header>
+      <header><span class="ck-pill ck-pass">handcar's</span><span><code>{{.SourceRel}}</code></span></header>
       <p class="lc-text">{{.Name}}</p>
       <div class="lc-row"><span><b>{{.Lines}}</b> instruction{{if ne .Lines 1}}s{{end}}</span><span><b>{{.Checkers}}</b> checker{{if ne .Checkers 1}}s{{end}}</span><span><b>{{.Judges}}</b> judge{{if ne .Judges 1}}s{{end}}</span><span>scope: {{.Scope}}</span></div>
       <div class="lc-agents">{{range .Installs}}<span class="ck-pill {{if .OK}}ck-pass{{else}}ck-muted{{end}}" title="{{.State}}">{{.Label}}{{if .OK}} ✓{{else}} — {{.State}}{{end}}</span>{{end}}</div>
       {{if gt .Lines 50}}<div class="lc-conflict"><b>{{.Lines}} instructions</b>: a skill this long starts to contradict itself. Give a scope its own skill, or reject the learnings that overlap.</div>{{end}}
-      {{if .Edited}}<div class="lc-conflict"><b>You edited this skill</b>, so prereview stopped regenerating it from your learnings; its installs follow your edit.</div>{{end}}
+      {{if .Edited}}<div class="lc-conflict"><b>You edited this skill</b>, so handcar stopped regenerating it from your learnings; its installs follow your edit.</div>{{end}}
       {{with .History}}{{template "libHistory" .}}{{end}}
       <div class="lc-actions">
         {{if .Versions}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="expandSkill" class="outline" aria-expanded="{{if .History}}true{{else}}false{{end}}">{{if .History}}Hide history{{else}}History ({{.Versions}}){{end}}</button></form>{{end}}
-        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit SKILL.md in prereview. prereview then stops regenerating it from your learnings.">Edit</a>{{end}}
+        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit SKILL.md in handcar. handcar then stops regenerating it from your learnings.">Edit</a>{{end}}
         {{if .EditorURL}}<a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.Source}}">Edit in IDE</a>{{end}}
         {{if .Edited}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="regenerateSkill" class="outline">Regenerate from learnings</button></form>{{end}}
       </div>
@@ -307,12 +307,12 @@
     {{end}}{{range .Imported}}<li class="lib-card" data-key="skill-imported-{{.Name}}">
       <header><span class="ck-pill ck-advisory">imported · by reference</span><span><code>{{.PathRel}}</code> · {{if .Changed}}changed since you imported it{{else}}unchanged since import{{end}}</span></header>
       <p class="lc-text">{{.Name}}</p>
-      <div class="lc-row"><span>prereview never edits this folder</span>{{with .Checks}}<span><b>{{.}}</b> check{{if ne . 1}}s{{end}} read from its <code>evals/</code></span>{{end}}</div>
+      <div class="lc-row"><span>handcar never edits this folder</span>{{with .Checks}}<span><b>{{.}}</b> check{{if ne . 1}}s{{end}} read from its <code>evals/</code></span>{{end}}</div>
       {{with .Skipped}}<details class="lc-drafted"><summary>{{len .}} grader{{if ne (len .) 1}}s{{end}} not used</summary><ul class="lc-evidence">{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
       {{if .Overlay}}<div class="lc-conflict"><b>{{.Overlay}} learning{{if ne .Overlay 1}}s{{end}} attached as an overlay</b> (their scope is “{{.Name}}”).{{if .Changed}} The skill changed since you imported it, so check where the patch lands.{{end}} Export them as a patch to apply to the skill yourself.</div>{{end}}
       <div class="lc-actions">
         {{if .Overlay}}<a role="button" class="outline" href="/_library-skill-patch?name={{.Name}}&amp;k={{$.LibKey}}" download>Export patch</a>{{end}}
-        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit SKILL.md in prereview">Edit</a>{{end}}
+        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit SKILL.md in handcar">Edit</a>{{end}}
         {{if .EditorURL}}<a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.Path}}">Edit in IDE</a>{{end}}
         <form method="POST"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" name="forgetImport" class="outline secondary">Stop tracking</button></form>
       </div>
@@ -349,7 +349,7 @@
       <div class="lc-actions">
         <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="runBenchmark"{{if or (not .Rows) (not .Headers)}} disabled{{end}}>Run benchmark</button></form>
         {{if $canAdd}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="addBenchmarkCase" class="outline">Add the open file as a case</button></form>{{end}}
-        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit this definition in prereview">Edit</a>{{end}}
+        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit this definition in handcar">Edit</a>{{end}}
         {{if .EditorURL}}<a role="button" class="outline secondary lib-edit-ide" href="{{.EditorURL}}" title="{{.DefPath}}">Edit in IDE</a>{{end}}
       </div>
       {{if not .EditorURL}}<input class="check-path" type="text" readonly value="{{.DefPath}}" aria-label="Benchmark file path">{{end}}

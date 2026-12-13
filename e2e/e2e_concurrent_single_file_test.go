@@ -127,7 +127,7 @@ func TestE2E_ConcurrentSingleFileReviews(t *testing.T) {
 	} {
 		out, err := exec.Command(one.binary, "comments", "--out", tc.store, "--json").Output()
 		if err != nil {
-			t.Fatalf("prereview comments --out %s: %v", tc.store, err)
+			t.Fatalf("handcar comments --out %s: %v", tc.store, err)
 		}
 		var listed []struct {
 			ID   string `json:"id"`
@@ -137,7 +137,7 @@ func TestE2E_ConcurrentSingleFileReviews(t *testing.T) {
 			t.Fatalf("parse comments json: %v\n%s", err, out)
 		}
 		if len(listed) != 1 || listed[0].ID != tc.wantID || listed[0].File != tc.wantFile {
-			t.Errorf("`prereview comments --out %s` = %s, want only %s on %s",
+			t.Errorf("`handcar comments --out %s` = %s, want only %s on %s",
 				tc.store, out, tc.wantID, tc.wantFile)
 		}
 	}

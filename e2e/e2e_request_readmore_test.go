@@ -10,7 +10,7 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-// TestE2E_RequestReadMore: a request prereview queues for the agent (Run judges)
+// TestE2E_RequestReadMore: a request handcar queues for the agent (Run judges)
 // shows one line on its card, with the prompt written for the agent behind Read
 // more. An open prompt stays open when the card re-renders live (the agent
 // replies on it), and the Queue row and All comments show the line alone.
@@ -60,7 +60,7 @@ func TestE2E_RequestReadMore(t *testing.T) {
 	// The agent replies on the request: the card re-renders live and the prompt
 	// the reviewer opened stays open.
 	if _, stderr, code := runCLI(t, 10*time.Second, p.binary, "reply", "--out", p.store, request.ID, "--body", "On it."); code != 0 {
-		t.Fatalf("prereview reply: %s", stderr)
+		t.Fatalf("handcar reply: %s", stderr)
 	}
 	if err := chromedp.Run(ctx, chromedp.WaitVisible(card+` .thread .thread-agent`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("the reply didn't render live: %v%s", err, diag())

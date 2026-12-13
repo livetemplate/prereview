@@ -23,7 +23,7 @@ const (
 // learnings is the folded learnings log, re-read only when the file changes
 // (its size/mtime fingerprint). Shared read-only by every tab; another server's
 // append shows up on the next watcher tick.
-func (c *PrereviewController) learnings() []library.Learning {
+func (c *HandcarController) learnings() []library.Learning {
 	if c.LibraryDir == "" {
 		return nil
 	}
@@ -41,7 +41,7 @@ func (c *PrereviewController) learnings() []library.Learning {
 // learnings themselves (a closed Library carries none, so every action's state
 // clone stays small). It only reads: the notice is marked seen by its buttons
 // and by the actions that show the added learnings (seeIfShown).
-func (c *PrereviewController) applyLibrary(state *PrereviewState) {
+func (c *HandcarController) applyLibrary(state *HandcarState) {
 	ls := c.learnings()
 	onLearnings := state.ShowLibrary && state.libraryTab() == libTabLearnings
 	state.LearnAdded = nil
@@ -86,7 +86,7 @@ func addedSince(ls []library.Learning, seen string) []LearnedRef {
 
 // seeLearnings records that you've seen the learnings added for you (in every
 // review on this machine), when there are any.
-func (c *PrereviewController) seeLearnings() {
+func (c *HandcarController) seeLearnings() {
 	if c.LibraryDir == "" || len(addedSince(c.learnings(), library.LearnSeenAt(c.LibraryDir))) == 0 {
 		return
 	}
@@ -99,7 +99,7 @@ func (c *PrereviewController) seeLearnings() {
 
 // openLearnings resets the Learnings tab to its default chip when it opens:
 // Accepted until something waits for you, then Proposed (pinLearnStatus).
-func (c *PrereviewController) openLearnings(state *PrereviewState) {
+func (c *HandcarController) openLearnings(state *HandcarState) {
 	if state.ShowLibrary && state.libraryTab() == libTabLearnings {
 		state.LearnStatus = ""
 		pinLearnStatus(state, c.learnings())
@@ -110,7 +110,7 @@ func (c *PrereviewController) openLearnings(state *PrereviewState) {
 // pinLearnStatus fixes the default chip on Proposed once something waits, so
 // accepting the last proposal leaves you on Proposed ("Nothing waiting")
 // instead of jumping to Accepted under your finger.
-func pinLearnStatus(state *PrereviewState, ls []library.Learning) {
+func pinLearnStatus(state *HandcarState, ls []library.Learning) {
 	if state.LearnStatus == "" && learnStatusFor("", ls) == library.StatusProposed {
 		state.LearnStatus = library.StatusProposed
 	}
@@ -119,7 +119,7 @@ func pinLearnStatus(state *PrereviewState, ls []library.Learning) {
 // seeIfShown marks the added learnings seen when the Learnings tab now shows
 // them: the Accepted chip, every scope. It lands there when nothing is
 // proposed; while something is, it opens on Proposed and the notice stays.
-func (c *PrereviewController) seeIfShown(state PrereviewState) {
+func (c *HandcarController) seeIfShown(state HandcarState) {
 	if state.ShowLibrary && state.libraryTab() == libTabLearnings && state.LearnScope == "" &&
 		learnStatusFor(state.LearnStatus, c.learnings()) == library.StatusAccepted {
 		c.seeLearnings()
@@ -127,14 +127,14 @@ func (c *PrereviewController) seeIfShown(state PrereviewState) {
 }
 
 // DismissLearned closes the added-learnings notice (in every tab).
-func (c *PrereviewController) DismissLearned(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) DismissLearned(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	c.seeLearnings()
 	c.applyLibrary(&state)
 	return state, nil
 }
 
 // ReviewLearned opens Library → Learnings on the accepted ones.
-func (c *PrereviewController) ReviewLearned(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ReviewLearned(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	closeFullViews(&state)
 	state.ShowLibrary, state.LibraryTab, state.LearnStatus, state.LearnScope = true, libTabLearnings, library.StatusAccepted, ""
 	c.seeIfShown(state)
@@ -145,7 +145,7 @@ func (c *PrereviewController) ReviewLearned(state PrereviewState, ctx *livetempl
 // UndoLearned rejects every learning the notice names, in one write: each
 // leaves your skills (anything one replaced comes back), and a learning job
 // won't propose it again (the prompt lists rejected ones).
-func (c *PrereviewController) UndoLearned(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) UndoLearned(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if c.LibraryDir == "" {
 		return state, fmt.Errorf("no library folder")
 	}
@@ -166,7 +166,7 @@ func (c *PrereviewController) UndoLearned(state PrereviewState, ctx *livetemplat
 // looked ("" on its first look, which only takes the baseline), for the library
 // version their sync records: the learner is another process, so no action of
 // this server's names them.
-func (c *PrereviewController) autoChangelog() string {
+func (c *HandcarController) autoChangelog() string {
 	ls := c.learnings()
 	c.learnMu.Lock()
 	defer c.learnMu.Unlock()
@@ -183,7 +183,7 @@ func (c *PrereviewController) autoChangelog() string {
 
 // ToggleAutoAccept turns "Accept automatically" on or off (a per-user
 // pref, read when a learning job is queued).
-func (c *PrereviewController) ToggleAutoAccept(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleAutoAccept(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.AutoAcceptOff = !state.AutoAcceptOff
 	c.savePrefs(state)
 	return state, nil
@@ -193,7 +193,7 @@ func (c *PrereviewController) ToggleAutoAccept(state PrereviewState, ctx *livete
 // learnings log, the first-launch marker (answering the offer in one review
 // hides it in the others) and the skills' inputs (so another server's Create
 // skill or Import, or your edit to a skill, syncs here too).
-func (c *PrereviewController) libraryFingerprint() string {
+func (c *HandcarController) libraryFingerprint() string {
 	fp := statusFingerprint(filepath.Join(c.LibraryDir, library.LearningsFile)) + "|" +
 		statusFingerprint(filepath.Join(c.LibraryDir, library.BootstrapFile))
 	// Every other input of a skills sync: created skills, imports, and the skill
@@ -213,7 +213,7 @@ func (c *PrereviewController) libraryFingerprint() string {
 // (a job being read), one starting to wait with no learner (no file changes for
 // that: the learner's heartbeat moves every second), and the notice being seen
 // in any review.
-func (c *PrereviewController) learnViewChanged() bool {
+func (c *HandcarController) learnViewChanged() bool {
 	if c.LibraryDir == "" {
 		return false
 	}
@@ -230,7 +230,7 @@ func (c *PrereviewController) learnViewChanged() bool {
 }
 
 // openJobs is the open learning jobs, re-read only when the log changes.
-func (c *PrereviewController) openJobs() []library.Job {
+func (c *HandcarController) openJobs() []library.Job {
 	fp := statusFingerprint(filepath.Join(c.LibraryDir, library.LearnJobsFile))
 	c.learnMu.Lock()
 	defer c.learnMu.Unlock()
@@ -243,7 +243,7 @@ func (c *PrereviewController) openJobs() []library.Job {
 // ScanPastReviews looks for review stores on this machine (the first-launch
 // offer) and tells every tab when it's done. Read-only; run in the background —
 // a walk of a real home takes a while.
-func (c *PrereviewController) ScanPastReviews() {
+func (c *HandcarController) ScanPastReviews() {
 	if !c.bootScanning.CompareAndSwap(false, true) {
 		return // one walk at a time; its result reaches every tab
 	}
@@ -256,7 +256,7 @@ func (c *PrereviewController) ScanPastReviews() {
 }
 
 // OpenPastReviews reopens the offer from the Learnings tab, rescanning.
-func (c *PrereviewController) OpenPastReviews(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) OpenPastReviews(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.BootOpen = !state.BootOpen
 	if state.BootOpen {
 		c.bootMu.Lock()
@@ -270,7 +270,7 @@ func (c *PrereviewController) OpenPastReviews(state PrereviewState, ctx *livetem
 
 // ToggleBootStore ticks or unticks one past review in the offer. A server-side
 // set, not checkbox values: a lone checkbox posts a boolean, not its value.
-func (c *PrereviewController) ToggleBootStore(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleBootStore(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	store := ctx.GetString("store")
 	if i := slices.Index(state.BootSkip, store); i >= 0 {
 		state.BootSkip = slices.Delete(slices.Clone(state.BootSkip), i, i+1)
@@ -284,7 +284,7 @@ func (c *PrereviewController) ToggleBootStore(state PrereviewState, ctx *livetem
 // the background learner (no file needs to be open: the job never lands on one),
 // records that they were read (with their signal counts, for the auto-learn
 // gate) and answers the first-launch offer.
-func (c *PrereviewController) ReadPastReviews(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ReadPastReviews(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if c.LibraryDir == "" {
 		return state, fmt.Errorf("read past reviews: no library folder")
 	}
@@ -311,7 +311,7 @@ func (c *PrereviewController) ReadPastReviews(state PrereviewState, ctx *livetem
 // each store's signal count (signals) so auto-learn waits for
 // AutoLearnMinSignals more. With onlyIfIdle, nothing is queued (false) while an
 // open job covers them.
-func (c *PrereviewController) queueLearnJob(stores []string, signals map[string]int, autoAccept, onlyIfIdle bool) (bool, error) {
+func (c *HandcarController) queueLearnJob(stores []string, signals map[string]int, autoAccept, onlyIfIdle bool) (bool, error) {
 	_, ok, err := library.QueueJob(c.LibraryDir, library.Job{Stores: stores, AutoAccept: autoAccept,
 		Server: filepath.Dir(c.CSVPath)}, onlyIfIdle)
 	if err != nil || !ok {
@@ -328,7 +328,7 @@ func (c *PrereviewController) queueLearnJob(stores []string, signals map[string]
 // learnJob reports this review's learning job: one is open (queued or being
 // read), and whether it has waited past LearnerStale with no learner running
 // (the agent never started one, or it stopped).
-func (c *PrereviewController) learnJob() (open, stalled bool) {
+func (c *HandcarController) learnJob() (open, stalled bool) {
 	if c.LibraryDir == "" || c.CSVPath == "" {
 		return false, false
 	}
@@ -347,7 +347,7 @@ func (c *PrereviewController) learnJob() (open, stalled bool) {
 
 // DismissPastReviews answers the offer with "Not now" (on every review of this
 // machine; the Learnings tab can reopen it).
-func (c *PrereviewController) DismissPastReviews(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) DismissPastReviews(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if !state.Bootstrapped {
 		if err := library.MarkBootstrapped(c.LibraryDir, "dismissed"); err != nil {
 			return state, err
@@ -359,7 +359,7 @@ func (c *PrereviewController) DismissPastReviews(state PrereviewState, ctx *live
 
 // learningsChanged reports whether the log moved since the watcher last looked
 // (any server's write), so the watcher fans it out once.
-func (c *PrereviewController) learningsChanged() bool {
+func (c *HandcarController) learningsChanged() bool {
 	if c.LibraryDir == "" {
 		return false
 	}
@@ -375,13 +375,13 @@ func (c *PrereviewController) learningsChanged() bool {
 
 // LibraryUpdated re-reads the learnings after a write (this server's or
 // another's). Dispatched by the watcher to every tab.
-func (c *PrereviewController) LibraryUpdated(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) LibraryUpdated(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	c.applyLibrary(&state)
 	return state, nil
 }
 
 // SetLibraryTab switches the Library's tab.
-func (c *PrereviewController) SetLibraryTab(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetLibraryTab(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	tab := ctx.GetString("tab")
 	if !slices.Contains([]string{libTabLearnings, libTabShortcuts, libTabSkills, libTabChecks, libTabBenchmarks}, tab) {
 		return state, fmt.Errorf("library: unknown tab %q", tab)
@@ -396,7 +396,7 @@ func (c *PrereviewController) SetLibraryTab(state PrereviewState, ctx *livetempl
 }
 
 // SetLearnFilter sets the Learnings tab's status chip or scope picker.
-func (c *PrereviewController) SetLearnFilter(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetLearnFilter(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if ctx.Has("scope") {
 		state.LearnScope = ctx.GetString("scope")
 		return state, nil
@@ -411,7 +411,7 @@ func (c *PrereviewController) SetLearnFilter(state PrereviewState, ctx *livetemp
 }
 
 // LearningAction is a card's Accept / Reject / Delete / Restore.
-func (c *PrereviewController) LearningAction(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) LearningAction(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if c.LibraryDir == "" {
 		return state, fmt.Errorf("no library folder")
 	}
@@ -436,7 +436,7 @@ func learningChangelog(ls []library.Learning, id, act string) string {
 }
 
 // EditLearning opens a card's editor (again closes it).
-func (c *PrereviewController) EditLearning(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) EditLearning(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if state.LearnEdit == id {
 		id = ""
@@ -446,7 +446,7 @@ func (c *PrereviewController) EditLearning(state PrereviewState, ctx *livetempla
 }
 
 // SaveLearning saves a card's edited text and scope.
-func (c *PrereviewController) SaveLearning(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SaveLearning(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if c.LibraryDir == "" {
 		return state, fmt.Errorf("no library folder")
 	}
@@ -459,7 +459,7 @@ func (c *PrereviewController) SaveLearning(state PrereviewState, ctx *livetempla
 
 // libraryWritten refreshes this tab after its own write and fans it out to the
 // others now (the watcher would, a tick later; other servers learn it that way).
-func (c *PrereviewController) libraryWritten(state PrereviewState, changelog string) PrereviewState {
+func (c *HandcarController) libraryWritten(state HandcarState, changelog string) HandcarState {
 	c.syncSkills(changelog)
 	c.applyLibrary(&state)
 	c.learningsChanged() // this server's tabs are told now, not again on the tick
@@ -477,14 +477,14 @@ const AutoLearnMinSignals = 5
 // since the last extraction, it queues a learning job for the background
 // learner. A job is not a comment: it never touches comments.csv, the open file
 // or the agent's queue, so no tab is needed.
-func (c *PrereviewController) maybeAutoLearn() { c.autoLearn(AutoLearnMinSignals) }
+func (c *HandcarController) maybeAutoLearn() { c.autoLearn(AutoLearnMinSignals) }
 
 // learnFromSitting runs when the reviewer leaves Editing mode. If the sitting
 // recorded a rewrite, a learning job starts now, however few signals there
 // are: the learner may want to ask why about an edit, and the reviewer still
 // has the text in front of them and the reason in mind. Waiting for five
 // signals could bring the question days later.
-func (c *PrereviewController) learnFromSitting() {
+func (c *HandcarController) learnFromSitting() {
 	if c.editsSinceLearn.Load() > 0 {
 		c.autoLearn(1)
 	}
@@ -493,7 +493,7 @@ func (c *PrereviewController) learnFromSitting() {
 // autoLearn queues a learning job for this review when "Learn after each
 // review" is on, no open job reads it already, and it has at least minNew
 // reviewer signals since the last extraction.
-func (c *PrereviewController) autoLearn(minNew int) {
+func (c *HandcarController) autoLearn(minNew int) {
 	if c.LibraryDir == "" || c.CSVPath == "" {
 		return
 	}
@@ -523,14 +523,14 @@ func (c *PrereviewController) autoLearn(minNew int) {
 // ToggleLearnFromEdits turns "Learn from my edits" on or off (a per-user pref).
 // Off, the server writes no record of the reviewer's rewrites; the records it
 // has stay (editrecord.go).
-func (c *PrereviewController) ToggleLearnFromEdits(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleLearnFromEdits(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.LearnEditsOff = !state.LearnEditsOff
 	c.savePrefs(state)
 	return state, nil
 }
 
 // ToggleAutoLearn turns "Learn after each review" on or off (a per-user pref).
-func (c *PrereviewController) ToggleAutoLearn(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleAutoLearn(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.AutoLearnOff = !state.AutoLearnOff
 	c.savePrefs(state)
 	return state, nil

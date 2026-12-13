@@ -128,7 +128,7 @@ func prereviewBin(t *testing.T) string {
 			binErr = err
 			return
 		}
-		binPath = filepath.Join(dir, "prereview")
+		binPath = filepath.Join(dir, "handcar")
 		cmd := exec.Command("go", "build", "-o", binPath, ".")
 		cmd.Env = append(os.Environ(), "GOWORK=off")
 		if out, buildErr := cmd.CombinedOutput(); buildErr != nil {

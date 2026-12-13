@@ -18,8 +18,8 @@ func TestMain(m *testing.M) {
 	}
 	for env, rel := range map[string]string{
 		// The checks, prompts, quizzes and shortcuts folders default under the library.
-		"PREREVIEW_LIBRARY_DIR":   "library",
-		"PREREVIEW_UI_PREFS_PATH": "ui-prefs.json",
+		"HANDCAR_LIBRARY_DIR":   "library",
+		"HANDCAR_UI_PREFS_PATH": "ui-prefs.json",
 	} {
 		if os.Getenv(env) == "" {
 			os.Setenv(env, filepath.Join(dir, rel))

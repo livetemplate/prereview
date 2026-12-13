@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end coverage for issue #98 Phase 3: the decision round-trip. The LLM
-// submits a suggestion (`prereview suggest`), the reviewer decides on it, and the
+// submits a suggestion (`handcar suggest`), the reviewer decides on it, and the
 // decision auto-emits to the LLM in the stream's snapshot event (stdout +
 // events.jsonl) — carrying the verdict + note + original/proposed. Under
 // continuous enqueue (#119) there is no Hand off button: deciding a suggestion is

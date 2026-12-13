@@ -80,7 +80,7 @@ func TestE2E_EditChecksAfterTyping(t *testing.T) {
 // and a line the reviewer changed shows no finding until the next run.
 func TestE2E_EditFindingFollowsLine(t *testing.T) {
 	// No run in this test: every result on screen is the last run's.
-	t.Setenv("PREREVIEW_EDIT_CHECKS_QUIET", "5m")
+	t.Setenv("HANDCAR_EDIT_CHECKS_QUIET", "5m")
 	s := openEditorOnFinding(t)
 	s.run("add two lines above the finding, one with a flagged word", s.caret(1, 0),
 		chromedp.KeyEvent("A very new line."), chromedp.KeyEvent("\r"), chromedp.KeyEvent("\r"))

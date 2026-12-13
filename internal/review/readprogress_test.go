@@ -33,8 +33,8 @@ func TestKeyLine(t *testing.T) {
 // (scrolling back up doesn't un-read what you've seen), while the restore target
 // follows the current top.
 func TestReportViewport_HighWaterMark(t *testing.T) {
-	c := &PrereviewController{}
-	st := PrereviewState{SelectedFile: "a.go"}
+	c := &HandcarController{}
+	st := HandcarState{SelectedFile: "a.go"}
 
 	st, _ = c.ReportViewport(st, viewportCtx("L1-1", "L10-10"))
 	if st.ReadThrough["a.go"] != 10 {
@@ -63,16 +63,16 @@ func TestReportViewport_HighWaterMark(t *testing.T) {
 // TestReportViewport_ClearsRestoreAndScopes: a report clears a pending one-shot
 // restore (the reviewer scrolled), and progress is tracked per file.
 func TestReportViewport_ClearsRestoreAndScopes(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 
 	// No selected file → no-op.
-	st, _ := c.ReportViewport(PrereviewState{}, viewportCtx("L1-1", "L5-5"))
+	st, _ := c.ReportViewport(HandcarState{}, viewportCtx("L1-1", "L5-5"))
 	if len(st.ReadThrough) != 0 {
 		t.Errorf("no selected file must not record progress, got %+v", st.ReadThrough)
 	}
 
 	// A pending restore is cleared once the reviewer scrolls.
-	st = PrereviewState{SelectedFile: "a.go", ScrollToReadKey: "L9-9"}
+	st = HandcarState{SelectedFile: "a.go", ScrollToReadKey: "L9-9"}
 	st, _ = c.ReportViewport(st, viewportCtx("L1-1", "L10-10"))
 	if st.ScrollToReadKey != "" {
 		t.Errorf("a report should clear the one-shot restore, got %q", st.ScrollToReadKey)
@@ -100,7 +100,7 @@ func fiveLine() *gitdiff.FileDiff {
 // TestReadFrontierKey_CodeView: the frontier key is the line at the high-water
 // mark, in the exact "L<old>-<new>" form the template stamps.
 func TestReadFrontierKey_CodeView(t *testing.T) {
-	st := PrereviewState{SelectedFile: "a.go", CurrentDiff: fiveLine(), ReadThrough: map[string]int{"a.go": 3}}
+	st := HandcarState{SelectedFile: "a.go", CurrentDiff: fiveLine(), ReadThrough: map[string]int{"a.go": 3}}
 	if got := st.ReadFrontierKey(); got != "L3-3" {
 		t.Errorf("frontier key = %q, want L3-3", got)
 	}
@@ -111,10 +111,10 @@ func TestReadFrontierKey_CodeView(t *testing.T) {
 
 // TestHasReadFrontier_Bounds: no resume offered at 0% or 100%.
 func TestHasReadFrontier_Bounds(t *testing.T) {
-	if (PrereviewState{SelectedFile: "a", CurrentDiff: fiveLine()}).HasReadFrontier() {
+	if (HandcarState{SelectedFile: "a", CurrentDiff: fiveLine()}).HasReadFrontier() {
 		t.Error("0%% read → no resume affordance")
 	}
-	full := PrereviewState{SelectedFile: "a", CurrentDiff: fiveLine(), ReadThrough: map[string]int{"a": 5}}
+	full := HandcarState{SelectedFile: "a", CurrentDiff: fiveLine(), ReadThrough: map[string]int{"a": 5}}
 	if full.HasReadFrontier() {
 		t.Error("100%% read → no resume affordance")
 	}
@@ -122,8 +122,8 @@ func TestHasReadFrontier_Bounds(t *testing.T) {
 
 // TestJumpToReadFrontier sets the one-shot scroll target to the frontier.
 func TestJumpToReadFrontier(t *testing.T) {
-	c := &PrereviewController{}
-	st := PrereviewState{SelectedFile: "a.go", CurrentDiff: fiveLine(), ReadThrough: map[string]int{"a.go": 3}}
+	c := &HandcarController{}
+	st := HandcarState{SelectedFile: "a.go", CurrentDiff: fiveLine(), ReadThrough: map[string]int{"a.go": 3}}
 	st, _ = c.JumpToReadFrontier(st, nil)
 	if st.ScrollToReadKey != "L3-3" {
 		t.Errorf("resume should set scroll target to frontier L3-3, got %q", st.ScrollToReadKey)
@@ -149,7 +149,7 @@ func TestReadPercent(t *testing.T) {
 		{"none read", 0, 0},
 	}
 	for _, tc := range cases {
-		st := PrereviewState{SelectedFile: "a.go", CurrentDiff: fiveLineFile}
+		st := HandcarState{SelectedFile: "a.go", CurrentDiff: fiveLineFile}
 		if tc.mark > 0 {
 			st.ReadThrough = map[string]int{"a.go": tc.mark}
 		}
@@ -159,7 +159,7 @@ func TestReadPercent(t *testing.T) {
 	}
 
 	// No diff loaded → 0 (no division by zero).
-	if got := (PrereviewState{SelectedFile: "a.go", ReadThrough: map[string]int{"a.go": 3}}).ReadPercent(); got != 0 {
+	if got := (HandcarState{SelectedFile: "a.go", ReadThrough: map[string]int{"a.go": 3}}).ReadPercent(); got != 0 {
 		t.Errorf("no diff → 0, got %d", got)
 	}
 }

@@ -84,7 +84,7 @@ function idOf(row: Element): string {
 
 // An empty line is an empty .content, with no <br> placeholder: Chrome types a
 // character in front of such a <br> into the next row. The element is a flex
-// item with a minimum height (prereview.css), which is enough to hold the caret.
+// item with a minimum height (handcar.css), which is enough to hold the caret.
 function setText(row: Element, text: string): void {
   contentOf(row).textContent = text;
 }
@@ -900,7 +900,7 @@ function attachEditor(host: HTMLElement, action: string, initialSend: SendFn): E
     sync: () => {
       serverChangeNoted = false;
       settle(Number(host.getAttribute("data-ack") ?? 0));
-      // prereview wrote an accepted suggestion into the file: undo does not take
+      // handcar wrote an accepted suggestion into the file: undo does not take
       // that back (Revert on the card does), so the steps before it go.
       const w = host.getAttribute("data-writes") ?? "0";
       if (w !== writes) {

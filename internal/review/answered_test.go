@@ -10,7 +10,7 @@ import (
 
 // snapshotIDs is the set of comment ids the agent would be handed right now —
 // the same derivation EmitSnapshot uses (marks overlay, then the thread filter).
-func snapshotIDs(t *testing.T, c *PrereviewController, comments []Comment) []string {
+func snapshotIDs(t *testing.T, c *HandcarController, comments []Comment) []string {
 	t.Helper()
 	cs := slices.Clone(comments)
 	for i := range cs {
@@ -27,7 +27,7 @@ func snapshotIDs(t *testing.T, c *PrereviewController, comments []Comment) []str
 func TestReenqueueAfterAgentReply(t *testing.T) {
 	dir := t.TempDir()
 	csvPath := filepath.Join(dir, "comments.csv")
-	c := &PrereviewController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
+	c := &HandcarController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
 	comments := []Comment{{ID: "c1", Body: "n"}}
 
 	if err := appendMark(c.processedPath(), "c1"); err != nil {
@@ -38,7 +38,7 @@ func TestReenqueueAfterAgentReply(t *testing.T) {
 		t.Fatalf("done + replied should be out of the snapshot, got %v", ids)
 	}
 
-	if _, err := c.ReenqueueComment(PrereviewState{Comments: slices.Clone(comments)}, reqCtx("c1")); err != nil {
+	if _, err := c.ReenqueueComment(HandcarState{Comments: slices.Clone(comments)}, reqCtx("c1")); err != nil {
 		t.Fatalf("ReenqueueComment: %v", err)
 	}
 	if ids := snapshotIDs(t, c, comments); !slices.Equal(ids, []string{"c1"}) {
@@ -51,12 +51,12 @@ func TestReenqueueAfterAgentReply(t *testing.T) {
 func TestReenqueueWithoutThreadAddsNoEntry(t *testing.T) {
 	dir := t.TempDir()
 	csvPath := filepath.Join(dir, "comments.csv")
-	c := &PrereviewController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
+	c := &HandcarController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
 	comments := []Comment{{ID: "c1", Body: "n"}}
 	if err := appendMark(c.processedPath(), "c1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.ReenqueueComment(PrereviewState{Comments: slices.Clone(comments)}, reqCtx("c1")); err != nil {
+	if _, err := c.ReenqueueComment(HandcarState{Comments: slices.Clone(comments)}, reqCtx("c1")); err != nil {
 		t.Fatal(err)
 	}
 	if th := loadThreads(csvPath); len(th) != 0 {
@@ -69,11 +69,11 @@ func TestReenqueueWithoutThreadAddsNoEntry(t *testing.T) {
 
 // answeredFixture is a controller + one comment the agent answered with no edit:
 // its reply (agent-last thread) and the answered mark — what `reply --answered` writes.
-func answeredFixture(t *testing.T) (*PrereviewController, []Comment) {
+func answeredFixture(t *testing.T) (*HandcarController, []Comment) {
 	t.Helper()
 	dir := t.TempDir()
 	csvPath := filepath.Join(dir, "comments.csv")
-	c := &PrereviewController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
+	c := &HandcarController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
 	writeLines(t, AgentRepliesPath(csvPath), `{"target_id":"c1","author":"agent","body":"kept on purpose","at":100}`)
 	if err := appendMark(AnsweredPath(csvPath), "c1"); err != nil {
 		t.Fatal(err)
@@ -82,9 +82,9 @@ func answeredFixture(t *testing.T) (*PrereviewController, []Comment) {
 }
 
 // queueStateOf is the state of id's queue-panel row, after the marks overlay.
-func queueStateOf(t *testing.T, c *PrereviewController, comments []Comment, id string) string {
+func queueStateOf(t *testing.T, c *HandcarController, comments []Comment, id string) string {
 	t.Helper()
-	st := PrereviewState{Comments: slices.Clone(comments), ThreadEntries: loadThreads(c.CSVPath), QueueGlobal: true}
+	st := HandcarState{Comments: slices.Clone(comments), ThreadEntries: loadThreads(c.CSVPath), QueueGlobal: true}
 	applyProcessedMarks(st.Comments, c.CSVPath)
 	for _, it := range st.QueueItems() {
 		if it.ID == id {
@@ -143,7 +143,7 @@ func TestAnsweredDoesNotPoisonDoneNetting(t *testing.T) {
 	if err := appendMark(c.processedPath(), "c2"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.ReenqueueComment(PrereviewState{Comments: slices.Clone(comments)}, reqCtx("c2")); err != nil {
+	if _, err := c.ReenqueueComment(HandcarState{Comments: slices.Clone(comments)}, reqCtx("c2")); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"c1", "c2"} {
@@ -180,7 +180,7 @@ func TestStallIgnoresAgentLastThreads(t *testing.T) {
 			[]ThreadEntry{agentReply("c1"), {TargetID: "c1", Author: AuthorReviewer, Body: "no", At: 2}}, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			st := PrereviewState{AgentMode: true, Agent: quiet, Comments: []Comment{tc.comment}, ThreadEntries: tc.thread}
+			st := HandcarState{AgentMode: true, Agent: quiet, Comments: []Comment{tc.comment}, ThreadEntries: tc.thread}
 			if got := st.outstandingAgentWork(); got != tc.want {
 				t.Errorf("outstandingAgentWork = %d, want %d", got, tc.want)
 			}
@@ -194,7 +194,7 @@ func TestStallIgnoresAgentLastThreads(t *testing.T) {
 // TestHasQueueWithOnlyAnswered (#205): a file whose only item is answered still shows
 // the panel — it is the reviewer's turn on it (the #203 Blocked lesson).
 func TestHasQueueWithOnlyAnswered(t *testing.T) {
-	st := PrereviewState{Comments: []Comment{{ID: "c1", Answered: true}}}
+	st := HandcarState{Comments: []Comment{{ID: "c1", Answered: true}}}
 	if !st.HasQueue() || st.AnsweredCount() != 1 {
 		t.Fatalf("HasQueue=%v AnsweredCount=%d, want true/1", st.HasQueue(), st.AnsweredCount())
 	}

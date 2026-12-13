@@ -20,7 +20,7 @@ func TestStoreDir(t *testing.T) {
 		t.Errorf("storeDir(\"\") = %q, want %q", got, want)
 	}
 
-	// A relative out is resolved against the cwd, then joined with .prereview.
+	// A relative out is resolved against the cwd, then joined with .handcar.
 	got, err = storeDir("repo")
 	if err != nil {
 		t.Fatalf("storeDir(\"repo\"): %v", err)
@@ -63,14 +63,14 @@ func TestStoreDir_Forms(t *testing.T) {
 	if got, err := storeDir(target); err != nil || got != want {
 		t.Errorf("storeDir(file) = %q err %v, want %q", got, err, want)
 	}
-	// Form 3: a directory still means <dir>/.prereview.
+	// Form 3: a directory still means <dir>/.handcar.
 	dir := t.TempDir()
 	if got, err := storeDir(dir); err != nil || got != filepath.Join(dir, ".handcar") {
 		t.Errorf("storeDir(dir) = %q err %v, want %s/.handcar", got, err, dir)
 	}
 }
 
-// A skill installed by an older prereview passes the REPO directory to --out. That
+// A skill installed by an older handcar passes the REPO directory to --out. That
 // used to be the store; for a directory whose reviews are all single-file it now
 // holds nothing, and `watch` would block forever on an event log nobody writes.
 // It must fail loudly, naming the stores it found.

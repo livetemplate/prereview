@@ -9,8 +9,8 @@ import (
 )
 
 // #212: one file-head question (kind=file renders at the head, keyed FileHeadRowKey).
-func headQuizState() PrereviewState {
-	return PrereviewState{
+func headQuizState() HandcarState {
+	return HandcarState{
 		SelectedFile: "a.go",
 		Quizzes: []Quiz{{ID: "z1", File: "a.go", Questions: []Question{
 			{ID: "q1", Kind: QuestionKindFile, Options: []string{"a", "b"}, Answer: 1},
@@ -89,7 +89,7 @@ func TestRowState_FileHeadTracksOpenAndJustAnswered(t *testing.T) {
 }
 
 func TestAnswerAndRetake_TrackJustAnswered(t *testing.T) {
-	c := &PrereviewController{CSVPath: filepath.Join(t.TempDir(), "comments.csv")}
+	c := &HandcarController{CSVPath: filepath.Join(t.TempDir(), "comments.csv")}
 	st, err := c.AnswerQuestion(headQuizState(), answerCtx("z1", "q1", "1"))
 	if err != nil {
 		t.Fatal(err)

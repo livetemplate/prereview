@@ -14,7 +14,7 @@ import (
 // only: livetemplate pre-computes nothing else.
 
 // CurrentExplanation is the walkthrough the page shows: the newest one.
-func (s PrereviewState) CurrentExplanation() *Explanation {
+func (s HandcarState) CurrentExplanation() *Explanation {
 	if len(s.Explanations) == 0 {
 		return nil
 	}
@@ -22,13 +22,13 @@ func (s PrereviewState) CurrentExplanation() *Explanation {
 }
 
 // HasExplanation reports there is a walkthrough to show.
-func (s PrereviewState) HasExplanation() bool { return len(s.Explanations) > 0 }
+func (s HandcarState) HasExplanation() bool { return len(s.Explanations) > 0 }
 
 // ExplainPending: an explain request is still open in the queue and no
 // walkthrough has arrived since it was sent, so the button reads "Walkthrough
 // requested…" instead of inviting a second tap. Derived from the request row, so
 // every tab agrees and a reload keeps it.
-func (s PrereviewState) ExplainPending() bool {
+func (s HandcarState) ExplainPending() bool {
 	asked := s.openRequest(csv.RequestExplain, "")
 	if asked.IsZero() {
 		return false
@@ -45,23 +45,23 @@ func answeredSince(createdAt string, asked time.Time) bool {
 }
 
 // CanExplain reports an agent can be asked for a walkthrough.
-func (s PrereviewState) CanExplain() bool { return s.AgentMode && len(s.ExplainPrompts) > 0 }
+func (s HandcarState) CanExplain() bool { return s.AgentMode && len(s.ExplainPrompts) > 0 }
 
 // HasUnderstandContent: the Understand page has something on it, a walkthrough
 // or a quiz. One way ShowUnderstandEntry enables the Understand buttons.
-func (s PrereviewState) HasUnderstandContent() bool { return s.HasExplanation() || s.HasQuiz() }
+func (s HandcarState) HasUnderstandContent() bool { return s.HasExplanation() || s.HasQuiz() }
 
 // ShowUnderstandEntry enables the toolbar's Understand button: there is
 // something on the page, or an agent to ask for it. Quiz prompts count only
 // with an agent, since only an agent can answer one.
-func (s PrereviewState) ShowUnderstandEntry() bool {
+func (s HandcarState) ShowUnderstandEntry() bool {
 	return s.CanExplain() || (s.AgentMode && len(s.QuizPrompts) > 0) || s.HasUnderstandContent()
 }
 
 // UnderstandTabOn is the tab the page shows: the one asked for (Diagrams only
 // while there are diagrams), else the walkthrough, unless there is none and there
 // is a quiz.
-func (s PrereviewState) UnderstandTabOn() string {
+func (s HandcarState) UnderstandTabOn() string {
 	switch s.UnderstandTab {
 	case understandTabQuiz, understandTabWalkthrough:
 		return s.UnderstandTab
@@ -77,7 +77,7 @@ func (s PrereviewState) UnderstandTabOn() string {
 }
 
 // HasDiagrams reports the walkthrough has flow diagrams, the gate for their tab.
-func (s PrereviewState) HasDiagrams() bool {
+func (s HandcarState) HasDiagrams() bool {
 	e := s.CurrentExplanation()
 	return e != nil && len(e.Diagrams) > 0
 }
@@ -90,7 +90,7 @@ type DiagramView struct {
 }
 
 // DiagramViews is the walkthrough's diagrams, only while their tab is on screen.
-func (s PrereviewState) DiagramViews() []DiagramView {
+func (s HandcarState) DiagramViews() []DiagramView {
 	if !s.ShowUnderstand || s.UnderstandTabOn() != understandTabDiagrams {
 		return nil
 	}
@@ -146,7 +146,7 @@ type WalkAnchor struct {
 // WalkSteps is the current walkthrough's steps, numbered, with anchor labels.
 // livetemplate computes every zero-arg method on each render, shown or not, so
 // it does nothing unless the Walkthrough tab is on screen.
-func (s PrereviewState) WalkSteps() []WalkStep {
+func (s HandcarState) WalkSteps() []WalkStep {
 	steps := s.walkSteps()
 	if len(steps) == 0 || !s.ShowUnderstand || s.UnderstandTabOn() != understandTabWalkthrough {
 		return nil
@@ -200,7 +200,7 @@ func walkAnchor(a Anchor) WalkAnchor {
 // walkSteps is what a walk visits: the walkthrough's steps, in order. It is the
 // one list the step bar, the stops, the markers and the drawer order read, so a
 // derived step (A4's "Not explained") joins every one of them by joining it.
-func (s PrereviewState) walkSteps() []Step {
+func (s HandcarState) walkSteps() []Step {
 	e := s.CurrentExplanation()
 	if e == nil {
 		return nil
@@ -245,7 +245,7 @@ func walkStopsOf(steps []Step) []walkStop {
 // WalkAnchor), not an index, so stops shifting under it (an anchor that stopped
 // resolving after an edit) can't silently move it; a vanished stop falls back to
 // its step's first. ok is false when no walk is on for the current walkthrough.
-func (s PrereviewState) walkPos() (steps []Step, stops []walkStop, i int, ok bool) {
+func (s HandcarState) walkPos() (steps []Step, stops []walkStop, i int, ok bool) {
 	e := s.CurrentExplanation()
 	if e == nil || s.WalkExplanation == "" || e.ID != s.WalkExplanation {
 		return nil, nil, 0, false
@@ -270,7 +270,7 @@ type WalkBarView struct {
 }
 
 // WalkBar is the step bar, or nil when no walk is on or a page covers the file.
-func (s PrereviewState) WalkBar() *WalkBarView {
+func (s HandcarState) WalkBar() *WalkBarView {
 	steps, stops, i, ok := s.walkPos()
 	if !ok || s.fileCovered() {
 		return nil
@@ -294,7 +294,7 @@ type StepMark struct {
 // StepMarkLines marks the open file's rows that a step starts at, keyed like
 // the row ("L<old>-<new>"): "Step 2: Retry loop", several joined by " · ". The
 // marker hangs on the first line of each grounded line anchor.
-func (s PrereviewState) StepMarkLines() map[string]*StepMark {
+func (s HandcarState) StepMarkLines() map[string]*StepMark {
 	steps := s.walkSteps()
 	if len(steps) == 0 || s.CurrentDiff == nil {
 		return nil
@@ -353,7 +353,7 @@ func (s PrereviewState) StepMarkLines() map[string]*StepMark {
 
 // walkRanks is each file's place in the walkthrough: the index of the first step
 // that cites it (grounded or not, as the agent ordered it).
-func (s PrereviewState) walkRanks() map[string]int {
+func (s HandcarState) walkRanks() map[string]int {
 	steps := s.walkSteps()
 	if len(steps) == 0 {
 		return nil
@@ -371,7 +371,7 @@ func (s PrereviewState) walkRanks() map[string]int {
 
 // mechHunkOf is the open file's mechanical hunk that holds row l, or nil. A del
 // row sits in the hunk's old lines, an add row in its new ones.
-func (s PrereviewState) mechHunkOf(l gitdiff.DiffLine) *MechHunk {
+func (s HandcarState) mechHunkOf(l gitdiff.DiffLine) *MechHunk {
 	side, n := "new", l.NewNum
 	switch l.Kind {
 	case "del":
@@ -392,7 +392,7 @@ func (s PrereviewState) mechHunkOf(l gitdiff.DiffLine) *MechHunk {
 // mechGroup is VisibleLines' fold key for the open file's rows: the hunk key of
 // a row in a mechanical hunk the reviewer hasn't opened, "" for any other. Nil
 // when nothing folds (no mechanical hunks here, or the pref turns folds off).
-func (s PrereviewState) mechGroup() func(gitdiff.DiffLine) string {
+func (s HandcarState) mechGroup() func(gitdiff.DiffLine) string {
 	if s.UnfoldMechanical || len(s.Mechanical[s.SelectedFile]) == 0 {
 		return nil
 	}
@@ -406,7 +406,7 @@ func (s PrereviewState) mechGroup() func(gitdiff.DiffLine) string {
 
 // MechTitles names the concern behind each of the open file's mechanical folds,
 // keyed by hunk key, for the fold row's label.
-func (s PrereviewState) MechTitles() map[string]string {
+func (s HandcarState) MechTitles() map[string]string {
 	hunks := s.Mechanical[s.SelectedFile]
 	if len(hunks) == 0 {
 		return nil
@@ -420,12 +420,12 @@ func (s PrereviewState) MechTitles() map[string]string {
 
 // HasMechanical reports that the walkthrough has lines that fold, which is when
 // the file header's Fold button is enabled.
-func (s PrereviewState) HasMechanical() bool { return len(s.Mechanical) > 0 }
+func (s HandcarState) HasMechanical() bool { return len(s.Mechanical) > 0 }
 
 // foldedLines counts the changed lines in concern's foldable hunks, across
 // files: none when the pref turns folds off. Rows a marker or a card pins, and
 // folds the reviewer opened, still count: it sizes the concern, not the screen.
-func (s PrereviewState) foldedLines(concern string) int {
+func (s HandcarState) foldedLines(concern string) int {
 	if s.UnfoldMechanical {
 		return 0
 	}
@@ -463,7 +463,7 @@ func (m *RowMark) labelled() bool { return m != nil && (m.Step != nil || m.Move 
 // RowMarks is every mark on the open file's rows, keyed like the row
 // ("L<old>-<new>"): StepMarkLines' markers, the moved blocks (#115 B2), and the
 // lines added since your last look (B4).
-func (s PrereviewState) RowMarks() map[string]*RowMark {
+func (s HandcarState) RowMarks() map[string]*RowMark {
 	steps := s.StepMarkLines()
 	var moves []gitdiff.Move
 	for _, m := range s.Moves {
@@ -530,7 +530,7 @@ type SinceLookView struct{ Label string }
 
 // SinceLookNotice says what changed in the open file since your last look
 // (#115 B4), or nil: no baseline, nothing changed, or a version on screen.
-func (s PrereviewState) SinceLookNotice() *SinceLookView {
+func (s HandcarState) SinceLookNotice() *SinceLookView {
 	base, held := s.SinceLook[s.SelectedFile]
 	if !held || s.ViewingVersion || s.CurrentDiff == nil {
 		return nil

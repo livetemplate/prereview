@@ -189,7 +189,7 @@ func goEnv(dir string) []string {
 }
 
 // NoRepository is a folder that is in no git repository and holds none. A run
-// needs one, and prereview never makes it: the agent asks the user first.
+// needs one, and handcar never makes it: the agent asks the user first.
 type NoRepository struct {
 	Dir string
 	Err error

@@ -271,14 +271,14 @@
   {{- /* */ -}}
   <header><strong>End session?</strong></header>
   {{- /* */ -}}
-  <p><small>Your agent stops watching and prereview stops, and the agent asks you what comes next.{{with .NextStep}} To go on with the next step instead, use <strong>{{.}}</strong>.{{end}} This can't be undone.</small></p>
-  {{- /* #171: accepting an edit only records a verdict — prereview never writes your files;
-         the agent applies it and acks with `prereview applied`. End the session with accepts
+  <p><small>Your agent stops watching and handcar stops, and the agent asks you what comes next.{{with .NextStep}} To go on with the next step instead, use <strong>{{.}}</strong>.{{end}} This can't be undone.</small></p>
+  {{- /* #171: accepting an edit only records a verdict — handcar never writes your files;
+         the agent applies it and acks with `handcar applied`. End the session with accepts
          outstanding and nothing ever applies them: the document is left inconsistent with the
          review. Warn, but still allow it — a hard block would deadlock a session with no agent
          running (which is exactly how you get here). */ -}}
   {{- if .AwaitingApplyCount}}
-  <p class="end-warn" role="alert"><small><strong>{{.AwaitingApplyCount}} accepted edit{{if ne .AwaitingApplyCount 1}}s{{end}} not yet applied.</strong> The agent still has to write {{if eq .AwaitingApplyCount 1}}it{{else}}them{{end}} to the file (<code>prereview applied</code>). Ending now leaves the document without {{if eq .AwaitingApplyCount 1}}that change{{else}}those changes{{end}}.</small></p>
+  <p class="end-warn" role="alert"><small><strong>{{.AwaitingApplyCount}} accepted edit{{if ne .AwaitingApplyCount 1}}s{{end}} not yet applied.</strong> The agent still has to write {{if eq .AwaitingApplyCount 1}}it{{else}}them{{end}} to the file (<code>handcar applied</code>). Ending now leaves the document without {{if eq .AwaitingApplyCount 1}}that change{{else}}those changes{{end}}.</small></p>
   {{- end}}
   {{- /* #206 */ -}}
   {{- if .AwaitingPickCount}}
@@ -312,9 +312,9 @@
 {{define "quitDialog" -}}
 <dialog id="confirm-quit"><article>
   {{- /* */ -}}
-  <header><strong>Quit prereview?</strong></header>
+  <header><strong>Quit handcar?</strong></header>
   {{- /* */ -}}
-  <p><small>Stops the prereview server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p>
+  <p><small>Stops the handcar server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p>
   {{- /* */ -}}
   <footer>
     <form method="POST">
@@ -551,7 +551,7 @@
          expand/collapse toggle. #159 M4.2: while a revert is pending (Revert set, agent
          hasn't restored yet) show a waiting note; otherwise the applied status + a Revert
          button that asks the agent to restore the original (the agent writes the file,
-         never prereview). */ -}}
+         never handcar). */ -}}
   {{- if $d.Revert -}}
   <div class="sg-actions"><small class="sg-applied-status sg-reverting">Reverting — the agent will restore the original text.</small></div>
   {{- else -}}
@@ -577,7 +577,7 @@
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="rejectSuggestion" class="outline sg-reject-btn">Reject</button></form>
     {{- end}}
   </div>
-  {{- if index $.AcceptOff .ID}}<small class="sg-off-note">prereview cannot write this one itself. Leave Editing mode to accept it, and the agent applies it.</small>{{end -}}
+  {{- if index $.AcceptOff .ID}}<small class="sg-off-note">handcar cannot write this one itself. Leave Editing mode to accept it, and the agent applies it.</small>{{end -}}
   {{- end -}}
   {{- end -}}
 </div>
@@ -598,7 +598,7 @@
   {{- /* an imported comment whose quote wasn't found in the file (#209): the text
          it was on, so the reader can find it */ -}}
   {{- if .Snippet}}<div class="ic-snippet">{{.Snippet}}</div>{{end -}}
-  {{- /* comment text; a request prereview queued shows one line, its prompt
+  {{- /* comment text; a request handcar queued shows one line, its prompt
          (written for the agent) behind Read more. lvt-ignore-attrs keeps an open
          one open across live updates. */ -}}
   {{if .RequestSummary}}<details class="req-prompt" lvt-ignore-attrs><summary><span class="req-summary">{{.RequestSummary}}</span> <span class="req-more"></span></summary><div class="body">{{.Body}}</div></details>{{else}}<div class="body">{{.Body}}</div>{{end}}
@@ -711,7 +711,7 @@
 </div>
 {{end}}
 
-{{/* questionCard — a question set the agent asked (`prereview ask`): the step on
+{{/* questionCard — a question set the agent asked (`handcar ask`): the step on
      screen with its options, a tab per question and Submit, or once sent, the answer in one line.
      `.` is a QuestionCard; $card keeps it inside the ranges. Each option is its own
      POST form, as on the quiz card. */}}

@@ -6,7 +6,7 @@ import "testing"
 // site's (region) comments, counts them on its button, and Resolve all then
 // resolves only what it lists.
 func TestCommentListFilterAnnotations(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		ShowAllComments: true,
 		Comments: []Comment{
 			{ID: "line", File: "app.go", Kind: "line", FromLine: 1, ToLine: 1},
@@ -39,7 +39,7 @@ func TestCommentListFilterAnnotations(t *testing.T) {
 }
 
 // listedComments is the comments the Annotations page lists for s.
-func listedComments(s PrereviewState) []Comment {
+func listedComments(s HandcarState) []Comment {
 	s.ShowAllComments = true
 	var out []Comment
 	for _, r := range s.AnnotationList() {

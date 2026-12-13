@@ -20,7 +20,7 @@ func TestLearnWait(t *testing.T) {
 	learnWaitPoll = 10 * time.Millisecond
 	t.Cleanup(func() { learnWaitPoll = time.Second })
 
-	t.Setenv("PREREVIEW_LIBRARY_DIR", dir) // never the real per-user library
+	t.Setenv("HANDCAR_LIBRARY_DIR", dir) // never the real per-user library
 	var out bytes.Buffer
 	if err := runLearn([]string{"wait", "--timeout", "30ms"}, &out); err != nil || out.String() != "idle\n" {
 		t.Fatalf("no job: %q %v, want idle", out.String(), err)
@@ -39,7 +39,7 @@ func TestLearnWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	head, prompt, _ := strings.Cut(out.String(), "\n\n")
-	if head != "job "+j.ID || !strings.Contains(prompt, "prereview learn finish "+j.ID) || !strings.Contains(prompt, "`"+store+"`") {
+	if head != "job "+j.ID || !strings.Contains(prompt, "handcar learn finish "+j.ID) || !strings.Contains(prompt, "`"+store+"`") {
 		t.Fatalf("claimed job printed as:\n%s", out.String())
 	}
 	if got, _ := library.JobByID(dir, j.ID); got.Op != library.JobClaimed {
@@ -81,7 +81,7 @@ func TestLearnWait(t *testing.T) {
 // message saying what to cite, and nothing is written to the library.
 func TestLearnPropose_RefusesAgentText(t *testing.T) {
 	dir := t.TempDir()
-	t.Setenv("PREREVIEW_LIBRARY_DIR", dir) // never the real per-user library
+	t.Setenv("HANDCAR_LIBRARY_DIR", dir) // never the real per-user library
 	store := filepath.Join(t.TempDir(), ".handcar")
 	if err := os.MkdirAll(store, 0o755); err != nil {
 		t.Fatal(err)

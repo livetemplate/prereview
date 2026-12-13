@@ -8,11 +8,11 @@ import (
 	"github.com/livetemplate/livetemplate"
 )
 
-func decisionController(t *testing.T) *PrereviewController {
+func decisionController(t *testing.T) *HandcarController {
 	t.Helper()
 	// decisionsPath derives from CSVPath's directory; a real temp dir lets the
 	// atomic writer round-trip to disk.
-	return &PrereviewController{CSVPath: filepath.Join(t.TempDir(), "comments.csv")}
+	return &HandcarController{CSVPath: filepath.Join(t.TempDir(), "comments.csv")}
 }
 
 func decisionCtx(action, id string) *livetemplate.Context {
@@ -85,7 +85,7 @@ func TestSuggestionFingerprint_ChangeSensitive(t *testing.T) {
 
 func TestDecisionsBySuggestion_FingerprintGating(t *testing.T) {
 	sg := Suggestion{ID: "s1", OriginalText: "old", ProposedText: "new"}
-	st := PrereviewState{
+	st := HandcarState{
 		Suggestions: []Suggestion{sg},
 		Decisions: []SuggestionDecision{
 			{SuggestionID: "s1", Verdict: verdictAccept, Fingerprint: suggestionFingerprint(sg)},
@@ -113,7 +113,7 @@ func TestDecisionsBySuggestion_FingerprintGating(t *testing.T) {
 func TestDecisionActions_AcceptRejectUndo(t *testing.T) {
 	c := decisionController(t)
 	sg := Suggestion{ID: "s1", File: "a.md", OriginalText: "o", ProposedText: "p"}
-	base := PrereviewState{Suggestions: []Suggestion{sg}}
+	base := HandcarState{Suggestions: []Suggestion{sg}}
 
 	// Accept, then reject (upsert), verifying persistence each time.
 	st, _ := c.AcceptSuggestion(base, decisionCtx("acceptSuggestion", "s1"))

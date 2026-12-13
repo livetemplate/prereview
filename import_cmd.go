@@ -8,17 +8,17 @@ import (
 	"github.com/livetemplate/handcar/internal/review"
 )
 
-// runImport implements `prereview import` (#209): the agent brings in the
+// runImport implements `handcar import` (#209): the agent brings in the
 // comments left on a remote copy of a reviewed doc, and the review adds them as
 // ordinary comments, anchored on their quoted text. Like `suggest`, it only
 // appends to a sidecar (the inbox); the server owns comments.csv and drains it.
 func runImport(args []string) error {
 	fs := flag.NewFlagSet("import", flag.ContinueOnError)
-	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .prereview/ holds the review, also work); defaults to the current directory")
+	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .handcar/ holds the review, also work); defaults to the current directory")
 	file := fs.String("file", "", "read the JSON payload from this file instead of stdin")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview import [--out <dir>] [--file <payload.json>]\n\n"+
+			"Usage: handcar import [--out <dir>] [--file <payload.json>]\n\n"+
 				"  Bring in comments left on a remote copy of a reviewed file (Google Docs,\n"+
 				"  Notion, a wiki…), so they are queued like comments left in the review.\n"+
 				"  Reads a JSON payload from --file (\"-\" = stdin) or stdin: an object, an array,\n"+

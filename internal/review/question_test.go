@@ -144,7 +144,7 @@ func TestActionableQuestions(t *testing.T) {
 }
 
 // TestStream_QuestionLifecycle runs a set through the real emit path: absent
-// until sent, in the snapshot once sent, gone after `prereview done`.
+// until sent, in the snapshot once sent, gone after `handcar done`.
 func TestStream_QuestionLifecycle(t *testing.T) {
 	old := emitDebounce
 	emitDebounce = time.Hour
@@ -187,7 +187,7 @@ func TestStream_QuestionLifecycle(t *testing.T) {
 // thread's replies by when it was asked; one with no time goes last.
 func TestThreadViews_CardInTimeOrder(t *testing.T) {
 	at := func(s string) int64 { tm, _ := time.Parse(time.RFC3339Nano, s); return tm.UnixNano() }
-	s := PrereviewState{
+	s := HandcarState{
 		Comments: []Comment{{ID: "c1", File: "a.go", FromLine: 1, ToLine: 1}},
 		ThreadEntries: []ThreadEntry{
 			{TargetID: "c1", Author: AuthorReviewer, Body: "before", At: at("2026-11-26T10:00:00.2Z")},
@@ -216,7 +216,7 @@ func TestThreadViews_CardInTimeOrder(t *testing.T) {
 // set, a set on its own line and the newest set are not.
 func TestQuestionReplaced(t *testing.T) {
 	step := []QuestionStep{{ID: "s", Prompt: "p", Options: []QuestionOption{{Label: "a"}, {Label: "b"}}}}
-	s := PrereviewState{
+	s := HandcarState{
 		Comments: []Comment{{ID: "c1", File: "a.go", FromLine: 1, ToLine: 1}},
 		QuestionSets: []QuestionSet{
 			{ID: "old", For: "c1", File: "a.go", CreatedAt: "2026-11-26T10:00:00.1Z", Steps: step},
@@ -247,7 +247,7 @@ func TestQuestionReplaced(t *testing.T) {
 // the card renders, once, even when a revision wrote a second entry.
 func TestThreadViews_CardAtItsEntry(t *testing.T) {
 	step := []QuestionStep{{ID: "s", Prompt: "p", Options: []QuestionOption{{Label: "a"}, {Label: "b"}}}}
-	s := PrereviewState{
+	s := HandcarState{
 		Comments: []Comment{{ID: "c1", File: "a.go", FromLine: 1, ToLine: 1}},
 		ThreadEntries: []ThreadEntry{
 			{TargetID: "c1", Author: AuthorReviewer, Body: "options?", At: 1},

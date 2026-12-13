@@ -12,7 +12,7 @@ func TestAnnotationBadges_StateModel(t *testing.T) {
 	sgOpen := Suggestion{ID: "sOpen", File: "a.go", FromLine: 4, ToLine: 4, Side: "new", OriginalText: "x", ProposedText: "y"}
 	sgAcc := Suggestion{ID: "sAcc", File: "a.go", FromLine: 4, ToLine: 4, Side: "new", OriginalText: "p", ProposedText: "q"}
 	sgApp := Suggestion{ID: "sApp", File: "a.go", FromLine: 5, ToLine: 5, Side: "new", OriginalText: "m", ProposedText: "n"}
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "a.go",
 		Comments: []Comment{
 			{ID: "cOpen", File: "a.go", ToLine: 3, Side: "new", Kind: "line", Body: "open"},

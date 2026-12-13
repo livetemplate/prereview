@@ -20,7 +20,7 @@ type Guard struct{ Promise, By string }
 
 var (
 	backticked = regexp.MustCompile("`([^`]+)`")
-	byExec     = regexp.MustCompile(`\b(exec|prereview)\b`)
+	byExec     = regexp.MustCompile(`\b(exec|handcar)\b`)
 )
 
 // planGuards reads the section's table rows, under their header.

@@ -9,14 +9,14 @@ import (
 
 // newStatusController returns a controller whose store lives under a fresh temp
 // dir, plus the resolved llm-status.json path.
-func newStatusController(t *testing.T) (*PrereviewController, string) {
+func newStatusController(t *testing.T) (*HandcarController, string) {
 	t.Helper()
 	dir := t.TempDir()
 	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	c := &PrereviewController{CSVPath: csvPath}
+	c := &HandcarController{CSVPath: csvPath}
 	return c, c.statusPath()
 }
 
@@ -52,7 +52,7 @@ func TestReadLLMStatus(t *testing.T) {
 
 func TestApplyLLMStatus(t *testing.T) {
 	c, sp := newStatusController(t)
-	var st PrereviewState
+	var st HandcarState
 
 	// Missing file → idle.
 	c.applyLLMStatus(&st)
@@ -138,7 +138,7 @@ func TestLLMStatusChangedPendingRefresh(t *testing.T) {
 
 	// →working: no refresh nudge (nothing edited yet).
 	write(`{"state":"working"}`)
-	st, _ := c.LLMStatusChanged(PrereviewState{}, nil)
+	st, _ := c.LLMStatusChanged(HandcarState{}, nil)
 	if st.LLMState != LLMStateWorking || st.PendingRefresh {
 		t.Fatalf("→working: got state=%q pending=%v, want working/false", st.LLMState, st.PendingRefresh)
 	}
@@ -186,12 +186,12 @@ func TestLLMStatusChangedFileEditNudge(t *testing.T) {
 	c.reviewedGen.Store(1) // the watcher saw a raw file edit and bumped the gen
 
 	// A tab that last rebuilt at gen 0 gets the nudge — deterministically.
-	st, _ := c.LLMStatusChanged(PrereviewState{SeenReviewedGen: 0}, nil)
+	st, _ := c.LLMStatusChanged(HandcarState{SeenReviewedGen: 0}, nil)
 	if !st.PendingRefresh {
 		t.Fatal("reviewedGen>SeenReviewedGen must set PendingRefresh (raw file edit, no agent command)")
 	}
 	// A tab already caught up (it just rebuilt via Mount) must not nudge.
-	st2, _ := c.LLMStatusChanged(PrereviewState{SeenReviewedGen: 1}, nil)
+	st2, _ := c.LLMStatusChanged(HandcarState{SeenReviewedGen: 1}, nil)
 	if st2.PendingRefresh {
 		t.Fatal("a caught-up tab (SeenReviewedGen==reviewedGen) must not nudge")
 	}
@@ -206,7 +206,7 @@ func TestReviewedFilesFingerprint(t *testing.T) {
 	if err := os.WriteFile(doc, []byte("v1"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := &PrereviewController{RepoPath: repo, NoGit: true, SingleFile: "doc.md", Versions: &VersionStore{}}
+	c := &HandcarController{RepoPath: repo, NoGit: true, SingleFile: "doc.md", Versions: &VersionStore{}}
 
 	fp1 := c.reviewedFilesFingerprint()
 	if fp1 == "" {

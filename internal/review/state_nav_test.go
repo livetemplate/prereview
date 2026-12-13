@@ -8,8 +8,8 @@ import (
 )
 
 // navFixture is two files, in drawer order b.go then a.go, holding one of each kind.
-func navFixture() PrereviewState {
-	return PrereviewState{
+func navFixture() HandcarState {
+	return HandcarState{
 		SelectedFile: "b.go",
 		Files:        []gitdiff.FileEntry{{Path: "b.go", Status: "M"}, {Path: "a.go", Status: "M"}},
 		Comments: []Comment{
@@ -30,7 +30,7 @@ func navFixture() PrereviewState {
 }
 
 // decide records a verdict the way the store does: pinned to the suggestion's content.
-func decide(st *PrereviewState, id, verdict string) {
+func decide(st *HandcarState, id, verdict string) {
 	for _, sg := range st.Suggestions {
 		if sg.ID == id {
 			st.Decisions = append(st.Decisions, SuggestionDecision{SuggestionID: id, Verdict: verdict, Fingerprint: suggestionFingerprint(sg)})
@@ -124,7 +124,7 @@ func TestNavStep_ContinuesAfterTheCurrentItemLeaves(t *testing.T) {
 // Opening another file starts the stepper over: no cursor carried from the last
 // file, and the row stays for the visit only when this file has open items.
 func TestOpenFile_ResetsTheStepper(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	st := navFixture()
 	items := st.NavItems()
 	st.NavAt, st.NavSeen = &items[0].Pos, true

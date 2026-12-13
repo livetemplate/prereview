@@ -16,8 +16,8 @@ import (
 // Finding a site already running from the repo (#299): a local listener whose
 // process works inside the reviewed directory and serves HTML. Nothing is
 // started, so this is safe to do on every launch. Only an answer from exactly
-// one such site counts; with more (a site and its API, say), prereview names
-// them and asks for a .prereview.yml instead of guessing.
+// one such site counts; with more (a site and its API, say), handcar names
+// them and asks for a .handcar.yml instead of guessing.
 
 // listener is a listening TCP socket and the process holding it.
 type listener struct {

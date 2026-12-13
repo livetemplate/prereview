@@ -13,13 +13,13 @@ import (
 // suggestions (issue #98 Phase 2): accept / reject, plus undo. Each follows the
 // same mutate-in-memory → persist → rollback
 // contract as the comment actions, writing the server-owned
-// .prereview/suggestion-decisions.jsonl. Nothing is applied to the reviewed files
+// .handcar/suggestion-decisions.jsonl. Nothing is applied to the reviewed files
 // here — a decision is PENDING until the reviewer hands off (Phase 3).
 
 // findSuggestion returns a pointer to the current suggestion with the given id, or
 // nil. The pointer is used only to fingerprint the content the decision is made
 // against (so the decision auto-invalidates if the suggestion later changes).
-func (s *PrereviewState) findSuggestion(id string) *Suggestion {
+func (s *HandcarState) findSuggestion(id string) *Suggestion {
 	for i := range s.Suggestions {
 		if s.Suggestions[i].ID == id {
 			return &s.Suggestions[i]
@@ -32,7 +32,7 @@ func (s *PrereviewState) findSuggestion(id string) *Suggestion {
 // write, so a grouped accept (accept + N sibling auto-rejects) or a group re-open
 // is a single write / emit / rollback — never a half-decided group on disk. #119:
 // a decision change re-arms the snapshot emit.
-func (c *PrereviewController) commitDecisions(state *PrereviewState, next []SuggestionDecision) {
+func (c *HandcarController) commitDecisions(state *HandcarState, next []SuggestionDecision) {
 	prev := state.Decisions
 	state.Decisions = next
 	if err := writeDecisions(c.decisionsPath(), next); err != nil {
@@ -45,7 +45,7 @@ func (c *PrereviewController) commitDecisions(state *PrereviewState, next []Sugg
 
 // setDecision upserts a single verdict for a suggestion (reject). A missing
 // suggestion (raced away) is a no-op.
-func (c *PrereviewController) setDecision(state *PrereviewState, id, verdict string) {
+func (c *HandcarController) setDecision(state *HandcarState, id, verdict string) {
 	sg := state.findSuggestion(id)
 	if sg == nil {
 		slog.Warn("decision on unknown suggestion", "id", id, "verdict", verdict)
@@ -60,14 +60,14 @@ func (c *PrereviewController) setDecision(state *PrereviewState, id, verdict str
 // hand. The sibling rejects override whatever verdict they had and are marked Auto
 // (so clearing the accept re-opens the group — see ClearSuggestionDecision). All
 // batched into one persist.
-func (c *PrereviewController) AcceptSuggestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) AcceptSuggestion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	sg := state.findSuggestion(id)
 	if sg == nil {
 		slog.Warn("accept on unknown suggestion", "id", id)
 		return state, nil
 	}
-	// #304: when the lines still hold the original text, prereview writes the
+	// #304: when the lines still hold the original text, handcar writes the
 	// replacement itself and the suggestion is applied at once.
 	if c.acceptDirect(&state, []Suggestion{*sg}) {
 		return state, nil
@@ -98,10 +98,10 @@ func acceptWithSiblings(next []SuggestionDecision, sg Suggestion, all []Suggesti
 // RequestRevert asks the agent to UNDO an already-applied accept (#159 M4.2): it sets
 // the Revert flag on the suggestion's accept decision, so the next snapshot carries it
 // to the agent as verdict="revert". The agent restores the original text on disk and
-// acks with `prereview reverted <id>` — that drops the suggestion out of the applied
+// acks with `handcar reverted <id>` — that drops the suggestion out of the applied
 // set, at which point DecisionsBySuggestion filters the now-revert-complete decision
-// back to undecided. prereview still never writes the file itself; the agent does.
-func (c *PrereviewController) RequestRevert(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+// back to undecided. handcar still never writes the file itself; the agent does.
+func (c *HandcarController) RequestRevert(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if id == "" {
 		return state, fmt.Errorf("requestRevert: missing id")
@@ -118,7 +118,7 @@ func (c *PrereviewController) RequestRevert(state PrereviewState, ctx *livetempl
 		slog.Warn("revert on suggestion with no decision", "id", id)
 		return state, nil
 	}
-	// #304: when the file still holds the proposed text, prereview restores the
+	// #304: when the file still holds the proposed text, handcar restores the
 	// original itself. The revert is then complete: the decision goes, so the
 	// suggestion is undecided again and no revert request is left on record.
 	if sg := state.findSuggestion(id); sg != nil && c.revertDirect(&state, *sg) {
@@ -129,7 +129,7 @@ func (c *PrereviewController) RequestRevert(state PrereviewState, ctx *livetempl
 }
 
 // RejectSuggestion records a "reject" verdict.
-func (c *PrereviewController) RejectSuggestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RejectSuggestion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	c.setDecision(&state, ctx.GetString("id"), verdictReject)
 	return state, nil
 }
@@ -139,7 +139,7 @@ func (c *PrereviewController) RejectSuggestion(state PrereviewState, ctx *livete
 // half-hidden group on disk. Hiding is view-only, so it does NOT scheduleEmit:
 // the LLM's snapshot is unaffected (a hidden suggestion is still an open
 // suggestion, not a reject).
-func (c *PrereviewController) commitHidden(state *PrereviewState, next []HiddenSuggestion) {
+func (c *HandcarController) commitHidden(state *HandcarState, next []HiddenSuggestion) {
 	prev := state.Hidden
 	state.Hidden = next
 	if err := writeHidden(c.hiddenPath(), next); err != nil {
@@ -158,7 +158,7 @@ func upsertHidden(list []HiddenSuggestion, h HiddenSuggestion) []HiddenSuggestio
 // HideSuggestion hides a single suggestion from view (pinned to its current
 // content, so a later revision un-hides it). A pure declutter — the suggestion
 // stays open and still reaches the LLM on hand-off.
-func (c *PrereviewController) HideSuggestion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) HideSuggestion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	sg := state.findSuggestion(ctx.GetString("id"))
 	if sg == nil || state.tapThrough(sg.ID) {
 		return state, nil // raced away, or the second tap of the Show that opened it
@@ -170,7 +170,7 @@ func (c *PrereviewController) HideSuggestion(state PrereviewState, ctx *livetemp
 // HideSuggestionGroup hides every alternative in the same artifact-area group as
 // the given suggestion (#117) in one atomic write — the "hide these alternatives"
 // affordance. A lone suggestion (no group) hides just itself.
-func (c *PrereviewController) HideSuggestionGroup(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) HideSuggestionGroup(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	sg := state.findSuggestion(ctx.GetString("id"))
 	if sg == nil || state.tapThrough(sg.ID) {
 		return state, nil
@@ -190,7 +190,7 @@ func (c *PrereviewController) HideSuggestionGroup(state PrereviewState, ctx *liv
 // recovery), bringing them back into view. Other files' hides are untouched, so
 // the count next to the affordance stays scoped to the page. Mirrors
 // UnhideAllResolved for comments.
-func (c *PrereviewController) ShowHiddenSuggestions(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ShowHiddenSuggestions(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	onFile := make(map[string]bool)
 	for _, sg := range state.Suggestions {
 		if sg.File == state.SelectedFile {
@@ -204,7 +204,7 @@ func (c *PrereviewController) ShowHiddenSuggestions(state PrereviewState, ctx *l
 // UnhideSuggestions brings back the hidden suggestions a #233 marker stands for:
 // "ids" is its comma-joined list, so Show restores exactly what the marker counted
 // and leaves every other hide alone.
-func (c *PrereviewController) UnhideSuggestions(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) UnhideSuggestions(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	ids := map[string]bool{}
 	for _, id := range strings.Split(ctx.GetString("ids"), ",") {
 		ids[id] = true
@@ -214,7 +214,7 @@ func (c *PrereviewController) UnhideSuggestions(state PrereviewState, ctx *livet
 }
 
 // unhideWhere drops the hides whose suggestion ID is in ids, in one write.
-func (c *PrereviewController) unhideWhere(state *PrereviewState, ids map[string]bool) {
+func (c *HandcarController) unhideWhere(state *HandcarState, ids map[string]bool) {
 	next := slices.DeleteFunc(slices.Clone(state.Hidden), func(h HiddenSuggestion) bool { return ids[h.SuggestionID] })
 	if len(next) != len(state.Hidden) {
 		c.commitHidden(state, next)
@@ -226,7 +226,7 @@ func (c *PrereviewController) unhideWhere(state *PrereviewState, ids map[string]
 // it auto-rejected re-opens too (#117): clear every Auto reject on a sibling in
 // the same group, so undoing the accept restores the group to undecided rather
 // than leaving it permanently all-rejected. Batched into one persist.
-func (c *PrereviewController) ClearSuggestionDecision(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ClearSuggestionDecision(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	var cleared *SuggestionDecision
 	for i := range state.Decisions {

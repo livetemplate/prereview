@@ -20,7 +20,7 @@ import (
 // clicking it OPENS that thread rather than starting a second comment on top of it — see
 // openThreadOnLine. Further input belongs in the thread as a reply. A separate comment on
 // an already-commented line is still reachable by selecting text on it (kind=text).
-func (c *PrereviewController) SelectLine(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SelectLine(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	n := ctx.GetInt("line")
 	if n <= 0 {
 		return state, fmt.Errorf("selectLine: missing or invalid 'line'")
@@ -70,7 +70,7 @@ func (c *PrereviewController) SelectLine(state PrereviewState, ctx *livetemplate
 // changes some other way: the box belongs to the selection SelectBlock made.
 // Only in line mode, where SelectionArea holds that box; an area or live-region
 // composer keeps its rectangle there.
-func dropDrawnBox(state *PrereviewState) {
+func dropDrawnBox(state *HandcarState) {
 	if state.CommentMode == "" {
 		state.SelectionArea = Area{}
 	}
@@ -94,7 +94,7 @@ func dropDrawnBox(state *PrereviewState) {
 // Side matters: a modified line's number exists on BOTH the del(old) and add(new) rows, so a
 // comment on the old side must not hijack a click on the new one. A comment with no side
 // sits on both rows and matches either.
-func openThreadOnLine(state PrereviewState, line int, side string) (PrereviewState, bool) {
+func openThreadOnLine(state HandcarState, line int, side string) (HandcarState, bool) {
 	for _, cm := range state.Comments {
 		if cm.File != state.SelectedFile || cm.ToLine != line {
 			continue
@@ -134,7 +134,7 @@ func openThreadOnLine(state PrereviewState, line int, side string) (PrereviewSta
 // line: a closed thread must not swallow a click meant to start a fresh comment.
 //
 // No side gate: the rendered views have no diff sides (every block is "new").
-func openThreadOnBlock(state PrereviewState, from, to int) (PrereviewState, bool) {
+func openThreadOnBlock(state HandcarState, from, to int) (HandcarState, bool) {
 	for _, cm := range state.FileComments() {
 		if cm.ToLine < from || cm.ToLine > to {
 			continue
@@ -175,7 +175,7 @@ func openThreadOnBlock(state PrereviewState, from, to int) (PrereviewState, bool
 // carries a comment OPENS that thread instead of composing a second one on top of it — see
 // openThreadOnBlock. A brand-new comment on that block is still reachable by selecting a
 // phrase inside it (kind=text, data-surface="block").
-func (c *PrereviewController) SelectBlock(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SelectBlock(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	from := ctx.GetInt("from")
 	to := ctx.GetInt("to")
 	if from <= 0 || to < from {
@@ -224,7 +224,7 @@ func (c *PrereviewController) SelectBlock(state PrereviewState, ctx *livetemplat
 // (fromId/toId), because its rows carry no line number. With no text it is a
 // comment on whole lines: the line of the caret. A "shortcut" slug fills the
 // box with that shortcut's text, as its chip does.
-func (c *PrereviewController) SelectText(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SelectText(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if ctx.GetString("fromId") != "" {
 		return c.selectInEditor(state, ctx)
 	}
@@ -264,7 +264,7 @@ func (c *PrereviewController) SelectText(state PrereviewState, ctx *livetemplate
 // edits before this action, so the ids and the text are the buffer's. A
 // one-line selection whose text is not the buffer's is refused: its columns
 // would mark other characters.
-func (c *PrereviewController) selectInEditor(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) selectInEditor(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if !state.ShowEdit() {
 		return state, fmt.Errorf("selectText: the editor is not open")
 	}
@@ -300,7 +300,7 @@ func (c *PrereviewController) selectInEditor(state PrereviewState, ctx *livetemp
 // Off by default so one-finger gestures scroll; on, the parent-document
 // overlay (lvt-fx:region-select) captures a drag and resolves it to a
 // pixel rect (image) or a source line range (rendered HTML / code).
-func (c *PrereviewController) ToggleRegionSelect(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleRegionSelect(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.RegionSelectArmed = !state.RegionSelectArmed
 	state.MoreMenuOpen = false // armed from the phone's ⋯ menu: close it to draw
 	return state, nil
@@ -308,7 +308,7 @@ func (c *PrereviewController) ToggleRegionSelect(state PrereviewState, ctx *live
 
 // ToggleAnnotations opens/closes the --external annotations sidebar (collapsed
 // by default so the live site gets full width). Pure flip.
-func (c *PrereviewController) ToggleAnnotations(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleAnnotations(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.AnnoDrawerOpen = !state.AnnoDrawerOpen
 	return state, nil
 }
@@ -317,7 +317,7 @@ func (c *PrereviewController) ToggleAnnotations(state PrereviewState, ctx *livet
 // pin renders highlighted and the client (via the beacon) navigates the
 // iframe to its page + scrolls it into view. FocusSeq bumps every call so
 // re-tapping the same annotation re-fires the client even with an unchanged id.
-func (c *PrereviewController) FocusComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) FocusComment(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if id == "" {
 		return state, fmt.Errorf("focusComment: missing id")
@@ -328,14 +328,14 @@ func (c *PrereviewController) FocusComment(state PrereviewState, ctx *livetempla
 
 // focusRegion focuses a live-site annotation. FocusSeq bumps on every focus so
 // re-focusing the same one still reaches the iframe.
-func focusRegion(state *PrereviewState, id string) {
+func focusRegion(state *HandcarState, id string) {
 	state.FocusedCommentID = id
 	state.FocusSeq++
 }
 
 // ClearSelection wipes the line selection and any draft. Bound to a
 // "Cancel" button next to the composer and to ESC keydown on the body.
-func (c *PrereviewController) ClearSelection(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ClearSelection(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	// #304: Esc twice leaves Editing mode. One Esc already closes a comment box
 	// or a dialog, so only an Esc with nothing to close counts toward leaving.
 	if state.Editing {
@@ -380,11 +380,11 @@ func lineCursorKey(l gitdiff.DiffLine) string {
 // ArrowDown / ArrowUp). The cursor line button is highlighted, scrolled into
 // view, and focused, so Enter activates it (→ the line composer). j/k still
 // switch files.
-func (c *PrereviewController) CursorDown(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) CursorDown(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.moveCursor(state, +1), nil
 }
 
-func (c *PrereviewController) CursorUp(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) CursorUp(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.moveCursor(state, -1), nil
 }
 
@@ -392,7 +392,7 @@ func (c *PrereviewController) CursorUp(state PrereviewState, ctx *livetemplate.C
 // skipped — they aren't real lines). With no cursor yet, Down lands on the
 // first line and Up on the last. No-op when the view has no diff lines (e.g.
 // the rendered Markdown/HTML views).
-func (c *PrereviewController) moveCursor(state PrereviewState, delta int) PrereviewState {
+func (c *HandcarController) moveCursor(state HandcarState, delta int) HandcarState {
 	lines := state.VisibleLines()
 	keys := make([]string, 0, len(lines))
 	for _, l := range lines {
@@ -438,7 +438,7 @@ func (c *PrereviewController) moveCursor(state PrereviewState, delta int) Prerev
 // On a successful path match, also clears any in-progress composer
 // state from the previous file (mirror of SelectFile), since the user
 // just navigated.
-func (c *PrereviewController) SetURLHash(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetURLHash(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	hash := ctx.GetString("hash")
 	parsed := gitdiff.ParseHash(hash)
 	if parsed.Path == "" && parsed.Edit {
@@ -512,7 +512,7 @@ func (c *PrereviewController) SetURLHash(state PrereviewState, ctx *livetemplate
 
 // editFromLink turns Editing mode on for the open file, as a link asked. It
 // leaves the mode alone when the file cannot be edited or the agent has the turn.
-func (c *PrereviewController) editFromLink(state *PrereviewState) {
+func (c *HandcarController) editFromLink(state *HandcarState) {
 	if !state.Editing && state.editOffByKind() == "" && !state.AgentWorks {
 		c.setEditing(state, true)
 	}
@@ -525,7 +525,7 @@ func (c *PrereviewController) editFromLink(state *PrereviewState) {
 // renders once at the file head rather than twice. Mirrors the markdown
 // raw-toggle's "close the overflow menu" behaviour so mobile clicks
 // don't leave the menu hanging open over the composer.
-func (c *PrereviewController) OpenFileComment(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) OpenFileComment(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if state.SelectedFile == "" {
 		return state, fmt.Errorf("openFileComment: no file selected")
 	}
@@ -541,7 +541,7 @@ func (c *PrereviewController) OpenFileComment(state PrereviewState, ctx *livetem
 // resetToFileComment clears every selection/edit field and opens a fresh whole-file
 // composer (CommentMode=file), with its chips folded back to the first four. It
 // does NOT touch DraftBody, so an in-progress draft is kept.
-func resetToFileComment(state *PrereviewState) {
+func resetToFileComment(state *HandcarState) {
 	state.CommentMode = commentKindFile
 	state.SelectionAnchor = 0
 	state.SelectionEnd = 0
@@ -559,7 +559,7 @@ func resetToFileComment(state *PrereviewState) {
 // pointerup with the final 0..1-fraction coords. Sets CommentMode +
 // SelectionArea and clears any pending line/file selection so the
 // area composer is the only one visible.
-func (c *PrereviewController) SelectImageArea(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SelectImageArea(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if state.SelectedFile == "" {
 		return state, fmt.Errorf("selectImageArea: no file selected")
 	}
@@ -601,7 +601,7 @@ func validUnitRect(a Area) bool {
 // which region annotations render (RegionComments) and where new ones
 // anchor. Navigating to a different page drops any in-progress region
 // composer — it belonged to the page we just left.
-func (c *PrereviewController) SetProxyURL(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetProxyURL(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	url := ctx.GetString("url")
 	if url == "" || url == state.CurrentURL {
 		return state, nil
@@ -622,7 +622,7 @@ func (c *PrereviewController) SetProxyURL(state PrereviewState, ctx *livetemplat
 // dispatched from the overlay's lvt-fx:region-select="selectRegion"
 // data-surface="page" directive. Mirrors SelectImageArea but anchors to
 // CurrentURL instead of a file.
-func (c *PrereviewController) SelectRegion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SelectRegion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if state.CurrentURL == "" {
 		return state, fmt.Errorf("selectRegion: no current page")
 	}

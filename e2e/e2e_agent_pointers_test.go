@@ -14,7 +14,7 @@ import (
 	"github.com/livetemplate/handcar/csv"
 )
 
-// TestE2E_SkillsAgentPointers: once a learning is accepted, prereview tells the
+// TestE2E_SkillsAgentPointers: once a learning is accepted, handcar tells the
 // agent to use the skill: a block in ~/.claude/CLAUDE.md below your own text,
 // and a Claude Code hook beside your own hooks in ~/.claude/settings.json. The
 // Skills tab shows both; its switch removes them, leaving your text and hooks
@@ -64,10 +64,10 @@ func TestE2E_SkillsAgentPointers(t *testing.T) {
 		t.Errorf("pointer pills = %q%s", got, diag())
 	}
 	md := read(claudeMD)
-	if !strings.HasPrefix(md, mine+"\n<!-- prereview:learned-skills -->") || !strings.Contains(md, "`learned-writing`") {
+	if !strings.HasPrefix(md, mine+"\n<!-- handcar:learned-skills -->") || !strings.Contains(md, "`learned-writing`") {
 		t.Errorf("CLAUDE.md:\n%s", md)
 	}
-	if s := read(settingsPath); !strings.Contains(s, "prereview check --hook") || !strings.Contains(s, "my-stop-hook") || !strings.Contains(s, `"effortLevel": "high"`) {
+	if s := read(settingsPath); !strings.Contains(s, "handcar check --hook") || !strings.Contains(s, "my-stop-hook") || !strings.Contains(s, `"effortLevel": "high"`) {
 		t.Errorf("settings.json:\n%s", s)
 	}
 
@@ -82,14 +82,14 @@ func TestE2E_SkillsAgentPointers(t *testing.T) {
 		t.Errorf("switched off, CLAUDE.md = %q, want your text exactly%s", got, diag())
 	}
 	s := read(settingsPath)
-	if strings.Contains(s, "prereview check --hook") || !strings.Contains(s, "my-stop-hook") {
+	if strings.Contains(s, "handcar check --hook") || !strings.Contains(s, "my-stop-hook") {
 		t.Errorf("switched off, settings.json:\n%s", s)
 	}
 	if got := textOf(t, p, pills); strings.Contains(got, "✓") {
 		t.Errorf("switched off, pills still show ✓: %q", got)
 	}
 	// The questions hook is not this switch's, and says so.
-	if got := textOf(t, p, always); !strings.Contains(got, "Claude Code questions on the review page ✓") || !strings.Contains(got, "PREREVIEW_ASK=terminal") {
+	if got := textOf(t, p, always); !strings.Contains(got, "Claude Code questions on the review page ✓") || !strings.Contains(got, "HANDCAR_ASK=terminal") {
 		t.Errorf("the questions hook's line = %q%s", got, diag())
 	}
 
@@ -99,7 +99,7 @@ func TestE2E_SkillsAgentPointers(t *testing.T) {
 	); err != nil {
 		t.Fatalf("switch on: %v%s", err, diag())
 	}
-	if !strings.Contains(read(claudeMD), "<!-- prereview:learned-skills -->") || !strings.Contains(read(settingsPath), "prereview check --hook") {
+	if !strings.Contains(read(claudeMD), "<!-- handcar:learned-skills -->") || !strings.Contains(read(settingsPath), "handcar check --hook") {
 		t.Errorf("switched back on, the block or the hook didn't return%s", diag())
 	}
 	noHorizontalScroll(t, p, diag)

@@ -22,7 +22,7 @@ import (
 // for documents and are noisy on a one-line reply, and a command check or Vale
 // needs a file on disk.
 
-// agentChecks are the rules `prereview check` runs, minus command checks:
+// agentChecks are the rules `handcar check` runs, minus command checks:
 // all of them for a suggestion's proposed text (file text), and without the
 // built-ins for the agent's own words.
 type agentChecks struct{ file, own *checks.Library }
@@ -79,7 +79,7 @@ func (a agentChecks) report(w io.Writer, noun string, pieces []agentPiece, write
 	if ww := writeWith(); len(ww) > 0 {
 		out = append(out, fmt.Sprintf("write your %s with these skills: %s", noun, strings.Join(ww, ", ")))
 	}
-	fmt.Fprintf(w, "prereview: %s\n", strings.Join(out, "\nprereview: "))
+	fmt.Fprintf(w, "handcar: %s\n", strings.Join(out, "\nhandcar: "))
 }
 
 // checkAgentText runs the checks on pieces of kind t and prints what they find
@@ -148,7 +148,7 @@ func explainPieces(exps []review.Explanation) []agentPiece {
 }
 
 // draftFindings is what the reviewer's own checks find in a draft that
-// `prereview exec` is about to show: its goal, plan or pull request text,
+// `handcar exec` is about to show: its goal, plan or pull request text,
 // checked as the kind of text name is. The built-ins and command checks are
 // left out, as for the agent's other text; a broken rule finds nothing.
 func draftFindings(name, text string) []string {

@@ -72,7 +72,7 @@ func TestE2E_HeartbeatReconnectsStuckPill(t *testing.T) {
 	// The agent finishes during the outage (written to disk; survives the kill).
 	writeLLMStatusFile(t, p.repo, `{"state":"done"}`)
 
-	// Restart prereview on the SAME port + repo (a later --port wins over the
+	// Restart handcar on the SAME port + repo (a later --port wins over the
 	// harness's --port 0), so the client's heartbeat can reach it. startPrereview
 	// returns once READY is printed, so the port is bound before the heartbeat's
 	// reconnect attempt races it.

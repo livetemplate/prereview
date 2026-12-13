@@ -2,9 +2,9 @@
 
 // End-to-end coverage for issue #88 item 1: the durable per-user view prefs.
 //
-// The bug: prereview keeps view prefs (theme scheme, light/dark mode, focus,
+// The bug: handcar keeps view prefs (theme scheme, light/dark mode, focus,
 // file-view, show-resolved) in the framework's IN-MEMORY session store. A page
-// reload survives (same process), but prereview is a CLI the user relaunches
+// reload survives (same process), but handcar is a CLI the user relaunches
 // constantly — often from a phone — and every relaunch spawns a fresh empty
 // store, so the old cookie misses and every pref resets to its default. The fix
 // writes these prefs to a per-user file on disk (internal/review/uiprefs.go),
@@ -14,7 +14,7 @@
 //   - reload (same server) keeps the chosen scheme + mode, and
 //   - RELAUNCH (kill the server, start a NEW one against the same repo/prefs
 //     file) still restores them — the actual fix.
-// Both server launches share one PREREVIEW_UI_PREFS_PATH because prefsIsolatedEnv
+// Both server launches share one HANDCAR_UI_PREFS_PATH because prefsIsolatedEnv
 // keys it off the repo dir, exactly mirroring a relaunch against the same repo.
 //
 // Run with: go test -tags=browser -run ViewPrefs ./e2e/...

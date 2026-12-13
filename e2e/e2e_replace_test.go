@@ -52,7 +52,7 @@ func TestE2E_ReplaceConfirmsBeforeStopping(t *testing.T) {
 		t.Fatalf("server.pid = %s, want pid %d with its listen address", raw, one.cmd.Process.Pid)
 	}
 
-	// Point the lock at a live process that is not a prereview server.
+	// Point the lock at a live process that is not a handcar server.
 	sleeper := exec.Command("sleep", "60")
 	if err := sleeper.Start(); err != nil {
 		t.Fatalf("start sleeper: %v", err)

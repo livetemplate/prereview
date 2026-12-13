@@ -21,7 +21,7 @@ import (
 // is never touched, so nobody gets an integration they didn't ask for. For an
 // installed target, a missing file is recreated only when its own folder
 // exists (Claude's reference.md beside SKILL.md). Writes go through the
-// ownership record, so a file edited since prereview wrote it is left and
+// ownership record, so a file edited since handcar wrote it is left and
 // reported. The result lists only targets that were refreshed or couldn't be.
 func syncInstalledSkills(home, lib string) []skills.ClientSync {
 	var installed []clientTarget
@@ -128,12 +128,12 @@ func reportSkillSyncs(w io.Writer, rs []skills.ClientSync) {
 	for _, r := range rs {
 		paths := strings.Join(r.Paths, ", ")
 		if r.State == skills.Refreshed {
-			fmt.Fprintf(w, "prereview: refreshed the %s integration to match this binary (%s). Re-read it before continuing, and reload it in %s.\n", r.Name, paths, r.Name)
+			fmt.Fprintf(w, "handcar: refreshed the %s integration to match this binary (%s). Re-read it before continuing, and reload it in %s.\n", r.Name, paths, r.Name)
 			continue
 		}
 		if paths != "" {
 			paths = " (" + paths + ")"
 		}
-		fmt.Fprintf(w, "prereview: the %s integration was not updated%s: %s. Run `%s` to replace it with this binary's copy.\n", r.Name, paths, r.Status(), r.Fix())
+		fmt.Fprintf(w, "handcar: the %s integration was not updated%s: %s. Run `%s` to replace it with this binary's copy.\n", r.Name, paths, r.Status(), r.Fix())
 	}
 }

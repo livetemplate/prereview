@@ -66,7 +66,7 @@ const (
 	// active and must never silently become drafts. Persisted inverted from the
 	// in-memory Draft flag (enqueued == !Draft) so the zero value is "enqueued".
 	ColEnqueued = "enqueued"
-	// `request` marks a row prereview queued as a request to the agent rather
+	// `request` marks a row handcar queued as a request to the agent rather
 	// than something the reviewer said: one of the Request* values below, empty
 	// for every reviewer comment. Set once at creation, never edited. ABSENT
 	// (short legacy rows) reads as "". Learnings never count or cite a request.
@@ -79,7 +79,7 @@ const (
 	ColCheck = "check"
 )
 
-// The `request` column's values: what prereview asked the agent to do.
+// The `request` column's values: what handcar asked the agent to do.
 const (
 	RequestExtraction = "extraction" // read past reviews and propose learnings
 	RequestJudge      = "judge"      // run a file's judges

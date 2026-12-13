@@ -2,7 +2,7 @@
 
 // End-to-end for #159 Phase 10 (applied ack), in the #165 state-badge model: accepting
 // a suggestion collapses it to a GREEN suggestion count badge (card hidden); the agent
-// then applies the edit and runs `prereview applied <id>`, and the peeked card carries
+// then applies the edit and runs `handcar applied <id>`, and the peeked card carries
 // the "Edit applied to the file" status live, with no desyncing Undo.
 //
 // Run: go test -tags=browser -run TestE2E_AppliedAck ./e2e/...
@@ -45,7 +45,7 @@ func TestE2E_AppliedAck(t *testing.T) {
 
 	// The agent applies the edit and acks it → the badge goes GREEN (is-done); still collapsed.
 	if out, err := exec.Command(p.binary, "applied", "--out", p.repo, "s1").CombinedOutput(); err != nil {
-		t.Fatalf("prereview applied: %v\n%s", err, out)
+		t.Fatalf("handcar applied: %v\n%s", err, out)
 	}
 	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(`.line-row:has(.inline-suggestion) .line-mark.is-done`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("suggestion badge should go green after the applied ack: %v\nstderr: %s", err, p.stderr.String())

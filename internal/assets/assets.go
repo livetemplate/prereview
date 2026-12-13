@@ -1,11 +1,11 @@
 // Package assets embeds the livetemplate client browser bundle (JS + CSS)
-// and the JetBrains Mono webfont so prereview ships as a self-contained
+// and the JetBrains Mono webfont so handcar ships as a self-contained
 // binary with no CDN dependency (it is reviewed on a remote box over a private network,
 // often offline).
 //
 // The files in client/ are populated by `make sync-client`, which copies them
 // from the @livetemplate/client version pinned in handlers/package.json.
-// handlers/prereview-handlers.js is prereview's own attribute handlers, built
+// handlers/handcar-handlers.js is handcar's own attribute handlers, built
 // from handlers/src by `make build-handlers`. Both are committed, so
 // `go install` works without running make.
 //
@@ -28,24 +28,24 @@ var clientJS []byte
 //go:embed client/livetemplate.css
 var clientCSS []byte
 
-//go:embed handlers/prereview-handlers.js
+//go:embed handlers/handcar-handlers.js
 var handlersJS []byte
 
 // picoCSS is the pinned Pico CSS v2.1.1 minified stylesheet (MIT). It was
 // previously loaded from a jsdelivr CDN <link>, which silently broke the
-// styling when prereview runs offline (its primary mode — reviewed over
+// styling when handcar runs offline (its primary mode — reviewed over
 // a remote box). Vendored + embedded so the binary stays truly
 // self-contained, matching the JetBrains Mono fonts and mermaid bundle.
 //
 //go:embed pico.min.css
 var picoCSS []byte
 
-// prereviewCSS is prereview's own stylesheet. It was previously a large inline
-// <style> block in prereview.tmpl; extracted to a served asset so the template
+// prereviewCSS is handcar's own stylesheet. It was previously a large inline
+// <style> block in handcar.tmpl; extracted to a served asset so the template
 // shows its HTML structure rather than ~1340 lines of CSS. Embedded (not a CDN
 // link) so the binary stays self-contained and offline-safe, matching pico.
 //
-//go:embed prereview.css
+//go:embed handcar.css
 var prereviewCSS []byte
 
 //go:embed fonts/JetBrainsMono-Regular.woff2
@@ -78,7 +78,7 @@ var mermaidJS []byte
 // ClientJS returns the embedded livetemplate client browser bundle.
 func ClientJS() []byte { return clientJS }
 
-// HandlersJS returns prereview's attribute handlers, which register with the
+// HandlersJS returns handcar's attribute handlers, which register with the
 // client through its public API.
 func HandlersJS() []byte { return handlersJS }
 
@@ -88,8 +88,8 @@ func ClientCSS() []byte { return clientCSS }
 // PicoCSS returns the embedded Pico CSS v2.1.1 stylesheet.
 func PicoCSS() []byte { return picoCSS }
 
-// PrereviewCSS returns prereview's own stylesheet (extracted from the template).
-func PrereviewCSS() []byte { return prereviewCSS }
+// HandcarCSS returns handcar's own stylesheet (extracted from the template).
+func HandcarCSS() []byte { return prereviewCSS }
 
 // FontRegular returns the embedded JetBrains Mono Regular (400) woff2.
 func FontRegular() []byte { return fontRegular }

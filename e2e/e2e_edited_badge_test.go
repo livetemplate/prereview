@@ -2,7 +2,7 @@
 
 // End-to-end for Tier B: a comment whose exact line is later edited IN PLACE
 // (its before/after context intact) shows a deterministic "likely addressed"
-// badge on the next re-anchor — no `prereview done` needed. This is the signal
+// badge on the next re-anchor — no `handcar done` needed. This is the signal
 // that fills the gap when the agent addresses a comment but skips `done`.
 //
 // Run: go test -tags=browser -run TestE2E_EditedInPlaceBadge ./e2e/...
@@ -56,7 +56,7 @@ func TestE2E_EditedInPlaceBadge(t *testing.T) {
 	}
 
 	// RAW edit: change exactly the commented line in place, neighbors intact — no
-	// prereview command whatsoever.
+	// handcar command whatsoever.
 	if err := os.WriteFile(doc, []byte("package doc\n\nfunc run() {\n\tclaim := \"the REVISED wording\"\n\tprintln(claim)\n}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

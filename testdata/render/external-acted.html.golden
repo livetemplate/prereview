@@ -7,11 +7,11 @@
   name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover"
 >
-<title>prereview · /repo</title>
+<title>handcar · /repo</title>
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/livetemplate.css">
 <link rel="stylesheet" href="/syntax.css">
-<link rel="stylesheet" href="/prereview.css">
+<link rel="stylesheet" href="/handcar.css">
 </head>
 <body
   data-lvt-loading-debounce-ms="200"
@@ -28,7 +28,7 @@
 
 
 <header class="bar bar-external">
-  <span class="ext-target">prereview · annotating <code>http://localhost:3000</code> <span class="ext-page">http://localhost:3000/</span></span>
+  <span class="ext-target">handcar · annotating <code>http://localhost:3000</code> <span class="ext-page">http://localhost:3000/</span></span>
   <span class="bar-actions"><form method="POST" class="region-toggle">
   <button
     type="submit"
@@ -355,11 +355,11 @@
   </footer></article></dialog></div></div></div>
   </aside>
 </div>
-<footer class="app-footer" role="contentinfo"><small>prereview v · external mode · <code>http://localhost:3000</code></small></footer>
+<footer class="app-footer" role="contentinfo"><small>handcar v · external mode · <code>http://localhost:3000</code></small></footer>
 
 
 
-<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops, and the agent asks you what comes next. This can't be undone.</small></p><footer>
+<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and handcar stops, and the agent asks you what comes next. This can't be undone.</small></p><footer>
     <form method="POST">
       <fieldset role="group">
         <button
@@ -380,7 +380,7 @@
 
 </div>
 </div><script defer src="/livetemplate-client.js"></script>
-<script defer src="/prereview-handlers.js"></script>
+<script defer src="/handcar-handlers.js"></script>
 </body>
 </html>
 

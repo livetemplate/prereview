@@ -10,7 +10,7 @@
  *          data-resize-min="180" data-resize-max="560"  // px clamp
  *          data-resize-axis="x"                   // x (default) | y
  *          data-resize-edge="end"                 // end (default) | start
- *          data-resize-store="prereview.drawerW"> // localStorage key (optional)
+ *          data-resize-store="handcar.drawerW"> // localStorage key (optional)
  *     …
  *     <div class="resize-handle"></div>
  *   </aside>

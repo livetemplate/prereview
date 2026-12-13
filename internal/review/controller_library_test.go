@@ -49,7 +49,7 @@ func TestAutoLearn(t *testing.T) {
 	if e := library.LastExtractions(c.LibraryDir)[store]; e.Signals != AutoLearnMinSignals {
 		t.Fatalf("extraction recorded %d signals, want %d", e.Signals, AutoLearnMinSignals)
 	}
-	var st PrereviewState
+	var st HandcarState
 	if c.applyLibrary(&st); !st.LearnReading || st.BootCard() != nil {
 		t.Fatal("the open job isn't read, or shows above the file")
 	}
@@ -84,7 +84,7 @@ func TestReadPastReviews_NoFileOpen(t *testing.T) {
 	c := checksController(t)
 	c.LibraryDir = t.TempDir()
 	a, b := t.TempDir(), t.TempDir()
-	st := PrereviewState{AgentMode: true, BootStores: []library.StoreInfo{{Store: a}, {Store: b}}, BootSkip: []string{b}}
+	st := HandcarState{AgentMode: true, BootStores: []library.StoreInfo{{Store: a}, {Store: b}}, BootSkip: []string{b}}
 	got, err := c.ReadPastReviews(st, checksCtx("ReadPastReviews", nil))
 	if err != nil {
 		t.Fatalf("read past reviews with no file open: %v", err)
@@ -127,7 +127,7 @@ func TestLearnAdded(t *testing.T) {
 		return l.ID
 	}
 	id := learn("Cut filler words.")
-	var st PrereviewState
+	var st HandcarState
 	c.applyLibrary(&st)
 	if len(st.LearnAdded) != 1 || st.LearnAdded[0].ID != id || st.LearnNew != 1 || st.LearnAddedLabel() != "Learned “Cut filler words.”" {
 		t.Fatalf("notice = %+v badge %d label %q", st.LearnAdded, st.LearnNew, st.LearnAddedLabel())
@@ -138,7 +138,7 @@ func TestLearnAdded(t *testing.T) {
 	if got, _ := c.DismissLearned(st, checksCtx("DismissLearned", nil)); len(got.LearnAdded) != 0 || got.LearnNew != 0 {
 		t.Fatalf("dismissed, still %+v", got.LearnAdded)
 	}
-	var other PrereviewState // another tab: its next render agrees
+	var other HandcarState // another tab: its next render agrees
 	if c.applyLibrary(&other); len(other.LearnAdded) != 0 {
 		t.Fatal("another tab still shows a dismissed notice")
 	}
@@ -164,7 +164,7 @@ func TestLearnAdded(t *testing.T) {
 		t.Fatal(err)
 	}
 	learn("Prefer plain words.")
-	got, _ = c.ToggleLibrary(PrereviewState{}, checksCtx("ToggleLibrary", nil))
+	got, _ = c.ToggleLibrary(HandcarState{}, checksCtx("ToggleLibrary", nil))
 	if !got.ShowLibrary || len(got.LearnAdded) != 0 || got.LearnPage().Chips[0].Value != library.StatusProposed || !got.LearnPage().Chips[0].On {
 		t.Fatalf("with a proposal waiting, Learnings opens on Proposed with no notice: %+v", got.LearnPage().Chips)
 	}
@@ -175,7 +175,7 @@ func TestLearnAdded(t *testing.T) {
 	if err := library.Act(c.LibraryDir, waiting.ID, library.ActReject); err != nil {
 		t.Fatal(err)
 	}
-	got, _ = c.ToggleLibrary(PrereviewState{}, checksCtx("ToggleLibrary", nil))
+	got, _ = c.ToggleLibrary(HandcarState{}, checksCtx("ToggleLibrary", nil))
 	page := got.LearnPage()
 	if page.Chips[0].Value != library.StatusAccepted || !page.Chips[0].On || len(page.Cards) == 0 {
 		t.Fatalf("with nothing proposed, Learnings opens on Accepted (no Proposed chip): %+v", page.Chips)
@@ -183,7 +183,7 @@ func TestLearnAdded(t *testing.T) {
 	if got, _ = c.ToggleLibrary(got, checksCtx("ToggleLibrary", nil)); len(got.LearnAdded) != 0 {
 		t.Fatalf("landing on the added learnings didn't mark them seen: %+v", got.LearnAdded)
 	}
-	got, _ = c.ReviewLearned(PrereviewState{}, checksCtx("ReviewLearned", nil))
+	got, _ = c.ReviewLearned(HandcarState{}, checksCtx("ReviewLearned", nil))
 	if !got.ShowLibrary || got.LearnStatus != library.StatusAccepted || len(addedSince(c.learnings(), library.LearnSeenAt(c.LibraryDir))) != 0 {
 		t.Fatalf("Review: library %v status %q", got.ShowLibrary, got.LearnStatus)
 	}
@@ -222,7 +222,7 @@ func TestLearnJobStalled(t *testing.T) {
 // TestToggleAutoAccept: the switch persists, and the next job carries it.
 func TestToggleAutoAccept(t *testing.T) {
 	c := checksController(t)
-	got, _ := c.ToggleAutoAccept(PrereviewState{}, checksCtx("ToggleAutoAccept", nil))
+	got, _ := c.ToggleAutoAccept(HandcarState{}, checksCtx("ToggleAutoAccept", nil))
 	if !got.AutoAcceptOff || !loadUIPrefs(c.UIPrefsPath).AutoAcceptOff {
 		t.Fatal("turning auto-accept off didn't persist")
 	}
@@ -241,7 +241,7 @@ func TestLearningsLanding(t *testing.T) {
 	if err := c.CSVWriter.Write([]csv.Row{{ID: "c1", File: "doc.md", FromLine: 1, ToLine: 1, Body: "tighten", CreatedAt: time.Now()}}); err != nil {
 		t.Fatal(err)
 	}
-	st, _ := c.ToggleLibrary(PrereviewState{}, checksCtx("ToggleLibrary", nil))
+	st, _ := c.ToggleLibrary(HandcarState{}, checksCtx("ToggleLibrary", nil))
 	page := st.LearnPage()
 	if page.Chips[0].Value != library.StatusAccepted || !page.Chips[0].On {
 		t.Fatalf("empty library opened on %+v, want Accepted with no Proposed chip", page.Chips)

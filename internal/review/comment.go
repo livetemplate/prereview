@@ -99,16 +99,16 @@ type Comment struct {
 	Hidden bool `json:"hidden"`
 	// Processed marks that the agent has addressed this comment (issue #88): it
 	// drives the "worked on" badge. Derived, NOT persisted in the CSV — set by
-	// applyProcessed from the agent-written .prereview/processed.jsonl markers on
+	// applyProcessed from the agent-written .handcar/processed.jsonl markers on
 	// every Mount and on each markers-file change (see processed.go).
 	Processed bool `json:"processed"`
 	// Answered marks that the agent settled this comment with a reply and no edit
-	// (#205, `prereview reply --answered`). Derived like Processed, from
-	// .prereview/answered.jsonl (see AnsweredFileName for why it is a plain set).
+	// (#205, `handcar reply --answered`). Derived like Processed, from
+	// .handcar/answered.jsonl (see AnsweredFileName for why it is a plain set).
 	Answered bool `json:"-"`
 	// Source is where an imported comment came from (#209): set from the store's
 	// import ledger like Processed, never persisted in the CSV. nil for a comment
-	// left in prereview.
+	// left in handcar.
 	Source *ImportSource `json:"-"`
 	// base is this comment's row as its tab last saw it on disk: set when it's
 	// loaded (loadCommentsFromDisk) and after each save. persist writes only the
@@ -148,7 +148,7 @@ type Comment struct {
 	// origin since the proxy port is random per run) a kind=region
 	// comment is anchored to. Empty for every file-based kind.
 	URL string `json:"url"`
-	// Request marks a comment prereview queued as a request to the agent (an
+	// Request marks a comment handcar queued as a request to the agent (an
 	// extraction, a judge or benchmark run, a quiz) rather than something the
 	// reviewer said: a csv.Request* value, "" for reviewer comments. Set once
 	// at creation (queueRequest); the CSV `request` column.

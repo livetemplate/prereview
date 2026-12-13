@@ -1,4 +1,4 @@
-# prereview — repo notes
+# handcar — repo notes
 
 ## Template layout (`templates/`)
 
@@ -10,7 +10,7 @@ livetemplate (`stageTemplates` in `store.go` → `WithParseFiles`, ordered by
   `.theme-root` wrapper, the top-level `{{if .ExternalMode}}` dispatch, the
   `{{with .CurrentDiff}}` file-view scaffold (article + view-ladder conditions),
   scripts, footer. It is the ONLY file that carries top-level body text (its
-  markup becomes the `"prereview"` entry) and **must be parsed first**. It calls
+  markup becomes the `"handcar"` entry) and **must be parsed first**. It calls
   each component with `{{template "x" $}}`.
 - **Component files** — each `{{define}}`-only, one UI component apiece:
   `toolbar.tmpl`, `toolbarbuttons.tmpl`, `annfilter.tmpl`, `checks.tmpl`,
@@ -51,7 +51,7 @@ comments/whitespace — any top-level rendered text there would clobber
 
 Because extraction turns inline markup into a `{{template}}` action, it *changes*
 the signature (below) — so `TestTemplateRenderGolden` (`tmpl_render_golden_test.go`)
-is the neutrality proof: it renders the real `"prereview"` template for a fixture
+is the neutrality proof: it renders the real `"handcar"` template for a fixture
 per branch and diffs the full HTML — on both the initial tree (`Execute`) and the
 live-update payload (`ExecuteUpdates`) — against `testdata/render/*.golden`. A
 pure relocation keeps every golden byte-identical. Regenerate intentionally with
@@ -60,10 +60,10 @@ diff before committing, so a real regression can't ride along with an intended o
 
 **Run it with `GOWORK=off`.** The two golden sets fail for different reasons:
 
-- the 18 `*.html.golden` are prereview's own **markup** — a diff is a real
+- the 18 `*.html.golden` are handcar's own **markup** — a diff is a real
   rendering change;
 - the 3 `update-*.payload.golden` are livetemplate's fragment-diff **wire
-  format**, so they also break when *livetemplate* changes, with prereview
+  format**, so they also break when *livetemplate* changes, with handcar
   untouched.
 
 The parent `go.work` resolves livetemplate to the local checkout while `go.mod`
@@ -102,7 +102,7 @@ make tmpl-check        # = go test -run TestTemplateOutputSignature -count=1 .
 
 It concatenates the `templates/` files (in `templateOrder`) and computes a
 rendering-equivalent signature, diffing it against a committed golden
-(`testdata/prereview.tmpl.sig.golden`):
+(`testdata/handcar.tmpl.sig.golden`):
 
 - **Green** → your edit produced **DOM-identical** output. Safe reformat.
 - **Red** → your edit changed what the browser renders. If you only reformatted,
@@ -165,7 +165,7 @@ Three non-obvious facts that took a while to get right (don't regress them):
    cover it. `<html data-theme="light">` stays pinned so Pico's own dark palette
    never activates.
 3. **Dark tokens are duplicated on purpose.** Each scheme's dark block appears
-   twice in `prereview.css` — once `[data-scheme="x"][data-mode="dark"]` and
+   twice in `handcar.css` — once `[data-scheme="x"][data-mode="dark"]` and
    once inside `@media (prefers-color-scheme: dark)` for no-JS System mode.
    They can't be merged (one is in a media query); a `KEEP IN SYNC` comment
    marks them. Lightness-encoding `--pico-*` vars (heading/form/code text) are
@@ -215,7 +215,7 @@ keyboard). Anatomy:
 - **Highlight = server-side `<mark>`.** `gitdiff.MarkRanges` walks the chroma
   token spans and wraps `[FromCol,ToCol)` in `<mark class="comment-span">`,
   splitting across tokens. It's driven from the template by the **zero-arg**
-  `PrereviewState.LineDisplay() map[string]HTML` (keyed `L<old>-<new>`) via
+  `HandcarState.LineDisplay() map[string]HTML` (keyed `L<old>-<new>`) via
   `{{index $.LineDisplay $lkey}}` — livetemplate only pre-computes zero-arg
   methods, so a method-with-arg (`{{$.Foo .}}`) silently breaks rendering.
 - **Side-awareness.** A modified line's number exists on BOTH the del(old) and

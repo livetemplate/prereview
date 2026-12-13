@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate the animated README GIFs in docs/. Builds prereview, then records
+# Regenerate the animated README GIFs in docs/. Builds handcar, then records
 # its scripted flows with chromedp and encodes them as pure-Go GIFs (no
 # ffmpeg/gifsicle). One command so the GIFs never drift:
 #
@@ -9,7 +9,7 @@
 # demo-repo server; versions/thread run against a SECOND, throwaway demo-repo
 # server (so their seeded agent state — recorded versions, replies, status — never
 # bleeds into the other flows' captures); external runs against a demo static site
-# proxied by `prereview --external`.
+# proxied by `handcar --external`.
 #
 # Requires a chromium/chrome on PATH (or the NixOS path the helper probes).
 set -euo pipefail
@@ -44,11 +44,11 @@ capture() { # <flow> <capture-tool args…>
 	echo "› capturing gif:$flow"
 	# Each flow starts from default view settings (theme, view, focus): the
 	# server reads the saved prefs on every page load.
-	rm -f "$PREREVIEW_UI_PREFS_PATH"
+	rm -f "$HANDCAR_UI_PREFS_PATH"
 	"$shot" --gif "$flow" "$@" --out docs || failed+=("$flow")
 }
 
-echo "› building prereview and the capture tool"
+echo "› building handcar and the capture tool"
 GOWORK=off go build -o "$bin" .
 GOWORK=off go build -o "$shot" ./cmd/screenshot
 "$shot" -skip-first-launch
@@ -116,14 +116,14 @@ for flow in versions thread checks learning understand alternatives questions an
 done
 isolate_under base
 
-# ---- external : demo static site proxied by prereview --external ------------
+# ---- external : demo static site proxied by handcar --external ------------
 echo "› starting demo site"
 GOWORK=off go run cmd/screenshot/demosite.go --port 0 >"$sitelog" 2>&1 &
 site=$!
 siteurl=$(wait_ready "$sitelog")
 [ -n "$siteurl" ] || { echo "demo site failed:"; cat "$sitelog"; exit 1; }
 
-echo "› starting prereview --external"
+echo "› starting handcar --external"
 "$bin" --external "$siteurl" --out "$extout" --agent --port 0 --host 127.0.0.1 >"$extlog" 2>&1 &
 ext=$!
 exturl=$(wait_ready "$extlog")

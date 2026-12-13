@@ -77,11 +77,11 @@ var stepNames = map[string]string{stepStarted: "started", stepReview: "in review
 func ticketNote(step string, links []string) string {
 	switch step {
 	case stepStarted:
-		return "prereview: work on this has started. The goal and the plan are approved."
+		return "handcar: work on this has started. The goal and the plan are approved."
 	case stepReview:
-		return "prereview: the pull request is open: " + strings.Join(links, ", ") + "."
+		return "handcar: the pull request is open: " + strings.Join(links, ", ") + "."
 	}
-	return "prereview: merged: " + strings.Join(links, ", ") + "."
+	return "handcar: merged: " + strings.Join(links, ", ") + "."
 }
 
 // tracker is the tracker that owns the run's ticket, if any.
@@ -421,7 +421,7 @@ func (c CommandTracker) run(ctx context.Context, stdin, command, u, state string
 		return nil, errors.New("no command is set for this")
 	}
 	full := withVars(command)
-	// Both prefixes: a command written for prereview reads $PREREVIEW_TICKET_URL.
+	// Both prefixes: a command written for handcar reads $HANDCAR_TICKET_URL.
 	env := append(names.EnvPairs("TICKET_URL", u), names.EnvPairs("TICKET_STATE", state)...)
 	if c.Run != nil {
 		return c.Run(ctx, stdin, full+" ["+strings.Join(env, " ")+"]")

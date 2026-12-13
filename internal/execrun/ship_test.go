@@ -227,7 +227,7 @@ func toPR(t *testing.T) (*session, *Run, string) {
 	return s, r, bare
 }
 
-// The agent commits the approved work and writes the text. prereview pushes
+// The agent commits the approved work and writes the text. handcar pushes
 // the agent's commit and opens a pull request: once, with no commit of its own.
 func TestOpenPR_PushesAndOpens(t *testing.T) {
 	s, r, bare := toPR(t)
@@ -379,7 +379,7 @@ func TestNotifyWebhook_Body(t *testing.T) {
 	want := map[string]string{
 		"run": "r-7f3a", "stage": "code-review", "summary": "The code is ready for your review.",
 		"url":  "http://127.0.0.1:4100/?token=abc",
-		"text": "prereview r-7f3a: The code is ready for your review. http://127.0.0.1:4100/?token=abc",
+		"text": "handcar r-7f3a: The code is ready for your review. http://127.0.0.1:4100/?token=abc",
 	}
 	if contentType != "application/json" || len(got) != len(want) {
 		t.Fatalf("content type %q, body %v", contentType, got)
@@ -439,7 +439,7 @@ func TestNotify_LinkOnlyForPrivateAddress(t *testing.T) {
 		if private && (got.URL != link || !strings.Contains(got.Text, link)) {
 			t.Errorf("%s: a private link was held back: %+v", link, got)
 		}
-		if !private && (got.URL != "" || strings.Contains(got.Text, "token") || !strings.Contains(got.Text, "prereview links")) {
+		if !private && (got.URL != "" || strings.Contains(got.Text, "token") || !strings.Contains(got.Text, "handcar links")) {
 			t.Errorf("%s: a public link was sent: %+v", link, got)
 		}
 	}
@@ -750,7 +750,7 @@ func TestReview_OpensTheBrowserOnlyOnThisMachine(t *testing.T) {
 			t.Errorf("%s: printed %q", c.link, out.String())
 		}
 	}
-	// No opener (a test, or PREREVIEW_EXEC_NO_OPEN): nothing happens.
+	// No opener (a test, or HANDCAR_EXEC_NO_OPEN): nothing happens.
 	Deps{Out: io.Discard}.openReview(&Run{}, Review{Ready: "http://127.0.0.1:1/"})
 }
 

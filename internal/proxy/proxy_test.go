@@ -49,13 +49,13 @@ func TestExternalProxyInjectsBeaconAndStripsFraming(t *testing.T) {
 	if got := res.Header.Get("Content-Security-Policy"); got != "" {
 		t.Errorf("Content-Security-Policy not stripped: %q", got)
 	}
-	if !strings.Contains(bs, "__prereview") {
+	if !strings.Contains(bs, "__handcar") {
 		t.Errorf("beacon not injected: %q", bs)
 	}
 	if !strings.Contains(bs, "<body>hi") {
 		t.Errorf("original document body lost: %q", bs)
 	}
-	beaconAt := strings.Index(bs, "__prereview")
+	beaconAt := strings.Index(bs, "__handcar")
 	bodyCloseAt := strings.Index(bs, "</body>")
 	if beaconAt < 0 || bodyCloseAt < 0 || beaconAt > bodyCloseAt {
 		t.Errorf("beacon must be injected before </body>: beacon@%d body@%d", beaconAt, bodyCloseAt)
@@ -77,7 +77,7 @@ func TestExternalProxyPassesAssetsThrough(t *testing.T) {
 	if got := string(body); got != "console.log(1)" {
 		t.Errorf("asset altered in transit: %q", got)
 	}
-	if strings.Contains(string(body), "__prereview") {
+	if strings.Contains(string(body), "__handcar") {
 		t.Errorf("beacon must not be injected into non-HTML assets")
 	}
 }
@@ -95,8 +95,8 @@ func TestExternalProxyUnreachableTarget(t *testing.T) {
 	}
 }
 
-// The proxied site gets its own cookies and none of prereview's, whichever
-// prereview server on the host set them.
+// The proxied site gets its own cookies and none of handcar's, whichever
+// handcar server on the host set them.
 func TestExternalProxyDropsServerCookies(t *testing.T) {
 	var got string
 	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -107,7 +107,7 @@ func TestExternalProxyDropsServerCookies(t *testing.T) {
 	p := NewExternalProxy(target)
 	for _, tc := range []struct{ name, in, want string }{
 		{"mixed", "session=app; " + ServerCookiePrefix + "aaa=t1; " + ServerCookiePrefix + "bbb=t2; theme=dark", "session=app; theme=dark"},
-		{"only prereview", ServerCookiePrefix + "aaa=t1", ""},
+		{"only handcar", ServerCookiePrefix + "aaa=t1", ""},
 		{"only the site", "session=app", "session=app"},
 	} {
 		req := httptest.NewRequest(http.MethodGet, "/app.js", nil)

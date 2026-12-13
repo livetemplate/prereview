@@ -11,7 +11,7 @@ import (
 )
 
 // Learning jobs: a request to read review stores and propose learnings, handed
-// to a background learner (`prereview learn wait`) instead of the review's
+// to a background learner (`handcar learn wait`) instead of the review's
 // comment queue, so it never lands on the file being edited or interrupts the
 // agent doing the edits. A job is a short-lived record in an append-only log;
 // its state is the last line for its id (lines are appended under the library

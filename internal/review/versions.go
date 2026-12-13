@@ -6,7 +6,7 @@ package review
 // reviewer can see prior versions of a file and roll back — WITHOUT committing to
 // git, and it works identically on git repos, non-git dirs, and single files.
 //
-// Storage layout under <store>/.prereview/versions/:
+// Storage layout under <store>/.handcar/versions/:
 //
 //	blobs/<sha256>   deduplicated file contents (unchanged file reuses its blob)
 //	timeline.jsonl   append-only Checkpoint log, one JSON object per line
@@ -128,7 +128,7 @@ type VersionStore struct {
 }
 
 // NewVersionStore opens (creating if needed) a version store at root, which is
-// <store>/.prereview/versions. It never wipes existing history — the store is
+// <store>/.handcar/versions. It never wipes existing history — the store is
 // the uncommitted version log and must survive server restarts.
 func NewVersionStore(root string) (*VersionStore, error) {
 	if err := os.MkdirAll(filepath.Join(root, "blobs"), 0o755); err != nil {
@@ -459,7 +459,7 @@ func (s *VersionStore) Restore(path string, seq int) ([]byte, error) {
 // decision.go / uiprefs.go / the CSV writer.
 func writeFileAtomicVersions(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".prereview-blob-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".handcar-blob-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temp blob: %w", err)
 	}

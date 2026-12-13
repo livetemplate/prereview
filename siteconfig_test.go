@@ -11,7 +11,7 @@ import (
 	"github.com/livetemplate/handcar/internal/review"
 )
 
-// TestLoadSiteConfig: #299. .prereview.yml declares the live site; a missing
+// TestLoadSiteConfig: #299. .handcar.yml declares the live site; a missing
 // file or one with no url declares none, and a url off this machine is refused,
 // so a checked-in file can't point the review at someone else's site.
 func TestLoadSiteConfig(t *testing.T) {
@@ -52,7 +52,7 @@ func TestLoadSiteConfig(t *testing.T) {
 	}
 }
 
-// TestSiteConfig_OldName: a repository that still has only .prereview.yml keeps
+// TestSiteConfig_OldName: a repository that still has only .handcar.yml keeps
 // its live site; when both files exist, .handcar.yml is the one read.
 func TestSiteConfig_OldName(t *testing.T) {
 	repo := t.TempDir()
@@ -64,7 +64,7 @@ func TestSiteConfig_OldName(t *testing.T) {
 	}
 	write(names.OldConfig, "8001")
 	if site, err := loadSiteConfig(repo); err != nil || site == nil || site.target.Port() != "8001" {
-		t.Fatalf("only .prereview.yml: site %+v, err %v", site, err)
+		t.Fatalf("only .handcar.yml: site %+v, err %v", site, err)
 	}
 	write(names.Config, "8002")
 	if site, err := loadSiteConfig(repo); err != nil || site == nil || site.target.Port() != "8002" {
@@ -72,7 +72,7 @@ func TestSiteConfig_OldName(t *testing.T) {
 	}
 }
 
-// TestHold_Setting: the two turn timings come from .prereview.yml, and an
+// TestHold_Setting: the two turn timings come from .handcar.yml, and an
 // environment value wins over the file.
 func TestHold_Setting(t *testing.T) {
 	oldHold, oldIdle := review.EditHold, review.AgentIdle
@@ -94,7 +94,7 @@ func TestHold_Setting(t *testing.T) {
 	}
 
 	// The environment is this launch's own choice (main applies it first).
-	t.Setenv("PREREVIEW_EDIT_HOLD", "25s")
+	t.Setenv("HANDCAR_EDIT_HOLD", "25s")
 	review.ApplyAgentTimingEnv()
 	if err := applyTurnTimings(write("edit_hold: 10s\nagent_idle: 3m\n")); err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestHold_Setting(t *testing.T) {
 	}
 
 	// A value that is no duration is named and skipped; the other still applies.
-	t.Setenv("PREREVIEW_EDIT_HOLD", "")
+	t.Setenv("HANDCAR_EDIT_HOLD", "")
 	err := applyTurnTimings(write("edit_hold: soon\nagent_idle: 45s\n"))
 	if err == nil || !strings.Contains(err.Error(), "edit_hold") || review.AgentIdle != 45*time.Second || review.EditHold != 25*time.Second {
 		t.Fatalf("bad value: err=%v hold=%v idle=%v", err, review.EditHold, review.AgentIdle)

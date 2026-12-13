@@ -13,14 +13,14 @@ import (
 )
 
 // controller_status.go wires the INBOUND agent-status signal
-// (.prereview/llm-status.json) into the live UI. The agent (via the skill)
+// (.handcar/llm-status.json) into the live UI. The agent (via the skill)
 // writes what it is doing; a single background watcher fans each change out to
 // every open tab via Session.TriggerAction, and Mount reads the file on connect
 // so late/reconnecting tabs render current status. See llmstatus.go for the
 // file format and controller.go for the guarded session handle.
 
-// statusPath is the .prereview/llm-status.json path for this session's store.
-func (c *PrereviewController) statusPath() string {
+// statusPath is the .handcar/llm-status.json path for this session's store.
+func (c *HandcarController) statusPath() string {
 	return LLMStatusPath(c.CSVPath)
 }
 
@@ -35,13 +35,13 @@ func (c *PrereviewController) statusPath() string {
 // every heartbeat, so its mtime would make this a PERIODIC re-render of every tab.
 // The watcher keys on AgentPresence instead, which changes only on a state
 // transition (#194).
-func (c *PrereviewController) agentSignalFingerprint() string {
+func (c *HandcarController) agentSignalFingerprint() string {
 	return signalFingerprint(statusFingerprint(c.statusPath()), c)
 }
 
 // signalFingerprint joins the status file's fingerprint (computed by the caller,
 // which the watcher also needs on its own) with every other agent sidecar's.
-func signalFingerprint(statusFP string, c *PrereviewController) string {
+func signalFingerprint(statusFP string, c *HandcarController) string {
 	return statusFP + "|" +
 		statusFingerprint(c.processedPath()) + "|" +
 		statusFingerprint(AnsweredPath(c.CSVPath)) + "|" +
@@ -79,7 +79,7 @@ func (p AgentPresence) key() string { return fmt.Sprintf("%+v", p) }
 // watcher's record of the agent's last other signal (a sidecar or reviewed-file
 // change), so the stall clock never re-scans the disk. A missing cursor (no
 // reader yet, or an older agent binary) is simply "never picked up".
-func (c *PrereviewController) agentPresence(now, lastSignal time.Time) AgentPresence {
+func (c *HandcarController) agentPresence(now, lastSignal time.Time) AgentPresence {
 	cur, mtime, err := readAgentCursor(AgentCursorPath(c.CSVPath))
 	if err != nil {
 		return AgentPresence{}
@@ -106,7 +106,7 @@ func clockMinute(t time.Time) string { return t.Local().Format(clockLayout) }
 // applyAgentCursor copies the watcher's cached presence onto state for the
 // zero-arg phase methods (state_queue.go); it computes one only before the
 // watcher's first tick (or outside agent mode, where nothing ticks).
-func (c *PrereviewController) applyAgentCursor(state *PrereviewState) {
+func (c *HandcarController) applyAgentCursor(state *HandcarState) {
 	if p := c.presence.Load(); p != nil {
 		state.Agent = *p
 		return
@@ -124,7 +124,7 @@ func (c *PrereviewController) applyAgentCursor(state *PrereviewState) {
 // Cost: a stat per scoped file. Listing the scope is the expensive part (in git
 // mode, four `git` runs over the whole repo), so the watcher's ticks go through
 // scopeScan, which paces it.
-func (c *PrereviewController) reviewedFilesFingerprint() string {
+func (c *HandcarController) reviewedFilesFingerprint() string {
 	fp, _ := c.reviewedFingerprints()
 	return fp
 }
@@ -132,7 +132,7 @@ func (c *PrereviewController) reviewedFilesFingerprint() string {
 // reviewedFingerprints is reviewedFilesFingerprint plus the same key per file
 // (by absolute path), from one pass over the scope. The per-file keys let the
 // watcher name which files moved, to tell the server's own writes apart (#304).
-func (c *PrereviewController) reviewedFingerprints() (string, map[string]string) {
+func (c *HandcarController) reviewedFingerprints() (string, map[string]string) {
 	return fingerprintScope(c.versionScope())
 }
 
@@ -205,7 +205,7 @@ func (s *scopeScan) hurry(now time.Time) { s.every, s.next = 0, now }
 // A missing file resets to idle; a malformed/torn read leaves the previous good
 // value intact so the UI doesn't flicker (the agent writes atomically and the
 // next poll self-corrects regardless).
-func (c *PrereviewController) applyLLMStatus(state *PrereviewState) {
+func (c *HandcarController) applyLLMStatus(state *HandcarState) {
 	s, err := readLLMStatus(c.statusPath())
 	switch {
 	case err == nil:
@@ -228,7 +228,7 @@ func (c *PrereviewController) applyLLMStatus(state *PrereviewState) {
 // state has it blank, and the connect render must reflect the current file (the
 // same value the initial GET/SSR rendered) or a tab that opened mid-work would
 // desync from its own server-rendered DOM.
-func (c *PrereviewController) OnConnect(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) OnConnect(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	c.sessionMu.Lock()
 	c.session = ctx.Session()
 	c.sessionMu.Unlock()
@@ -251,7 +251,7 @@ func (c *PrereviewController) OnConnect(state PrereviewState, ctx *livetemplate.
 // every open tab when the status file changes. Fan-out re-runs this handler
 // against each tab's OWN state, so it must re-read the file itself rather than
 // rely on any payload.
-func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) LLMStatusChanged(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	prev := state.LLMState
 	// Capture the suggestion IDs already loaded BEFORE applySuggestions overwrites
 	// state.Suggestions, so we can tell a genuinely-new proposal from an unrelated
@@ -356,7 +356,7 @@ func (c *PrereviewController) LLMStatusChanged(state PrereviewState, ctx *livete
 // its buffer syncs by line id, so the caret and the undo history stay, and the
 // settled-edit nudge is then already answered. A save by the reviewer from
 // another editor shows in Reviewing mode too.
-func (c *PrereviewController) takeDiskChange(state *PrereviewState) {
+func (c *HandcarController) takeDiskChange(state *HandcarState) {
 	seq := c.outsideSeq.Load()
 	outside := seq != state.SeenOutsideSeq
 	state.SeenOutsideSeq = seq
@@ -373,7 +373,7 @@ func (c *PrereviewController) takeDiskChange(state *PrereviewState) {
 
 // agentAttached reports whether a blocking watch was on the stream at the
 // watcher's last look.
-func (c *PrereviewController) agentAttached() bool {
+func (c *HandcarController) agentAttached() bool {
 	p := c.presence.Load()
 	return p != nil && p.Attached
 }
@@ -382,7 +382,7 @@ func (c *PrereviewController) agentAttached() bool {
 // loadDiffCached invalidates on mtime) and re-anchors comments, then clears the
 // pending-refresh nudge. It reuses Mount so the rebuild logic lives in exactly
 // one place.
-func (c *PrereviewController) RefreshDiff(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RefreshDiff(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.PendingRefresh = false
 	return c.Mount(state, ctx)
 }
@@ -394,7 +394,7 @@ func (c *PrereviewController) RefreshDiff(state PrereviewState, ctx *livetemplat
 // per-connection watcher would multiply re-renders by the number of tabs. It
 // runs only in skill/stream mode (the only modes with an agent writing status)
 // and returns when stop is closed (server shutdown).
-func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Duration) {
+func (c *HandcarController) WatchLLMStatus(stop <-chan struct{}, poll time.Duration) {
 	ticker := time.NewTicker(poll)
 	defer ticker.Stop()
 	// Watch BOTH inbound agent signals with one goroutine: the global status file
@@ -457,7 +457,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 			}
 			ownOnly := reviewedChanged && c.onlyOwnWrites(lastPerFile, perFile)
 			// #304: a change the agent cannot have made is the reviewer's, saved in
-			// another editor. It is handled as their edit in prereview is: a hold,
+			// another editor. It is handled as their edit in handcar is: a hold,
 			// a reviewer-edit version, no refresh notice.
 			reviewerOnly := ownOnly
 			if reviewedChanged && !ownOnly {
@@ -570,7 +570,7 @@ func (c *PrereviewController) WatchLLMStatus(stop <-chan struct{}, poll time.Dur
 // against its own state). No tab connected yet, or none open right now
 // (ErrSessionDisconnected), is not an error: a later tab reads current state on
 // Mount.
-func (c *PrereviewController) broadcast(action string) {
+func (c *HandcarController) broadcast(action string) {
 	c.sessionMu.Lock()
 	session := c.session
 	c.sessionMu.Unlock()

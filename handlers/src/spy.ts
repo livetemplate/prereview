@@ -230,7 +230,7 @@ function findScrollTarget(el: Element): HTMLElement | Window {
   // Walk up to the nearest ancestor whose computed overflow-y is auto or
   // scroll. If none, the document scrolls — return window. Covers both
   // the common whole-document case and apps where a flex child scrolls
-  // independently (prereview's main.viewer).
+  // independently (handcar's main.viewer).
   let cur: Element | null = el.parentElement;
   while (cur && cur !== document.documentElement) {
     const oy = getComputedStyle(cur).overflowY;

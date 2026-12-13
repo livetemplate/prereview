@@ -17,7 +17,7 @@ import (
 // TestE2E_FlipUpdateSize (#273): the agent's "working" toast is an {{if}} inside
 // the page body, which sits in one {{if .ExternalMode}}…{{else}}. livetemplate
 // v0.25.10 resent the whole body each time such an {{if}} flipped (about 40 KB
-// here, 420 KB on a large review), so every `prereview status working` resent the
+// here, 420 KB on a large review), so every `handcar status working` resent the
 // page. v0.25.14 sends only the flipped slot. Each reply frame must stay small,
 // and the page must still show the toast appearing and going, since a
 // mis-applied smaller update would break the page.

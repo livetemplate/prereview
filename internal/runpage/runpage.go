@@ -78,7 +78,7 @@ type Server struct {
 	Store execrun.Store
 	ID    string
 	Token string
-	Files http.Handler // the stylesheets: /pico.min.css, /prereview.css and /syntax.css
+	Files http.Handler // the stylesheets: /pico.min.css, /handcar.css and /syntax.css
 	// Theme gives the reviewer's saved scheme and mode ("" = System), read on
 	// each load so the page looks like their reviews; nil means the defaults.
 	Theme func() (scheme, mode string)
@@ -117,7 +117,7 @@ func (s Server) current(r *execrun.Run) (review, bool) {
 	return review{id: digest(token), host: u.Host, token: token}, true
 }
 
-func (s Server) cookie() string { return "prereview-run-" + digest(s.Token) }
+func (s Server) cookie() string { return "handcar-run-" + digest(s.Token) }
 
 func equal(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
 
@@ -141,7 +141,7 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if c, err := r.Cookie(s.cookie()); err != nil || !equal(c.Value, s.Token) {
 		q := r.URL.Query()
 		if !reading || !equal(q.Get("token"), s.Token) {
-			http.Error(w, "Forbidden: open the run's address as prereview printed it.", http.StatusForbidden)
+			http.Error(w, "Forbidden: open the run's address as handcar printed it.", http.StatusForbidden)
 			return
 		}
 		http.SetCookie(w, &http.Cookie{Name: s.cookie(), Value: s.Token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
@@ -158,7 +158,7 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
-	stylesheet := (path == "/pico.min.css" || path == "/prereview.css" || path == "/syntax.css") && reading
+	stylesheet := (path == "/pico.min.css" || path == "/handcar.css" || path == "/syntax.css") && reading
 	run, err := s.Store.Load(s.ID)
 	if err != nil && !stylesheet {
 		http.Error(w, "This run is gone.", http.StatusNotFound)

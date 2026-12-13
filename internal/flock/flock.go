@@ -1,4 +1,4 @@
-// Package flock is a cross-process exclusive file lock: several prereview
+// Package flock is a cross-process exclusive file lock: several handcar
 // servers (one per review) share the per-user library store, and a read-then-
 // append (a version checkpoint's dedupe and sequence number, a log compaction)
 // must not interleave between them. An in-process mutex can't see the others.

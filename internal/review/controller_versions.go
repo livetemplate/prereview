@@ -20,7 +20,7 @@ import (
 	"github.com/livetemplate/livetemplate"
 )
 
-// PausedMarkerName is the .prereview/ marker that records "the agent is paused".
+// PausedMarkerName is the .handcar/ marker that records "the agent is paused".
 // Introduced by rollback (#90 Phase 1.3): a restore force-pauses so the agent
 // stops applying while the reviewer re-steers, preventing desync with the LLM's
 // own edit stack. M2's continuous-drain reads this to gate emission; in M1 it
@@ -60,7 +60,7 @@ type VersionSummary struct {
 // versionSummary computes the +add/−del stat between two content-addressed blobs of
 // path (older→newer). Empty olderSHA = the file's first appearance; empty newerSHA =
 // the file was removed at this version.
-func (c *PrereviewController) versionSummary(path, olderSHA, newerSHA string) VersionSummary {
+func (c *HandcarController) versionSummary(path, olderSHA, newerSHA string) VersionSummary {
 	switch {
 	case newerSHA == "":
 		return VersionSummary{Deleted: true}
@@ -116,12 +116,12 @@ func versionLabel(trigger string) string {
 // skipped here. A file the LLM newly touches gains a non-empty status and so
 // enters scope on the next checkpoint.
 //
-// It also filters .prereview/ so the version store never snapshots its own blobs
+// It also filters .handcar/ so the version store never snapshots its own blobs
 // (git mode lists it as untracked unless the user gitignored it; ListFilesNoGit
 // already skips dotdirs). Git mode scopes against c.Base (the CLI base), not a
 // UI-changed base — the set stays stable across UI base changes, an accepted
 // trade-off. External mode and a nil store yield no scope.
-func (c *PrereviewController) versionScope() []FileRef {
+func (c *HandcarController) versionScope() []FileRef {
 	if c.ExternalMode || c.Versions == nil {
 		return nil
 	}
@@ -149,7 +149,7 @@ func (c *PrereviewController) versionScope() []FileRef {
 // the launch wiring (server.go) to call once at startup, before the agent edits
 // anything. Idempotent-ish: a second call with an unchanged scope is skipped by
 // the store, so it never duplicates the baseline.
-func (c *PrereviewController) CheckpointBaseline() {
+func (c *HandcarController) CheckpointBaseline() {
 	c.checkpointVersions(VersionTriggerBaseline, "", false)
 }
 
@@ -168,7 +168,7 @@ func (c *PrereviewController) CheckpointBaseline() {
 // scope. The llm-done close is the agent's own batch, which it just announced, and
 // the baseline precedes any agent; neither emits. agentWatching is the edit's
 // attribution (a rollback is the server's own write, always true).
-func (c *PrereviewController) checkpointVersions(trigger, changelog string, agentWatching bool) {
+func (c *HandcarController) checkpointVersions(trigger, changelog string, agentWatching bool) {
 	if c.Versions == nil {
 		return
 	}
@@ -199,7 +199,7 @@ var filesChangedCause = map[string]string{
 // notifyFilesChanged emits files_changed. Agent mode only, and never after end —
 // the consumer's only stop signal — since the watcher goroutine outlives
 // EndSession. A failure is logged: the version is recorded either way.
-func (c *PrereviewController) notifyFilesChanged(files []string, version int, cause string, agentWatching bool) {
+func (c *HandcarController) notifyFilesChanged(files []string, version int, cause string, agentWatching bool) {
 	if c.Emitter == nil || c.emitDisabled.Load() {
 		return
 	}
@@ -211,7 +211,7 @@ func (c *PrereviewController) notifyFilesChanged(files []string, version int, ca
 // currentLLMState reads the agent's current status state ("working"/"done"/""),
 // treating a missing or unreadable file as idle (""). Used by the watcher to
 // detect the working→done transition that triggers an llm-done checkpoint.
-func (c *PrereviewController) currentLLMState() string {
+func (c *HandcarController) currentLLMState() string {
 	s, err := readLLMStatus(c.statusPath())
 	if err != nil {
 		return ""
@@ -222,7 +222,7 @@ func (c *PrereviewController) currentLLMState() string {
 // applyVersionList populates state.Versions with the selected file's timeline
 // (newest first) for the Versions panel. Cheap by-path read of the store's
 // history; called from Mount and every version action so the panel stays live.
-func (c *PrereviewController) applyVersionList(state *PrereviewState) {
+func (c *HandcarController) applyVersionList(state *HandcarState) {
 	state.Versions = nil
 	if c.Versions == nil || state.SelectedFile == "" {
 		return
@@ -260,7 +260,7 @@ func (c *PrereviewController) applyVersionList(state *PrereviewState) {
 // clears version-view mode. The single path back to "current" from a historical
 // view, shared by ExitVersionView and RestoreVersion. loadDiffCached invalidates
 // on mtime, so a just-restored file reloads fresh.
-func (c *PrereviewController) reloadLiveDiff(state *PrereviewState) {
+func (c *HandcarController) reloadLiveDiff(state *HandcarState) {
 	state.ViewingVersion = false
 	state.VersionViewSeq = 0
 	state.VersionViewDiff = false
@@ -286,7 +286,7 @@ func (c *PrereviewController) reloadLiveDiff(state *PrereviewState) {
 // write — nothing on disk changes. Selection/compose affordances are cleared
 // because historical line coords don't match disk (see the template's
 // !ViewingVersion gate).
-func (c *PrereviewController) ViewVersion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ViewVersion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if c.Versions == nil || state.SelectedFile == "" {
 		return state, nil
 	}
@@ -314,7 +314,7 @@ func (c *PrereviewController) ViewVersion(state PrereviewState, ctx *livetemplat
 // renders the line diff (via gitdiff.DiffContents, a pure-Go Myers diff over the
 // two blobs — no git). A tombstone (the file didn't exist at that version) diffs
 // as an all-addition against nothing. No disk change.
-func (c *PrereviewController) DiffVersion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) DiffVersion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if c.Versions == nil || state.SelectedFile == "" {
 		return state, nil
 	}
@@ -337,7 +337,7 @@ func (c *PrereviewController) DiffVersion(state PrereviewState, ctx *livetemplat
 
 // ExitVersionView leaves the read-only historical view and returns to the live
 // diff. No disk change.
-func (c *PrereviewController) ExitVersionView(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ExitVersionView(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	c.reloadLiveDiff(&state)
 	return state, nil
 }
@@ -350,7 +350,7 @@ func (c *PrereviewController) ExitVersionView(state PrereviewState, ctx *livetem
 // new rollback checkpoint so history stays append-only (never rewritten), and
 // (4) return to the live diff + nudge a refresh. The rollback is itself a new
 // version, so it too is undoable.
-func (c *PrereviewController) RestoreVersion(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RestoreVersion(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if c.Versions == nil || state.SelectedFile == "" {
 		return state, nil
 	}
@@ -396,7 +396,7 @@ func (c *PrereviewController) RestoreVersion(state PrereviewState, ctx *livetemp
 // ToggleAgentPause flips the agent between paused and running (#119). Pausing
 // holds the drain so the reviewer can batch up work; resuming releases it and
 // re-arms the emit so the accumulated batch ships in one snapshot.
-func (c *PrereviewController) ToggleAgentPause(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleAgentPause(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	paused := !state.AgentPaused
 	c.setAgentPaused(paused)
 	state.AgentPaused = paused
@@ -410,26 +410,26 @@ func (c *PrereviewController) ToggleAgentPause(state PrereviewState, ctx *livete
 // while paused ships on the next emit. Bound to the "Resume — send batch" button
 // on the batching banner (the manual Pause is the only thing that sets it now —
 // rollback no longer force-pauses, see RestoreVersion).
-func (c *PrereviewController) ResumeAgent(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ResumeAgent(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	c.setAgentPaused(false)
 	state.AgentPaused = false
 	c.scheduleEmit() // release: flush the held batch
 	return state, nil
 }
 
-// pausedMarkerPath is the .prereview/paused marker for this session's store.
-func (c *PrereviewController) pausedMarkerPath() string {
+// pausedMarkerPath is the .handcar/paused marker for this session's store.
+func (c *HandcarController) pausedMarkerPath() string {
 	return filepath.Join(filepath.Dir(c.CSVPath), PausedMarkerName)
 }
 
 // applyPaused refreshes state.AgentPaused from the marker file (present ⇒ paused).
-func (c *PrereviewController) applyPaused(state *PrereviewState) {
+func (c *HandcarController) applyPaused(state *HandcarState) {
 	_, err := os.Stat(c.pausedMarkerPath())
 	state.AgentPaused = err == nil
 }
 
 // setAgentPaused writes or removes the paused marker.
-func (c *PrereviewController) setAgentPaused(paused bool) {
+func (c *HandcarController) setAgentPaused(paused bool) {
 	if paused {
 		if err := os.WriteFile(c.pausedMarkerPath(), []byte("1\n"), 0o644); err != nil {
 			slog.Warn("write paused marker", "err", err)

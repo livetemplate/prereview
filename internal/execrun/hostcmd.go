@@ -15,7 +15,7 @@ import (
 	"github.com/livetemplate/handcar/internal/library"
 )
 
-// A host adapter program speaks for a git host prereview has no adapter for.
+// A host adapter program speaks for a git host handcar has no adapter for.
 // The agent writes it around a CLI the team already has, and the reviewer
 // approves its full text. exec keeps that text in the library under its
 // hash, out of the agent's reach, and runs only that exact content: no

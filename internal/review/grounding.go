@@ -27,7 +27,7 @@ type changedIndexCache struct {
 
 // changedFiles is the review's changed files: what the index covers. It is the
 // data, not the drawer, so the "show all files" toggle doesn't change it.
-func (s PrereviewState) changedFiles() []gitdiff.FileEntry {
+func (s HandcarState) changedFiles() []gitdiff.FileEntry {
 	var out []gitdiff.FileEntry
 	for _, f := range s.Files {
 		if f.Status != "" && s.inScope(f.Path) {
@@ -39,7 +39,7 @@ func (s PrereviewState) changedFiles() []gitdiff.FileEntry {
 
 // changedIndex returns the index of the changed files, rebuilt only when the
 // base's commit or a changed file's size or mtime moved.
-func (c *PrereviewController) changedIndex(state *PrereviewState) *gitdiff.ChangedIndex {
+func (c *HandcarController) changedIndex(state *HandcarState) *gitdiff.ChangedIndex {
 	files := state.changedFiles()
 	base := c.effectiveBase(state)
 	key := c.changedIndexKey(base, files)
@@ -67,7 +67,7 @@ func (c *PrereviewController) changedIndex(state *PrereviewState) *gitdiff.Chang
 	return idx
 }
 
-func (c *PrereviewController) changedIndexKey(base string, files []gitdiff.FileEntry) string {
+func (c *HandcarController) changedIndexKey(base string, files []gitdiff.FileEntry) string {
 	h := sha256.New()
 	if !c.NoGit {
 		fmt.Fprintf(h, "%s\x00%s\x00", base, gitdiff.ResolveRef(c.RepoPath, base))
@@ -94,7 +94,7 @@ type citable struct {
 	read   map[string]fileRows
 }
 
-func (c *PrereviewController) citableFiles(state *PrereviewState, idx *gitdiff.ChangedIndex) *citable {
+func (c *HandcarController) citableFiles(state *HandcarState, idx *gitdiff.ChangedIndex) *citable {
 	listed := map[string]bool{}
 	for _, f := range state.Files {
 		if state.inScope(f.Path) {
@@ -134,7 +134,7 @@ func (f *citable) changes(path string) *gitdiff.FileChanges {
 // nothing to ground never computes the index (a git call and a stat per file),
 // and a pass that grounds the quiz and the walkthrough computes it once. Nil
 // before the file list is loaded, or when the index fails.
-func (c *PrereviewController) lazyCitable(state *PrereviewState) func() *citable {
+func (c *HandcarController) lazyCitable(state *HandcarState) func() *citable {
 	var files *citable
 	built := false
 	return func() *citable {
@@ -151,7 +151,7 @@ func (c *PrereviewController) lazyCitable(state *PrereviewState) func() *citable
 // groundUnderstand reloads the walkthrough and grounds it and the quiz in one
 // pass, and reads the change's moved blocks from the same index (#115 B2).
 // Mount and opening the Understand page call it once the file list is in.
-func (c *PrereviewController) groundUnderstand(state *PrereviewState) {
+func (c *HandcarController) groundUnderstand(state *HandcarState) {
 	files := c.lazyCitable(state)
 	c.groundQuizzes(state, files)
 	c.groundQuestions(state, files)

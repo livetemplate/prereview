@@ -89,7 +89,7 @@ func (n *TreeNode) DepthStyle() template.CSS {
 //
 // Zero-arg so the framework pre-computes it once per render and the template can
 // range `$.FileTree`. Returns the top-level nodes (depth 0).
-func (s PrereviewState) FileTree() []*TreeNode {
+func (s HandcarState) FileTree() []*TreeNode {
 	if s.FileFilter != "" {
 		return nil
 	}
@@ -160,7 +160,7 @@ func (s PrereviewState) FileTree() []*TreeNode {
 //
 // Zero-arg so the template can range `$.FilteredFileNodes`; nil without a
 // filter, when the tree shows instead (see FileTree).
-func (s PrereviewState) FilteredFileNodes() []*TreeNode {
+func (s HandcarState) FilteredFileNodes() []*TreeNode {
 	if s.FileFilter == "" {
 		return nil
 	}

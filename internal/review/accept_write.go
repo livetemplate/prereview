@@ -12,7 +12,7 @@ import (
 )
 
 // Accept writes the file (#304 M2). When the lines a suggestion names still
-// hold its original text exactly, prereview makes the replacement itself, at
+// hold its original text exactly, handcar makes the replacement itself, at
 // once, and records the suggestion as applied: there is nothing left for the
 // agent to do. In every other case Accept records the decision and the agent
 // applies it, as before.
@@ -34,7 +34,7 @@ var errLinesMoved = errors.New("the lines no longer hold that text")
 // swapLines makes every swap, or none: all are checked against the buffers
 // first, so half of a rename is never written. Swaps in one file must not
 // overlap. It fills in each swap's new position.
-func (c *PrereviewController) swapLines(swaps []lineSwap) error {
+func (c *HandcarController) swapLines(swaps []lineSwap) error {
 	c.editMu.Lock()
 	defer c.editMu.Unlock()
 	byFile := map[string][]*lineSwap{}
@@ -113,7 +113,7 @@ func (c *PrereviewController) swapLines(swaps []lineSwap) error {
 	return nil
 }
 
-// directWritable reports whether prereview may write this suggestion itself,
+// directWritable reports whether handcar may write this suggestion itself,
 // given that its lines hold the original text (swapLines checks that).
 func (sg Suggestion) directWritable() bool {
 	return sg.Side != "old" && sg.OriginalText != "" && sg.Origin != suggestionOriginClash &&
@@ -122,7 +122,7 @@ func (sg Suggestion) directWritable() bool {
 
 // recordDirect appends the mark of a direct write to the applied or reverted
 // file at path, and reloads the applied set.
-func (c *PrereviewController) recordDirect(state *PrereviewState, path string, sgs []Suggestion) {
+func (c *HandcarController) recordDirect(state *HandcarState, path string, sgs []Suggestion) {
 	marks := make([]any, len(sgs))
 	for i, sg := range sgs {
 		marks[i] = map[string]string{"id": sg.ID, "by": appliedByTool}
@@ -141,7 +141,7 @@ const appliedByTool = "handcar"
 // as accepted and applied. It reports false, with nothing written and nothing
 // recorded, when any of them cannot be written exactly; the caller then takes
 // the path where the agent applies the edit. A group is all or none.
-func (c *PrereviewController) acceptDirect(state *PrereviewState, sgs []Suggestion) bool {
+func (c *HandcarController) acceptDirect(state *HandcarState, sgs []Suggestion) bool {
 	if len(sgs) == 0 || c.ExternalMode || c.agentHasTurn() {
 		return false // while the agent has the turn, the file is the agent's to write
 	}
@@ -177,7 +177,7 @@ func (c *PrereviewController) acceptDirect(state *PrereviewState, sgs []Suggesti
 // revertDirect restores the original text of an applied suggestion when the
 // file still holds its proposed text in exactly one place, and records the
 // revert. It reports false when it cannot; the agent then restores the text.
-func (c *PrereviewController) revertDirect(state *PrereviewState, sg Suggestion) bool {
+func (c *HandcarController) revertDirect(state *HandcarState, sg Suggestion) bool {
 	if c.ExternalMode || c.agentHasTurn() || sg.Side == "old" || sg.ProposedText == "" || !state.Applied[sg.ID] {
 		return false
 	}
@@ -200,7 +200,7 @@ func (c *PrereviewController) revertDirect(state *PrereviewState, sg Suggestion)
 
 // findBlock returns the 1-based line where text's lines sit in the file at
 // full, when they sit there exactly once; else 0.
-func (c *PrereviewController) findBlock(full, text string) int {
+func (c *HandcarController) findBlock(full, text string) int {
 	c.editMu.Lock()
 	defer c.editMu.Unlock()
 	buf, err := c.bufferLocked(full)
@@ -228,9 +228,9 @@ func (c *PrereviewController) findBlock(full, text string) int {
 	return found
 }
 
-// afterDirectWrite tells the agent which lines prereview wrote, and shows the
+// afterDirectWrite tells the agent which lines handcar wrote, and shows the
 // new text in this tab.
-func (c *PrereviewController) afterDirectWrite(state *PrereviewState, swaps []lineSwap, cause string) {
+func (c *HandcarController) afterDirectWrite(state *HandcarState, swaps []lineSwap, cause string) {
 	if c.mayEmitEvents() {
 		ranges := map[string][][2]int{}
 		var files []string

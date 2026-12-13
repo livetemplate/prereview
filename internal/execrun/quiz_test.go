@@ -78,10 +78,10 @@ func TestQuiz_Setting(t *testing.T) {
 			if c.repo != "" {
 				// Committed in the reviewer's checkout; the run's worktree is
 				// the agent's, and is not read for it.
-				if err := os.WriteFile(filepath.Join(r.Repo, ".prereview.yml"), []byte(c.repo), 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(r.Repo, ".handcar.yml"), []byte(c.repo), 0o600); err != nil {
 					t.Fatal(err)
 				}
-				execruntest.Git(t, r.Repo, "add", ".prereview.yml")
+				execruntest.Git(t, r.Repo, "add", ".handcar.yml")
 				execruntest.Git(t, r.Repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-qm", "settings")
 			}
 			s.quizBlock = c.block
@@ -118,7 +118,7 @@ func TestQuiz_NeverWrittenGoesOn(t *testing.T) {
 // The agent cannot turn the block off by writing the setting into its worktree.
 func TestQuiz_WorktreeSettingIsNotRead(t *testing.T) {
 	s, r, _ := toLastReview(t)
-	if err := os.WriteFile(filepath.Join(r.Worktree, ".prereview.yml"), []byte("quiz: show\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(r.Worktree, ".handcar.yml"), []byte("quiz: show\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if !(Deps{QuizBlock: true}).quizBlocks(t.Context(), r) {

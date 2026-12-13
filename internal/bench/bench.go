@@ -1,10 +1,10 @@
-// Package bench is prereview's benchmarks (checks M5): a set of document
+// Package bench is handcar's benchmarks (checks M5): a set of document
 // snapshots ("cases") scored by a set of checks, run repeatedly so you can see
 // whether a change to a check, a rubric or the judging model moved the score.
 // A benchmark lives in the per-user library (<library>/benchmarks/<id>/): its
 // definition (benchmark.yml), its case snapshots (cases/), and its runs
-// (runs.jsonl, append-only). prereview never calls a model: judges in a run are
-// answered by your agent with `prereview judge --bench`.
+// (runs.jsonl, append-only). handcar never calls a model: judges in a run are
+// answered by your agent with `handcar judge --bench`.
 package bench
 
 import (
@@ -291,7 +291,7 @@ func JudgePrompt(bm Benchmark, run string, judges []*checks.Rule, cases []CaseAs
 		}
 		fmt.Fprintf(&b, "\n`%s`\n\n```\n", c.Path)
 		for _, j := range judges {
-			fmt.Fprintf(&b, "prereview judge --bench %s --run %s --case %s --judge %s --content-hash %s --rubric-hash %s --verdict pass|fail --critique \"…\" [--model <your model id>]\n",
+			fmt.Fprintf(&b, "handcar judge --bench %s --run %s --case %s --judge %s --content-hash %s --rubric-hash %s --verdict pass|fail --critique \"…\" [--model <your model id>]\n",
 				bm.ID, run, c.ID, j.ID, c.ContentHash, j.RubricHash)
 		}
 		b.WriteString("```\n")

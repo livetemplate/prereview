@@ -117,7 +117,7 @@ func TestE2E_AnnotationBadges(t *testing.T) {
 
 	// The agent APPLIES it (acks `applied`) → the badge goes GREEN (is-done); still collapsed.
 	if out, err := exec.Command(p.binary, "applied", "--out", p.repo, "s1").CombinedOutput(); err != nil {
-		t.Fatalf("prereview applied s1: %v\n%s", err, out)
+		t.Fatalf("handcar applied s1: %v\n%s", err, out)
 	}
 	if err := chromedp.Run(p.ctx,
 		chromedp.WaitVisible(`.line-row:has(.inline-suggestion[data-key="sg-s1"]) .line-mark.is-done`, chromedp.ByQuery),

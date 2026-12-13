@@ -34,7 +34,7 @@ const (
 )
 
 // The turn timings. Vars so tests can shrink them; ApplyAgentTimingEnv reads
-// PREREVIEW_EDIT_HOLD and PREREVIEW_AGENT_IDLE.
+// HANDCAR_EDIT_HOLD and HANDCAR_AGENT_IDLE.
 var (
 	// EditHold is how long after the reviewer's last edit the hold lasts.
 	EditHold = 60 * time.Second
@@ -45,7 +45,7 @@ var (
 	// alone before the agent is told of it, so it can suggest while they still
 	// write (M3). Long enough to finish a thought in the line, short enough that
 	// the suggestion is still about what they are writing.
-	// PREREVIEW_REVIEWER_EDIT_QUIET overrides it.
+	// HANDCAR_REVIEWER_EDIT_QUIET overrides it.
 	ReviewerEditQuiet = 8 * time.Second
 )
 
@@ -71,26 +71,26 @@ type turnState struct {
 	lockSeq int
 	lockAt  time.Time
 	// outsideAt is when the reviewer last saved in another editor during this
-	// hold; zero when the hold comes from edits in prereview alone.
+	// hold; zero when the hold comes from edits in handcar alone.
 	outsideAt time.Time
 }
 
 // reviewerHasTurn reports whether the reviewer's hold is on.
-func (c *PrereviewController) reviewerHasTurn() bool {
+func (c *HandcarController) reviewerHasTurn() bool {
 	hold, _, _ := c.turnView()
 	return hold
 }
 
 // agentHasTurn reports whether the editor is locked for the agent's batch.
 // (Not state.AgentWorking, which is the agent's own "working" status.)
-func (c *PrereviewController) agentHasTurn() bool {
+func (c *HandcarController) agentHasTurn() bool {
 	_, lock, _ := c.turnView()
 	return lock
 }
 
 // turnView is who has the turn, read under one lock: the hold, the lock, and
 // the file header's note while the hold comes from a save in another editor.
-func (c *PrereviewController) turnView() (hold, lock bool, outsideNote string) {
+func (c *HandcarController) turnView() (hold, lock bool, outsideNote string) {
 	t := &c.turns
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -104,7 +104,7 @@ func (c *PrereviewController) turnView() (hold, lock bool, outsideNote string) {
 // beginEdit claims the turn for the reviewer's edit of file (a path in the
 // review, at full on disk) and restarts the hold's clock. It reports false when
 // the agent has the turn; the edit must then not happen.
-func (c *PrereviewController) beginEdit(file, full string) bool {
+func (c *HandcarController) beginEdit(file, full string) bool {
 	return c.holdFor(map[string]func() []byte{file: func() []byte {
 		data, _ := os.ReadFile(full) // a missing file is an empty base
 		return data
@@ -115,7 +115,7 @@ func (c *PrereviewController) beginEdit(file, full string) bool {
 // gives the file's content before the change, read only when the hold has no
 // base for it yet. outsideAt is set when the change came from another editor.
 // It reports false when the agent has the turn.
-func (c *PrereviewController) holdFor(files map[string]func() []byte, outsideAt time.Time) bool {
+func (c *HandcarController) holdFor(files map[string]func() []byte, outsideAt time.Time) bool {
 	t := &c.turns
 	t.mu.Lock()
 	if t.turn == turnAgentWorks {
@@ -167,7 +167,7 @@ const (
 // in `watch` the writer is unknown: an agent that never runs `watch` edits
 // files too, and its edits must not show as the reviewer's. Files this server
 // wrote itself in the same poll are left out.
-func (c *PrereviewController) noteOutsideEdit(prev, cur map[string]string, attached bool, now time.Time) bool {
+func (c *HandcarController) noteOutsideEdit(prev, cur map[string]string, attached bool, now time.Time) bool {
 	if !attached || len(prev) != len(cur) || c.agentHasTurn() || c.CopyOf != "" {
 		return false
 	}
@@ -218,7 +218,7 @@ func (c *PrereviewController) noteOutsideEdit(prev, cur map[string]string, attac
 }
 
 // latestVersionSHAs maps each path of the newest recorded version to its blob.
-func (c *PrereviewController) latestVersionSHAs() map[string]string {
+func (c *HandcarController) latestVersionSHAs() map[string]string {
 	if c.Versions == nil {
 		return nil
 	}
@@ -228,7 +228,7 @@ func (c *PrereviewController) latestVersionSHAs() map[string]string {
 // endHold gives the turn back: the reviewer stopped (the clock ran out, or Done).
 // The agent first learns what the reviewer changed, then gets the queue that
 // was held, so it can correct its plan before it acts on a comment.
-func (c *PrereviewController) endHold() {
+func (c *HandcarController) endHold() {
 	t := &c.turns
 	t.mu.Lock()
 	if t.turn != turnReviewerWrites {
@@ -263,7 +263,7 @@ type holdChange struct {
 
 // holdChanges lists the files of a hold that differ from base, sorted. It
 // reads and diffs files, so callers run it outside the turn's lock.
-func (c *PrereviewController) holdChanges(base, told map[string][]byte) []holdChange {
+func (c *HandcarController) holdChanges(base, told map[string][]byte) []holdChange {
 	var out []holdChange
 	for file, before := range base {
 		after, _ := os.ReadFile(filepath.Join(c.RepoPath, filepath.FromSlash(file)))
@@ -283,7 +283,7 @@ func (c *PrereviewController) holdChanges(base, told map[string][]byte) []holdCh
 // emitReviewerEdit sends the reviewer_edit event for changes: every file is
 // listed when listAll, else those with untold lines, and the ranges are the
 // untold lines. Nothing is sent when no file is listed.
-func (c *PrereviewController) emitReviewerEdit(changes []holdChange, listAll, holdEnded, suggest bool) {
+func (c *HandcarController) emitReviewerEdit(changes []holdChange, listAll, holdEnded, suggest bool) {
 	var files []string
 	var ranges map[string][][2]int
 	for _, ch := range changes {
@@ -309,7 +309,7 @@ func (c *PrereviewController) emitReviewerEdit(changes []holdChange, listAll, ho
 // into post, when each line that is new or has new text was last touched. A
 // line is told to the agent only once it has been left alone for
 // ReviewerEditQuiet (reviewerPaused).
-func (c *PrereviewController) noteTouched(file string, pre, post []BufferLine, now time.Time) {
+func (c *HandcarController) noteTouched(file string, pre, post []BufferLine, now time.Time) {
 	was := make(map[string]string, len(pre))
 	for _, l := range pre {
 		was[l.ID] = l.Text
@@ -339,7 +339,7 @@ func (c *PrereviewController) noteTouched(file string, pre, post []BufferLine, n
 // not settled: it equals no line a person writes, so the next compare reports
 // the line again. Plain text, with no NUL: the compare takes a file with one
 // for binary and reports nothing.
-const untoldLine = "\u27ea prereview: this line is not told yet \u27eb"
+const untoldLine = "\u27ea handcar: this line is not told yet \u27eb"
 
 // settle splits one file's untold ranges into the lines that have been left
 // alone for ReviewerEditQuiet, which the agent is told now, and the rest. It
@@ -384,7 +384,7 @@ func settle(ch holdChange, ids []string, touched map[string]time.Time, now time.
 
 // editorLineIDs is the ids of file's lines in the editor's buffer, in order;
 // nil when no editor has the file open.
-func (c *PrereviewController) editorLineIDs(file string) []string {
+func (c *HandcarController) editorLineIDs(file string) []string {
 	c.editMu.Lock()
 	defer c.editMu.Unlock()
 	buf := c.buffers[filepath.Join(c.RepoPath, filepath.FromSlash(file))]
@@ -404,7 +404,7 @@ func (c *PrereviewController) editorLineIDs(file string) []string {
 // line the reviewer is still in waits, so a suggestion never lands on half a
 // sentence. The hold stays: the agent may suggest, and gets no queue. No
 // version is recorded here; that comes with EditSettle, as before.
-func (c *PrereviewController) reviewerPaused() {
+func (c *HandcarController) reviewerPaused() {
 	t := &c.turns
 	t.mu.Lock()
 	t.quiet = nil
@@ -454,7 +454,7 @@ func (c *PrereviewController) reviewerPaused() {
 // the reviewer holds the turn: the snapshot must wait. Otherwise the snapshot
 // may go, and when it carries work and an agent is there to take it, the turn
 // passes to the agent (locked).
-func (c *PrereviewController) claimBatch(hasWork, attached bool, nextSeq int) (send, locked bool) {
+func (c *HandcarController) claimBatch(hasWork, attached bool, nextSeq int) (send, locked bool) {
 	t := &c.turns
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -472,7 +472,7 @@ func (c *PrereviewController) claimBatch(hasWork, attached bool, nextSeq int) (s
 // (Unlock). The agent may still be writing the batch it holds; nothing can
 // stop that. A line it writes while the reviewer types in it becomes a clash
 // card, as for any other writer. It reports whether the lock was on.
-func (c *PrereviewController) forceUnlock() bool {
+func (c *HandcarController) forceUnlock() bool {
 	t := &c.turns
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -489,7 +489,7 @@ func (c *PrereviewController) forceUnlock() bool {
 // AgentIdle. After such a quiet opening, a write by the agent (foreignWrite)
 // closes it again unless the reviewer has started to type. It reports whether
 // the state changed.
-func (c *PrereviewController) tickTurn(now, lastSignal time.Time, pres AgentPresence, statusDone, foreignWrite bool) bool {
+func (c *HandcarController) tickTurn(now, lastSignal time.Time, pres AgentPresence, statusDone, foreignWrite bool) bool {
 	t := &c.turns
 	t.mu.Lock()
 	defer t.mu.Unlock()

@@ -12,7 +12,7 @@ import (
 	"github.com/livetemplate/handcar/internal/execrun/execruntest"
 )
 
-// scripted is an agent prereview starts, played by the test: it does each
+// scripted is an agent handcar starts, played by the test: it does each
 // task the way a real one would, and returns when the task is finished.
 type scripted struct {
 	t     *testing.T
@@ -58,7 +58,7 @@ func (a *scripted) Do(_ context.Context, t Task) error {
 	return nil
 }
 
-// headless drives the run with agent until it stops, as a bare `prereview
+// headless drives the run with agent until it stops, as a bare `handcar
 // exec` does. It returns what was printed, the run, and the stops told.
 func (s *session) headless(agent Agent) (string, *Run, error, int) {
 	s.t.Helper()
@@ -370,10 +370,10 @@ func TestUnfence(t *testing.T) {
 // TestHeadless_RealClaude runs a whole headless run with the installed Claude
 // Code: the draft, the build, the commit and the pull request text. The test
 // plays only the reviewer and the code host. It spends real money, so it runs
-// only when PREREVIEW_REAL_CLAUDE=1.
+// only when HANDCAR_REAL_CLAUDE=1.
 func TestHeadless_RealClaude(t *testing.T) {
-	if os.Getenv("PREREVIEW_REAL_CLAUDE") != "1" {
-		t.Skip("set PREREVIEW_REAL_CLAUDE=1 to run against the installed Claude Code")
+	if os.Getenv("HANDCAR_REAL_CLAUDE") != "1" {
+		t.Skip("set HANDCAR_REAL_CLAUDE=1 to run against the installed Claude Code")
 	}
 	s := newSession(t, "Add a file named hello.txt at the top of the repository whose only content is the line: hello", Options{NoPlan: true})
 	r0, _ := s.store.Load(s.id)

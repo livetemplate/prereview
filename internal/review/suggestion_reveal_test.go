@@ -7,7 +7,7 @@ import (
 )
 
 // writeSugs writes JSONL suggestion lines to this controller's suggestions file.
-func writeSugs(t *testing.T, c *PrereviewController, lines ...string) {
+func writeSugs(t *testing.T, c *HandcarController, lines ...string) {
 	t.Helper()
 	body := ""
 	for _, l := range lines {
@@ -24,7 +24,7 @@ func writeSugs(t *testing.T, c *PrereviewController, lines ...string) {
 func TestLLMStatusChanged_RevealsOnNewSuggestion(t *testing.T) {
 	c, _ := newStatusController(t)
 	// Prior render had one suggestion loaded; the reviewer then toggled hide on.
-	prior := PrereviewState{
+	prior := HandcarState{
 		AnnFilters:  map[string]AnnFilter{"x.go": AnnFilter{Off: []string{navSuggestion}}},
 		Suggestions: []Suggestion{{ID: "a", File: "x.go"}},
 	}
@@ -45,7 +45,7 @@ func TestLLMStatusChanged_RevealsOnNewSuggestion(t *testing.T) {
 // reviewer's hide toggle exactly as they set it.
 func TestLLMStatusChanged_StaysHiddenOnUnrelatedTick(t *testing.T) {
 	c, sp := newStatusController(t)
-	prior := PrereviewState{
+	prior := HandcarState{
 		AnnFilters:  map[string]AnnFilter{"x.go": AnnFilter{Off: []string{navSuggestion}}},
 		Suggestions: []Suggestion{{ID: "a", File: "x.go"}},
 	}
@@ -65,7 +65,7 @@ func TestLLMStatusChanged_StaysHiddenOnUnrelatedTick(t *testing.T) {
 // (reveal-on-content-change is a hide-feature concern, deliberately not #116).
 func TestLLMStatusChanged_StaysHiddenOnRevision(t *testing.T) {
 	c, _ := newStatusController(t)
-	prior := PrereviewState{
+	prior := HandcarState{
 		AnnFilters:  map[string]AnnFilter{"x.go": AnnFilter{Off: []string{navSuggestion}}},
 		Suggestions: []Suggestion{{ID: "a", File: "x.go"}},
 	}
@@ -85,7 +85,7 @@ func TestLLMStatusChanged_RevealsQuestionsOnNewSet(t *testing.T) {
 	// A fresh map per call: the handler edits the state's map in place.
 	off := func() map[string]AnnFilter { return map[string]AnnFilter{set.File: {Off: []string{navQuestion}}} }
 
-	st, _ := c.LLMStatusChanged(PrereviewState{AnnFilters: off()}, nil)
+	st, _ := c.LLMStatusChanged(HandcarState{AnnFilters: off()}, nil)
 	if st.annFilter(set.File).kindOn(navQuestion) {
 		t.Fatal("no question set arrived, so the filter must stay as set")
 	}
@@ -94,12 +94,12 @@ func TestLLMStatusChanged_RevealsQuestionsOnNewSet(t *testing.T) {
 	if err := os.WriteFile(QuestionsPath(c.CSVPath), append(line, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	st, _ = c.LLMStatusChanged(PrereviewState{AnnFilters: off()}, nil)
+	st, _ = c.LLMStatusChanged(HandcarState{AnnFilters: off()}, nil)
 	if !st.annFilter(set.File).kindOn(navQuestion) {
 		t.Error("a new question set must turn Questions back on in its file's filter")
 	}
 
-	st, _ = c.LLMStatusChanged(PrereviewState{AnnFilters: off(), QuestionSets: st.QuestionSets}, nil)
+	st, _ = c.LLMStatusChanged(HandcarState{AnnFilters: off(), QuestionSets: st.QuestionSets}, nil)
 	if st.annFilter(set.File).kindOn(navQuestion) {
 		t.Error("the same set again is not new: the filter must stay off")
 	}

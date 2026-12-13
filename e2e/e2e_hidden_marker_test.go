@@ -3,7 +3,7 @@
 // End-to-end for #233: hiding a suggestion leaves a "1 hidden suggestion · Show"
 // marker where its card was, so the reviewer brings it back from the line instead of
 // the Annotations filter. In Diff view the row also stays out of the fold that would
-// otherwise swallow it. The suggestions arrive by `prereview suggest` after the page
+// otherwise swallow it. The suggestions arrive by `handcar suggest` after the page
 // has loaded, so every render here is a live update.
 //
 // Run with: go test -tags=browser -run TestE2E_HiddenSuggestionMarker ./e2e/...

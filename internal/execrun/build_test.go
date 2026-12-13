@@ -49,7 +49,7 @@ func work(t *testing.T, r *Run, name, text string) {
 func TestBuild_Task(t *testing.T) {
 	s, r := toBuild(t, buildGoal)
 	out, _, _ := s.call(false)
-	for _, want := range []string{r.Worktree, filepath.Join(s.store.Dir(s.id), goalFile), "test -f done.txt", "prereview exec pause " + s.id + ` --reason`} {
+	for _, want := range []string{r.Worktree, filepath.Join(s.store.Dir(s.id), goalFile), "test -f done.txt", "handcar exec pause " + s.id + ` --reason`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}

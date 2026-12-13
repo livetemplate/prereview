@@ -63,7 +63,7 @@ esac
 	if err := chromedp.Run(ctx, chromedp.WaitVisible(mapCard, chromedp.ByQuery), chromedp.Text(mapCard, &mapText, chromedp.ByQuery), chromedp.Text(sendCard, &sendText, chromedp.ByQuery)); err != nil {
 		t.Fatalf("the ticket questions are not on the page: %v%s", err, diag())
 	}
-	if !strings.Contains(mapText, "in progress") || !strings.Contains(mapText, "Leave it") || !strings.Contains(sendText, "prereview: work on this has started.") {
+	if !strings.Contains(mapText, "in progress") || !strings.Contains(mapText, "Leave it") || !strings.Contains(sendText, "handcar: work on this has started.") {
 		t.Errorf("map %q send %q", mapText, sendText)
 	}
 	opt := func(card string, n int) string {
