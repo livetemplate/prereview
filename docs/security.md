@@ -19,7 +19,7 @@ Line references are to v0.29.1.
 | The browser that opened the printed link | Yes | Nothing |
 | Your coding agent, and any process running as your user | Yes | Nothing. It can read the review store, `server.pid`, and wherever the agent wrote the server's output. |
 | Other web pages in your browser | No | The origin check on WebSocket and HTTP actions (livetemplate v0.25.8 and later, set up at `server.go:138`), and a `SameSite=Strict` cookie (`token.go:93`). |
-| Other users on the machine, and others on your private network | No | The launch token (`token.go:81`). prereview binds to `127.0.0.1` unless your SSH session came in over a VPN (`internal/netaddr/netaddr.go:368`). |
+| Other users on the machine, and others on your private network | No | The launch token (`token.go:81`). prereview binds to `127.0.0.1` unless your SSH session came in over a VPN (`internal/netaddr/netaddr.go:371`). |
 | The files under review | No | Repo files are served with `Content-Security-Policy: sandbox` and `nosniff` (`server.go:666`). Dot files and file types off the allowlist are refused, by both the requested name and the file it resolves to (`server.go:676`, `server.go:683`). Reads stay inside the review root (`gitdiff/pathguard.go:20`). git treats every path as a literal name (`gitdiff/gitdiff.go:402`). The HTML preview runs in a sandboxed iframe with no access to prereview's origin. |
 | The site behind `--external` | No | The proxy drops prereview's cookies before forwarding (`internal/proxy/proxy.go:70`), and the proxy port needs the token (`server.go:512`). |
 | GitHub, for updates | Partly | The download is checked against the release's `checksums.txt` (`internal/update/update.go:468`). It is not signed. |
@@ -38,9 +38,9 @@ The link prereview prints carries a token: 32 random bytes, new for each launch,
 
 ## Where it listens
 
-- **Bind address.** `127.0.0.1` by default (`main.go:259`). On an SSH session, prereview reads the address of this machine that the session came in on. When that address belongs to a VPN, prereview binds it instead (`internal/netaddr/netaddr.go:368`). It tells a VPN by its interface, which is point-to-point, not by a vendor or an address range. For a LAN or a public address prereview stays on `127.0.0.1` and prints a warning that names the address to pass to `--host`. An explicit `--host` is used as given, including `0.0.0.0`.
+- **Bind address.** `127.0.0.1` by default (`main.go:259`). On an SSH session, prereview reads the address of this machine that the session came in on. When that address belongs to a VPN, prereview binds it instead (`internal/netaddr/netaddr.go:371`). It tells a VPN by its interface, which is point-to-point, not by a vendor or an address range. For a LAN or a public address prereview stays on `127.0.0.1` and prints a warning that names the address to pass to `--host`. An explicit `--host` is used as given, including `0.0.0.0`.
 - **Port.** A random free port unless you pass `--port`, or `--public-url` carries one (`main.go:257`).
-- **Allowed origins.** Without `--public-url`, a request must come from the page's own origin. `--public-url` replaces that check with a list: the public URL, the bind address, the private-network address and name, and on a loopback bind `localhost` and `127.0.0.1` (`internal/netaddr/netaddr.go:425`).
+- **Allowed origins.** Without `--public-url`, a request must come from the page's own origin. `--public-url` replaces that check with a list: the public URL, the bind address, the private-network address and name, and on a loopback bind `localhost` and `127.0.0.1` (`internal/netaddr/netaddr.go:428`).
 - **Extra listeners.** `--external` opens a second listener for the proxy (`server.go:504`). The library review is a separate prereview process on its own random port.
 
 ## Network
@@ -55,12 +55,14 @@ The link prereview prints carries a token: 32 random bytes, new for each launch,
 
 No other code opens a connection. git, Vale, the skill sync and the library make no network calls.
 
+A name found by reverse DNS is only as good as the resolver that gave it. Because a resolver you do not control could answer with any name, prereview uses that name for two things only: the named link it prints, and accepting that name in a request's `Host` header. Every request still needs the launch token, whatever name it arrives under.
+
 ## What prereview runs
 
 | Program | Purpose | When |
 |---|---|---|
 | `git` | Lists and diffs files: `ls-files`, `diff`, `rev-parse`, `for-each-ref`, `cat-file -e`, `status --porcelain`. Always with `--literal-pathspecs` (`gitdiff/gitdiff.go:402`). A base ref picked in the browser can't start with `-` (`gitdiff/gitdiff.go:224`). | Repo mode |
-| `tailscale status --json` | Finds this machine's name on the private network when DNS has no reverse record for its address. It is the one VPN client prereview knows how to ask, and a machine without it loses nothing but the named link (`internal/netaddr/netaddr.go:152`) | With the DNS lookups above |
+| `tailscale status --json` | Finds this machine's name on the private network. It is the one VPN client prereview knows how to ask, and its answer is tried before a reverse DNS record, because it comes from this machine and not from the resolver. A machine without it falls back to reverse DNS (`internal/netaddr/netaddr.go:152`) | With the DNS lookups above |
 | `vale` | Runs the repo's own Vale config (`internal/checks/vale.go:69`) | Only after you click Trust for that repo (`internal/review/controller_checks.go:774`) |
 | Command checks | Runs the `command:` of a check rule on each checked file (`internal/checks/command.go:44`) | Only rules from the built-ins or your own checks folder may run a command (`internal/checks/rule.go:283`). Rules in a reviewed repo are never loaded. |
 | `prereview` (library review) | `prereview --agent --no-update` on the library folder (`library_http.go:202`) | When you click "Edit library", or "Edit" on a row, in the Library |

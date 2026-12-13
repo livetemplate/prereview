@@ -256,13 +256,16 @@ func NameOf(ip string) string {
 	if ok {
 		return name
 	}
+	// The VPN client's answer comes from this machine, a reverse record from
+	// whoever runs the resolver, so the client's name is tried first.
+	var candidates []string
 	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
-	candidates := s.Reverse(ctx, ip)
-	cancel()
-	ctx, cancel = context.WithTimeout(context.Background(), lookupTimeout)
 	if n := s.ClientName(ctx, ip); n != "" {
 		candidates = append(candidates, n)
 	}
+	cancel()
+	ctx, cancel = context.WithTimeout(context.Background(), lookupTimeout)
+	candidates = append(candidates, s.Reverse(ctx, ip)...)
 	cancel()
 	ctx, cancel = context.WithTimeout(context.Background(), lookupTimeout)
 	defer cancel()

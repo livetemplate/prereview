@@ -154,6 +154,23 @@ func TestOwnName(t *testing.T) {
 	}
 }
 
+// The VPN client answers from this machine; a reverse record comes from whoever
+// runs the resolver. When both give a name, the client's is the one trusted.
+func TestOwnName_ClientNameBeatsReverseDNS(t *testing.T) {
+	machine{
+		addrs:   map[string]string{"100.70.1.2": "vpn0"},
+		client:  map[string]string{"100.70.1.2": "box.vpn.example"},
+		reverse: map[string]string{"100.70.1.2": "evil.example"},
+		forward: map[string]string{"box.vpn.example": "100.70.1.2", "evil.example": "100.70.1.2"},
+	}.stub(t)
+	if !OwnName("box.vpn.example", "100.70.1.2") {
+		t.Error("the VPN client's name is not trusted")
+	}
+	if OwnName("evil.example", "100.70.1.2") {
+		t.Error("a reverse record replaced the VPN client's name")
+	}
+}
+
 func TestPrivateHost(t *testing.T) {
 	machine{
 		addrs:   map[string]string{"100.70.1.2": "vpn0", "10.8.0.1": "wg0", "192.168.1.20": "eth0"},
