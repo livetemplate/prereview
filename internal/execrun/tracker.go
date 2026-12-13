@@ -12,8 +12,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/handcar/internal/envname"
 	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/review"
 )
 
@@ -402,8 +402,8 @@ func (c CommandTracker) commands(u string) (TrackerCommands, bool) {
 // the shell expands without reading them as code: {url} and {state} in the
 // command stand for them.
 const (
-	ticketURLVar   = envname.Prefix + "TICKET_URL"
-	ticketStateVar = envname.Prefix + "TICKET_STATE"
+	ticketURLVar   = names.EnvPrefix + "TICKET_URL"
+	ticketStateVar = names.EnvPrefix + "TICKET_STATE"
 )
 
 // withVars puts the variables in place of {url} and {state}, quoted for the
@@ -422,7 +422,7 @@ func (c CommandTracker) run(ctx context.Context, stdin, command, u, state string
 	}
 	full := withVars(command)
 	// Both prefixes: a command written for prereview reads $PREREVIEW_TICKET_URL.
-	env := append(envname.Pairs("TICKET_URL", u), envname.Pairs("TICKET_STATE", state)...)
+	env := append(names.EnvPairs("TICKET_URL", u), names.EnvPairs("TICKET_STATE", state)...)
 	if c.Run != nil {
 		return c.Run(ctx, stdin, full+" ["+strings.Join(env, " ")+"]")
 	}
@@ -480,7 +480,7 @@ func (c CommandTracker) Restore(u string, before Ticket, _ string) string {
 		return ""
 	}
 	var vars []string
-	for _, kv := range append(envname.Pairs("TICKET_URL", u), envname.Pairs("TICKET_STATE", before.State)...) {
+	for _, kv := range append(names.EnvPairs("TICKET_URL", u), names.EnvPairs("TICKET_STATE", before.State)...) {
 		k, v, _ := strings.Cut(kv, "=")
 		vars = append(vars, k+"="+ShellQuote(v))
 	}

@@ -16,9 +16,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/livetemplate/handcar/internal/envname"
 	"github.com/livetemplate/handcar/internal/execrun"
 	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/review"
 )
 
@@ -372,13 +372,13 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	deps.Check = draftFindings
 	deps.QuizBlock = review.QuizBlock(uiPrefsPath())
 	deps.Trackers = trackers()
-	if d, err := time.ParseDuration(envname.Get("EXEC_POLL")); err == nil && d > 0 {
+	if d, err := time.ParseDuration(names.Env("EXEC_POLL")); err == nil && d > 0 {
 		deps.Poll = d
 	}
-	if envname.Get("EXEC_NO_PAGE") == "" {
+	if names.Env("EXEC_NO_PAGE") == "" {
 		deps.Page = func(r *execrun.Run) (execrun.Review, error) { return ensureRunPage(store, bin, r) }
 	}
-	if envname.Get("EXEC_NO_OPEN") == "" {
+	if names.Env("EXEC_NO_OPEN") == "" {
 		deps.Browser = openBrowser
 	}
 	if saved.Notify != "" {
@@ -390,7 +390,7 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	} else {
 		// Headless: prereview starts the agent, and nobody is at the terminal.
 		// A stage is not asked for again without end, and every stop is told.
-		claude := envname.Get("EXEC_CLAUDE")
+		claude := names.Env("EXEC_CLAUDE")
 		if claude == "" {
 			claude = "claude"
 		}

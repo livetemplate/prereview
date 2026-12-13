@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/livetemplate/handcar/internal/storedir"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // ListFilesNoGit enumerates the reviewable files when the target is NOT
@@ -60,7 +60,7 @@ func ListFilesNoGit(repo, single string) ([]FileEntry, error) {
 		}
 		name := d.Name()
 		if d.IsDir() {
-			if name == ".git" || storedir.Is(name) || strings.HasPrefix(name, ".") {
+			if name == ".git" || names.IsStoreDir(name) || strings.HasPrefix(name, ".") {
 				return fs.SkipDir
 			}
 			return nil

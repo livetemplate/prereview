@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/handcar/internal/storedir"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // prereview's own store must never appear in the file list.
@@ -21,7 +21,7 @@ func TestListFiles_SkipsPrereviewStore(t *testing.T) {
 
 	// The store, exactly as a real run leaves it — untracked, not ignored —
 	// under its name and under the old .prereview name (TestDiff_ExcludesBothStores).
-	for _, name := range []string{storedir.Name, storedir.Old} {
+	for _, name := range []string{names.StoreDir, names.OldStoreDir} {
 		store := filepath.Join(repo, name)
 		if err := os.MkdirAll(store, 0o755); err != nil {
 			t.Fatal(err)
@@ -46,7 +46,7 @@ func TestListFiles_SkipsPrereviewStore(t *testing.T) {
 	var paths []string
 	for _, e := range got {
 		paths = append(paths, e.Path)
-		if storedir.Is(strings.SplitN(e.Path, "/", 2)[0]) {
+		if names.IsStoreDir(strings.SplitN(e.Path, "/", 2)[0]) {
 			t.Errorf("prereview's own store leaked into the file list: %q — in a repo that "+
 				"hasn't gitignored .handcar/, this makes the tool open its own comments.csv "+
 				"as the file under review (it sorts first)", e.Path)

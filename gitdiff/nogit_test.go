@@ -56,7 +56,7 @@ func TestListFilesNoGit_DirWalkSkips(t *testing.T) {
 	writeFile(t, dir, "sub/b.txt", "bravo\nbravo2\n")
 	writeFile(t, dir, ".hidden.md", "secret\n")                  // dotfile → skipped
 	writeFile(t, dir, ".git/config", "[core]\n")                 // .git/ → skipped
-	writeFile(t, dir, ".handcar/comments.csv", "id,\n")        // .handcar/ → skipped
+	writeFile(t, dir, ".handcar/comments.csv", "id,\n")          // .handcar/ → skipped
 	writeFile(t, dir, ".vscode/settings.json", "{}\n")           // dotdir → skipped
 	writeFile(t, dir, "big.bin", strings.Repeat("x", (1<<20)+1)) // > render cap → skipped
 

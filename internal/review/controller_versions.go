@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/livetemplate/handcar/gitdiff"
-	"github.com/livetemplate/handcar/internal/storedir"
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/livetemplate"
 )
 
@@ -133,7 +133,7 @@ func (c *PrereviewController) versionScope() []FileRef {
 	}
 	refs := make([]FileRef, 0, len(files))
 	for _, f := range files {
-		if f.Path == "" || f.Status == "" || storedir.Is(strings.SplitN(f.Path, "/", 2)[0]) {
+		if f.Path == "" || f.Status == "" || names.IsStoreDir(strings.SplitN(f.Path, "/", 2)[0]) {
 			continue
 		}
 		// A link that leaves the repo is never read: its target isn't under review.

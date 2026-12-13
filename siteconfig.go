@@ -15,9 +15,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/livetemplate/handcar/internal/envname"
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/review"
-	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // The live site without --external (#299). A repo can declare its site in a
@@ -26,8 +25,8 @@ import (
 // launch. --external still wins; --no-external turns this off.
 
 // siteConfigName is the repo-root file that declares the live site, as messages
-// name it. readSiteConfig also reads the old name, storedir.OldConfig.
-const siteConfigName = storedir.Config
+// name it. readSiteConfig also reads the old name, names.OldConfig.
+const siteConfigName = names.Config
 
 // siteConfig is .prereview.yml.
 type siteConfig struct {
@@ -61,7 +60,7 @@ func applyTurnTimings(repo string) error {
 		{"agent_idle", cfg.AgentIdle, "AGENT_IDLE", &review.AgentIdle},
 	} {
 		// Only an environment value that ApplyAgentTimingEnv took counts as set.
-		if d, err := time.ParseDuration(envname.Get(k.env)); strings.TrimSpace(k.value) == "" || (err == nil && d > 0) {
+		if d, err := time.ParseDuration(names.Env(k.env)); strings.TrimSpace(k.value) == "" || (err == nil && d > 0) {
 			continue
 		}
 		d, err := time.ParseDuration(strings.TrimSpace(k.value))
@@ -87,7 +86,7 @@ type declaredSite struct {
 // readSiteConfig reads and parses repo's .handcar.yml, or its .prereview.yml
 // when there is none. ok is false when there is neither.
 func readSiteConfig(repo string) (cfg siteConfig, ok bool, err error) {
-	for _, name := range storedir.Configs {
+	for _, name := range names.Configs {
 		b, err := os.ReadFile(filepath.Join(repo, name))
 		if errors.Is(err, os.ErrNotExist) {
 			continue

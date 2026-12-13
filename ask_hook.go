@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/livetemplate/handcar/gitdiff"
-	"github.com/livetemplate/handcar/internal/envname"
 	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/review"
 )
 
@@ -96,7 +96,7 @@ func terminalText(steps []review.QuestionStep) string {
 
 // runAskHook implements `prereview check --ask-hook`.
 func runAskHook(stdin io.Reader, stderr io.Writer) error {
-	if envname.Get("ASK") == "terminal" {
+	if names.Env("ASK") == "terminal" {
 		return nil
 	}
 	var in askHookInput

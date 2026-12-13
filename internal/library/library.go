@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/handcar/internal/envname"
 	"github.com/livetemplate/handcar/internal/flock"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // Log file names, in Dir().
@@ -32,17 +32,18 @@ const (
 	ExtractionsFile = "extractions.jsonl"
 )
 
-// Dir is the per-user library directory: $PREREVIEW_LIBRARY_DIR, else
-// <user config dir>/prereview (shared with the checks folder and ui-prefs).
+// Dir is the per-user library directory: $HANDCAR_LIBRARY_DIR, else
+// <user config dir>/handcar, or <user config dir>/prereview when only that one
+// exists (names.UserDir). Shared with the checks folder and ui-prefs.
 func Dir() string {
-	if d := envname.Get("LIBRARY_DIR"); d != "" {
+	if d := names.Env("LIBRARY_DIR"); d != "" {
 		return d
 	}
 	base, err := os.UserConfigDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(base, "prereview")
+	return names.UserDir(base)
 }
 
 // Learning statuses. Nothing takes effect until you accept.

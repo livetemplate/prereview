@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/review"
-	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // storeDir resolves the store directory a subcommand should read or write for the
@@ -45,7 +45,7 @@ func storeDir(out string) (string, error) {
 	if info, serr := os.Stat(abs); serr == nil && info.Mode().IsRegular() {
 		return storeDirFor(filepath.Dir(abs), abs), nil
 	}
-	dir := filepath.Join(abs, storedir.In(abs))
+	dir := filepath.Join(abs, names.StoreDirIn(abs))
 	if err := errIfOnlyTargetStores(dir); err != nil {
 		return "", err
 	}
@@ -56,7 +56,7 @@ func storeDir(out string) (string, error) {
 // is the store directory. That is what makes the printed STORE line usable as --out
 // verbatim, in both its forms (<dir>/.prereview and a per-target subdirectory of it).
 func hasStoreSegment(p string) bool {
-	return slices.ContainsFunc(strings.Split(filepath.ToSlash(p), "/"), storedir.Is)
+	return slices.ContainsFunc(strings.Split(filepath.ToSlash(p), "/"), names.IsStoreDir)
 }
 
 // errIfOnlyTargetStores turns the one silent failure the #199 store split can
@@ -122,7 +122,7 @@ func pathExists(path string) bool {
 // that the .handcar one is used, so comments left in the other aren't lost
 // from view without a word.
 func warnBothStores(root string) {
-	if storedir.Both(root) {
-		fmt.Fprintf(os.Stderr, "handcar: %s has both %s and %s; using %s\n", root, storedir.Name, storedir.Old, storedir.Name)
+	if names.BothStoreDirs(root) {
+		fmt.Fprintf(os.Stderr, "handcar: %s has both %s and %s; using %s\n", root, names.StoreDir, names.OldStoreDir, names.StoreDir)
 	}
 }

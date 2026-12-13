@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/review"
-	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // How a repository's pull requests are written: prereview's guide for the
@@ -113,7 +113,7 @@ func committedFile(ctx context.Context, dir, path string) (string, bool) {
 // committedConfig returns the repository config as committed at HEAD:
 // .handcar.yml, or .prereview.yml when there is none.
 func committedConfig(ctx context.Context, dir string) (string, bool) {
-	for _, name := range storedir.Configs {
+	for _, name := range names.Configs {
 		if data, ok := committedFile(ctx, dir, name); ok {
 			return data, true
 		}

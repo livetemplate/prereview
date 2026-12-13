@@ -27,7 +27,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/livetemplate/handcar/internal/envname"
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/minio/selfupdate"
 )
 
@@ -224,10 +224,10 @@ func DetectPackageManager(exePath string) (pm PkgManager, ok bool) {
 // (PREREVIEW_UPDATED set) to prevent an update loop.
 func ShouldAutoUpdate(version string, noUpdateFlag bool) bool {
 	return version != "dev" &&
-		envname.Get("AUTO_UPDATE") == "1" &&
+		names.Env("AUTO_UPDATE") == "1" &&
 		!noUpdateFlag &&
-		envname.Get("NO_UPDATE") != "1" &&
-		envname.Get("UPDATED") == ""
+		names.Env("NO_UPDATE") != "1" &&
+		names.Env("UPDATED") == ""
 }
 
 // autoUpdateNoticeFile marks that this machine has been told auto-update is
@@ -240,10 +240,10 @@ const autoUpdateNoticeFile = "auto-update-notice"
 // that the notice was shown under cacheDir/prereview.
 func AutoUpdateNotice(version, cacheDir string, noUpdateFlag bool) string {
 	if version == "dev" || cacheDir == "" || noUpdateFlag ||
-		envname.Get("AUTO_UPDATE") == "1" || envname.Get("NO_UPDATE") == "1" {
+		names.Env("AUTO_UPDATE") == "1" || names.Env("NO_UPDATE") == "1" {
 		return ""
 	}
-	marker := filepath.Join(cacheDir, "prereview", autoUpdateNoticeFile)
+	marker := filepath.Join(names.UserDir(cacheDir), autoUpdateNoticeFile)
 	if _, err := os.Stat(marker); err == nil {
 		return ""
 	}
@@ -262,7 +262,7 @@ type updateCache struct {
 }
 
 func updateCachePath(cacheDir string) string {
-	return filepath.Join(cacheDir, "prereview", "update-check.json")
+	return filepath.Join(names.UserDir(cacheDir), "update-check.json")
 }
 
 // readUpdateCache never errors: a missing or corrupt cache is simply
@@ -573,7 +573,7 @@ func SelfUpdate(ctx context.Context, current, targetPath, apiBase string, client
 // never returns on success (the image is replaced); on Windows it spawns
 // a child, waits, and exits with the child's status.
 func Reexec(exe, newTag string) error {
-	env := append(os.Environ(), envname.Pairs("UPDATED", newTag)...)
+	env := append(os.Environ(), names.EnvPairs("UPDATED", newTag)...)
 	if runtime.GOOS == "windows" {
 		cmd := exec.Command(exe, os.Args[1:]...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr

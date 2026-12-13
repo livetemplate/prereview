@@ -308,11 +308,11 @@ func TestStaticFallbackInRootLinks(t *testing.T) {
 	}
 	root := t.TempDir()
 	for name, body := range map[string]string{
-		".env":                    "TOKEN=env-secret",
-		".git/config":             "url = https://user:git-secret@example.com/r.git",
+		".env":                  "TOKEN=env-secret",
+		".git/config":           "url = https://user:git-secret@example.com/r.git",
 		".handcar/comments.csv": "id,body\n1,store-secret",
-		"notes.txt":               "txt-secret",
-		"assets/real.png":         "png-bytes",
+		"notes.txt":             "txt-secret",
+		"assets/real.png":       "png-bytes",
 	} {
 		mustWriteFile(t, filepath.Join(root, name), []byte(body))
 	}

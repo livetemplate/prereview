@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/review"
-	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // TestLoadSiteConfig: #299. .prereview.yml declares the live site; a missing
@@ -62,11 +62,11 @@ func TestSiteConfig_OldName(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(storedir.OldConfig, "8001")
+	write(names.OldConfig, "8001")
 	if site, err := loadSiteConfig(repo); err != nil || site == nil || site.target.Port() != "8001" {
 		t.Fatalf("only .prereview.yml: site %+v, err %v", site, err)
 	}
-	write(storedir.Config, "8002")
+	write(names.Config, "8002")
 	if site, err := loadSiteConfig(repo); err != nil || site == nil || site.target.Port() != "8002" {
 		t.Fatalf("both files: site %+v, err %v; want .handcar.yml's port", site, err)
 	}

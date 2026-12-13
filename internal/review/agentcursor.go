@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/livetemplate/handcar/internal/envname"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // AgentCursorFileName is the sidecar the event-stream READER writes under the
@@ -81,7 +81,7 @@ func ApplyAgentTimingEnv() {
 		"EDIT_CHECKS_QUIET":   &EditChecksQuiet,
 		"REVIEWER_EDIT_QUIET": &ReviewerEditQuiet,
 	} {
-		if d, err := time.ParseDuration(envname.Get(env)); err == nil && d > 0 {
+		if d, err := time.ParseDuration(names.Env(env)); err == nil && d > 0 {
 			*knob = d
 		}
 	}

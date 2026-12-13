@@ -14,10 +14,9 @@ import (
 	"strings"
 
 	"github.com/livetemplate/handcar/csv"
-	"github.com/livetemplate/handcar/internal/envname"
 	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/review"
-	"github.com/livetemplate/handcar/internal/storedir"
 )
 
 // openStore prepares the store (comments.csv) in dir — the directory resolved by
@@ -89,7 +88,7 @@ func seedFromLegacyStore(csvPath, storeRoot, singleFile string) error {
 	if _, err := os.Stat(csvPath); err == nil {
 		return nil // this target already has its own rows
 	}
-	legacyDir := filepath.Join(storeRoot, storedir.In(storeRoot))
+	legacyDir := filepath.Join(storeRoot, names.StoreDirIn(storeRoot))
 	legacyCSV := filepath.Join(legacyDir, review.CommentsFileName)
 	if legacyCSV == csvPath {
 		// Unreachable while a single-file store is nested (storeDirFor), and
@@ -193,14 +192,14 @@ func seedMarksFile(src, dst string, ids map[string]bool) error {
 // durable prefs (session-only) rather than failing — a prefs file must never
 // block launching a review.
 func uiPrefsPath() string {
-	if p := envname.Get("UI_PREFS_PATH"); p != "" {
+	if p := names.Env("UI_PREFS_PATH"); p != "" {
 		return p
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "prereview", "ui-prefs.json")
+	return filepath.Join(names.UserDir(dir), "ui-prefs.json")
 }
 
 // userPromptsDir is the whole-file shortcut (prompt) overlay directory (#147,
@@ -221,7 +220,7 @@ func userShortcutsDir() string {
 // the named folder inside the library (library.Dir), so PREREVIEW_LIBRARY_DIR moves
 // every overlay with it. "" when the library dir can't be resolved.
 func libraryOverlayDir(env, name string) string {
-	if p := envname.Get(env); p != "" {
+	if p := names.Env(env); p != "" {
 		return p
 	}
 	if dir := library.Dir(); dir != "" {
@@ -255,14 +254,14 @@ func userExplainDir() string {
 	return libraryOverlayDir("EXPLAIN_DIR", "explain")
 }
 
-// targetsDirName is the container inside the store (storedir.In) that holds the
+// targetsDirName is the container inside the store (names.StoreDirIn) that holds the
 // per-target stores. The store folder is a path segment gitdiff already skips, so
 // nesting the per-target stores keeps that, and the repo's .gitignore entry,
 // working unchanged.
 const targetsDirName = library.TargetsDir
 
 // storeDirFor resolves the store directory for a review: <storeRoot>/.handcar
-// (or an existing .prereview, storedir.In)
+// (or an existing .prereview, names.StoreDirIn)
 // for a git repo, a plain directory or --external, and a per-target subdirectory
 // for a SINGLE-FILE review (absTarget non-empty).
 //
@@ -277,7 +276,7 @@ const targetsDirName = library.TargetsDir
 // --out shared by reviews of same-named files in different directories still gets
 // one store each.
 func storeDirFor(storeRoot, absTarget string) string {
-	dir := filepath.Join(storeRoot, storedir.In(storeRoot))
+	dir := filepath.Join(storeRoot, names.StoreDirIn(storeRoot))
 	if absTarget == "" {
 		return dir
 	}

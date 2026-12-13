@@ -9,8 +9,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/livetemplate/handcar/internal/envname"
 	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/review"
 )
 
@@ -332,7 +332,7 @@ func (d Deps) sendOther(ctx context.Context, r *Run, commit, title, body string)
 	cmd := shellCmd(ctx, clean, cmds)
 	cmd.Env = append(os.Environ(), cmd.Env...)
 	for _, kv := range [][2]string{{"BRANCH", r.Branch}, {"COMMIT", commit}, {"TITLE", title}, {"BODY_FILE", bodyFile}} {
-		cmd.Env = append(cmd.Env, envname.Pairs(kv[0], kv[1])...)
+		cmd.Env = append(cmd.Env, names.EnvPairs(kv[0], kv[1])...)
 	}
 	cmd.Env = append(cmd.Env, safeGit...)
 	out, err := cmd.CombinedOutput()

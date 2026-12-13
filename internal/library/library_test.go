@@ -363,7 +363,7 @@ func TestScan_FindsNestedSkipsExcludedRespectsDepth(t *testing.T) {
 	writeComments(t, perTarget, csv.Row{ID: "c9", File: "plan.md", FromLine: 1, ToLine: 1, Body: "hm", CreatedAt: time.Now()})
 	seedStore(t, filepath.Join(home, "code", "proj", "node_modules", "dep")) // excluded dir
 	seedStore(t, filepath.Join(home, "a", "b", "c", "d", "e", "f", "g"))     // too deep
-	must(t, os.MkdirAll(filepath.Join(home, "empty", ".handcar"), 0o755))  // no signals
+	must(t, os.MkdirAll(filepath.Join(home, "empty", ".handcar"), 0o755))    // no signals
 
 	var got []string
 	for _, s := range Scan(home, ScanMaxDepth) {

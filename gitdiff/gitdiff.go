@@ -15,7 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/livetemplate/handcar/internal/storedir"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // FileEntry is one row in the changed-files list.
@@ -316,7 +316,7 @@ func isWorkingTreeBase(repo, base string) bool {
 // (<out>/.prereview/…), and a file legitimately named ".prereviewrc" must still show up.
 func isControlPath(p string) bool {
 	for _, seg := range strings.Split(filepath.ToSlash(p), "/") {
-		if storedir.Is(seg) || seg == ".git" {
+		if names.IsStoreDir(seg) || seg == ".git" {
 			return true
 		}
 	}
