@@ -423,7 +423,10 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 			return review.QuestionSet{}, err
 		}
 		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles, r.AgentAsk, d.atRoundLimit(r), onPage)
-		if pr {
+		switch {
+		case r.PausedRelease != nil && len(r.PausedFiles) == 0:
+			releaseQuestion(r.PausedRelease, &q)
+		case pr:
 			d.prQuestion(ctx, r, &q, onPage)
 		}
 		return q, nil
@@ -533,6 +536,23 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 		// The agent's points stay as they are: back to watching, not to Build.
 		ack("The run goes on watching the pull request.")
 		r.Notes = answers
+		return StageWatch, nil
+	case r.PausedRelease != nil && slices.Contains(picked, updateDependency):
+		ack("The agent updates the dependency. You get a new link when the work is ready for review.")
+		r.SendBacks = 0
+		r.Notes = []string{dependencyNote(r.PausedRelease)}
+		if typed != "" {
+			r.Notes = append(r.Notes, "The reviewer wrote: "+typed)
+		}
+		r.Notes = append(r.Notes, answers...)
+		return StageBuild, nil
+	case r.PausedRelease != nil && slices.Contains(picked, waitForRelease):
+		ack("The run goes on watching the pull request.")
+		r.Rounds = 0
+		r.Notes = answers
+		if typed != "" {
+			r.Notes = append(r.Notes, "The reviewer wrote: "+typed)
+		}
 		return StageWatch, nil
 	case r.PausedAt == StageWatch && slices.Contains(picked, noRoundLimit):
 		ack("The run goes on watching the pull request, and fixes what is said on it with no round limit.")

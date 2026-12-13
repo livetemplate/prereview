@@ -125,3 +125,41 @@ func changeAsked(r *Run, answer func(step string) ([]string, string, error)) (bo
 	}
 	return false, nil
 }
+
+// ReleasePause is a pause where a check on Repo's pull request PR fails after
+// the pull requests of Merged were merged: the change may need a release, and
+// Repo may need to require it.
+type ReleasePause struct {
+	Repo   string   `json:"repo"`
+	PR     string   `json:"pr"`
+	Checks []string `json:"checks,omitempty"`
+	Merged []string `json:"merged,omitempty"`
+}
+
+const (
+	updateDependency = "Update the dependency"
+	waitForRelease   = "Wait for a release"
+)
+
+// releaseQuestion turns the paused question into one about the failing check:
+// what fails and why, and what can be done about it.
+func releaseQuestion(rel *ReleasePause, q *review.QuestionSet) {
+	merged := strings.Join(rel.Merged, " and ")
+	step := &q.Steps[len(q.Steps)-1]
+	step.Header = "Failing check"
+	step.Prompt = fmt.Sprintf("Paused on %s %s · %s fails after %s merged. %s may build against the released %s, which does not have the change yet.",
+		rel.Repo, prName(rel.PR), strings.Join(rel.Checks, ", "), merged, rel.Repo, merged)
+	step.Options = []review.QuestionOption{
+		{Label: updateDependency, Detail: fmt.Sprintf("The agent makes %s require the newest release of %s, then the checks and a code review. Release %s first.", rel.Repo, merged, merged)},
+		{Label: waitForRelease, Detail: "The run goes on watching. Nothing re-runs the check by itself: after the release, re-run it on the host."},
+		{Label: changeGoal, Detail: "Comment on the goal. Nothing approved is redone."},
+		{Label: abandonRun, Detail: "Nothing more is merged. The branches are kept."},
+	}
+}
+
+// dependencyNote is the agent's task for Update the dependency.
+func dependencyNote(rel *ReleasePause) string {
+	merged := strings.Join(rel.Merged, " and ")
+	return fmt.Sprintf("A check on %s (%s) fails after %s was merged: %s builds against the released %s. Make %s require the newest released version of %s, in its module or package file and lock file, and change nothing else. If no release has the merged change yet, stop with exec pause and say so.",
+		rel.PR, strings.Join(rel.Checks, ", "), merged, rel.Repo, merged, rel.Repo, merged)
+}

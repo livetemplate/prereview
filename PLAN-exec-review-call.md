@@ -82,6 +82,8 @@ flowchart LR
   alternative: a read-only look at the code at any time (the reviewer chose the question in a review)
 - **The merge page lists what is not dealt with yet, and Merge merges past it.** Comments the agent has not answered and checks still running are listed under the pull request text (`outstanding`, `Run.MergeShown`). After the approval, only something the page did not list, or a new push, sends the run back to watch (`unshown`, `TestMerge_WhatThePageListedDoesNotStopIt`). The reviewer pressed Merge after Merge now on 2026-12-13, and the old guard sent the run back to fix the comment it had shown them.
   alternative: Merge now first answers or fixes what waits (the reviewer chose to merge with it in view)
+- **A check that fails after an earlier pull request merged asks about the release.** The question names the repository, its pull request, the failing checks and what merged first. Its options are **Update the dependency** (the agent makes the repository require the newest release, then the checks and a code review), **Wait for a release**, **Change the goal** and **Abandon the run** (`ReleasePause`, `releaseQuestion`, `dependencyNote`, `TestMultiRepo_CheckFailsAfterAMerge`). On #584 the docs check failed after livetemplate #597 merged, and the generic Carry on only went back to watching. The reviewer asked on 2026-12-13.
+  alternative: the run releases the earlier repository itself (a release stays the reviewer's)
 - **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's words change.
   alternative: none considered
 

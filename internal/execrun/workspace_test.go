@@ -506,3 +506,50 @@ func TestMultiRepo_LaterChecksDoNotBlockTheFirstMerge(t *testing.T) {
 		t.Fatalf("stage %q", r.Stage)
 	}
 }
+
+// A check that fails on the second pull request after the first merged asks
+// about that: what fails, after what, and options to update the dependency
+// or wait for a release, each doing what it says.
+func TestMultiRepo_CheckFailsAfterAMerge(t *testing.T) {
+	for pick, want := range map[string]Stage{updateDependency: StageBuild, waitForRelease: StageWatch} {
+		s, r, _ := toTwoCodeReviews(t)
+		r.Stage, r.Handed = StageWatch, false
+		for _, st := range r.Repos() {
+			st.PR = "https://github.com/a/b/pull/7"
+			st.Pushed = execruntest.Git(t, st.Worktree, "rev-parse", "HEAD")
+		}
+		first, second := r.Repos()[0], r.Repos()[1]
+		first.Merged = true
+		s.forge.byDir = map[string]PRInfo{
+			first.Worktree:  {State: "MERGED", Head: first.Pushed},
+			second.Worktree: {State: "OPEN", Head: second.Pushed, Failing: []string{"e2e"}},
+		}
+		if err := s.store.Save(r); err != nil {
+			t.Fatal(err)
+		}
+		s.call(false) // hands the watch to the agent
+		if _, r, _ = s.call(true); r.Stage != StagePaused || r.PausedRelease == nil {
+			t.Fatalf("no pause on the failing check: stage %q", r.Stage)
+		}
+		s.call(false) // opens the question in a review: this run has work to show
+		q := s.reviews.asked[len(s.reviews.asked)-1]
+		step := q.Steps[len(q.Steps)-1]
+		if !strings.Contains(step.Prompt, "e2e fails after "+first.Name+" merged") || step.Options[0].Label != updateDependency || step.Options[1].Label != waitForRelease {
+			t.Errorf("the question reads %q with %+v", step.Prompt, step.Options)
+		}
+		s.reviews.picked = []string{pick}
+		out, got, _ := s.call(true)
+		var next Stage
+		for _, e := range s.store.Timeline(s.id) {
+			if e.Stage != "" {
+				next = e.Stage
+			}
+		}
+		if next != want && got.Stage != want {
+			t.Errorf("%s: the run went to %q (now %s), want %s\n%s", pick, next, got.Stage, want, out)
+		}
+		if pick == updateDependency && !strings.Contains(out, "Make "+second.Name+" require the newest released version of "+first.Name) {
+			t.Errorf("the agent is not told to update the dependency:\n%s", out)
+		}
+	}
+}

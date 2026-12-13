@@ -182,10 +182,20 @@ func (d Deps) watch(ctx context.Context, r *Run) (Stage, error) {
 						left = fmt.Sprintf("%s still conflicts with its base branch", r.Branch)
 					} else if items := newItems(r, info); len(items) > 0 {
 						if merged > 0 && first && items[0].Bot && strings.Contains(items[0].Key, "check:") {
+							rel := &ReleasePause{Repo: r.Name, PR: r.PR}
 							for _, it := range items {
 								r.Seen = append(r.Seen, it.Key)
+								if strings.Contains(it.Key, "check:") {
+									rel.Checks = append(rel.Checks, it.Author)
+								}
 							}
-							next, done = r.Pause(fmt.Sprintf("A check on %s fails after an earlier pull request was merged. It may need that one released and its version raised, which the run does not do.", r.PR)), true
+							for _, st := range r.Repos() {
+								if st.Merged {
+									rel.Merged = append(rel.Merged, st.Name)
+								}
+							}
+							next, done = r.Pause(fmt.Sprintf("A check on %s fails after %s was merged. It may need that change released and %s to require it, which the run does not do by itself.", r.PR, strings.Join(rel.Merged, " and "), r.Name)), true
+							r.PausedRelease = rel
 							return nil
 						}
 						start = func() (Stage, error) { return d.startFix(r, items) }

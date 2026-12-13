@@ -265,6 +265,9 @@ type Run struct {
 	// PausedOnPR: the pause asks about the pull request. It is kept for the
 	// review the reviewer opens from the page, read on a later call.
 	PausedOnPR bool `json:"paused_on_pr,omitempty"`
+	// PausedRelease: a check on one pull request fails after an earlier one
+	// merged, which may need that one released first.
+	PausedRelease *ReleasePause `json:"paused_release,omitempty"`
 	// PausedFiles is the files the goal protects that had changed when the
 	// pause was put to the reviewer, who can allow those changes.
 	PausedFiles []string `json:"paused_files,omitempty"`
@@ -598,7 +601,7 @@ func (s Store) lockAndLoad(id string) (*Run, func(), error) {
 
 // clearPause forgets the run's pause: why, where, and what it asked.
 func (r *Run) clearPause() {
-	r.PausedAt, r.PausedReason, r.PausedNote, r.PausedFiles, r.AgentAsk, r.PausedOnPR = "", "", "", nil, nil, false
+	r.PausedAt, r.PausedReason, r.PausedNote, r.PausedFiles, r.AgentAsk, r.PausedOnPR, r.PausedRelease = "", "", "", nil, nil, false, nil
 }
 
 // pauseAsking pauses the run, which puts the agent's questions to the reviewer.
