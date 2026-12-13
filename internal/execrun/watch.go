@@ -612,10 +612,7 @@ func (d Deps) outstanding(ctx context.Context, r *Run) string {
 	for _, it := range newItems(r, info) {
 		r.MergeShown = append(r.MergeShown, it.Key)
 		first, _, _ := strings.Cut(strings.TrimSpace(it.Body), "\n")
-		if len(first) > 120 {
-			first = first[:120] + "…"
-		}
-		lines = append(lines, "- "+it.Author+": "+first)
+		lines = append(lines, "- "+codeSpan(it.Author, 60)+": "+codeSpan(first, 120))
 	}
 	if info.Pending {
 		r.MergeShown = append(r.MergeShown, "pending")
@@ -625,6 +622,17 @@ func (d Deps) outstanding(ctx context.Context, r *Run) string {
 		return ""
 	}
 	return "Not dealt with yet. Merge merges without them:\n\n" + strings.Join(lines, "\n") + "\n\n"
+}
+
+// codeSpan is text someone else wrote, shown on a page as inline code: its
+// Markdown and HTML show as text, so it cannot hide the lines after it. At
+// most max characters are kept.
+func codeSpan(text string, max int) string {
+	text = strings.ReplaceAll(text, "`", "'")
+	if r := []rune(text); len(r) > max {
+		text = string(r[:max]) + "…"
+	}
+	return "`" + text + "`"
 }
 
 // unshown is what stands in the way of the merge that the merge page did not

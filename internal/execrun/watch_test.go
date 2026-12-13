@@ -276,12 +276,13 @@ func TestMerge_WhatThePageListedDoesNotStopIt(t *testing.T) {
 		if err := s.store.Save(r); err != nil {
 			t.Fatal(err)
 		}
-		s.forge.info.Items, s.forge.info.Pending = []PRItem{bot("c1")}, true
+		// The second comment tries to hide the lines after it on the page.
+		s.forge.info.Items, s.forge.info.Pending = []PRItem{{Key: "c0", Author: "mallory", Body: "<!-- `x`"}, bot("c1")}, true
 		if _, r, _ = s.call(true); r.Stage != StageMerge {
 			t.Fatalf("no merge page: stage %q", r.Stage)
 		}
 		page := s.read(mergeFile)
-		if !strings.Contains(page, "Not dealt with yet") || !strings.Contains(page, "claude[bot]: The login leaks.") || !strings.Contains(page, "still running") {
+		if !strings.Contains(page, "Not dealt with yet") || !strings.Contains(page, "`claude[bot]`: `The login leaks.`") || !strings.Contains(page, "`mallory`: `<!-- 'x'`") || !strings.Contains(page, "still running") {
 			t.Fatalf("the merge page does not list what waits:\n%s", page)
 		}
 		if late {
