@@ -394,6 +394,9 @@ func (d Deps) openPR(ctx context.Context, r *Run) (Stage, error) {
 	if r.Ship == ShipPush {
 		// exec commits with the message the card showed; the pull request
 		// text is the one sent, or the agent's change to it the card showed.
+		if !d.sendStill(r) {
+			return StageCodeReview, nil
+		}
 		if next, err := d.commitApproved(ctx, r); err != nil || next != "" {
 			return next, err
 		}
@@ -648,7 +651,9 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 			if err != nil {
 				return "", err
 			}
-			if top, _, found := strings.Cut(string(data), pushMarker); found && strings.TrimSpace(top) != "" {
+			// An earlier last review's edits stand, but not on Commit and
+			// push: what is sent is what the card showed.
+			if top, _, found := strings.Cut(string(data), pushMarker); found && strings.TrimSpace(top) != "" && !quickSend(r) {
 				text = []byte(withoutBanner(top))
 			}
 			doc, err := d.pushDoc(ctx, r, string(text))
@@ -658,7 +663,16 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 			if err := library.WriteFileAtomic(file, []byte(doc), 0o600); err != nil {
 				return "", err
 			}
+			if quickSend(r) {
+				// Sent as built, not read back from the file.
+				if !d.sendStill(r) {
+					return StageCodeReview, nil
+				}
+				approvedText = doc
+			}
 		}
+	}
+	if approvedText == "" {
 		var err error
 		approvedText, err = d.lastReviewStage(ctx, r, file, "the pull request text and the commits to be pushed",
 			"Their comments can change the pull request text: the part of the file between the line `"+bannerEnd+"` and the line `"+pushMarker+"`. Edit only that part, and keep both lines. Change no file in "+r.Worktree+" and make no commit: the commits are the work they approved.")
@@ -716,6 +730,11 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 			return "", &StopError{Reason: fmt.Sprintf("The change could not be sent: %v. It is committed on %s in %s. Once that works, run `%s`.", err, r.Branch, r.Worktree, r.resume)}
 		}
 		r.sent(commit, target)
+		sentText := []byte(title + "\n\n" + body + "\n")
+		if err := library.WriteFileAtomic(d.path(r, prFile), sentText, 0o600); err != nil {
+			return "", err
+		}
+		r.SentText = hashBytes(sentText)
 		_ = os.Remove(d.path(r, pushFile))
 		_ = os.Remove(d.path(r, commitMsgName(r)))
 		r.PushApproved, r.CodeApproved, r.Ship, r.SendCard = "", "", "", ""

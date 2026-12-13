@@ -61,12 +61,17 @@ func (d Deps) sendText(r *Run, names []string) string {
 				b.WriteString(r.Name + "\n")
 			}
 			b.WriteString("Commit: " + strings.TrimSpace(string(msg)) + "\n")
-			if text, err := os.ReadFile(d.path(r, d.prName(r))); err == nil && r.SentText != "" {
-				if hashBytes(text) == r.SentText {
-					b.WriteString("Pull request text: stays as it is.\n")
-				} else {
-					b.WriteString("Pull request text, now:\n" + strings.TrimSpace(string(text)) + "\n")
-				}
+			// The text is sent with the push, so the card shows it unless it
+			// is known to be the one already sent.
+			text, err := os.ReadFile(d.path(r, d.prName(r)))
+			switch {
+			case err != nil:
+				missing = true // nothing to send it with
+				return nil
+			case r.SentText != "" && hashBytes(text) == r.SentText:
+				b.WriteString("Pull request text: stays as it is.\n")
+			default:
+				b.WriteString("Pull request text, now:\n" + strings.TrimSpace(string(text)) + "\n")
 			}
 			if i == r.Commented {
 				if reply, err := os.ReadFile(d.path(r, repliesFile)); err == nil && strings.TrimSpace(string(reply)) != "" {
@@ -145,6 +150,34 @@ func (d Deps) commitApproved(ctx context.Context, r *Run) (Stage, error) {
 		return StageBuild, nil
 	}
 	return "", nil
+}
+
+// sendNames is the repositories approved with Commit and push, by name.
+func sendNames(r *Run) []string {
+	var names []string
+	for _, st := range r.Repos() {
+		if st.Ship == ShipPush {
+			names = append(names, st.Name)
+		}
+	}
+	return names
+}
+
+// sendStill reports whether what Commit and push would send is still what
+// the card showed at the approval: the messages, the texts and the reply are
+// files the agent can write. Checked before the commit and before the push,
+// so nothing the reviewer did not see is sent. When it is not, the work goes
+// back to the code review, with the card as it is now.
+func (d Deps) sendStill(r *Run) bool {
+	if d.sendText(r, sendNames(r)) == r.SendCard {
+		return true
+	}
+	fmt.Fprintln(d.Out, "SEND   The commit message, the pull request text or the reply changed after your approval. The code review opens again.")
+	for _, st := range r.Repos() {
+		st.CodeApproved, st.Ship = "", ""
+	}
+	r.PushApproved = ""
+	return false
 }
 
 // shipAllowed is what the code review's approval allows for the repositories

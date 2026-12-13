@@ -188,3 +188,81 @@ func TestFixRound_CommitAndPushOneOfSeveral(t *testing.T) {
 		t.Errorf("the reply = %v", s.forge.comments)
 	}
 }
+
+// toSendCard is a person's round on the pull request at its code review, with
+// the agent's message, a reply and the To be committed and pushed card.
+func toSendCard(t *testing.T) (*session, *Run, string) {
+	t.Helper()
+	s, r, bare := toWatch(t)
+	s.forge.info.Items = []PRItem{{Key: "c2", Author: "sam", Body: "Say why it retries."}}
+	s.call(true)
+	work(t, r, "why.go", "package login\n\n// Why.\n")
+	s.write(commitMsgName(r), "Say why\n")
+	s.write(repliesFile, "Added a comment.\n")
+	if _, r, _ = s.call(true); r.SendCard == "" {
+		t.Fatalf("no card at stage %q", r.Stage)
+	}
+	return s, r, bare
+}
+
+// What the card showed is checked again before exec commits: a message, text
+// or reply changed after the approval is neither committed nor sent, and the
+// code review opens again.
+func TestFixRound_ChangedAfterTheApproval(t *testing.T) {
+	for name, file := range map[string]string{"message": "commit.txt", "reply": repliesFile, "text": prFile} {
+		t.Run(name, func(t *testing.T) {
+			s, r, bare := toSendCard(t)
+			pushed, head := r.Pushed, ""
+			head, _ = git(t.Context(), r.Worktree, "rev-parse", "HEAD")
+			tree, err := workTree(t.Context(), s.store.Dir(s.id)+"/approval.index", r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Approved with Commit and push; the checks passed.
+			r.Stage, r.Ship, r.CodeApproved = StageCommit, ShipPush, tree
+			if err := s.store.Save(r); err != nil {
+				t.Fatal(err)
+			}
+			s.write(file, "Something the reviewer never saw.\n")
+			out, r, _ := s.call(true)
+			now, _ := git(t.Context(), r.Worktree, "rev-parse", "HEAD")
+			if r.Stage != StageCodeReview || now != head || remoteHead(t, bare, r) != pushed || len(s.forge.comments) != 0 || !strings.Contains(out, "changed after your approval") {
+				t.Fatalf("stage %q committed %v pushed %v comments %v\n%s", r.Stage, now != head, remoteHead(t, bare, r) != pushed, s.forge.comments, out)
+			}
+			if !strings.Contains(r.SendCard, "Something the reviewer never saw.") {
+				t.Errorf("the card does not show the change: %q", r.SendCard)
+			}
+		})
+	}
+}
+
+// A last review's page left from an earlier round is not what Commit and
+// push sends: the text is the one the card showed.
+func TestFixRound_LeftoverPageIsNotSent(t *testing.T) {
+	s, r, _ := toSendCard(t)
+	s.write(pushFile, "Not the title\n\nNot the body.\n\n"+pushMarker+"\n")
+	s.approve()
+	if _, r, _ = s.call(true); r.Stage != StageWatch {
+		t.Fatalf("stage %q", r.Stage)
+	}
+	if n := len(s.forge.edits); n == 0 || strings.Contains(s.forge.edits[n-1], "Not the") {
+		t.Errorf("the pull request's text = %q", s.forge.edits)
+	}
+}
+
+// With no record of the text last sent, the card shows the text in full.
+func TestFixRound_UnknownTextIsShown(t *testing.T) {
+	s, r, _ := toWatch(t)
+	r.SentText = ""
+	if err := s.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	s.forge.info.Items = []PRItem{{Key: "c2", Author: "sam", Body: "Say why it retries."}}
+	s.call(true)
+	work(t, r, "why.go", "package login\n\n// Why.\n")
+	s.write(commitMsgName(r), "Say why\n")
+	text := strings.TrimSpace(s.read(prFile))
+	if _, r, _ = s.call(true); !strings.Contains(r.SendCard, "Pull request text, now:\n"+text) {
+		t.Errorf("the card = %q", r.SendCard)
+	}
+}

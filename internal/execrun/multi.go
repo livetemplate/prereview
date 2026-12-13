@@ -180,6 +180,9 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 	type one struct{ Name, Dir, Output, Guide, Merge string }
 	var list []one
 	var at []int
+	if sendNames(r) != nil && !d.sendStill(r) {
+		return StageCodeReview, nil
+	}
 	for i, st := range r.Repos() {
 		if st.CodeApproved != "" && st.Ship == ShipPush {
 			// exec commits with the message the card showed, and the text is
@@ -328,8 +331,9 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 						return err
 					}
 					body := strings.TrimSpace(string(text))
-					// What an earlier round of this review left stands.
-					if _, section, found := strings.Cut(string(data), repoHeading(r.Name)); found {
+					// What an earlier round of this review left stands, but not on
+					// Commit and push: what is sent is what the card showed.
+					if _, section, found := strings.Cut(string(data), repoHeading(r.Name)); found && !quickSend(r) {
 						if top, _, found := strings.Cut(section, pushMarker); found && strings.TrimSpace(top) != "" {
 							body, _, _ = strings.Cut(strings.TrimSpace(top), replyHeading)
 							body = strings.TrimSpace(body)
@@ -346,17 +350,27 @@ func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
 					return "", err
 				}
 			}
-			if err := library.WriteFileAtomic(file, []byte(multiBanner(r, page.String())), 0o600); err != nil {
+			doc := multiBanner(r, page.String())
+			if err := library.WriteFileAtomic(file, []byte(doc), 0o600); err != nil {
 				return "", err
 			}
+			if quickSend(r) {
+				// Sent as built, not read back from the file.
+				if !d.sendStill(r) {
+					return StageCodeReview, nil
+				}
+				approvedText = doc
+			}
 		}
-		var err error
-		approvedText, err = d.lastReviewStage(ctx, r, file, "the pull request texts and the commits to be pushed",
-			"Their comments can change a pull request's text: under its repository's heading, above the line `"+pushMarker+"`. Edit only that. Keep every heading and marker line. Change no file in the worktrees and make no commit.")
-		if err != nil {
-			return "", err
+		if approvedText == "" {
+			var err error
+			approvedText, err = d.lastReviewStage(ctx, r, file, "the pull request texts and the commits to be pushed",
+				"Their comments can change a pull request's text: under its repository's heading, above the line `"+pushMarker+"`. Edit only that. Keep every heading and marker line. Change no file in the worktrees and make no commit.")
+			if err != nil {
+				return "", err
+			}
+			r.PushApproved = hashBytes([]byte(approvedText))
 		}
-		r.PushApproved = hashBytes([]byte(approvedText))
 	}
 	altered := func() (Stage, error) {
 		r.PushApproved = ""
