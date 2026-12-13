@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/skills"
 )
 
@@ -367,7 +368,7 @@ func TestSkillSync_RemovesOldSkill(t *testing.T) {
 		t.Run(tgt.id, func(t *testing.T) {
 			home := t.TempDir()
 			for _, f := range tgt.files {
-				writeAsPrereview(t, home, f.old, "an older binary's copy\n")
+				writeAsPrereview(t, home, names.Old(f.rel), "an older binary's copy\n")
 			}
 			rs := syncByClient(syncInstalledSkills(home, libFor(home)))
 			if r := rs[tgt.id]; r.State != skills.Refreshed {
@@ -378,7 +379,7 @@ func TestSkillSync_RemovesOldSkill(t *testing.T) {
 					t.Errorf("%s not written with this binary's copy (err %v)", f.rel, err)
 				}
 				if _, err := os.Stat(oldClientPath(home, f)); !os.IsNotExist(err) {
-					t.Errorf("old copy %s still there (err %v)", f.old, err)
+					t.Errorf("old copy %s still there (err %v)", names.Old(f.rel), err)
 				}
 			}
 		})
@@ -388,7 +389,7 @@ func TestSkillSync_RemovesOldSkill(t *testing.T) {
 		home := t.TempDir()
 		tgt, _ := clientByID("cursor")
 		f := tgt.files[0]
-		writeAsPrereview(t, home, f.old, "an older binary's copy\n")
+		writeAsPrereview(t, home, names.Old(f.rel), "an older binary's copy\n")
 		if err := os.WriteFile(oldClientPath(home, f), []byte("my edit\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}

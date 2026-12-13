@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/skills"
 )
 
@@ -28,11 +29,10 @@ const clientTrigger = "Use when the user wants to review their working tree (or 
 // clientFile is one file an installer writes, at a path relative to $HOME.
 // rel always uses forward slashes; it is converted per-OS at write time.
 // mode is the file permission (0 means default 0644); executable helpers set 0755.
-// old is where prereview, the tool's old name, wrote the same file: installing
-// or syncing removes it, so the agent doesn't load two copies.
+// Where prereview, the tool's old name, wrote the same file is oldClientPath:
+// installing or syncing removes it, so the agent doesn't load two copies.
 type clientFile struct {
 	rel  string
-	old  string
 	body string
 	mode os.FileMode
 }
@@ -58,8 +58,8 @@ func clientTargets() []clientTarget {
 			// Claude gets the real streaming skill, not the one-shot body.
 			// SKILL.md must come first: installSkill returns files[0].
 			files: []clientFile{
-				{rel: ".claude/skills/handcar/SKILL.md", old: ".claude/skills/prereview/SKILL.md", body: skillMD},
-				{rel: ".claude/skills/handcar/reference.md", old: ".claude/skills/prereview/reference.md", body: skillReferenceMD},
+				{rel: ".claude/skills/handcar/SKILL.md", body: skillMD},
+				{rel: ".claude/skills/handcar/reference.md", body: skillReferenceMD},
 			},
 		},
 		{
@@ -70,8 +70,8 @@ func clientTargets() []clientTarget {
 			// agent-agnostic ~/.agents/skills; versions differ on which they
 			// scan, so write both. See docs/integrations.md.
 			files: []clientFile{
-				{rel: ".codex/skills/handcar/SKILL.md", old: ".codex/skills/prereview/SKILL.md", body: frontmatterDoc("handcar", clientTrigger, body)},
-				{rel: ".agents/skills/handcar/SKILL.md", old: ".agents/skills/prereview/SKILL.md", body: frontmatterDoc("handcar", clientTrigger, body)},
+				{rel: ".codex/skills/handcar/SKILL.md", body: frontmatterDoc("handcar", clientTrigger, body)},
+				{rel: ".agents/skills/handcar/SKILL.md", body: frontmatterDoc("handcar", clientTrigger, body)},
 			},
 		},
 		{
@@ -79,7 +79,7 @@ func clientTargets() []clientTarget {
 			label: "Gemini CLI",
 			hint:  "Invoke with /handcar.",
 			files: []clientFile{
-				{rel: ".gemini/commands/handcar.toml", old: ".gemini/commands/prereview.toml", body: geminiCommand(clientTrigger, body)},
+				{rel: ".gemini/commands/handcar.toml", body: geminiCommand(clientTrigger, body)},
 			},
 		},
 		{
@@ -87,7 +87,7 @@ func clientTargets() []clientTarget {
 			label: "opencode",
 			hint:  "Invoke with /handcar, or headless: opencode run --command handcar",
 			files: []clientFile{
-				{rel: ".config/opencode/commands/handcar.md", old: ".config/opencode/commands/prereview.md", body: opencodeCommand(clientTrigger, body)},
+				{rel: ".config/opencode/commands/handcar.md", body: opencodeCommand(clientTrigger, body)},
 			},
 		},
 		{
@@ -95,7 +95,7 @@ func clientTargets() []clientTarget {
 			label: "aider (one-shot)",
 			hint:  "Review with handcar, then: ~/.config/handcar/aider/handcar-aider.sh <files>",
 			files: []clientFile{
-				{rel: ".config/handcar/aider/handcar-aider.sh", old: ".config/prereview/aider/prereview-aider.sh", body: aiderScript(), mode: 0o755},
+				{rel: ".config/handcar/aider/handcar-aider.sh", body: aiderScript(), mode: 0o755},
 			},
 		},
 		{
@@ -103,7 +103,7 @@ func clientTargets() []clientTarget {
 			label: "cursor-agent",
 			hint:  `Invoke: cursor-agent -p --force "use handcar to apply the review comments"`,
 			files: []clientFile{
-				{rel: ".cursor/rules/handcar.mdc", old: ".cursor/rules/prereview.mdc", body: cursorRule(clientTrigger, body)},
+				{rel: ".cursor/rules/handcar.mdc", body: cursorRule(clientTrigger, body)},
 			},
 		},
 	}
@@ -139,12 +139,9 @@ func clientPath(home string, f clientFile) string {
 	return filepath.Join(home, filepath.FromSlash(f.rel))
 }
 
-// oldClientPath is where prereview, the tool's old name, wrote f under home, "" when it has no old path.
+// oldClientPath is where prereview, the tool's old name, wrote f under home.
 func oldClientPath(home string, f clientFile) string {
-	if f.old == "" {
-		return ""
-	}
-	return filepath.Join(home, filepath.FromSlash(f.old))
+	return filepath.Join(home, filepath.FromSlash(names.Old(f.rel)))
 }
 
 // name is the agent without the label's parenthetical ("Claude Code (streaming,
@@ -179,9 +176,7 @@ func installClient(home, lib, id string) ([]string, error) {
 				return fmt.Errorf("write %s: %w", path, err)
 			}
 			written = append(written, path)
-			if old := oldClientPath(home, f); old != "" {
-				_, _ = o.Remove(old) // an edited old copy is yours: left
-			}
+			_, _ = o.Remove(oldClientPath(home, f)) // an edited old copy is yours: left
 		}
 		return nil
 	})

@@ -26,7 +26,7 @@ import (
 func syncInstalledSkills(home, lib string) []skills.ClientSync {
 	var installed []clientTarget
 	for _, t := range clientTargets() {
-		if slices.ContainsFunc(t.files, func(f clientFile) bool { return exists(clientPath(home, f)) || exists(oldClientPath(home, f)) }) {
+		if slices.ContainsFunc(t.files, func(f clientFile) bool { return pathExists(clientPath(home, f)) || pathExists(oldClientPath(home, f)) }) {
 			installed = append(installed, t)
 		}
 	}
@@ -57,8 +57,8 @@ func syncTarget(o *skills.Owner, home string, t clientTarget) skills.ClientSync 
 		path, old := clientPath(home, f), oldClientPath(home, f)
 		// A copy prereview installed moves to the new path, so its folder is
 		// made; otherwise a copy whose folder is gone is not recreated.
-		moving := exists(old)
-		if !exists(filepath.Dir(path)) && !moving {
+		moving := pathExists(old)
+		if !pathExists(filepath.Dir(path)) && !moving {
 			continue
 		}
 		changed, err := o.Update(path, []byte(f.body), f.fileMode())
@@ -94,14 +94,6 @@ func syncTarget(o *skills.Owner, home string, t clientTarget) skills.ClientSync 
 		}
 	}
 	return r
-}
-
-func exists(p string) bool {
-	if p == "" {
-		return false
-	}
-	_, err := os.Stat(p)
-	return err == nil
 }
 
 // adopt records an unrecorded install file as prereview's, writing this

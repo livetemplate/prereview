@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // The Claude Code hook: one PostToolUse entry in ~/.claude/settings.json that
@@ -19,12 +20,9 @@ import (
 // that entry is ever added, changed or removed, every other key keeps its value
 // and its place, and the previous bytes are kept beside it.
 
-// HookMarker identifies handcar's entry among your hooks; oldHookMarker the
-// entry prereview, the tool's old name, wrote, which an update replaces.
-const (
-	HookMarker    = "handcar check --hook"
-	oldHookMarker = "prereview check --hook"
-)
+// HookMarker identifies handcar's entry among your hooks. The entry prereview,
+// the tool's old name, wrote carries names.Old(HookMarker): an update replaces it.
+const HookMarker = "handcar check --hook"
 
 // HookCommand is the entry's command. A missing handcar (uninstalled, not on
 // PATH) exits 0, so it never fails your edits; `|| true` would also swallow
@@ -35,10 +33,7 @@ const HookCommand = "command -v handcar >/dev/null 2>&1 || exit 0; " + HookMarke
 const hookTimeout = 30
 
 // AskHookMarker identifies handcar's entry for an agent's questions.
-const (
-	AskHookMarker    = "handcar check --ask-hook"
-	oldAskHookMarker = "prereview check --ask-hook"
-)
+const AskHookMarker = "handcar check --ask-hook"
 
 // AskHookCommand is that entry's command. A missing handcar exits 0, and an
 // older one rejects the flag with exit 1: either way the question opens in the
@@ -48,9 +43,6 @@ const AskHookCommand = "command -v handcar >/dev/null 2>&1 || exit 0; " + AskHoo
 // hookSpec is one entry handcar keeps in Claude Code's settings.
 type hookSpec struct {
 	Event, Matcher, Marker, Command, Region, Label string
-	// OldMarker and OldRegion name the entry prereview wrote: it is replaced,
-	// never kept beside the new one.
-	OldMarker, OldRegion string
 	// Always: the hook is on whenever Claude Code is set up, not by the skills switch.
 	Always bool
 }
@@ -58,12 +50,10 @@ type hookSpec struct {
 var (
 	// checkHook runs the checks after each edit, while you have learned skills.
 	checkHook = hookSpec{Event: "PostToolUse", Matcher: "Write|Edit|MultiEdit", Marker: HookMarker, Command: HookCommand,
-		Region: "handcar-hook", Label: "Claude Code checks after each edit",
-		OldMarker: oldHookMarker, OldRegion: "prereview-hook"}
+		Region: "handcar-hook", Label: "Claude Code checks after each edit"}
 	// askHook puts an agent's question on the review page (ask_hook.go).
 	askHook = hookSpec{Event: "PreToolUse", Matcher: "AskUserQuestion", Marker: AskHookMarker, Command: AskHookCommand,
-		Region: "handcar-ask-hook", Label: "Claude Code questions on the review page", Always: true,
-		OldMarker: oldAskHookMarker, OldRegion: "prereview-ask-hook"}
+		Region: "handcar-ask-hook", Label: "Claude Code questions on the review page", Always: true}
 )
 
 // entryJSON is the entry handcar writes, compact.
@@ -222,10 +212,10 @@ func (o *Owner) writeHook(path string, spec hookSpec, on bool) (bool, error) {
 		}
 	}
 	ours := slices.IndexFunc(post, func(raw json.RawMessage) bool { return isOurs(raw, spec.Marker) })
-	oldReg := o.Region(path, spec.OldRegion)
-	found := reg  // the region whose record says whether the entry was edited
-	if ours < 0 { // the entry prereview wrote, if any, is the one to replace
-		ours = slices.IndexFunc(post, func(raw json.RawMessage) bool { return isOurs(raw, spec.OldMarker) })
+	oldReg := o.Region(path, names.Old(spec.Region)) // the entry prereview wrote
+	found := reg                                     // the region whose record says whether the entry was edited
+	if ours < 0 {                                    // the entry prereview wrote, if any, is the one to replace
+		ours = slices.IndexFunc(post, func(raw json.RawMessage) bool { return isOurs(raw, names.Old(spec.Marker)) })
 		found = oldReg
 	}
 	if ours >= 0 {

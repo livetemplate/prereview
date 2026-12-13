@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/livetemplate/handcar/internal/library"
 	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/update"
 )
@@ -20,7 +21,7 @@ import (
 // itself from an older release), it also puts a `handcar` beside itself, a
 // hard link or else a copy, so the new name works with no step from the user.
 func runAsOldName(arg0 string, stderr io.Writer) {
-	if commandName(arg0) != names.OldCommand {
+	if names.CommandName(arg0) != names.OldCommand {
 		return
 	}
 	exe, _ := update.ResolveExecutablePath()
@@ -30,7 +31,7 @@ func runAsOldName(arg0 string, stderr io.Writer) {
 		return
 	}
 	fmt.Fprintf(stderr, "%s is now called %s: run `%s` instead. This name keeps working for now.\n", names.OldCommand, names.Command, names.Command)
-	if exe == "" || commandName(exe) != names.OldCommand {
+	if exe == "" || names.CommandName(exe) != names.OldCommand {
 		return
 	}
 	if made, err := addNewName(exe); err != nil {
@@ -38,11 +39,6 @@ func runAsOldName(arg0 string, stderr io.Writer) {
 	} else if made != "" {
 		fmt.Fprintf(stderr, "%s: added %s\n", names.Command, made)
 	}
-}
-
-// commandName is a program path's name without folder or .exe.
-func commandName(path string) string {
-	return strings.TrimSuffix(filepath.Base(path), ".exe")
 }
 
 // addNewName makes the handcar binary beside exe, the prereview one, and
@@ -55,32 +51,11 @@ func addNewName(exe string) (string, error) {
 	if err := os.Link(exe, dst); err == nil {
 		return dst, nil
 	}
-	return dst, copyExecutable(exe, dst)
-}
-
-func copyExecutable(src, dst string) error {
-	in, err := os.Open(src)
+	data, err := os.ReadFile(exe)
 	if err != nil {
-		return err
+		return dst, err
 	}
-	defer in.Close()
-	tmp, err := os.CreateTemp(filepath.Dir(dst), "."+names.Command+"-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err := io.Copy(tmp, in); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Chmod(0o755); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), dst)
+	return dst, library.WriteFileAtomic(dst, data, 0o755)
 }
 
 // reviewVerb drops a leading `review` from args: `handcar review [target]` is

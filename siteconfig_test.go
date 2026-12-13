@@ -25,14 +25,14 @@ func TestLoadSiteConfig(t *testing.T) {
 		{"loopback", "external:\n  url: http://127.0.0.1:8084\n  ready: /health\n", true, ""},
 		{"localhost", "external:\n  url: http://localhost:3000\n", true, ""},
 		{"a remote host", "external:\n  url: https://example.com\n", false, "must be on this machine"},
-		{"not http", "external:\n  url: ftp://127.0.0.1\n", false, siteConfigName},
-		{"bad yaml", "external: [\n", false, siteConfigName},
+		{"not http", "external:\n  url: ftp://127.0.0.1\n", false, names.Config},
+		{"bad yaml", "external: [\n", false, names.Config},
 		{"ready is a URL", "external:\n  url: http://127.0.0.1:8084\n  ready: https://evil.example/\n", false, "must be a path"},
 		{"ready is //host", "external:\n  url: http://127.0.0.1:8084\n  ready: //evil.example/x\n", false, "must be a path"},
 	} {
 		repo := t.TempDir()
 		if tc.file != "" {
-			if err := os.WriteFile(filepath.Join(repo, siteConfigName), []byte(tc.file), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(repo, names.Config), []byte(tc.file), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -80,7 +80,7 @@ func TestHold_Setting(t *testing.T) {
 	write := func(body string) string {
 		t.Helper()
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, siteConfigName), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, names.Config), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return dir

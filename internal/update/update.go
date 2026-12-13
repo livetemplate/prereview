@@ -210,7 +210,7 @@ type PkgManager struct {
 // before the rename is still the prereview package.
 func DetectPackageManager(exePath string) (pm PkgManager, ok bool) {
 	pkg := names.Command
-	if strings.TrimSuffix(path.Base(strings.ReplaceAll(exePath, `\`, "/")), ".exe") == names.OldCommand {
+	if names.CommandName(exePath) == names.OldCommand {
 		pkg = names.OldCommand
 	}
 	switch {

@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/review"
 )
 
@@ -35,10 +36,6 @@ const (
 	// goalMarker divides what handcar says about a change from the goal
 	// that approving it accepts.
 	goalMarker = "<!-- handcar: the new goal starts below this line -->"
-	// oldGoalMarker is the line a page written by prereview, the tool's old
-	// name, carries; cutGoal reads it too, so a run open across the upgrade
-	// goes on.
-	oldGoalMarker = "<!-- prereview: the new goal starts below this line -->"
 )
 
 // RequestGoalChange records the agent's proposed goal for run id. Like a pause
@@ -341,5 +338,5 @@ func cutGoal(page string) (before, goal string, found bool) {
 	if before, goal, found = strings.Cut(page, goalMarker); found {
 		return before, goal, true
 	}
-	return strings.Cut(page, oldGoalMarker)
+	return strings.Cut(page, names.Old(goalMarker)) // a page written by prereview
 }

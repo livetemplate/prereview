@@ -7,7 +7,9 @@ package names
 
 import (
 	"os"
+	pathpkg "path"
 	"path/filepath"
+	"strings"
 )
 
 // The command, and the name it had before. A binary run as OldCommand works
@@ -16,6 +18,16 @@ const (
 	Command    = "handcar"
 	OldCommand = "prereview"
 )
+
+// Old is s with each handcar name in its prereview form: a path, marker or
+// region id the tool wrote before the rename.
+func Old(s string) string { return strings.ReplaceAll(s, Command, OldCommand) }
+
+// CommandName is a program path's name, without its folder or .exe, for a
+// Windows path too.
+func CommandName(path string) string {
+	return strings.TrimSuffix(pathpkg.Base(strings.ReplaceAll(path, `\`, "/")), ".exe")
+}
 
 // Environment variable prefixes: EnvPrefix is read first, then OldEnvPrefix.
 // Callers pass names without a prefix, such as "LIBRARY_DIR".
@@ -32,10 +44,17 @@ func Env(name string) string {
 	return os.Getenv(OldEnvPrefix + name)
 }
 
+// EnvNames returns name under both prefixes, new first.
+func EnvNames(name string) []string { return []string{EnvPrefix + name, OldEnvPrefix + name} }
+
 // EnvPairs returns NAME=value under both prefixes, for a command handcar
 // starts that may read either one.
 func EnvPairs(name, value string) []string {
-	return []string{EnvPrefix + name + "=" + value, OldEnvPrefix + name + "=" + value}
+	var out []string
+	for _, k := range EnvNames(name) {
+		out = append(out, k+"="+value)
+	}
+	return out
 }
 
 // The review store folder: a new review gets StoreDir; an existing review may

@@ -39,12 +39,15 @@ builds:
     goarch: *goarch
     ignore: *ignore
 
+# Each archive is named after its build's binary: handcar_<v>_<os>_<arch>
+# and prereview_<v>_<os>_<arch>.
 archives:
-  - id: handcar
+  - &archive
+    id: handcar
     ids: [handcar]
     format: tar.gz
     name_template: >-
-      handcar_
+      {{ .Binary }}_
       {{- .Version }}_
       {{- .Os }}_
       {{- .Arch }}
@@ -54,20 +57,9 @@ archives:
     files:
       - README.md
       - LICENSE
-  - id: prereview
+  - <<: *archive
+    id: prereview
     ids: [prereview]
-    format: tar.gz
-    name_template: >-
-      prereview_
-      {{- .Version }}_
-      {{- .Os }}_
-      {{- .Arch }}
-    format_overrides:
-      - goos: windows
-        format: zip
-    files:
-      - README.md
-      - LICENSE
 
 checksum:
   name_template: 'checksums.txt'
@@ -110,7 +102,8 @@ brews:
 # Scoop has no rename, so the prereview manifest goes on installing the
 # prereview build, whose notice names `scoop install handcar`.
 scoops:
-  - name: handcar
+  - &scoop
+    name: handcar
     ids: [handcar]
     repository:
       owner: livetemplate
@@ -119,15 +112,10 @@ scoops:
     homepage: "https://github.com/livetemplate/handcar"
     description: "Your agent builds, you review, and you take turns until the change ships"
     license: "MIT"
-  - name: prereview
+  - <<: *scoop
+    name: prereview
     ids: [prereview]
-    repository:
-      owner: livetemplate
-      name: handcar
-    directory: bucket
-    homepage: "https://github.com/livetemplate/handcar"
     description: "prereview is now handcar: run scoop install handcar"
-    license: "MIT"
 
 changelog:
   use: github

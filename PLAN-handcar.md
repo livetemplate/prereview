@@ -1,7 +1,8 @@
 # Plan: rename prereview to handcar
 
-State: plan rewritten 2026-12-13, not yet approved. Next: plan review, then
-Phase 1.
+State: approved 2026-12-13. Done: Phases 1 and 2 (local commits on branch
+`handcar`, nothing pushed). Next: Phase 1–2 acceptance (full tests and the
+browser suite), then Phase 3.
 
 The tool now runs the whole loop with `exec`: the agent builds, the reviewer
 reviews, and they take turns until the change ships. A handcar is the rail
@@ -35,20 +36,22 @@ keyed by number.
    `.handcar/` is absent, and never moved.
 9. Variables handcar sets for user commands (`_BRANCH`, `_COMMIT`, …) are set
    under both prefixes.
-10. One helper, `envname.Get("LIBRARY_DIR")`, reads `HANDCAR_*` then
-    `PREREVIEW_*`. Every `os.Getenv("PREREVIEW_…")` in non-test code goes
-    through it.
+10. One package, `internal/names`, holds every name with an old form: `Env`
+    reads `HANDCAR_*` then `PREREVIEW_*`, and the store folder, config file,
+    per-user folder and command names live beside it. Every
+    `os.Getenv("PREREVIEW_…")` in non-test code goes through it.
 11. The first handcar release publishes each archive twice: `handcar_<v>_…`
     with a `handcar` binary, and `prereview_<v>_…` with the same binary named
     `prereview`, so old binaries self-update.
 12. A self-updated `prereview` binary puts a `handcar` hard link beside itself
     (a copy if linking fails) when the folder is writable, and says so once.
+    Installed by Homebrew or Scoop, it only names the manager's install command.
 13. The old-name archives stop after two minor releases. The fallbacks in
     decisions 7 and 8 stay.
 14. Homebrew: `Formula/handcar.rb`, plus `formula_renames.json` mapping
     `prereview` to `handcar`, so `brew upgrade` moves users across.
-15. Scoop: `bucket/handcar.json`. `bucket/prereview.json` installs the same
-    handcar archive with `prereview` as a second shim name.
+15. Scoop: `bucket/handcar.json`. `bucket/prereview.json` goes on installing
+    the `prereview` build, whose notice says to run `scoop install handcar`.
 16. Skills, hooks and memory blocks migrate on install and on the startup
     sync: entries with the old markers are replaced, never duplicated.
 17. Internal names are renamed too: `/handcar.css`, `/handcar-handlers.js`, the
@@ -58,8 +61,9 @@ keyed by number.
     `applied.jsonl`) is read in both forms; new text uses the new form.
 19. The landing page is plain HTML and CSS in `site/`, published by a
     `pages.yml` workflow. It starts from `mockups/handcar/hero-light.html`.
-20. The repository is renamed within the hour of the release, so the install
-    script and the updater never point at a repository with no handcar release.
+20. The repository is renamed first, before the PR's CI runs and before the
+    release. GitHub redirects the old name, so nothing installed breaks, and
+    CI's install test needs the new name to exist.
 
 ### How existing installs reach handcar
 
@@ -81,7 +85,7 @@ about 660 files (6,467 mentions). The files below carry a decision.
 - `go.mod`, every import: module path (3).
 - `main.go`: notice when run as `prereview` (6), first-run `handcar` link (12),
   `review` verb (2), flag help.
-- `internal/envname/` (`new?`): the two-prefix helper (10).
+- `internal/names/` (`new?`): every name with an old form (10).
 - `store.go`, `internal/library/library.go`, `internal/library/evidence.go`
   (`StoreDir`), `store_dir.go`: new folder names with fallback (7, 8).
 - `gitdiff/gitdiff.go:317`, `gitdiff/nogit.go:61`,
@@ -117,10 +121,10 @@ about 660 files (6,467 mentions). The files below carry a decision.
 
 | # | Assumption | How to check | Severity | Status |
 |---|---|---|---|---|
-| A1 | Go's `http.Client` follows the API's 301 for a renamed repository, so old updaters keep working | Rename a scratch repository and point `SelfUpdate` at it | high | open |
+| A1 | Go's `http.Client` follows the API's 301 for a renamed repository, so old updaters keep working | `TestCheckForUpdate_FollowsRename`; Phase 4 runs a v0.42.0 `--update` after the rename | high | client side done |
 | A2 | `raw.githubusercontent.com/livetemplate/prereview/main/install.sh` redirects after the rename | Same scratch repository, `curl -sI` | high | open |
-| A3 | Homebrew honours `formula_renames.json` in a tap added with an explicit URL | A local tap in CI, install `prereview`, rename, `brew upgrade` | high | open |
-| A4 | Scoop's `bin` accepts `[["handcar.exe","prereview"]]` as an alias | The Windows CI job | medium | open |
+| A3 | Homebrew honours `formula_renames.json` in a tap added with an explicit URL | CI step "formula_renames.json moves a prereview install" (`brew migrate`) | high | in CI |
+| A4 | Scoop's `bin` accepts an alias | Dropped: goreleaser cannot write one, so decision 15 changed | medium | closed |
 | A5 | `go install github.com/livetemplate/prereview@latest` still resolves to the last old tag, not an error | Run it after the scratch rename | low | open |
 
 ## Acceptance criteria
@@ -141,8 +145,8 @@ about 660 files (6,467 mentions). The files below carry a decision.
   one entry after install over an old one, in a temporary `HOME`.
 - [ ] `TestSkillSync_RemovesOldSkill`: `skills/prereview` is gone and
   `skills/handcar` exists, for every client in `clientTargets()`.
-- [ ] `TestSelfUpdate_OldBinaryFindsAsset`: an updater built with the old
-  asset pattern picks the `prereview_` archive from a fake release.
+- [ ] CI's goreleaser job: both archive names exist, each holds its own
+  binary name, and `checksums.txt` lists both (old binaries' update path).
 - [ ] `TestRunAsPrereview_LinksHandcar`: run as `prereview` in a temporary
   folder creates `handcar` and prints one stderr line, nothing on stdout.
 - [ ] `TestExecEnv_BothPrefixes`: a send command sees `HANDCAR_BRANCH` and
@@ -202,15 +206,19 @@ Defaults: old-name archives for two minor releases (decision 13).
 - **Implementation:** decisions 1–3, 6–10, 12, 16–18.
 - **Acceptance:** `/simplify`; the tests named above for those decisions;
   `go test -run 'TestTemplate.*Golden' -update-render .` and read the diff.
-- **Learn:** —
+- **Learn:** a bulk text rename also rewrites compatibility code that names the
+  old form on purpose (hook markers, test seeds, fixture keys); each needed a
+  hand fix. `\nprereview` in a format string escapes a word-boundary regex.
 
 ### Phase 2 — packaging and the updater
 
 - **Audit:** A1, A3, A4, A5 against a scratch repository.
 - **Implementation:** decisions 11, 13–15; CI and release jobs.
-- **Acceptance:** `/simplify`; `TestSelfUpdate_OldBinaryFindsAsset`; the CI
+- **Acceptance:** `/simplify`; `TestCheckForUpdate_FollowsRename`; the CI
   brew, scoop and install.sh jobs pass under both names.
-- **Learn:** —
+- **Learn:** the PR's CI install test runs the PR's `install.sh` against the
+  latest published release, which has only `prereview_` archives, so
+  `install.sh` falls back to them. That also keeps older tags installable.
 
 ### Phase 3 — docs, icon, landing page
 
@@ -251,12 +259,13 @@ Defaults: old-name archives for two minor releases (decision 13).
 14. A deprecated `prereview` formula depending on `handcar`: two formulas to
     keep, and `formula_renames.json` is the mechanism Homebrew provides.
 15. Freeze `prereview.json` at the last old release: Scoop users would stop
-    getting updates.
+    getting updates. A shim alias: goreleaser's Scoop manifest has no way to
+    write one.
 17. Keep internal names: the page source and cookies would still say
     prereview, against decision 1.
 19. A docs-site generator: a build step for one page.
-20. Rename the repository first: the updater and install script would find no
-    release in between.
+20. Rename the repository at the release: GitHub redirects make an earlier
+    rename safe, and CI needs the new name before the PR can pass.
 
 ## Appendix B: the design drafts
 

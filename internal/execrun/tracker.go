@@ -480,9 +480,10 @@ func (c CommandTracker) Restore(u string, before Ticket, _ string) string {
 		return ""
 	}
 	var vars []string
-	for _, kv := range append(names.EnvPairs("TICKET_URL", u), names.EnvPairs("TICKET_STATE", before.State)...) {
-		k, v, _ := strings.Cut(kv, "=")
-		vars = append(vars, k+"="+ShellQuote(v))
+	for _, kv := range [][2]string{{"TICKET_URL", u}, {"TICKET_STATE", before.State}} {
+		for _, k := range names.EnvNames(kv[0]) {
+			vars = append(vars, k+"="+ShellQuote(kv[1]))
+		}
 	}
 	return strings.Join(vars, " ") + " " + withVars(cmds.Move)
 }

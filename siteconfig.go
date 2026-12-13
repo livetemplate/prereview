@@ -24,10 +24,6 @@ import (
 // once it answers, and keeps the same link and token when that is after
 // launch. --external still wins; --no-external turns this off.
 
-// siteConfigName is the repo-root file that declares the live site, as messages
-// name it. readSiteConfig also reads the old name, names.OldConfig.
-const siteConfigName = names.Config
-
 // siteConfig is .handcar.yml.
 type siteConfig struct {
 	External struct {
@@ -71,7 +67,7 @@ func applyTurnTimings(repo string) error {
 		*k.knob = d
 	}
 	if len(bad) > 0 {
-		return fmt.Errorf("%s: %s", siteConfigName, strings.Join(bad, "; "))
+		return fmt.Errorf("%s: %s", names.Config, strings.Join(bad, "; "))
 	}
 	return nil
 }
@@ -114,17 +110,17 @@ func loadSiteConfig(repo string) (*declaredSite, error) {
 	}
 	target, err := parseExternalURL(cfg.External.URL)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", siteConfigName, err)
+		return nil, fmt.Errorf("%s: %w", names.Config, err)
 	}
 	if !isOwnHost(target.Hostname()) {
-		return nil, fmt.Errorf("%s: external.url must be on this machine (localhost, 127.0.0.1 or one of its own addresses), not %s; pass --external to review another host", siteConfigName, target.Hostname())
+		return nil, fmt.Errorf("%s: external.url must be on this machine (localhost, 127.0.0.1 or one of its own addresses), not %s; pass --external to review another host", names.Config, target.Hostname())
 	}
 	probe := *target // the site's own host: ready only sets the path
 	if ready := strings.TrimSpace(cfg.External.Ready); ready != "" {
 		p, err := url.Parse(ready)
 		// A full URL or `//host` would send the probe off this machine.
 		if err != nil || p.Scheme != "" || p.Host != "" || p.User != nil || p.Opaque != "" || strings.HasPrefix(ready, "//") || !strings.HasPrefix(p.Path, "/") {
-			return nil, fmt.Errorf("%s: external.ready must be a path on the site, such as /health, not %q", siteConfigName, ready)
+			return nil, fmt.Errorf("%s: external.ready must be a path on the site, such as /health, not %q", names.Config, ready)
 		}
 		probe.Path, probe.RawQuery = p.Path, p.RawQuery
 	}
@@ -179,9 +175,9 @@ func startDeclaredSite(repo, store, bindHost string, token launchToken, proxy *l
 			case 1:
 				attach(sites[0], sites[0])
 			case 0:
-				fmt.Fprintf(os.Stderr, "handcar: no live site: start it, declare it in %s (external: url: http://127.0.0.1:PORT), or pass --external <url>\n", siteConfigName)
+				fmt.Fprintf(os.Stderr, "handcar: no live site: start it, declare it in %s (external: url: http://127.0.0.1:PORT), or pass --external <url>\n", names.Config)
 			default:
-				fmt.Fprintf(os.Stderr, "handcar: several sites are running from this repo (%s); declare the one to review in %s, or pass --external <url>\n", describeSites(sites), siteConfigName)
+				fmt.Fprintf(os.Stderr, "handcar: several sites are running from this repo (%s); declare the one to review in %s, or pass --external <url>\n", describeSites(sites), names.Config)
 			}
 		}()
 		return cancel
@@ -198,7 +194,7 @@ func startDeclaredSite(repo, store, bindHost string, token launchToken, proxy *l
 		if hash := siteRunHash(site.run); controller.SiteRunTrusted(hash) {
 			start()
 		} else {
-			fmt.Fprintf(os.Stderr, "handcar: %s wants to run %d command(s) to start the site; the review page asks before running them\n", siteConfigName, len(site.run))
+			fmt.Fprintf(os.Stderr, "handcar: %s wants to run %d command(s) to start the site; the review page asks before running them\n", names.Config, len(site.run))
 			controller.OfferSiteRun(site.run, hash, start)
 		}
 	}
