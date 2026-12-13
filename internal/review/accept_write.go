@@ -125,7 +125,7 @@ func (sg Suggestion) directWritable() bool {
 func (c *PrereviewController) recordDirect(state *PrereviewState, path string, sgs []Suggestion) {
 	marks := make([]any, len(sgs))
 	for i, sg := range sgs {
-		marks[i] = map[string]string{"id": sg.ID, "by": appliedByPrereview}
+		marks[i] = map[string]string{"id": sg.ID, "by": appliedByTool}
 	}
 	if err := AppendJSONL(path, marks...); err != nil {
 		slog.Warn("record a direct write", "path", path, "err", err)
@@ -133,8 +133,9 @@ func (c *PrereviewController) recordDirect(state *PrereviewState, path string, s
 	state.Applied = loadAppliedSet(c.CSVPath)
 }
 
-// appliedByPrereview marks a line of applied.jsonl that prereview wrote itself.
-const appliedByPrereview = "prereview"
+// appliedByTool marks a line of applied.jsonl that handcar wrote itself. Older
+// lines say "prereview"; nothing reads the value back.
+const appliedByTool = "handcar"
 
 // acceptDirect writes every suggestion of sgs into its file and records them
 // as accepted and applied. It reports false, with nothing written and nothing

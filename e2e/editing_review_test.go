@@ -366,7 +366,7 @@ func TestE2E_AcceptWritesFile(t *testing.T) {
 		t.Fatalf("badge = %q, want applied%s", badge, s.diag())
 	}
 	marks, _ := os.ReadFile(filepath.Join(s.store, "applied.jsonl"))
-	if !strings.Contains(string(marks), `"by":"prereview"`) {
+	if !strings.Contains(string(marks), `"by":"handcar"`) {
 		t.Fatalf("applied.jsonl = %q, want the mark by prereview%s", marks, s.diag())
 	}
 }

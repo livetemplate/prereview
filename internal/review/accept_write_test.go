@@ -69,7 +69,7 @@ func TestAccept_WritesTheFile(t *testing.T) {
 		t.Fatalf("after Accept: applied=%v decision=%+v", state.Applied["s1"], state.DecisionsBySuggestion()["s1"])
 	}
 	marks, _ := os.ReadFile(AppliedPath(h.c.CSVPath))
-	if !strings.Contains(string(marks), `"by":"prereview"`) {
+	if !strings.Contains(string(marks), `"by":"handcar"`) {
 		t.Fatalf("applied.jsonl does not say who applied it: %s", marks)
 	}
 	ev := h.lastFilesChanged(FilesChangedAccept)
