@@ -156,6 +156,10 @@ type RepoState struct {
 	ReviewBase string `json:"review_base,omitempty"`
 	// MergeDeclined is the commit the reviewer chose not to merge yet.
 	MergeDeclined string `json:"merge_declined,omitempty"`
+	// MergeShown is what the merge page listed as not dealt with yet: the keys
+	// of comments and failed checks, and "pending" for checks still running.
+	// The reviewer merged knowing them, so only something else stops it.
+	MergeShown []string `json:"merge_shown,omitempty"`
 	// Merged: this repository's pull request is in.
 	Merged bool `json:"merged,omitempty"`
 	// PR is the pull request the run opened.

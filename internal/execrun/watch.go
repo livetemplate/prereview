@@ -595,6 +595,53 @@ func (d Deps) cleanUpAll(ctx context.Context, r *Run) {
 // of its own for each repository, as each has its own pull request text.
 func (r *Run) mergeName() string { return "merge" + r.suffix("-") + ".md" }
 
+// outstanding lists, for the merge page, what is on the pull request and not
+// dealt with yet, and records it in r.MergeShown; "" when nothing is, or
+// when the pull request cannot be read cheaply.
+func (d Deps) outstanding(ctx context.Context, r *Run) string {
+	r.MergeShown = nil
+	host := d.prHost(ctx, &r.RepoState)
+	if host == nil || byModel(host) {
+		return ""
+	}
+	info, err := host.PR(ctx, r.Worktree, r.PR)
+	if err != nil {
+		return ""
+	}
+	var lines []string
+	for _, it := range newItems(r, info) {
+		r.MergeShown = append(r.MergeShown, it.Key)
+		first, _, _ := strings.Cut(strings.TrimSpace(it.Body), "\n")
+		if len(first) > 120 {
+			first = first[:120] + "…"
+		}
+		lines = append(lines, "- "+it.Author+": "+first)
+	}
+	if info.Pending {
+		r.MergeShown = append(r.MergeShown, "pending")
+		lines = append(lines, "- Some checks are still running.")
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return "Not dealt with yet. Merge merges without them:\n\n" + strings.Join(lines, "\n") + "\n\n"
+}
+
+// unshown is what stands in the way of the merge that the merge page did not
+// list: new comments, failed checks, and checks still running.
+func unshown(r *Run, info PRInfo) []string {
+	var out []string
+	for _, it := range newItems(r, info) {
+		if !slices.Contains(r.MergeShown, it.Key) {
+			out = append(out, it.Key)
+		}
+	}
+	if info.Pending && !slices.Contains(r.MergeShown, "pending") {
+		out = append(out, "pending")
+	}
+	return out
+}
+
 // mergeOne is the merge of the embedded repository's pull request.
 func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 	file := d.path(r, r.mergeName())
@@ -607,7 +654,7 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 		if err != nil {
 			return "", err
 		}
-		page := mergeBanner(r, string(text)+"\n"+pushMarker+"\n\n"+unseen+"The pull request: "+r.PR+"\n\nIt holds the commit `"+r.Pushed+"`.\n")
+		page := mergeBanner(r, string(text)+"\n"+pushMarker+"\n\n"+unseen+d.outstanding(ctx, r)+"The pull request: "+r.PR+"\n\nIt holds the commit `"+r.Pushed+"`.\n")
 		if err := library.WriteFileAtomic(file, []byte(page), 0o600); err != nil {
 			return "", err
 		}
@@ -646,8 +693,10 @@ func (d Deps) mergeOne(ctx context.Context, r *Run) (Stage, error) {
 	if err != nil {
 		return "", err
 	}
-	// Something may have been said, or pushed, while they were reading.
-	if info.State == "CLOSED" || (info.State == "OPEN" && (info.Head != r.Pushed || info.Pending || len(newItems(r, info)) > 0 || len(info.Failing) > 0)) {
+	// Something may have been said, or pushed, while they were reading. What
+	// the merge page listed, they merged knowing.
+	if info.State == "CLOSED" || (info.State == "OPEN" && (info.Head != r.Pushed || len(unshown(r, info)) > 0)) {
+		r.MergeShown = nil
 		fmt.Fprintln(d.Out, "MERGE  something new on the pull request; it is dealt with first")
 		return StageWatch, nil
 	}

@@ -266,6 +266,38 @@ func TestMerge_OnlyWhenApprovedThenCleansUp(t *testing.T) {
 	}
 }
 
+// Merge now opens the merge page while a comment waits and checks run: the
+// page lists them, and an approval merges, as the reviewer chose with them in
+// view. Only something the page did not list sends the run back to watch.
+func TestMerge_WhatThePageListedDoesNotStopIt(t *testing.T) {
+	for _, late := range []bool{false, true} {
+		s, r, _ := toWatch(t)
+		r.Stage, r.Handed = StageMerge, false // as Merge now on the run page leaves it
+		if err := s.store.Save(r); err != nil {
+			t.Fatal(err)
+		}
+		s.forge.info.Items, s.forge.info.Pending = []PRItem{bot("c1")}, true
+		if _, r, _ = s.call(true); r.Stage != StageMerge {
+			t.Fatalf("no merge page: stage %q", r.Stage)
+		}
+		page := s.read(mergeFile)
+		if !strings.Contains(page, "Not dealt with yet") || !strings.Contains(page, "claude[bot]: The login leaks.") || !strings.Contains(page, "still running") {
+			t.Fatalf("the merge page does not list what waits:\n%s", page)
+		}
+		if late {
+			s.forge.info.Items = append(s.forge.info.Items, PRItem{Key: "c2", Author: "sam", Body: "Wait."})
+		}
+		s.approvePage(mergeFile)
+		out, r, _ := s.call(true)
+		switch {
+		case !late && (r.Stage != StageDone || len(s.forge.merged) != 1):
+			t.Errorf("listed only: stage %q merged %v\n%s", r.Stage, s.forge.merged, out)
+		case late && (len(s.forge.merged) != 0 || !strings.Contains(out, "something new")):
+			t.Errorf("a comment after the page: stage %q merged %v\n%s", r.Stage, s.forge.merged, out)
+		}
+	}
+}
+
 // A worktree holding a file that is in no commit is kept.
 func TestMerge_KeepsAWorktreeWithOtherFiles(t *testing.T) {
 	s, r, _ := toWatch(t)

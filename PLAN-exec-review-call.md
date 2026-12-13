@@ -80,6 +80,8 @@ flowchart LR
   alternative: the generic Carry on, which sent the run back to Build
 - **A question on the run page has Review the code.** It opens the same question in a review of the whole branch against its base, where comments are the agent's instructions. On a pull request the review's options are **Carry on** (the comments are the work), **Merge when checks pass**, **Merge now** and **Abandon the run** (`ReviewQuestion`, `PageAnswer.Review`, `Run.PausedOnPR`, `TestPausedOnPR_ReviewTheCode`, `TestE2E_ExecReviewTheCode`). The reviewer asked on 2026-12-13.
   alternative: a read-only look at the code at any time (the reviewer chose the question in a review)
+- **The merge page lists what is not dealt with yet, and Merge merges past it.** Comments the agent has not answered and checks still running are listed under the pull request text (`outstanding`, `Run.MergeShown`). After the approval, only something the page did not list, or a new push, sends the run back to watch (`unshown`, `TestMerge_WhatThePageListedDoesNotStopIt`). The reviewer pressed Merge after Merge now on 2026-12-13, and the old guard sent the run back to fix the comment it had shown them.
+  alternative: Merge now first answers or fixes what waits (the reviewer chose to merge with it in view)
 - **D needs no new code.** The agent already works comments while a review is open, and an ending without approval already stops the run with the work kept (`approved`, `internal/execrun/ship.go:48`). Only the header's words change.
   alternative: none considered
 
