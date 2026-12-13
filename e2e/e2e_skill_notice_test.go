@@ -34,7 +34,7 @@ func seedSkills(t *testing.T, dir string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, home, ".cursor/rules/prereview.mdc", "my own rule\n")
+	mustWrite(t, home, ".cursor/rules/handcar.mdc", "my own rule\n")
 }
 
 // checkNotice asserts the banner's two rows, then dismisses it and checks it
