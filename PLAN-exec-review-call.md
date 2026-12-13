@@ -1,6 +1,6 @@
 # prereview exec: one clear call per review
 
-State: `Done: the plan, approved 2026-12-11 with all of E, A, B, C and D; Phase 1 (A), with the reviewer's later word: every review, End session in the Queue menu, a small button, ⌘/Ctrl+D. Phase 4 (E), moved ahead of 2 and 3 on the reviewer's word (2026-12-12); Phase 2 (B); Phase 3 (C), with the reviewer's word: the message on a card, exec commits with `git commit`. Next: Phase 5.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
+State: `Done: the plan, approved 2026-12-11 with all of E, A, B, C and D; Phase 1 (A), with the reviewer's later word: every review, End session in the Queue menu, a small button, ⌘/Ctrl+D. Phase 4 (E), moved ahead of 2 and 3 on the reviewer's word (2026-12-12); Phase 2 (B); Phase 3 (C), with the reviewer's word: the message on a card, exec commits with `git commit`. Phase 5. Next: nothing; the branch waits for the reviewer's word to push.` Tracked in [#310](https://github.com/livetemplate/prereview/issues/310).
 
 Each review in a run should ask you one thing, and one tap should answer it. Today a fix round on #584 takes about six taps over two reviews, and most of them decide nothing.
 
@@ -204,7 +204,7 @@ These are screenshots of the real review page at 390px. The code review is the p
 
 - **Acceptance:**
   - [x] `docs/cli.md` describes the buttons and the run-page questions, and passes `prereview check` ✅ (also Commit and push, the pull request and release pauses, the merge page's list, Read it in full; the stale commit-question lines removed)
-  - [ ] The full browser suite, once, on the final code
+  - [x] The full browser suite, once, on the final code ✅ (`go test -tags browser ./e2e`, ok in 1689s, at 4d2f0f2)
 
 ## Constraints
 
