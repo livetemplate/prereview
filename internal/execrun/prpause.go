@@ -21,8 +21,9 @@ const (
 )
 
 // onPullRequest: the run paused while it fixed what was said on its pull
-// request, it asks on the run's page with no work to comment on, and
-// nothing protected changed. The question is then about the pull request.
+// request, it asks on the run's page with no new work to show, and nothing
+// protected changed. The question is then about the pull request, on the
+// page and in a review the reviewer opens from it.
 func onPullRequest(r *Run, onPage bool) bool {
 	return r.PausedAt == StageFix && r.PR != "" && onPage && len(r.PausedFiles) == 0
 }
@@ -68,7 +69,11 @@ func prName(url string) string {
 
 // prQuestion turns the paused question into one about the pull request: its
 // status, and options that say what each does there.
-func (d Deps) prQuestion(ctx context.Context, r *Run, q *review.QuestionSet) {
+//
+// In the review the reviewer opens from the page, their comments are the
+// instructions: Carry on hands them to the agent, and the merge options say
+// that comments are not acted on.
+func (d Deps) prQuestion(ctx context.Context, r *Run, q *review.QuestionSet, onPage bool) {
 	// The agent's own question carries its point; the run's step is short:
 	// where the pull request stands, and what to do with it.
 	step := &q.Steps[len(q.Steps)-1]
@@ -81,11 +86,20 @@ func (d Deps) prQuestion(ctx context.Context, r *Run, q *review.QuestionSet) {
 	if len(q.Steps) == 1 {
 		step.Prompt += " " + r.PausedReason
 	}
-	step.Options = []review.QuestionOption{
-		{Label: keepWatching, Detail: "The agent fixes new comments; the merge review opens when the checks pass. To have it change something first, type it below."},
-		{Label: mergeNow, Detail: "The merge review opens now."},
-		{Label: changeGoal, Detail: "Comment on the goal. Nothing approved is redone."},
-		{Label: abandonRun, Detail: "Nothing is merged. The branch is kept."},
+	if onPage {
+		step.Options = []review.QuestionOption{
+			{Label: keepWatching, Detail: "The agent fixes new comments; the merge review opens when the checks pass. To have it change something first, type it below."},
+			{Label: mergeNow, Detail: "The merge review opens now."},
+			{Label: changeGoal, Detail: "Comment on the goal. Nothing approved is redone."},
+			{Label: abandonRun, Detail: "Nothing is merged. The branch is kept."},
+		}
+	} else {
+		step.Options = []review.QuestionOption{
+			{Label: giveInstructions, Detail: "The agent works on your comments here, then the checks and a code review."},
+			{Label: keepWatching, Detail: "Your comments here are not acted on. The merge review opens when the checks pass."},
+			{Label: mergeNow, Detail: "Your comments here are not acted on. The merge review opens now."},
+			{Label: abandonRun, Detail: "Nothing is merged. The branch is kept."},
+		}
 	}
 	// Each of the agent's own questions can be declined.
 	for i := range q.Steps[:len(q.Steps)-1] {

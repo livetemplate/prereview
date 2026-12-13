@@ -405,6 +405,29 @@ func (d Deps) paused(ctx context.Context, r *Run) (next Stage, err error) {
 }
 
 func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) {
+	// Whatever paused the run, protected files that changed stand in its way:
+	// the agent may have stopped to say so itself. Offer to allow them.
+	r.PausedFiles = changedLocked(r)
+	if r.multi() {
+		// Only what this page shows can be allowed from it.
+		r.PausedFiles = slices.DeleteFunc(r.PausedFiles, func(f string) bool { return !strings.HasPrefix(f, r.Name+"/") })
+	}
+	// pr: the question is about the pull request, on the page or in the review
+	// the reviewer opens from it.
+	pr := r.PausedOnPR || onPullRequest(r, onPage)
+	r.PausedOnPR = pr
+	question := func(anchor string, onPage bool) (review.QuestionSet, error) {
+		// A new id for each pause: an answer to an earlier one must not rule on this.
+		id, err := randomID()
+		if err != nil {
+			return review.QuestionSet{}, err
+		}
+		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles, r.AgentAsk, d.atRoundLimit(r), onPage)
+		if pr {
+			d.prQuestion(ctx, r, &q, onPage)
+		}
+		return q, nil
+	}
 	var ask *review.QuestionSet
 	if !(r.Handed && d.Next) {
 		anchor := ""
@@ -414,21 +437,9 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 				return "", err
 			}
 		}
-		// A new id for each pause: an answer to an earlier one must not rule on this.
-		id, err := randomID()
+		q, err := question(anchor, onPage)
 		if err != nil {
 			return "", err
-		}
-		// Whatever paused the run, protected files that changed stand in its
-		// way: the agent may have stopped to say so itself. Offer to allow them.
-		r.PausedFiles = changedLocked(r)
-		if r.multi() {
-			// Only what this page shows can be allowed from it.
-			r.PausedFiles = slices.DeleteFunc(r.PausedFiles, func(f string) bool { return !strings.HasPrefix(f, r.Name+"/") })
-		}
-		q := pausedQuestionFor(pausedQuestion+id, anchor, r.PausedReason, r.PausedFiles, r.AgentAsk, d.atRoundLimit(r), onPage)
-		if onPullRequest(r, onPage) {
-			d.prQuestion(ctx, r, &q)
 		}
 		ask = &q
 	}
@@ -444,16 +455,34 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 		}
 	}
 	var answer func(step string) ([]string, string, error)
+	open := d.workReview(r)
 	if onPage {
 		a, err := d.askOnPage(ctx, r, *ask)
 		if err != nil {
 			return "", err
 		}
-		answer = func(step string) ([]string, string, error) { return a.Steps[step].Picked, a.Steps[step].Typed, nil }
-	} else {
+		if a.Review {
+			// The reviewer asked to see the code first: the same question opens
+			// in a review of the whole branch, where comments are instructions.
+			onPage = false
+			open.Base = r.Base
+			anchor, err := firstChanged(ctx, r, r.Base)
+			if err != nil {
+				return "", err
+			}
+			q, err := question(anchor, false)
+			if err != nil {
+				return "", err
+			}
+			ask = &q
+		} else {
+			answer = func(step string) ([]string, string, error) { return a.Steps[step].Picked, a.Steps[step].Typed, nil }
+		}
+	}
+	if !onPage {
 		// The answer decides, not an approval: the stop is over once the reviewer
 		// answers, and they need not end the review as well.
-		if _, err := d.review(ctx, r, d.workReview(r), ask, "paused", map[string]string{"Reason": r.PausedReason, "Cmd": Command, "Run": r.ID}, nil, true, ""); err != nil {
+		if _, err := d.review(ctx, r, open, ask, "paused", map[string]string{"Reason": r.PausedReason, "Cmd": Command, "Run": r.ID}, nil, true, ""); err != nil {
 			return "", err
 		}
 		answer = func(step string) ([]string, string, error) {
@@ -472,7 +501,7 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 	// On the pull request, a choice made on the agent's own question is work
 	// for the agent, whichever of the run's options was picked with it.
 	asked := false
-	if onPullRequest(r, onPage) {
+	if pr {
 		if asked, err = changeAsked(r, answer); err != nil {
 			return "", err
 		}
@@ -496,11 +525,11 @@ func (d Deps) pausedOn(ctx context.Context, r *Run, onPage bool) (Stage, error) 
 		ack("You get the link to the goal: comment on what to change. This page closes when it opens.")
 		// No passed stage is repeated: only the goal is put to the reviewer.
 		return d.changeGoalFrom(r, StagePaused), nil
-	case onPullRequest(r, onPage) && typed == "" && !asked && slices.Contains(picked, mergeNow):
+	case pr && typed == "" && !asked && slices.Contains(picked, mergeNow):
 		ack("The merge review opens next.")
 		r.Notes = answers
 		return StageMerge, nil
-	case onPullRequest(r, onPage) && typed == "" && !asked && slices.Contains(picked, keepWatching):
+	case pr && typed == "" && !asked && slices.Contains(picked, keepWatching):
 		// The agent's points stay as they are: back to watching, not to Build.
 		ack("The run goes on watching the pull request.")
 		r.Notes = answers
@@ -613,7 +642,13 @@ func askAnswers(r *Run, answer func(step string) ([]string, string, error)) ([]s
 // anchorFile is a file in the review of the work so far to put the pause
 // question on: the first one the run changed, or any file when it changed none.
 func anchorFile(ctx context.Context, r *Run) (string, error) {
-	changed, err := changedFiles(ctx, r, r.from())
+	return firstChanged(ctx, r, r.from())
+}
+
+// firstChanged is the first file the run changed since base, else the first
+// file in the worktree: a question needs a file to sit on.
+func firstChanged(ctx context.Context, r *Run, base string) (string, error) {
+	changed, err := changedFiles(ctx, r, base)
 	if err != nil {
 		return "", err
 	}

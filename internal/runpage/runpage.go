@@ -366,9 +366,15 @@ func (s Server) answer(w http.ResponseWriter, r *http.Request, run *execrun.Run,
 		http.Error(w, "The answer could not be read.", http.StatusBadRequest)
 		return
 	}
-	err := s.Store.AnswerQuestion(run.ID, r.PostForm.Get("id"), func(step string) execrun.StepPick {
-		return execrun.StepPick{Picked: r.PostForm["s:"+step], Typed: r.PostForm.Get("t:" + step)}
-	})
+	var err error
+	if r.PostForm.Get("review") != "" {
+		// Not an answer: the question opens in a review of the code.
+		err = s.Store.ReviewQuestion(run.ID, r.PostForm.Get("id"))
+	} else {
+		err = s.Store.AnswerQuestion(run.ID, r.PostForm.Get("id"), func(step string) execrun.StepPick {
+			return execrun.StepPick{Picked: r.PostForm["s:"+step], Typed: r.PostForm.Get("t:" + step)}
+		})
+	}
 	switch {
 	case errors.Is(err, execrun.ErrStaleQuestion):
 		http.Error(w, "This question was answered or replaced. Reload the page.", http.StatusConflict)

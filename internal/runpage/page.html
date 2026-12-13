@@ -55,6 +55,8 @@ html,body{margin:0;padding:0}
 </fieldset>
 {{end}}{{with .Problem}}<p class="problem">{{.}}</p>
 {{end}}<button type="submit">Send</button>
+<button type="submit" name="review" value="1" class="secondary outline">Review the code</button>
+<small>Opens this question beside the branch's code. Comments you leave there are the agent's instructions.</small>
 </form>
 {{else if and (eq .Run.Stage "watch") (not .Run.PR)}}<p>No host: the branch is pushed, and the run waits for someone to put the change on {{or .Run.BaseBranch "its base branch"}}. The run never merges it.</p>
 {{else if eq .Run.Stage "done"}}{{with .Run.PR}}<p>The pull request is open: <a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></p>{{else}}<p>The change is sent.</p>{{end}}

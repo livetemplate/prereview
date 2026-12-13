@@ -267,3 +267,50 @@ func TestE2E_ExecRoundLimit(t *testing.T) {
 		t.Errorf("the timeline no longer reloads itself after the answer%s", diag())
 	}
 }
+
+// Review the code on the run page's question opens the same question in a
+// review of the branch's code: the timeline reloads into it, the branch's
+// change is there to comment on, and the question asks for comments.
+func TestE2E_ExecReviewTheCode(t *testing.T) {
+	w := toWatchedRun(t)
+	e, tools, r := w.e, w.tools, w.r
+
+	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
+	if out := e.exec("next", e.id, "--max-rounds", "1"); !strings.Contains(out, "DO     fix") {
+		t.Fatalf("no first round:\n%s", out)
+	}
+	mustWrite(t, r.Worktree, "login.go", "package login\n\nfunc Close() {}\n")
+	runCmd(t, r.Worktree, "git", "commit", "-qam", "Close the login")
+	if out := e.exec("next", e.id); !strings.Contains(out, "DO     watch") {
+		t.Fatalf("not pushed:\n%s", out)
+	}
+	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}},{"id":8,"body":"Name the error.","updated_at":"2026-12-07T11:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
+	ask, url := e.execAsking("next", e.id)
+	p, diag := e.runPage(url)
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844), chromedp.Navigate(url), chromedp.WaitVisible(`form.ask button[name=review]`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("no Review the code on the question: %v%s", err, diag())
+	}
+	if n := evalInt(t, p, `[...document.querySelectorAll('form.ask button')].filter(el => el.getBoundingClientRect().right > window.innerWidth).length`); n != 0 {
+		t.Errorf("%d button(s) run off a phone's screen%s", n, diag())
+	}
+	// No pick: the button asks for the review, not an answer.
+	if err := chromedp.Run(p.ctx, chromedp.Click(`form.ask button[name=review]`, chromedp.ByQuery), chromedp.WaitNotPresent(`form.ask`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("tap Review the code: %v%s", err, diag())
+	}
+	out := ask.wait()
+	if !strings.Contains(out, "DO     paused") {
+		t.Fatalf("no review of the code after the tap:\n%s%s", out, diag())
+	}
+	// The timeline reloads into the review, which shows the branch's change and
+	// the question, now asking for comments on the work.
+	const card = `[id^="qs-exec-paused-"]`
+	var question, files string
+	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(card, chromedp.ByQuery),
+		chromedp.Text(card, &question, chromedp.ByQuery),
+		chromedp.Evaluate(`document.body.innerHTML.includes('login.go') ? 'login.go' : ''`, &files)); err != nil {
+		t.Fatalf("the timeline did not open the review: %v%s", err, diag())
+	}
+	if !strings.Contains(question, "comment on the work") || files == "" {
+		t.Errorf("the review does not show the branch with the question: %q, file %q%s", question, files, diag())
+	}
+}

@@ -405,3 +405,66 @@ func TestForgeItems_ChecksAndEditedReviews(t *testing.T) {
 		t.Errorf("an edited review keeps its key: %q", two[0].Key)
 	}
 }
+
+// Review the code on the page's question opens the same question in a review
+// of the whole branch, where Carry on hands the reviewer's comments to the
+// agent, and the merge options say comments are not acted on.
+func TestPausedOnPR_ReviewTheCode(t *testing.T) {
+	for pick, want := range map[string]Stage{giveInstructions: StageBuild, mergeNow: StageMerge} {
+		t.Run(pick, func(t *testing.T) { reviewTheCode(t, pick, want) })
+	}
+}
+
+func reviewTheCode(t *testing.T, pick string, want Stage) {
+	s, r, _ := toWatch(t)
+	s.forge.info.Items = []PRItem{bot("c1")}
+	s.call(true)
+	s.write(decisionsFile, "- two designs; not chosen\n")
+	if _, r, _ = s.call(true); r.Stage != StagePaused {
+		t.Fatalf("no pause: stage %q", r.Stage)
+	}
+	s.page = true
+	opened := len(s.reviews.bases)
+	asked := make(chan error, 1)
+	go func() {
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			if q, ok := s.store.PendingQuestion(s.id); ok {
+				asked <- s.store.ReviewQuestion(s.id, q.ID)
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		asked <- errors.New("the run never asked on its page")
+	}()
+	out, got, _ := s.call(false)
+	if err := <-asked; err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if len(s.reviews.bases) != opened+1 || s.reviews.bases[opened] != r.Base {
+		t.Fatalf("the review of the code was not opened on the branch's base %s: %v\n%s", r.Base, s.reviews.bases[opened:], out)
+	}
+	q := s.reviews.asked[len(s.reviews.asked)-1]
+	var labels []string
+	for _, o := range q.Steps[len(q.Steps)-1].Options {
+		labels = append(labels, o.Label)
+	}
+	if strings.Join(labels, "|") != strings.Join([]string{giveInstructions, keepWatching, mergeNow, abandonRun}, "|") {
+		t.Errorf("the review's question offers %q", labels)
+	}
+	if got.Stage != StagePaused || !got.PausedOnPR {
+		t.Fatalf("the run does not wait on the review's answer: stage %s\n%s", got.Stage, out)
+	}
+	// The answer is read on the next call, after the hand-off.
+	s.reviews.picked = []string{pick}
+	out, got, err := s.call(true)
+	if err != nil && !errors.Is(err, ErrHandedOff) {
+		t.Fatalf("the answer: %v\n%s", err, out)
+	}
+	if got.Stage != want || (want == StageBuild && !strings.Contains(out, "comments --out")) {
+		t.Errorf("%s in the review: stage %s, want %s\n%s", pick, got.Stage, want, out)
+	}
+	if got.PausedOnPR {
+		t.Error("the pause's pull request mark outlived the pause")
+	}
+}

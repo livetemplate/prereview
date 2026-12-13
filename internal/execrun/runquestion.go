@@ -32,9 +32,21 @@ type StepPick struct {
 }
 
 // PageAnswer is the reviewer's answer to the question set ID, by step id.
+// Review: instead of answering, the reviewer asked to see the code first; the
+// question then opens in a review of the branch.
 type PageAnswer struct {
-	ID    string              `json:"id"`
-	Steps map[string]StepPick `json:"steps"`
+	ID     string              `json:"id"`
+	Steps  map[string]StepPick `json:"steps,omitempty"`
+	Review bool                `json:"review,omitempty"`
+}
+
+// ReviewQuestion records that the reviewer wants question qid, which run id
+// waits on, asked in a review of the code instead of on the page.
+func (s Store) ReviewQuestion(id, qid string) error {
+	if q, ok := s.PendingQuestion(id); !ok || q.ID != qid {
+		return ErrStaleQuestion
+	}
+	return writeJSON(filepath.Join(s.Dir(id), AnswerFile), PageAnswer{ID: qid, Review: true})
 }
 
 // ErrStaleQuestion is an answer to a question the run no longer asks.

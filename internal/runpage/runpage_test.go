@@ -371,6 +371,32 @@ func TestRunPage_Answer(t *testing.T) {
 	}
 }
 
+// Review the code needs no pick: it asks the run to open the question in a
+// review of the code, and only for the question the page shows.
+func TestRunPage_ReviewTheCode(t *testing.T) {
+	p := newPage(t)
+	q := rq.QuestionSet{ID: "exec-paused-2", Steps: []rq.QuestionStep{{ID: "next", Header: "Pull request", Prompt: "Paused on #597.",
+		Options: []rq.QuestionOption{{Label: "Merge now"}, {Label: "Abandon the run"}}}}}
+	data, _ := json.Marshal(q)
+	if err := os.WriteFile(filepath.Join(p.store.Dir(p.id), execrun.QuestionFile), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, body := p.do("GET", "/?token=secret", ""); !strings.Contains(body, `name="review"`) || !strings.Contains(body, "Review the code") {
+		t.Fatalf("no Review the code button:\n%s", body)
+	}
+	if code, _ := p.form(p.url, url.Values{"id": {"exec-paused-0"}, "review": {"1"}}); code != http.StatusConflict {
+		t.Errorf("a review asked from another question: %d", code)
+	}
+	if code, body := p.form(p.url, url.Values{"id": {q.ID}, "review": {"1"}}); code != 200 || strings.Contains(body, "Paused on #597.") {
+		t.Fatalf("review the code: %d %s", code, body)
+	}
+	var got execrun.PageAnswer
+	data, _ = os.ReadFile(filepath.Join(p.store.Dir(p.id), execrun.AnswerFile))
+	if json.Unmarshal(data, &got) != nil || got.ID != q.ID || !got.Review || len(got.Steps) != 0 {
+		t.Errorf("the request written: %s", data)
+	}
+}
+
 // Each step shows when it last started, and the times read in order down the
 // page: a step the run went back before shows no time until it runs again,
 // the checks after an approved code review are the commit's, and a time from
