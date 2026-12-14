@@ -1,0 +1,15 @@
+{
+    "version": "0.45.0",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/livetemplate/handcar/releases/download/v0.45.0/handcar_0.45.0_windows_amd64.zip",
+            "bin": [
+                "handcar.exe"
+            ],
+            "hash": "e2e96fa0a28ea95d48b5d9e50de970736203d6c67330f20d3691bebdf72eb076"
+        }
+    },
+    "homepage": "https://github.com/livetemplate/handcar",
+    "license": "MIT",
+    "description": "Your agent builds, you review, and you take turns until the change ships"
+}
