@@ -120,7 +120,7 @@ about 660 files (6,467 mentions). The files below carry a decision.
 
 | # | Assumption | How to check | Severity | Status |
 |---|---|---|---|---|
-| A1 | Go's `http.Client` follows the API's 301 for a renamed repository, so old updaters keep working | `TestCheckForUpdate_FollowsRename`; Phase 4 runs a v0.42.0 `--update` after the rename | high | done: the old API path answers 301 and resolves to the release (2026-12-14) |
+| A1 | Old updaters follow the API's 301 after the rename | `TestCheckForUpdate_FollowsRename`; `curl` on the old path | high | done 2026-12-14: 301, then the release |
 | A2 | `raw.githubusercontent.com/livetemplate/prereview/main/install.sh` redirects after the rename | Same scratch repository, `curl -sI` | high | done: the old raw URL still serves install.sh after the rename (2026-12-14) |
 | A3 | Homebrew honours `formula_renames.json` in a tap added with an explicit URL | CI step "formula_renames.json moves a prereview install" (`brew migrate`) | high | in CI |
 | A4 | Scoop's `bin` accepts an alias | Dropped: goreleaser cannot write one, so decision 15 changed | medium | closed |
