@@ -1175,10 +1175,6 @@ header.file-head .file-head-actions {
   /* No ▾ on a phone either: the bar needs the room on the live site. */
   header.bar .queue-trigger > svg { display: none; }
 }
-@media (max-width: 900px) {
-  header.bar:has(.tb-annot > .region-toggle) .queue-trigger .tb-label { display: none; }
-  header.bar:has(.tb-annot > .region-toggle) .queue-trigger .queue-icon { display: inline-flex; }
-}
 .queue-trigger.is-working { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 /* #129: one-shot "just queued" pulse. The button's id embeds EnqueueTick, so a
    genuine enqueue recreates the node and this animation replays from 0 (a
@@ -3521,7 +3517,7 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
      shows, its highlighted row names the open file, so the header drops the
      name; in Focus mode or with the list collapsed to its rail, the name
      stays. The header is a size container: when the row is narrow, the
-     actions keep their icons, counts and keys and drop their words. */
+     actions keep their icons and counts and drop their words. */
   header.file-head { container: filehead / inline-size; }
   .layout:not(.focus-mode):has(dialog#files-drawer:not(.is-open)) header.file-head .file-head-name { display: none; }
   .layout:not(.focus-mode):has(dialog#files-drawer:not(.is-open)) header.file-head .file-head-actions { margin-left: auto; }
@@ -3530,24 +3526,12 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
      pure duplication on desktop — drop just the filename, keep the
      "pick a file" / "all comments" prompts. */
   header.bar .title-file { display: none; }
-  /* Toolbar controls — a compact ~33px row (≈25% shorter than the old 44px) so
-     the bar reads as chrome, not a chunky button strip. The height drop comes
-     from lighter vertical padding, NOT a smaller font: keep font ≥15px (0.95rem)
-     so the desktop label stays legible (guarded by TestE2E_DesktopReadingSurface). */
-  header.bar button { padding: 0.2rem 0.85rem; font-size: 0.95rem; min-height: 33px; }
-  header.bar .nav-prev button, header.bar .nav-next button { min-width: 0; min-height: 33px; padding: 0.2rem 0.7rem !important; }
-  header.bar .nav-prev button svg, header.bar .nav-next button svg { width: 16px; height: 16px; }
-  /* Prev/Next are arrows and their keys (the words were dropped: the arrows
-     say it, and the bar needs the room). aria-label carries the name. */
-  header.bar .nav-prev button, header.bar .nav-next button { display: inline-flex; align-items: center; gap: 0.3rem; }
   .toolbar-inline { gap: 0.6rem; }
-  /* Desktop has room — render chips inline and hide the overflow menu. The
-     review controls sit together after Search; the spare width goes before
-     the preferences, so they, the Library and the Queue sit at the right
-     edge. (The title slot is empty here: the filename heads the file.) */
+  /* Desktop has room: render the buttons inline and hide the overflow menu.
+     Where they sit is set with the control recipe at the end of this file.
+     (The title slot is empty here: the filename heads the file.) */
   .toolbar-inline { display: inline-flex; flex: 1 1 auto; }
   header.bar .title { flex: 0 1 auto; }
-  header.bar .toolbar-inline .tb-prefs { margin-left: auto; }
   .more-trigger { display: none; }
   .more-menu, .more-menu-backdrop { display: none !important; }
   /* TOC: a permanent right column. The .md-view container is the spy
@@ -4021,10 +4005,8 @@ header.file-head .file-head-checks { margin: 0; }
 .library-trigger .agent-dot { margin-right: 0; flex: none; }
 .library-trigger.is-on { outline: 2px solid var(--accent); outline-offset: 1px; }
 .library-trigger svg { display: block; }
-/* Icon-only below 1400px: with the agent's Queue beside it, the labelled button
-   pushed the Queue onto a second toolbar row at 1200px (its panel then opened
-   off-screen; caught by TestE2E_QueueScopeSwitch). The title attribute names it. */
-@media (max-width: 1399px) { .library-trigger .tb-label { display: none; } }
+/* A phone shows the Library as its icon; the title names it. */
+@media (max-width: 899px) { .library-trigger .tb-label { display: none; } }
 
 /* Shared status pills (Checks page rows, the file view's bar). */
 .ck-pill {
@@ -4437,7 +4419,6 @@ input.check-path { margin: 0; width: 100%; padding: 0.15rem 0.4rem; height: auto
 .layout.live-showing .live-wrap .ext-stage { flex: 1 1 auto; height: auto; min-height: 20rem; }
 .theme-root:has(.layout.live-showing) .app-footer { display: none; }
 header.bar .live-toggle { margin: 0; }
-header.bar .live-toggle .tb-kbd { margin-left: 0.35rem; }
 /* A phone hides the toolbar's buttons (the ⋯ menu has them) but keeps
    Annotate on the live site, which has no other place, and Annotations as an
    icon with the review's open count: the open-items bar counts one file, so
@@ -4459,9 +4440,8 @@ header.bar .live-toggle .tb-kbd { margin-left: 0.35rem; }
   header.bar .tb-btn,
   header.bar .toolbar-inline .region-toggle button { padding-inline: 0.45rem; }
 }
-@media (max-width: 899px) { header.bar .live-toggle .tb-kbd { display: none; } }
 
-/* Desktop toolbar buttons (toolbarbuttons.tmpl): icon + one word + key, the
+/* Desktop toolbar buttons (toolbarbuttons.tmpl): icon + one word, the
    chrome's secondary look. A toggle that is on (aria-pressed) takes the accent;
    a disabled one stays in place, dimmed, with its title saying why. */
 header.bar .tb-group { display: inline-flex; align-items: center; gap: 0.35rem; }
@@ -4477,49 +4457,8 @@ header.bar .tb-glyph { font-weight: 700; width: 16px; text-align: center; }
 header.bar .tb-count { font-size: 0.75rem; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
 header.bar .tb-count-sub { font-size: 0.75rem; color: var(--pico-muted-color); font-variant-numeric: tabular-nums; }
 header.bar .tb-outdated { font-size: 0.75rem; color: var(--mark); }
-header.bar .tb-kbd { font-size: 0.7rem; }
-/* The search button is icon-only on a phone; desktop adds its word and key. */
-header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none; }
-@media (min-width: 900px) {
-  /* A search field on the left: wider when the bar has room, its key at the
-     right end; it shrinks back to its content when the bar is tight. */
-  /* Grows into spare width, up to 16rem, from its content size: a 16rem
-     basis would wrap the bar (a wrapping row breaks on the basis, before
-     anything shrinks). */
-  header.bar form:has(> .search-btn) { flex: 1 1 auto; max-width: 16rem; margin: 0; }
-  header.bar .search-btn { display: inline-flex; align-items: center; gap: 0.45rem; width: 100%; justify-content: flex-start; padding: 0.2rem 0.55rem 0.2rem 0.75rem !important; }
-  header.bar .search-btn .tb-kbd { margin-left: auto; }
-  header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: inline; }
-}
-/* Narrower desktops drop words, then keys; icons, counts and titles stay. The
-   preference buttons (scheme, mode, Shortcuts, Guide) go icon-only first. Each
-   step leaves about 40px spare with counts on Annotations and the Queue
-   (TestE2E_ToolbarOneRowWithCounts): words fit from about 1180px, keys from
-   about 1300px. */
-@media (min-width: 900px) and (max-width: 1599px) {
-  header.bar .tb-prefs .tb-word { display: none; }
-}
-@media (min-width: 900px) and (max-width: 1359px) {
-  header.bar .tb-kbd { display: none; }
-}
-/* The live site's bar also carries Live, Annotate and Boxes, so its words
-   and keys come back later, each with about 40px spare
-   (TestE2E_LiveToolbarFits): the buttons' words at 1280px (they fit from
-   about 1240px), the keys at 1520px (about 1480px), the preference buttons'
-   words at 1780px (about 1740px). */
-@media (min-width: 900px) and (max-width: 1279px) {
-  header.bar:has(.tb-annot > .region-toggle) .tb-btn .tb-word { display: none; }
-}
-@media (min-width: 900px) and (max-width: 1779px) {
-  header.bar:has(.tb-annot > .region-toggle) .tb-prefs .tb-word { display: none; }
-}
-@media (min-width: 900px) and (max-width: 1519px) {
-  header.bar:has(.tb-annot > .region-toggle) .tb-kbd { display: none; }
-}
-@media (min-width: 900px) and (max-width: 1219px) {
-  header.bar .tb-btn .tb-word { display: none; }
-}
-
+/* The search button is icon-only on a phone; a desktop adds its word. */
+@media (max-width: 899px) { header.bar .search-btn .tb-word { display: none; } }
 /* The file header's view controls (fileheader.tmpl): desktop only; the ⋯ menu
    carries them on a phone. Same pressed/disabled language as the toolbar. */
 .file-head { flex-wrap: wrap; row-gap: 0.3rem; }
@@ -4536,9 +4475,6 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
   padding: 0.15rem 0.55rem; font-size: 0.8rem; min-height: 0; line-height: 1.3;
 }
 .file-head-view .fh-btn svg { display: block; }
-/* A key hint fits inside the label's line, so a button with one (Raw's v,
-   Diff's d) is as tall as one without and the row stays aligned. */
-.file-head-view .kbd-hint { line-height: 1.1; padding-block: 0; }
 @media (min-width: 900px) {
   header.file-head .file-head-view + .file-head-actions { margin-left: 0; }
 }
@@ -4547,11 +4483,6 @@ header.bar .search-btn .tb-word, header.bar .search-btn .tb-kbd { display: none;
    flex gap to the card it marks. */
 .nav-anchor { position: absolute; width: 0; height: 0; overflow: hidden; }
 
-/* The file header's actions go icon-only when the header is too narrow for
-   the view controls and the actions with their words on one row. */
-@container filehead (max-width: 1080px) {
-  .file-head-comment-label, .versions-trigger-label, .checks-trigger-label, .file-head-resume .resume-label, .file-head-edit-label { display: none; }
-}
 
 /* #304 Editing mode: the open file as an editor (templates/editview.tmpl).
    A row is the flex line itself here (no inner .line), and its number comes
@@ -4717,7 +4648,7 @@ html[data-edit-typing] .ann-nav { display: none; }
 }
 /* On a phone the chip is the icon alone: a pencil, or a check while editing. */
 @media (max-width: 899px) {
-  .file-head-edit-label, .file-head-edit .kbd-hint { display: none; }
+  .file-head-edit-label { display: none; }
 }
 .file-head-edit button svg, a.file-head-open svg { display: block; flex: none; }
 /* iOS zooms the page when focus enters editable text under 16px. */
@@ -4741,3 +4672,152 @@ html[data-edit-typing] .ann-nav { display: none; }
 .question-noted { display: block; opacity: .8; }
 .queue-end-btn.is-run { margin: 0 0 .5rem; padding: .55rem .6rem; font-size: .9rem; font-weight: 600; border-color: var(--accent); background: var(--accent); color: var(--pico-primary-inverse, var(--surface)); }
 .queue-end-btn.is-run:hover { color: var(--pico-primary-inverse, var(--surface)); border-color: var(--accent); filter: brightness(1.08); }
+
+/* ---- The two desktop bars: one control recipe ------------------------------
+   The toolbar (header.bar) and the file header (header.file-head) are built
+   from one button: one height, one text size, one padding, one icon size.
+   Everything below is desktop only; a phone keeps its own sizes above.
+
+   - Size: --ctl-h tall. A button with no word is a square of that side.
+   - Label: icon + word. A key is in the tooltip, never on the button. When a
+     bar is too narrow, a whole group drops its words together (two steps for
+     the toolbar, one for the file header), never one button alone.
+   - Gaps: --ctl-in between neighbours, a divider with --ctl-out on each side
+     between groups, and one stretch of spare width per bar.
+   - Look: normal, on (aria-pressed, the accent) and disabled (dimmed). The
+     Queue is the one filled button.
+
+   A new button needs no rule here: it takes the recipe by being a button in
+   one of the bars. Menus opened from a bar (.tb-dropdown-panel) are left out. */
+.theme-root { --ctl-h: 28px; --ctl-font: 0.8125rem; --ctl-pad: 0.5rem; --ctl-gap: 0.35rem; --ctl-icon: 14px; --ctl-in: 0.25rem; --ctl-out: 0.4rem; }
+@media (min-width: 900px) {
+  :root { --pr-bar-h: 40px; }
+  header.bar { min-height: var(--pr-bar-h); gap: var(--ctl-in); padding: 0.3rem 0.5rem; }
+  /* It wraps only as a backstop, when even the icons don't fit. */
+  main.viewer > article > .file-sticky > header.file-head { gap: var(--ctl-in); padding: 0.3rem 0.6rem; min-height: var(--pr-bar-h); box-sizing: border-box; }
+
+  /* Geometry: every control in the two bars. */
+  header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *),
+  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *) {
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--ctl-gap);
+    box-sizing: border-box; height: var(--ctl-h); min-height: 0; min-width: var(--ctl-h); width: auto; margin: 0;
+    padding: 0 var(--ctl-pad) !important; font-size: var(--ctl-font); font-weight: 500; line-height: 1;
+    white-space: nowrap; text-decoration: none; border-radius: var(--radius-sm); flex-shrink: 0;
+  }
+  header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *) svg,
+  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *) svg {
+    display: block; flex: none; width: var(--ctl-icon); height: var(--ctl-icon);
+  }
+  header.bar .tb-glyph { width: var(--ctl-icon); font-weight: 700; text-align: center; }
+
+  /* Look: normal. The Queue keeps its filled look, and a phone-only button
+     (the ⋯ menu) is not shown here. */
+  header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *):not(.queue-trigger),
+  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *) {
+    background: var(--soft-bg); color: var(--pico-h1-color);
+    border: 1px solid var(--pico-muted-border-color); box-shadow: none; outline-offset: 1px;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *):not(.queue-trigger):is(:hover, :focus-visible):not([disabled]),
+  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *):is(:hover, :focus-visible):not([disabled]) {
+    background: var(--soft-bg-hover); color: var(--pico-h1-color); border-color: var(--accent);
+  }
+  /* On. */
+  header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *):not(.queue-trigger)[aria-pressed="true"],
+  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *)[aria-pressed="true"] {
+    border-color: var(--accent); color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--soft-bg));
+  }
+  header.bar .library-trigger.is-on { outline: none; }
+  /* Disabled: in place, dimmed; its form's title says why. */
+  header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *)[disabled],
+  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *)[disabled] { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
+  /* The Queue: the one filled button. */
+  header.bar .queue-trigger { border-width: 1px; border-style: solid; font-weight: 600; }
+
+  /* Counts: one pill on every button that carries a number. */
+  header.bar .tb-count, header.bar .tb-count-sub, header.bar .tb-outdated,
+  header.file-head .versions-count, header.file-head .checks-count {
+    font-size: 0.7rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
+  }
+  header.bar .tb-count, header.file-head .versions-count, header.file-head .checks-count { padding: 0.15rem 0.35rem; border-radius: 999px; }
+  header.bar .tb-count { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+  /* Gaps: the toolbar. Search is a field on the left, since it is the one
+     control that wants width. Everything else sits together on the right, in
+     groups split by dividers; the spare width is the one gap between. */
+  header.bar .tb-session { flex: 0 1 auto; margin-right: var(--ctl-in); }
+  /* Search grows from its content up to 13rem, then the title slot (empty
+     unless no file is open) takes the rest. A wide flex-basis would wrap the
+     bar instead: a wrapping row breaks on the basis before anything shrinks. */
+  header.bar form:has(> .search-btn) { flex: 100 1 auto; max-width: 13rem; }
+  header.bar form:has(> .search-btn) > .search-btn { width: 100%; justify-content: flex-start; }
+  header.bar .title { display: flex; flex: 1 1 0; min-width: 0; }
+  /* Live is written before the title slot; it shows after it, with the rest. */
+  header.bar form:has(> .live-toggle), header.bar .toolbar-inline, header.bar .library-form, header.bar .library-form ~ * { order: 1; }
+  /* A field, not a button: the page's own surface, lighter than the buttons. */
+  header.bar form:has(> .search-btn) > .search-btn:not(.tb-dropdown-panel *):not(:hover):not(:focus-visible) { background: var(--surface); }
+  header.bar .search-btn .tb-word { color: var(--pico-muted-color); font-weight: 400; }
+  /* The file list's ☰ and the ⋯ menu are a phone's. */
+  header.bar form:has(> :is(.hamburger, .more-trigger)), header.bar :is(.hamburger, .more-trigger) { display: none !important; }
+  header.bar .toolbar-inline { display: inline-flex; flex: 0 0 auto; gap: 0; }
+  header.bar .tb-group { display: inline-flex; align-items: center; gap: var(--ctl-in); padding: 0; margin: 0; border: 0; }
+  header.bar .tb-group:not(:empty),
+  header.bar .library-form,
+  header.bar .tb-action {
+    margin-left: var(--ctl-out); padding-left: var(--ctl-out);
+    border-left: 1px solid var(--pico-muted-border-color);
+  }
+  /* These two follow the bar's own gap, which the groups inside don't. */
+  header.bar .toolbar-inline, header.bar .library-form, header.bar .tb-action { margin-left: calc(var(--ctl-out) - var(--ctl-in)); }
+  /* No divider at the start of the right side, unless Live sits before it. */
+  header.bar .toolbar-inline > .tb-group:first-child:not(:empty) { margin-left: 0; }
+  header.bar:not(:has(.live-toggle)) .toolbar-inline { margin-left: 0; }
+  header.bar:not(:has(.live-toggle)) .toolbar-inline > .tb-group:first-child { padding-left: 0; border-left: 0; }
+  header.bar .library-form { display: inline-flex; }
+  header.bar .library-form + .tb-dropdown, header.bar .library-form + .tb-action { margin-left: 0; padding-left: 0; border-left: 0; }
+
+  /* Gaps: the file header. The view controls start at the left edge, in line
+     with the rows under the header; the actions end at the right edge. */
+  header.file-head .file-head-view { display: inline-flex; align-items: center; gap: var(--ctl-in); margin: 0 auto 0 0; flex-wrap: nowrap; }
+  header.file-head .file-head-name { margin-right: var(--ctl-out); }
+  header.file-head .file-head-actions { display: inline-flex; align-items: center; gap: var(--ctl-in); margin-left: auto; }
+  header.file-head .fh-seg form + form .fh-btn { border-left-width: 0; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+  header.file-head .fh-seg form:first-child .fh-btn { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+}
+
+/* Labels: the toolbar. Words win over Search's width: the field shrinks to its
+   own word before any button loses one. Then a whole group changes at a time,
+   in two steps: the preference buttons (scheme, mode, Shortcuts, Guide) go to
+   icons, then every button does. The live site's bar carries Live, Annotate
+   and Boxes too, so its two steps come about 70px sooner. Each step leaves
+   Search at least 50px wider than its word, with counts on Annotations and
+   the Queue (TestE2E_LayoutInvariants and TestE2E_LiveToolbarFits sweep them). */
+@media (min-width: 900px) and (max-width: 1399px) {
+  header.bar .tb-prefs .tb-word { display: none; }
+}
+@media (min-width: 900px) and (max-width: 1159px) {
+  header.bar .tb-word, header.bar .tb-label, header.bar .annotate-word { display: none; }
+  header.bar .queue-trigger .queue-icon { display: inline-flex; }
+}
+@media (min-width: 900px) and (max-width: 1459px) {
+  header.bar:has(.live-toggle) .tb-prefs .tb-word { display: none; }
+}
+@media (min-width: 900px) and (max-width: 1239px) {
+  header.bar:has(.live-toggle) :is(.tb-word, .tb-label, .annotate-word) { display: none; }
+  header.bar:has(.live-toggle) .queue-trigger .queue-icon { display: inline-flex; }
+}
+/* Labels: the file header, by its own width (the side columns change it). Its
+   actions drop their words together; the view controls keep theirs. The width
+   they need depends on which view controls the file has: Diff and Whitespace
+   alone (code), with Preview and Raw (Markdown), or with Annotate and Boxes
+   too (HTML). */
+@container filehead (max-width: 800px) {
+  .file-head-comment-label, .versions-trigger-label, .checks-trigger-label, .file-head-resume .resume-label, .file-head-edit-label { display: none; }
+}
+@container filehead (max-width: 880px) {
+  header.file-head:has(.fh-seg) :is(.file-head-comment-label, .versions-trigger-label, .checks-trigger-label, .resume-label, .file-head-edit-label) { display: none; }
+}
+@container filehead (max-width: 1040px) {
+  header.file-head:has(.fh-seg):has(.region-toggle) :is(.file-head-comment-label, .versions-trigger-label, .checks-trigger-label, .resume-label, .file-head-edit-label) { display: none; }
+}

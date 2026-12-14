@@ -80,7 +80,7 @@ release when they start (at most hourly).
 
 ### From prereview
 
-handcar was called prereview up to v0.43. Each way of installing moves you
+handcar was called prereview up to v0.44. Each way of installing moves you
 across:
 
 | You installed with | What happens |

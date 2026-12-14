@@ -25,7 +25,8 @@ import (
 //   - no two file-header controls overlap;
 //   - the file header's view controls on one row share their top and height,
 //     so a key hint (Raw's v) can't make one button taller than the rest;
-//   - on a desktop (oneRow), the toolbar is a single row.
+//   - on a desktop (oneRow), the toolbar is a single row, and every control
+//     in the two bars is the same height: one button recipe, no odd one out.
 const layoutProblemsJS = `((oneRow) => {
   const out = [], vw = window.innerWidth;
   const seen = el => el.checkVisibility() && el.getBoundingClientRect().width > 0;
@@ -61,6 +62,11 @@ const layoutProblemsJS = `((oneRow) => {
     if (Math.abs(a.top - b.top) > 1 || Math.abs(a.height - b.height) > 1)
       out.push(name(view[i]) + ' is not aligned with ' + name(view[0]) + ': top ' + Math.round(b.top) + ' vs ' + Math.round(a.top) + ', ' + Math.round(b.height) + 'px vs ' + Math.round(a.height) + 'px tall');
   }
+  if (oneRow) {
+    const bars = controls.filter(c => !c.closest('.tb-dropdown-panel'));
+    const hs = [...new Set(bars.map(c => Math.round(c.getBoundingClientRect().height)))];
+    if (hs.length > 1) out.push('controls differ in height: ' + bars.map(c => name(c) + ' ' + Math.round(c.getBoundingClientRect().height)).join(', '));
+  }
   const bar = document.querySelector('header.bar');
   if (oneRow && bar && bar.offsetHeight > 70) out.push('toolbar wrapped: ' + bar.offsetHeight + 'px tall');
   return out;
@@ -89,7 +95,7 @@ func TestE2E_LayoutInvariants(t *testing.T) {
 	diag := captureDiag(t, p)
 	p.waitReadyAt(1440, 900)
 
-	widths := []int64{1000, 1219, 1220, 1280, 1359, 1360, 1440, 1600, 1920}
+	widths := []int64{1000, 1159, 1160, 1280, 1399, 1400, 1440, 1600, 1920}
 	check := func(state string) {
 		t.Helper()
 		for _, w := range append([]int64{390}, widths...) {
@@ -144,7 +150,7 @@ func TestE2E_LiveToolbarFits(t *testing.T) {
 	waitJSDiag(t, p, `/\d/.test(document.querySelector('header.bar .queue-trigger').textContent)`, "the Queue shows a count", diag)
 	pickSurface(t, p, true, diag)
 
-	for _, w := range []int64{390, 900, 1000, 1100, 1219, 1220, 1279, 1280, 1359, 1360, 1519, 1520, 1600, 1779, 1780, 1920} {
+	for _, w := range []int64{390, 900, 1000, 1100, 1239, 1240, 1280, 1360, 1459, 1460, 1600, 1920} {
 		if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(w, 900), chromedp.Sleep(150*time.Millisecond)); err != nil {
 			t.Fatalf("resize to %d: %v%s", w, err, diag())
 		}
@@ -157,19 +163,22 @@ func TestE2E_LiveToolbarFits(t *testing.T) {
 		}
 	}
 
-	// The review controls sit together after Search and Live (the spare width
-	// goes before the preferences), and Live shows its key, l.
-	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(1536, 900), chromedp.Sleep(150*time.Millisecond)); err != nil {
+	// Search is on the left; Live and the review controls sit together on the
+	// right, after the bar's one stretch of spare width. Live's key, l, is in
+	// its title.
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(1920, 900), chromedp.Sleep(150*time.Millisecond)); err != nil {
 		t.Fatal(err)
 	}
-	// Search, then Live, then the review controls, with no gap between.
-	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar .live-toggle').getBoundingClientRect().left - document.querySelector('header.bar .search-btn').getBoundingClientRect().right)`); gap < 0 || gap > 40 {
-		t.Errorf("Live sits %dpx after Search; it should follow it%s", gap, diag())
+	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar .live-toggle').getBoundingClientRect().left - document.querySelector('header.bar .search-btn').getBoundingClientRect().right)`); gap < 40 {
+		t.Errorf("Live sits %dpx after Search; the spare width should fall between them%s", gap, diag())
+	}
+	if gap := evalInt(t, p, `Math.round(window.innerWidth - document.querySelector('header.bar .queue-trigger').getBoundingClientRect().right)`); gap > 16 {
+		t.Errorf("the Queue ends %dpx from the right edge; the controls should sit on the right%s", gap, diag())
 	}
 	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar button[name="toggleRegionSelect"]').getBoundingClientRect().left - document.querySelector('header.bar .live-toggle').getBoundingClientRect().right)`); gap > 40 {
 		t.Errorf("Annotate sits %dpx after Live; the review controls should follow it%s", gap, diag())
 	}
-	if got := evalStr(t, p, `document.querySelector('header.bar .live-toggle .tb-kbd')?.textContent || ''`); got != "l" {
-		t.Errorf("Live's key hint = %q, want l%s", got, diag())
+	if got := evalStr(t, p, `document.querySelector('header.bar .live-toggle').title`); !strings.HasSuffix(got, "(l)") {
+		t.Errorf("Live's title = %q, want its key (l) at the end%s", got, diag())
 	}
 }

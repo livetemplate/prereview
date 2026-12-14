@@ -147,7 +147,7 @@
   /><path
     d="M16 16l5 5"
     stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"
-  /></svg><span class="tb-word">Search</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">⌘K</kbd></button>
+  /></svg><span class="tb-word">Search</span></button>
   </form>
   
   <div class="title">
@@ -167,7 +167,7 @@
         ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
     d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-4 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"
     stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"
-  /></svg><span class="tb-word">Annotations</span><span class="tb-count">0</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">a</kbd></button>
+  /></svg><span class="tb-word">Annotations</span><span class="tb-count">0</span></button>
       </form>
     </div>
     <div class="tb-group tb-views">
@@ -178,11 +178,11 @@
           class="tb-btn"
           aria-pressed="false"
           disabled
-        ><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span class="tb-word">Understand</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">z</kbd></button>
+        ><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span class="tb-word">Understand</span></button>
       </form>
     </div>
     <div class="tb-group tb-nav">
-      <form method="POST" title="Focus: hide the side columns">
+      <form method="POST" title="Focus: hide the side columns (.)">
         <button
           type="submit"
           name="toggleFocusMode"
@@ -196,13 +196,13 @@
   stroke-linecap="round"
   stroke-linejoin="round"
   fill="none"
-/></svg><span class="tb-word">Focus</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">.</kbd></button>
+/></svg><span class="tb-word">Focus</span></button>
       </form>
       <form method="POST" class="nav-prev">
         <button
           type="submit"
           name="prevFile"
-          title="Previous file"
+          title="Previous file (k)"
           aria-label="Previous file"
           class="contrast"
         ><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
@@ -211,16 +211,16 @@
   stroke-width="2"
   stroke-linecap="round"
   fill="none"
-/></svg><kbd class="kbd-hint tb-kbd" aria-hidden="true">k</kbd></button>
+/></svg><span class="tb-word">Prev</span></button>
       </form>
       <form method="POST" class="nav-next">
         <button
           type="submit"
           name="nextFile"
-          title="Next file"
+          title="Next file (j)"
           aria-label="Next file"
           class="contrast"
-        ><kbd class="kbd-hint tb-kbd" aria-hidden="true">j</kbd><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
+        ><span class="tb-word">Next</span><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
   d="M9 6l6 6-6 6"
   stroke="currentColor"
   stroke-width="2"
@@ -264,8 +264,8 @@
           type="submit"
           name="toggleKeyboardHelp"
           class="tb-btn"
-          title="Keyboard shortcuts"
-        ><span class="tb-glyph" aria-hidden="true">?</span><span class="tb-word">Shortcuts</span> <kbd class="kbd-hint tb-kbd" aria-hidden="true">?</kbd></button>
+          title="Keyboard shortcuts (?)"
+        ><span class="tb-glyph" aria-hidden="true">?</span><span class="tb-word">Shortcuts</span></button>
       </form>
       <a class="tb-btn" href="/_usage" target="_blank" rel="noopener" title="Usage guide (opens a new tab)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
     d="M4 5a2 2 0 0 1 2-2h6v16H6a2 2 0 0 0-2 2zM20 5a2 2 0 0 0-2-2h-6v16h6a2 2 0 0 1 2 2z"
@@ -745,26 +745,19 @@
   <header class="file-head"><span class="file-head-name" title="notes.txt"><strong class="fh-base">notes.txt</strong></span>
     
     <span class="file-head-view" role="toolbar" aria-label="How this file shows">
-      <span class="fh-seg">
-        <form method="POST" title="Only for Markdown and HTML files"><input type="hidden" name="view" value="rendered"><button type="submit" name="setMarkdownView" class="fh-btn" aria-pressed="false" disabled>Preview</button></form>
-        <form method="POST" title="Only for Markdown and HTML files"><input type="hidden" name="view" value="raw"><button type="submit" name="setMarkdownView" class="fh-btn" aria-pressed="false" disabled>Raw</button></form>
-      </span>
-      <form method="POST" title="Mark what changed; off shows the plain file"><button type="submit" name="toggleFileView" class="fh-btn" aria-pressed="true"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+      <form method="POST" title="Mark what changed; off shows the plain file (d)"><button type="submit" name="toggleFileView" class="fh-btn" aria-pressed="true"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
     d="M4 4h7v16H4zM13 4h7v16h-7z"
     stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"
   /><path
     d="M6 11h3M6 13h3M16 9v6M14 12h4"
     stroke="currentColor" stroke-width="1.6" stroke-linecap="round"
-  /></svg><span>Diff</span> <kbd class="kbd-hint" aria-hidden="true">d</kbd></button></form>
+  /></svg><span>Diff</span></button></form>
       <form method="POST" title="Show whitespace-only changes as unchanged"><button type="submit" name="toggleHideWhitespace" class="fh-btn" aria-pressed="false">Whitespace</button></form>
-      <form method="POST" title="No mechanical changes to fold"><button type="submit" name="toggleFoldMechanical" class="fh-btn" aria-pressed="false" disabled>Fold</button></form>
-      <form method="POST" class="region-toggle" title="Only on an image or the HTML preview"><button type="button" class="fh-btn" disabled><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.6 2" fill="none"/><path d="M19 14v7M15.5 17.5h7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg><span class="annotate-word"> Annotate</span></button></form>
-      <form method="POST" title="Only on the HTML preview, once it has annotations"><button type="submit" name="toggleBoxes" class="fh-btn" aria-pressed="false" disabled>Boxes <kbd class="kbd-hint" aria-hidden="true">b</kbd></button></form>
     </span>
     
     <span class="file-head-actions">
     
-    <form method="POST" class="file-head-edit" title="Edit this file here">
+    <form method="POST" class="file-head-edit" title="Edit this file here (e)">
       <button
         type="submit"
         name="toggleEditing"
@@ -779,7 +772,7 @@
   fill="none"
   stroke-linecap="round"
   stroke-linejoin="round"
-/></svg><span class="file-head-edit-label">Edit</span> <kbd class="kbd-hint" aria-hidden="true">e</kbd></button>
+/></svg><span class="file-head-edit-label">Edit</span></button>
     </form>
     
     
@@ -791,12 +784,12 @@
         type="submit"
         name="openFileComment"
         class="contrast"
-        title="Add a comment about the whole file"
+        title="Add a comment about the whole file (c)"
         aria-label="Comment on file"
       ><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
     d="M21 12a8 8 0 0 1-11.5 7.2L4 21l1.8-5.5A8 8 0 1 1 21 12z"
     stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round"
-  /></svg><span class="file-head-comment-label">Comment on file <kbd class="kbd-hint" aria-hidden="true">c</kbd></span></button>
+  /></svg><span class="file-head-comment-label">Comment on file</span></button>
     </form>
     
     <div

@@ -35,7 +35,7 @@ as you save it. Over time, handcar turns your comments into skills your agents
 load, plus checks and judges that test what they write
 ([the learning loop](#the-learning-loop)).
 
-handcar was called prereview up to v0.43. The `prereview` command, the
+handcar was called prereview up to v0.44. The `prereview` command, the
 `.prereview/` folders and the `PREREVIEW_` variables keep working.
 
 ## Use cases

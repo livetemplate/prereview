@@ -1269,8 +1269,8 @@ func TestE2E_DesktopReadingSurface(t *testing.T) {
 	if !strings.Contains(mdCodeFam, "JetBrains Mono") {
 		t.Errorf("inline Markdown code font = %q, want JetBrains Mono (code stays mono while prose is sans)%s", mdCodeFam, diag())
 	}
-	if btnFontPx < 15 {
-		t.Errorf("toolbar button font-size = %.1fpx, want >=15 (desktop bump)%s", btnFontPx, diag())
+	if btnFontPx != 13 {
+		t.Errorf("toolbar button font-size = %.1fpx, want 13 (the bars' one control size)%s", btnFontPx, diag())
 	}
 
 	var codeFam string

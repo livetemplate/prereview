@@ -1,12 +1,12 @@
 {
-    "version": "0.43.1",
+    "version": "0.44.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/livetemplate/prereview/releases/download/v0.43.1/prereview_0.43.1_windows_amd64.zip",
+            "url": "https://github.com/livetemplate/prereview/releases/download/v0.44.0/prereview_0.44.0_windows_amd64.zip",
             "bin": [
                 "prereview.exe"
             ],
-            "hash": "aaf354c28ef408a4f140991a48c329b0fb75dca8cf5b508e0d6fb4672966b452"
+            "hash": "febf558927a23da3da8bbdc6aff6b5ebab8313c303e327ef7d6030eb4bf2ef7d"
         }
     },
     "homepage": "https://github.com/livetemplate/prereview",

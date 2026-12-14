@@ -1447,6 +1447,16 @@ func (s HandcarState) CanAnnotate() bool {
 	return s.ShowRenderedHTML() || s.BinaryKind() == "image"
 }
 
+// FileHasLines reports that the open file shows as lines of text, so the
+// diff controls (Diff, Whitespace) can act on it. An image or another binary
+// file has none.
+func (s HandcarState) FileHasLines() bool { return s.CurrentDiff != nil && !s.CurrentDiff.IsBinary }
+
+// FileAnnotatable reports that a box can be drawn on this kind of file: an
+// image, or an HTML file (in its preview). CanAnnotate says whether one can be
+// drawn right now.
+func (s HandcarState) FileAnnotatable() bool { return s.IsHTML() || s.BinaryKind() == "image" }
+
 // FileShowing reports that a file is loaded and on screen. A combined session
 // keeps the file loaded behind the live site, so CurrentDiff alone doesn't say
 // it shows; the file-only controls (the file header's view buttons, Prev/Next,
