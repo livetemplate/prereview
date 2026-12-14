@@ -41,7 +41,7 @@ func (s HandcarState) annotations() []annEntry {
 		sg := &suggs[i]
 		out = append(out, annEntry{
 			NavItem: NavItem{File: sg.File, Side: sg.Side, Pos: NavPos{Body: true, Line: sg.ToLine, Kind: navSuggestion, Seq: i, ID: sg.ID}},
-			Surface: sg.File, Settled: !s.undecidedIn(decisions, sg.ID), sugg: sg,
+			Surface: sg.File, Settled: !s.undecidedIn(decisions, *sg), sugg: sg,
 		})
 	}
 	quiz := s.allQuizItems()
@@ -49,7 +49,7 @@ func (s HandcarState) annotations() []annEntry {
 		it := &quiz[i]
 		out = append(out, annEntry{
 			NavItem: NavItem{File: it.File, Side: it.Side, Pos: NavPos{Body: it.LineGrounded(), Line: it.FromLine, Kind: navQuiz, Seq: it.Num, ID: it.ID}},
-			Surface: it.File, Settled: it.Answered, quiz: it,
+			Surface: it.File, Settled: !it.Open(), quiz: it,
 		})
 	}
 	sets := s.shownQuestionSets()
@@ -186,7 +186,7 @@ func annRow(e annEntry) AnnListRow {
 	case e.sugg != nil:
 		r.Label, r.Span, r.Text = "Suggestion", e.sugg.LineSpan(), firstLine(suggestionQueueBody(*e.sugg))
 		if e.Settled {
-			r.State = "decided"
+			r.State = settledLabel(e.sugg.Withdrawn, "decided")
 		}
 	case e.question != nil:
 		r.Label, r.Span = "Question", e.question.AnchorLabel()
@@ -194,7 +194,7 @@ func annRow(e annEntry) AnnListRow {
 			r.Text = firstLine(e.question.Steps[0].Prompt)
 		}
 		if e.Settled {
-			r.State = "sent"
+			r.State = settledLabel(e.question.Withdrawn, "sent")
 		}
 	case e.quiz != nil:
 		r.Label, r.Span, r.Text = "Quiz", "file", firstLine(e.quiz.Prompt)
@@ -202,10 +202,19 @@ func annRow(e annEntry) AnnListRow {
 			r.Span = e.quiz.AnchorLabel()
 		}
 		if e.Settled {
-			r.State = "answered"
+			r.State = settledLabel(e.quiz.Withdrawn, "answered")
 		}
 	}
 	return r
+}
+
+// settledLabel names a settled row's state: "withdrawn" when the agent took
+// it back, else the kind's own word.
+func settledLabel(withdrawn, own string) string {
+	if withdrawn != "" {
+		return "withdrawn"
+	}
+	return own
 }
 
 func firstLine(s string) string {

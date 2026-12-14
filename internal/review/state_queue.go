@@ -125,6 +125,9 @@ func (s HandcarState) suggestionQueueState(sg Suggestion) string {
 	if s.Applied[sg.ID] {
 		return queueDone
 	}
+	if sg.Withdrawn != "" {
+		return "" // the agent took it back: no pickup is coming
+	}
 	for _, d := range s.Decisions {
 		if d.SuggestionID == sg.ID {
 			if d.Verdict == verdictAccept {
@@ -390,7 +393,7 @@ func (s HandcarState) AwaitingAnswerCount() int {
 func (s HandcarState) AwaitingApplyCount() int {
 	n := 0
 	for _, sg := range s.scopedSuggestions() {
-		if s.suggestionAcceptedPending(sg.ID) {
+		if s.suggestionAcceptedPending(sg) {
 			n++
 		}
 	}
@@ -416,7 +419,9 @@ func (s HandcarState) AwaitingPickCount() int {
 		closed := slices.ContainsFunc(g, func(sg Suggestion) bool {
 			return decided[sg.ID].Verdict == verdictAccept || sg.AnchorOutdated()
 		})
-		open := slices.ContainsFunc(g, func(sg Suggestion) bool { return decided[sg.ID].Verdict != verdictReject })
+		open := slices.ContainsFunc(g, func(sg Suggestion) bool {
+			return decided[sg.ID].Verdict != verdictReject && sg.Withdrawn == ""
+		})
 		if !closed && open { // picked or outdated → closed; every member rejected → the agent's turn
 			n++
 		}

@@ -298,8 +298,10 @@ func (s HandcarState) inThread(set QuestionSet) bool {
 // questionResolved reports whether set is closed: the reviewer resolved it, or
 // it is in a comment's thread and that comment is resolved (the comment's
 // Resolve covers the question asked on it).
+//
+// A set the agent withdrew is closed too: nothing is left to answer or do.
 func (s HandcarState) questionResolved(set QuestionSet) bool {
-	if s.QuestionStatus[set.ID].Resolved {
+	if set.Withdrawn != "" || s.QuestionStatus[set.ID].Resolved {
 		return true
 	}
 	c, ok := s.forComment(set)

@@ -37,7 +37,7 @@ func (c *HandcarController) applyQuiz(state *HandcarState) {
 
 // applyQuizWith is applyQuiz on a grounding pass's files.
 func (c *HandcarController) applyQuizWith(state *HandcarState, citableFiles func() *citable) {
-	state.QuizSeen = statusFingerprint(c.quizPath())
+	state.QuizSeen = c.agentFileSeen(c.quizPath())
 	state.Quizzes = loadQuizzes(c.quizPath())
 	state.QuizAnswers = loadQuizAnswers(c.quizAnswersPath())
 	c.placeQuizzes(state)

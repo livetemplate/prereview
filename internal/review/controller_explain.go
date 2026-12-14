@@ -22,7 +22,7 @@ func (c *HandcarController) applyExplain(state *HandcarState) {
 // applyExplainWith is applyExplain on a grounding pass's files, which the quiz
 // may share (groundUnderstand).
 func (c *HandcarController) applyExplainWith(state *HandcarState, citableFiles func() *citable) {
-	state.ExplainSeen = statusFingerprint(ExplainPath(c.CSVPath))
+	state.ExplainSeen = c.agentFileSeen(ExplainPath(c.CSVPath))
 	state.Explanations = LoadExplanations(c.CSVPath)
 	c.placeExplanation(state)
 	state.NotExplained, state.Mechanical = nil, nil

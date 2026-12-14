@@ -122,6 +122,9 @@ type Quiz struct {
 	Fingerprint string     `json:"fingerprint,omitempty"`
 	Questions   []Question `json:"questions"`
 	CreatedAt   string     `json:"created_at,omitempty"`
+	// Withdrawn is the reason the agent withdrew it (`handcar withdraw`), or "".
+	// Derived at load from withdrawn.jsonl, never written by the agent here.
+	Withdrawn string `json:"-"`
 }
 
 // Question is one multiple-choice item. Answer indexes into Options; Why is the
@@ -165,6 +168,9 @@ type Question struct {
 	AnchorStatus string `json:"-"`
 	// anchorLost: the item's text is gone from its file (agentanchor.go).
 	anchorLost bool
+	// Withdrawn is the reason the agent withdrew it (`handcar withdraw`), or "".
+	// Derived at load from withdrawn.jsonl, never written by the agent here.
+	Withdrawn string `json:"-"`
 }
 
 // fileOf is the file question qu is about: its own, else its quiz's.
@@ -312,7 +318,9 @@ func loadQuizzes(path string) []Quiz {
 		}
 		all = append(all, q)
 	})
-	return keepLastWrite(all, func(q Quiz) string { return q.ID })
+	out := keepLastWrite(all, func(q Quiz) string { return q.ID })
+	stampQuizzes(filepath.Dir(path), out)
+	return out
 }
 
 // LoadQuizAnswers reads the reviewer's answers for the store whose CSV lives at

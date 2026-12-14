@@ -203,7 +203,8 @@ func (c *HandcarController) notifyFilesChanged(files []string, version int, caus
 	if c.Emitter == nil || c.emitDisabled.Load() {
 		return
 	}
-	if err := c.Emitter.EmitFilesChanged(files, version, cause, agentWatching, time.Now()); err != nil {
+	outdated := OutdatedItemIDs(c.CSVPath, c.RepoPath, files)
+	if err := c.Emitter.EmitFilesChanged(files, version, cause, agentWatching, outdated, time.Now()); err != nil {
 		slog.Warn("emit files_changed", "cause", cause, "err", err)
 	}
 }

@@ -189,7 +189,9 @@ Track this as a checklist; run it until you see the `end` event.
    reviewer edited them, or restored a version. **Re-read each listed file before
    you edit it again**; any copy or line numbers you hold are stale. With
    `agent_watching:true` none of the edits were yours; without it, skip the event if
-   the files are only ones you just changed yourself.
+   the files are only ones you just changed yourself. Its `outdated` lists your items
+   whose text the change cut: re-suggest, revise or withdraw each (*Withdraw what no
+   longer fits*).
    **You and the reviewer take turns on the files.** The reviewer can edit them
    too, in handcar or in their own editor:
    - **While the reviewer writes, you wait.** No snapshot arrives and your `watch`
@@ -755,6 +757,39 @@ handcar reply --out "<STORE>" "z1:q3" --body "Fair - option 2 was ambiguous. Rev
 If the reviewer is right that a question is wrong, **fix it**: re-submit the quiz
 with the same `id` (last write wins) with that question corrected, then reply
 saying what you changed.
+
+## Withdraw what no longer fits (`handcar withdraw`)
+
+Your suggestions, quiz questions, question sets and walkthrough steps stay on the
+reviewer's page until you take them back. One that no longer fits costs the reviewer
+a read, and an answer to a question you no longer need. So clear them yourself:
+
+```bash
+handcar items --out "<STORE>" --json      # what you have out; "outdated": true when its text is gone
+handcar withdraw --out "<STORE>" --reason "The section it edited was cut." s-3 quiz-1:q2
+```
+
+**Look after each batch you finish, and on each `files_changed`.** Withdraw an item when:
+
+- its text is gone (`outdated` in `handcar items`, or listed in `files_changed`'s
+  `outdated`) and it has no new place to go;
+- your own edit settled it: you made the change it proposed, or answered what it
+  asked;
+- the direction changed (the reviewer chose another approach, the plan moved on), even
+  though its text is still there.
+
+**Revise or withdraw.** When an item still has a job and only its wording or place is
+wrong, re-submit its id with new content. When it has no job left, withdraw it. To
+replace it with a different item, withdraw it first, then ask or suggest the new one
+under a new id.
+
+**Write the reason for the reviewer.** It is all they see on the collapsed line: say
+what changed, in one sentence ("The paragraph it edited was cut."), not "outdated".
+Ids: a quiz question is `<quiz-id>:<question-id>`, a walkthrough step
+`<walkthrough-id>:<step-id>`; a bare quiz or walkthrough id withdraws all of it. An
+applied suggestion can't be withdrawn: restore its text and run `handcar reverted`
+first. `--undo <id>` brings an item back. Details:
+[reference.md → Withdraw](./reference.md#withdraw).
 
 ## Judges (`handcar judge`)
 

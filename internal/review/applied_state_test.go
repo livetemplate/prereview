@@ -21,11 +21,11 @@ func TestApplied_WithoutAVerdictIsDoneNotOpen(t *testing.T) {
 		Decisions:    nil,                         // ...but the reviewer never clicked accept
 	}
 
-	if s.suggestionUndecided("s1") {
+	if s.suggestionUndecided(Suggestion{ID: "s1"}) {
 		t.Error("an APPLIED suggestion must not read as undecided — the edit is already in the " +
 			"file, so an amber 'open' badge invites the reviewer to accept what is already done")
 	}
-	if s.suggestionAcceptedPending("s1") {
+	if s.suggestionAcceptedPending(Suggestion{ID: "s1"}) {
 		t.Error("applied is not accepted-pending — there is nothing left to apply")
 	}
 	if len(s.AnnotationOpenLines()) != 0 {
@@ -40,7 +40,7 @@ func TestApplied_WithoutAVerdictIsDoneNotOpen(t *testing.T) {
 
 	// The badge ladder is unchanged for the states that already worked.
 	undecided := HandcarState{SelectedFile: "doc.md", Suggestions: []Suggestion{sg}}
-	if !undecided.suggestionUndecided("s1") {
+	if !undecided.suggestionUndecided(Suggestion{ID: "s1"}) {
 		t.Error("a genuinely undecided suggestion must still read as open")
 	}
 
@@ -51,10 +51,10 @@ func TestApplied_WithoutAVerdictIsDoneNotOpen(t *testing.T) {
 			{SuggestionID: "s1", Verdict: verdictAccept, Fingerprint: suggestionFingerprint(sg)},
 		},
 	}
-	if !accepted.suggestionAcceptedPending("s1") {
+	if !accepted.suggestionAcceptedPending(Suggestion{ID: "s1"}) {
 		t.Error("accepted-but-unapplied must still read as accepted-pending (the amber badge)")
 	}
-	if accepted.suggestionUndecided("s1") {
+	if accepted.suggestionUndecided(Suggestion{ID: "s1"}) {
 		t.Error("an accepted suggestion is decided")
 	}
 }

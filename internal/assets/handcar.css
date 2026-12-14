@@ -2089,6 +2089,8 @@ header.file-head .file-head-comment button svg { display: block; }
 .layout.focus-mode .code .inline-suggestion,
 .layout.marks-hidden .code .sg-hidden-marker,
 .layout.focus-mode .code .sg-hidden-marker,
+.layout.marks-hidden .code .withdrawn-line,
+.layout.focus-mode .code .withdrawn-line,
 .layout.marks-hidden .code .question-card,
 .layout.focus-mode .code .question-card { display: none; }
 /* With the badges gone, reclaim their reserved right padding. */
@@ -2741,6 +2743,20 @@ html { scroll-padding-top: calc(var(--pr-bar-h) + 0.5rem); }
   font-size: 0.78rem; color: var(--text-muted);
 }
 .sg-hidden-marker .sg-hide-btn { font-size: inherit; color: var(--accent); }
+/* An item the agent withdrew: one muted line with its reason, like the
+   hidden marker; Show (the <details> toggle) opens what it said. */
+.withdrawn-line {
+  margin: 0.2rem 0.5rem 0.3rem; padding: 0.2rem 0.6rem;
+  border: 1px dashed var(--border); border-radius: 6px;
+  font-size: 0.78rem; color: var(--text-muted); font-family: var(--font-sans, inherit);
+  white-space: normal;
+}
+.withdrawn-line summary { cursor: pointer; display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.withdrawn-line summary::after { content: "Show"; margin-left: auto; color: var(--accent); }
+.withdrawn-line[open] summary::after { content: "Hide"; }
+.withdrawn-line .withdrawn-label { font-weight: 600; }
+.withdrawn-line .withdrawn-body { margin-top: 0.3rem; }
+.withdrawn-line .withdrawn-detail { margin: 0.2rem 0 0; white-space: pre-wrap; opacity: 0.85; }
 
 /* Decision surface (issue #98 Phase 2): the accept/reject action row and the
    verdict badge. Verdict colors reuse the add/del/accent tokens so they theme

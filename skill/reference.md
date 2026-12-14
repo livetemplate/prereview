@@ -13,6 +13,7 @@ this file is the lookup for **what every value means**.
 - [Agent mode](#agent-mode) — the event stream (`ready` / `snapshot` / `files_changed` / `end`)
 - [Threads](#threads) — the two-way reviewer↔agent conversation (`handcar reply`)
 - [Suggested edits](#suggested-edits)
+- [Withdraw](#withdraw) — take back items that no longer fit (`handcar items`, `handcar withdraw`)
 - [Comment data](#comment-data) — kinds, resolved, re-anchoring
 - [CSV schema](#csv-schema)
 - [Standalone mode](#standalone-mode)
@@ -54,6 +55,8 @@ flags, or `handcar help` for the top-level list.
 | `handcar questions [--json] [--all]` | List the question sets you asked, for an agent that polls instead of using `watch`. Defaults to the sets to act on, as a snapshot's `questions` carries them (without `anchor_status`, which only the running review computes); `--all` lists every set, unanswered ones with empty `answers`, and marks a set a newer one replaced with `replaced: true`. `--json` emits the same shape as the snapshot. |
 | `handcar quiz [--file <f>\|-]` | Submit a **comprehension quiz** about the change for the reviewer to answer (append to `quiz.jsonl`). A quiz on the whole change leaves the quiz's `file` empty and sets `file` on every question; a quiz with a `file` is about that file. Each question needs >= 2 `options`, a 0-based `answer`, a `why`, and `from_line`/`to_line`/`side`; `probe` is one of change-type / localization / consequence / rationale / decision. **Validated before anything is written** — an out-of-range answer, a missing explanation, or a non-`decision` question without a line anchor fails with a non-zero exit naming the question. The server additionally flags a question whose cited line is not in the diff. |
 | `handcar explain [--file <f>\|-]` | Submit a **walkthrough of the whole change**, answering an explain request (append to `explain.jsonl`): `{"id"?, "summary"?, "concerns"?: [{"id", "title", "mechanical"?}], "steps": [{"title", "body"?, "concern"?, "risks"?: [{"kind", "note"?}], "impact"?: [{"file", "from_line", "to_line"?, "contains"?, "note"?}], "anchors": [{"file", "from_line", "to_line"?, "side"?}, {"file", "kind": "file"}]}], "diagrams"?: [{"id"?, "title"?, "mermaid", "anchors"?}]}`. Steps go in reading order; each needs a `title` and at least one anchor. A concern's steps must be next to each other; a risk `kind` is one of `auth`, `concurrency`, `data-migration`, `error-handling`, `security`, `performance`, `public-api`, and a step in a `mechanical` concern can't carry one. The changes only mechanical steps cite fold in the diff. Impact anchors point outside the diff and are checked against the working tree (with `contains`, against the cited text); they and diagram anchors never count as explaining a change. `side` is `new` (default) or `old`; `to_line` defaults to `from_line`. **Validated before anything is written**: a step with no anchors, a path outside the repo, a reversed range or the reserved id `not-explained` fails with a non-zero exit naming the step. The server marks an anchor whose line isn't in the review ⚠, and lists the changed hunks no step cites as a last "Not explained" step. Re-submit an `id` to revise. Checked as `explain.md` against the reviewer's checks (findings on stderr, exit 0). |
+| `handcar items [--json] [--all]` | List what you have out: suggestions, quizzes and their questions, the question sets you asked, and the newest walkthrough and its steps. Each has an `id` (a quiz question is `<quiz-id>:<question-id>`, a step `<walkthrough-id>:<step-id>`), `kind`, `file`, `from_line`, `to_line`, `state` (`open`, `accepted`, `rejected`, `applied`, `answered`, `withdrawn`), `outdated` when its text is gone from the file on disk, and `text` (what it says, in one line). `--all` includes withdrawn items. See [Withdraw](#withdraw). |
+| `handcar withdraw --reason "…" <id>...` / `--undo <id>...` | Take back items you added that no longer fit (append to `withdrawn.jsonl`). `--reason` is required and shows on the item's collapsed line. **Validated before anything is written**: a comment id, a learner's question, an applied suggestion (run `reverted` first) or an unknown id fails with a non-zero exit, and nothing is withdrawn. A second withdraw of the same content is a no-op. See [Withdraw](#withdraw). |
 | `handcar learn wait [--out <STORE>] [--timeout 9m]` | The background learner's loop step (see SKILL.md → *Start the background learner*): claim the next **learning job** and print `job <id>`, a blank line, then the job. It prints `idle` at the timeout, or `stop` once the review `--out` names has ended. `handcar learn finish <id>` closes the job. |
 | `handcar learn propose --job <id> --text "…" --evidence <store>:<id> [--evidence …] [--scope "…"] [--glob <p>]… [--replaces <id>] [--produces instruction,checker,judge] [--checker <rule.yml\|->] [--judge <rubric.md\|->] [--shortcut-label "…" --shortcut-body "…" [--shortcut-scope line\|file]]` | Propose one **learning** drawn from the reviewer's reviews, answering a learning job. It appends to `~/.config/handcar/learnings.jsonl`. The learning is *accepted* when the job was queued with auto-accept on, otherwise *proposed* for the reviewer to accept in Library → Learnings. Without `--job` it is always proposed. Every `--evidence` must resolve to a reviewer signal in one of the job's stores, or nothing is written: a comment `id`, the reviewer's reply as `<target_id>@<at>`, or a decided suggestion's `id`. Request comments, the agent's replies, undecided suggestions and quiz questions are never evidence. `--checker`/`--judge` attach a drafted rule YAML / judge rubric, validated first (a checker can't be `extends: command`). Accepted, it lands in the reviewer's checks folder as `learned-<id>`. With no `files:` it's scoped to the lesson's `--glob`, or to `reply.md`, `suggestion.md`, `quiz.md` or `explain.md` on a lesson about the agent's own text. `handcar learn list [--status s] [--json]` prints the library. |
 | `handcar learn ask --job <id> --edit <record id> --option "…" --option "…" [--option "…"]` | The background learner asks the reviewer why they made one edit, when it cannot tell which lesson the edit means. A card shows on the edited line with the options, and handcar adds "A one-time fix, no rule". At most two questions per job and one per edit record. The answer is evidence in a later job, cited by the question's id. |
@@ -244,6 +247,9 @@ Four event types:
   only ones you just changed yourself, carry on. Not queue work: it carries no
   comments and arrives even while the queue is paused. A run you close with
   `status done` is treated as your own batch and sends nothing.
+  `outdated` lists the ids of your items in these files (suggestions, quiz
+  questions, question sets, walkthrough steps) whose text the change removed.
+  Re-suggest, revise or withdraw each: see [Withdraw](#withdraw).
   Two causes come from the reviewer editing the files: in Editing mode, or with
   a save from their own editor while your `watch` blocks. Both carry `ranges`,
   the changed lines per file as `[from, to]` pairs in the file as it is now.
@@ -432,6 +438,36 @@ Every emitted entry has `anchor_status` **`ok`** or **`moved`** — both carry
 trustworthy `from_line`/`to_line` (a `moved` suggestion was already re-anchored). An
 `outdated` suggestion is **never** emitted, so once you apply an `accept` it
 stops appearing.
+
+## Withdraw
+
+Take back an item you added when it has no job left: its text was cut, a later
+change settled it, or the direction changed and it no longer fits, even with its
+text unchanged. Revise it instead (re-submit its id with new content) when it still
+has a job and only its wording or place is wrong.
+
+```bash
+handcar items --out "$STORE" --json        # what you have out; outdated: true when its text is gone
+handcar withdraw --out "$STORE" --reason "The paragraph it edited was cut." s-3 quiz-1:q2
+handcar withdraw --out "$STORE" --undo s-3  # bring it back as it was
+```
+
+- **What you can withdraw:** a suggestion, a quiz (`<quiz-id>`) or one question
+  (`<quiz-id>:<question-id>`), a question set you asked, a walkthrough
+  (`<walkthrough-id>`) or one step (`<walkthrough-id>:<step-id>`). Not comments (the
+  reviewer's), not the learner's questions, and not an applied suggestion: restore its
+  original text and run `handcar reverted` first.
+- **What the reviewer sees:** the card collapses to one muted line, "Withdrawn by the
+  agent", with your reason, and opens to show what it said. A withdrawn walkthrough
+  step leaves the walk and is listed after the steps.
+- **What changes for you:** the item leaves the snapshot (`suggestions`, `questions`,
+  `quizzes`) and stops counting as work or toward the quiz score. The reviewer's
+  answers to it are kept. A set asked in a thread gets an entry there, "Withdrew the
+  question: <reason>".
+- **Bringing it back:** re-submitting the id with new content brings it back as a
+  revision; the same content stays withdrawn. `--undo` brings it back unchanged.
+- **When to look:** `files_changed` carries `outdated`, the ids its change left
+  without their text. `handcar items` shows the rest.
 
 ## Comment data
 

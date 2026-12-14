@@ -258,6 +258,8 @@ handcar import    [--out <dir>] [--file <payload.json>]
 handcar reply     [--out <dir>] [--answered] [--check] (--body "…" | --file <f>|-) <id>
 handcar applied   [--out <dir>] [--file <f>|-] <suggestion-id>...
 handcar reverted  [--out <dir>] [--file <f>|-] <suggestion-id>...
+handcar items     [--out <dir>] [--json] [--all]
+handcar withdraw  [--out <dir>] --reason "…" <id>...   |   --undo <id>...
 handcar check     [--json] <file>...
 ```
 
@@ -325,6 +327,21 @@ handcar check     [--json] <file>...
   (delivered as `verdict=revert`). Nets the suggestion back out of "applied", so
   the reviewer's card returns to undecided. Validated against suggestions.
   Idempotent. Appends to `.handcar/reverted.jsonl`.
+- **`handcar items`** — list what you have out on the review: suggestions,
+  quizzes and their questions (`<quiz>:<question>`), the question sets you asked,
+  and the newest walkthrough and its steps (`<walkthrough>:<step>`). Each has a
+  `state` (`open`, `accepted`, `rejected`, `applied`, `answered`, `withdrawn`), and
+  `outdated` when the text it points at is gone from the file on disk. `--all`
+  includes withdrawn items; `--json` prints them as an array.
+- **`handcar withdraw`** — take back items you added that no longer fit, because
+  their text changed or the direction did. `--reason` is required: the reviewer
+  sees the item collapsed to one line with your reason, and can open it to read
+  what it said. It leaves your snapshot, and the reviewer's answers to it are kept.
+  Your own items only: a comment is the reviewer's, a learner's question is the
+  learner's, and an applied suggestion needs `handcar reverted` first. Every id is
+  checked before anything is written. Re-submitting a withdrawn id with new content
+  brings it back; `--undo` brings it back as it was. Appends to
+  `.handcar/withdrawn.jsonl`.
 
 - **`handcar judge`** — the coding agent's answer to a "Run judges" request.
   Make one call per judge, copied from the request:
@@ -1049,6 +1066,7 @@ Alongside `comments.csv`, `.handcar/` holds a set of sidecar files. Those the
 | `answered.jsonl` | **agent** (`handcar reply --answered`) | comment ids settled by a reply with no edit (durable) |
 | `applied.jsonl` | **agent** (`handcar applied`) | accepted-suggestion apply acks (durable) |
 | `reverted.jsonl` | **agent** (`handcar reverted`) | applied-suggestion revert acks (durable) |
+| `withdrawn.jsonl` | **agent** (`handcar withdraw`) | items the agent took back, with the reason and the content they were withdrawn at (durable) |
 | `explain.jsonl` | **agent** (`handcar explain`) | walkthroughs of the change, shown on the Understand page (durable) |
 | `first-seen.json` | server | the diff each walkthrough was first seen against, so the page can say it predates the latest edit (durable) |
 | `questions.jsonl` | **agent** (`handcar ask`) | question sets with options, deduped by set id, last write wins (durable, append-only) |

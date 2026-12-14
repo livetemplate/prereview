@@ -71,13 +71,13 @@ func TestAnnotationBadges_StateModel(t *testing.T) {
 		t.Error("line 5's suggestion is applied, not accepted-pending")
 	}
 	// The three predicates are mutually exclusive per suggestion.
-	if !s.suggestionUndecided("sOpen") || s.suggestionAcceptedPending("sOpen") {
+	if !s.suggestionUndecided(Suggestion{ID: "sOpen"}) || s.suggestionAcceptedPending(Suggestion{ID: "sOpen"}) {
 		t.Error("sOpen is undecided, not accepted-pending")
 	}
-	if !s.suggestionAcceptedPending("sAcc") || s.suggestionUndecided("sAcc") {
+	if !s.suggestionAcceptedPending(Suggestion{ID: "sAcc"}) || s.suggestionUndecided(Suggestion{ID: "sAcc"}) {
 		t.Error("sAcc is accepted-pending, not undecided")
 	}
-	if s.suggestionUndecided("sApp") || s.suggestionAcceptedPending("sApp") {
+	if s.suggestionUndecided(Suggestion{ID: "sApp"}) || s.suggestionAcceptedPending(Suggestion{ID: "sApp"}) {
 		t.Error("sApp is applied → neither undecided nor accepted-pending (it's done)")
 	}
 	// The unified accepted map (comments have no accepted state) mirrors the suggestion one.
