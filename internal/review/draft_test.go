@@ -6,14 +6,14 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/livetemplate/handcar/csv"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/csv"
 )
 
-func draftController(t *testing.T) *PrereviewController {
+func draftController(t *testing.T) *HandcarController {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "comments.csv")
-	return &PrereviewController{CSVPath: path, CSVWriter: csv.NewWriter(path)}
+	return &HandcarController{CSVPath: path, CSVWriter: csv.NewWriter(path)}
 }
 
 func draftCtx(action, id string) *livetemplate.Context {
@@ -27,7 +27,7 @@ func draftCtx(action, id string) *livetemplate.Context {
 func TestDraftLifecycle(t *testing.T) {
 	c := draftController(t)
 	// A held draft (Draft=true), as materializeDraft would leave it.
-	st := PrereviewState{Comments: []Comment{{ID: "x", File: "a.go", FromLine: 1, ToLine: 1, Side: "new", Body: "note", Draft: true}}}
+	st := HandcarState{Comments: []Comment{{ID: "x", File: "a.go", FromLine: 1, ToLine: 1, Side: "new", Body: "note", Draft: true}}}
 	if err := c.persist(st.Comments); err != nil {
 		t.Fatalf("seed persist: %v", err)
 	}
@@ -58,7 +58,7 @@ func TestDraftLifecycle(t *testing.T) {
 // count-based Processed derivation the next time the agent marks it.
 func TestEnqueue_RequeuesWorkedOn(t *testing.T) {
 	c := draftController(t)
-	st := PrereviewState{Comments: []Comment{{ID: "done", Body: "redo me"}, {ID: "fresh", Body: "never touched"}}}
+	st := HandcarState{Comments: []Comment{{ID: "done", Body: "redo me"}, {ID: "fresh", Body: "never touched"}}}
 	if err := c.persist(st.Comments); err != nil {
 		t.Fatalf("seed persist: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestEnqueue_RequeuesWorkedOn(t *testing.T) {
 func TestSaveEnqueuesDraft(t *testing.T) {
 	c := draftController(t)
 	// A file-level held draft (as materializeDraft leaves it).
-	st := c.materializeDraft(PrereviewState{SelectedFile: "a.go", CommentMode: commentKindFile, DraftBody: "hold this"})
+	st := c.materializeDraft(HandcarState{SelectedFile: "a.go", CommentMode: commentKindFile, DraftBody: "hold this"})
 	if len(st.Comments) != 1 || !st.Comments[0].Draft {
 		t.Fatalf("setup: want 1 draft, got %+v", st.Comments)
 	}
@@ -134,7 +134,7 @@ func TestSaveEnqueuesDraft(t *testing.T) {
 func TestMaterializeDraft_KeepsUnsavedText(t *testing.T) {
 	c := draftController(t)
 	// A file-level composer with unsaved text (DraftBody), no Save clicked.
-	st := PrereviewState{SelectedFile: "a.go", CommentMode: commentKindFile, DraftBody: "hold this thought"}
+	st := HandcarState{SelectedFile: "a.go", CommentMode: commentKindFile, DraftBody: "hold this thought"}
 
 	st = c.materializeDraft(st)
 	if len(st.Comments) != 1 {
@@ -151,11 +151,11 @@ func TestMaterializeDraft_KeepsUnsavedText(t *testing.T) {
 	}
 
 	// No pending text → no-op.
-	if got := c.materializeDraft(PrereviewState{SelectedFile: "a.go", CommentMode: commentKindFile}); len(got.Comments) != 0 {
+	if got := c.materializeDraft(HandcarState{SelectedFile: "a.go", CommentMode: commentKindFile}); len(got.Comments) != 0 {
 		t.Error("materializeDraft with empty DraftBody should be a no-op")
 	}
 	// Editing an existing comment → no-op (abandoning an edit reverts, not drafts).
-	editing := PrereviewState{SelectedFile: "a.go", CommentMode: commentKindFile, DraftBody: "x", EditingCommentID: "e1"}
+	editing := HandcarState{SelectedFile: "a.go", CommentMode: commentKindFile, DraftBody: "x", EditingCommentID: "e1"}
 	if got := c.materializeDraft(editing); len(got.Comments) != 0 {
 		t.Error("materializeDraft while editing should be a no-op")
 	}
@@ -165,7 +165,7 @@ func TestMaterializeDraft_KeepsUnsavedText(t *testing.T) {
 // no-op; an unknown id errors.
 func TestEnqueue_IdempotentAndMissing(t *testing.T) {
 	c := draftController(t)
-	st := PrereviewState{Comments: []Comment{{ID: "x", Body: "n"}}}
+	st := HandcarState{Comments: []Comment{{ID: "x", Body: "n"}}}
 
 	// Already enqueued (not draft, not processed) → EnqueueComment is a no-op.
 	if _, err := c.EnqueueComment(st, draftCtx("enqueueComment", "x")); err != nil {
@@ -182,7 +182,7 @@ func TestEnqueue_IdempotentAndMissing(t *testing.T) {
 // in TestE2E_FileCommentModalKeepsFocus under load).
 func TestSaveDraft_IgnoredOnceTheComposerClosed(t *testing.T) {
 	c := checksController(t) // any controller: SaveDraft touches no store
-	s := PrereviewState{SelectionAnchor: 3, SelectionEnd: 3, SelectionSide: "new"}
+	s := HandcarState{SelectionAnchor: 3, SelectionEnd: 3, SelectionSide: "new"}
 	s, _ = c.SaveDraft(s, checksCtx("saveDraft", map[string]interface{}{"body": "typing"}))
 	if s.DraftBody != "typing" {
 		t.Fatalf("an open composer keeps its draft: %q", s.DraftBody)

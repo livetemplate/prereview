@@ -11,7 +11,7 @@ import (
 )
 
 // Row is one comment serialized to the CSV. The csv package stays free of
-// prereview's main-package types so the schema layer stays independent and
+// handcar's main-package types so the schema layer stays independent and
 // reusable (and avoids an import cycle with the main package).
 type Row struct {
 	ID        string
@@ -54,7 +54,7 @@ type Row struct {
 	// agent — "save auto-enqueues". A draft (true) is kept out of the actionable
 	// snapshot until the reviewer enqueues it.
 	Draft bool
-	// Request is the `request` column: a Request* value when prereview queued
+	// Request is the `request` column: a Request* value when handcar queued
 	// this row as a request to the agent, "" for a reviewer comment.
 	Request string
 	// Check is the `check` column: the check/judge ID a queued finding came
@@ -62,7 +62,7 @@ type Row struct {
 	Check string
 }
 
-// IsRequest reports a row prereview queued as a request to the agent: never a
+// IsRequest reports a row handcar queued as a request to the agent: never a
 // reviewer signal or evidence.
 func (r Row) IsRequest() bool { return r.Request != "" }
 
@@ -72,7 +72,7 @@ func (r Row) IsRequest() bool { return r.Request != "" }
 // half-written, even if the process is killed mid-call.
 //
 // All operations are serialized by an internal mutex; multiple WebSocket
-// sessions for the same prereview process can call Write concurrently
+// sessions for the same handcar process can call Write concurrently
 // without corruption.
 type Writer struct {
 	path string
@@ -100,7 +100,7 @@ func (w *Writer) Write(rows []Row) error {
 		return fmt.Errorf("mkdir %s: %w", dir, err)
 	}
 
-	tmp, err := os.CreateTemp(dir, ".prereview-csv-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".handcar-csv-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create tmp: %w", err)
 	}

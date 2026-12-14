@@ -3,13 +3,13 @@ package main
 import (
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/bench"
+	"github.com/livetemplate/handcar/internal/bench"
 )
 
 // A benchmark verdict is checked against the run's pins before it's written.
 func TestJudgeBenchCase_ValidatesAgainstPins(t *testing.T) {
 	lib := t.TempDir()
-	t.Setenv("PREREVIEW_LIBRARY_DIR", lib)
+	t.Setenv("HANDCAR_LIBRARY_DIR", lib)
 	bm, err := bench.Create(lib, "Notes", []string{"reader-first"})
 	if err != nil {
 		t.Fatal(err)

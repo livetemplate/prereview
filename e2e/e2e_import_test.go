@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end for #209: comments left on a remote copy of a reviewed doc arrive
-// as native comments. The test plays the agent: it runs `prereview import`
+// as native comments. The test plays the agent: it runs `handcar import`
 // while a tab is open, and the comments land live, anchored on their quotes,
 // badged with where they came from, and stay on disk through the tab's saves.
 //
@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 const importDocMD = "# Plan\n\nWe ship **on Friday** after review.\n\nThe rollout starts small.\n\nIt grows each week.\n"
@@ -39,7 +39,7 @@ func setupImportRepo(t *testing.T) string {
 	return dir
 }
 
-// runImportCmd runs `prereview import` the way the agent does.
+// runImportCmd runs `handcar import` the way the agent does.
 func runImportCmd(t *testing.T, p *runningPrereview, payload string) string {
 	t.Helper()
 	f := filepath.Join(t.TempDir(), "import.json")
@@ -48,7 +48,7 @@ func runImportCmd(t *testing.T, p *runningPrereview, payload string) string {
 	}
 	out, err := exec.Command(p.binary, "import", "--out", p.store, "--file", f).CombinedOutput()
 	if err != nil {
-		t.Fatalf("prereview import: %v: %s", err, out)
+		t.Fatalf("handcar import: %v: %s", err, out)
 	}
 	return string(out)
 }
@@ -120,7 +120,7 @@ func TestE2E_ImportLive(t *testing.T) {
 			// What the agent sees: the snapshot shape, with source.
 			raw, err := exec.Command(p.binary, "comments", "--json", "--out", p.store).Output()
 			if err != nil {
-				t.Fatalf("prereview comments: %v", err)
+				t.Fatalf("handcar comments: %v", err)
 			}
 			var cs []importedJSON
 			if err := json.Unmarshal(raw, &cs); err != nil || len(cs) != 3 {
@@ -146,7 +146,7 @@ func TestE2E_ImportLive(t *testing.T) {
 
 			// The agent marks one done: its card shows it, live.
 			if out, err := exec.Command(p.binary, "done", "--out", p.store, fileCm.ID).CombinedOutput(); err != nil {
-				t.Fatalf("prereview done: %v: %s", err, out)
+				t.Fatalf("handcar done: %v: %s", err, out)
 			}
 			waitJSTrue(t, p.ctx, `document.querySelectorAll('.processed-badge').length >= 1`, 10*time.Second,
 				"the done mark shows on the imported comment")
@@ -180,7 +180,7 @@ func TestE2E_ImportLive(t *testing.T) {
 // next launch adds it.
 func TestE2E_ImportAtLaunch(t *testing.T) {
 	repo := setupImportRepo(t)
-	if err := os.MkdirAll(filepath.Join(repo, ".prereview"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(repo, ".handcar"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	f := filepath.Join(t.TempDir(), "import.json")

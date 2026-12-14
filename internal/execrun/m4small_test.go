@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // A check that rewrites a file with the same content does not make the stack's

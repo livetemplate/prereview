@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // The Checks page (the Library frame's Checks tab): every check across every
@@ -86,7 +86,7 @@ type CheckRow struct {
 	Count                                   int    // findings (matching, under a search)
 	Expanded                                bool
 	RulePath                                string
-	EditURL                                 string // Edit in prereview's editor (#304), or ""
+	EditURL                                 string // Edit in handcar's editor (#304), or ""
 	EditorURL                               template.URL
 	Detail                                  string // "built-in · existence · files *.md"
 	IsJudge                                 bool
@@ -177,7 +177,7 @@ var statusRank = map[string]int{checks.StatusNotRun: -2, checks.StatusStale: -1,
 	checks.StatusRunning: 1, checks.StatusFail: 2, checks.StatusError: 3}
 
 // CheckPage builds the Checks page, or nil when it's closed.
-func (s PrereviewState) CheckPage() *CheckPage {
+func (s HandcarState) CheckPage() *CheckPage {
 	if !s.ShowLibrary || !s.LibraryOnChecks() {
 		return nil
 	}
@@ -386,7 +386,7 @@ func (p *CheckPage) listedChecks() []string {
 
 // bulkTargets is what Queue all / Ignore all act on: check id's row, or with
 // id "" every check the page lists.
-func (s PrereviewState) bulkTargets(id string) []rowTarget {
+func (s HandcarState) bulkTargets(id string) []rowTarget {
 	if id != "" {
 		return s.rowTargets(id)
 	}
@@ -448,7 +448,7 @@ type rowTarget struct {
 
 // rowTargets is every failure check id's row counts under the page's file chip
 // and search, past the list's cap: what Queue all and Ignore all act on.
-func (s PrereviewState) rowTargets(id string) []rowTarget {
+func (s HandcarState) rowTargets(id string) []rowTarget {
 	q := strings.ToLower(strings.TrimSpace(s.ChecksQuery))
 	var out []rowTarget
 	for _, pc := range s.pageFiles() {
@@ -480,7 +480,7 @@ func (s PrereviewState) rowTargets(id string) []rowTarget {
 }
 
 // targetsFor is rowTargets for each check in ids.
-func (s PrereviewState) targetsFor(ids []string) []rowTarget {
+func (s HandcarState) targetsFor(ids []string) []rowTarget {
 	var out []rowTarget
 	for _, id := range ids {
 		out = append(out, s.rowTargets(id)...)
@@ -490,7 +490,7 @@ func (s PrereviewState) targetsFor(ids []string) []rowTarget {
 
 // queueable reports whether Queue all queues t: it has a span to anchor to and
 // isn't queued already. queued is queuedFindings.
-func (s PrereviewState) queueable(t rowTarget, queued map[string]bool) bool {
+func (s HandcarState) queueable(t rowTarget, queued map[string]bool) bool {
 	switch {
 	case t.Index < 0:
 		return false
@@ -503,7 +503,7 @@ func (s PrereviewState) queueable(t rowTarget, queued map[string]bool) bool {
 
 // bulkCounts is how many of targets Queue all would queue, and Ignore all
 // would ignore (all of them).
-func (s PrereviewState) bulkCounts(targets []rowTarget) (queueAll, ignoreAll int) {
+func (s HandcarState) bulkCounts(targets []rowTarget) (queueAll, ignoreAll int) {
 	queued := s.queuedFindings()
 	for _, t := range targets {
 		if s.queueable(t, queued) {
@@ -526,7 +526,7 @@ func findingView(path string, r checks.Result, i int) FindingView {
 
 // checkRow renders one aggregated check; an expanded row carries its findings
 // (capped) and errors.
-func (s PrereviewState) checkRow(a *checkAgg, status string) CheckRow {
+func (s HandcarState) checkRow(a *checkAgg, status string) CheckRow {
 	r := a.first
 	row := CheckRow{ID: r.ID, Name: r.Name, Description: r.Description, Category: r.Category,
 		Source: r.Source, Status: status, Count: a.count, Expanded: s.ExpandedCheck == r.ID,
@@ -603,7 +603,7 @@ func plural(n int) string {
 // pageFiles is the files the page aggregates: the review-wide results, with the
 // open file's entry taken from its displayed text (so the page and the inline
 // marks agree) and added when it isn't a target (an unchanged file you opened).
-func (s PrereviewState) pageFiles() []PathChecks {
+func (s HandcarState) pageFiles() []PathChecks {
 	var files []PathChecks
 	if s.ReviewChecks != nil {
 		files = s.ReviewChecks.Files
@@ -658,7 +658,7 @@ type CheckPick struct {
 
 // openJudgeRequest is when the open file's newest still-open "Run judges"
 // request was queued (zero if none).
-func (s PrereviewState) openJudgeRequest() time.Time {
+func (s HandcarState) openJudgeRequest() time.Time {
 	return s.openRequest(csv.RequestJudge, s.SelectedFile)
 }
 
@@ -666,7 +666,7 @@ func (s PrereviewState) openJudgeRequest() time.Time {
 // ("" = any file; zero if none). Derived from the request comment, so a waiting
 // state built on it is shared by every tab, survives a reload, and is the
 // queue's own: it ends when the agent marks the request done.
-func (s PrereviewState) openRequest(kind, file string) time.Time {
+func (s HandcarState) openRequest(kind, file string) time.Time {
 	var asked time.Time
 	for _, c := range s.Comments {
 		if c.Request == kind && (file == "" || c.File == file) && !c.Resolved && !c.Processed &&
@@ -682,7 +682,7 @@ func (s PrereviewState) openRequest(kind, file string) time.Time {
 const judgeWaitTimeout = 10 * time.Minute
 
 // CheckStrip builds the bar, or nil when there's nothing to show.
-func (s PrereviewState) CheckStrip() *CheckStrip {
+func (s HandcarState) CheckStrip() *CheckStrip {
 	if s.Checks == nil {
 		return nil
 	}
@@ -721,7 +721,7 @@ func (s PrereviewState) CheckStrip() *CheckStrip {
 
 // addJudges fills the header button's Run judges state (#279) from the judges
 // that apply to the open file.
-func (s PrereviewState) addJudges(cs *CheckSummary) {
+func (s HandcarState) addJudges(cs *CheckSummary) {
 	cs.NeedsAgent = !s.AgentMode
 	asked := s.openJudgeRequest()
 	unanswered := 0
@@ -750,7 +750,7 @@ func (s PrereviewState) addJudges(cs *CheckSummary) {
 
 // aggJudge folds one file's judge result into its row: counts per status, the
 // critique as searchable text, and (for the expanded row) the verdict view.
-func (s PrereviewState) aggJudge(a *checkAgg, path string, r checks.Result, q string) {
+func (s HandcarState) aggJudge(a *checkAgg, path string, r checks.Result, q string) {
 	if a.judged == nil {
 		a.judged = map[string]int{}
 	}
@@ -765,7 +765,7 @@ func (s PrereviewState) aggJudge(a *checkAgg, path string, r checks.Result, q st
 }
 
 // verdictView is one judge result as the page row and the file's card show it.
-func (s PrereviewState) verdictView(path string, r checks.Result) JudgeVerdictView {
+func (s HandcarState) verdictView(path string, r checks.Result) JudgeVerdictView {
 	return JudgeVerdictView{Path: path, CheckID: r.ID, Open: path == s.SelectedFile,
 		Status: verdictStatus(r), Critique: r.Critique, Model: r.Model, At: r.JudgedAt,
 		Label: s.JudgeLabels[labelKey(path, r.ID, r.JudgedAt)], CanShow: len(r.Findings) > 0,
@@ -781,7 +781,7 @@ func judgedAt(r checks.Result) (time.Time, bool) {
 // judgmentQueued reports whether judge r's current verdict on path is already
 // queued: an open comment carrying the judge's ID (Comment.Check, quoted or
 // file-level), made since the verdict. A newer verdict can be queued again.
-func (s PrereviewState) judgmentQueued(path string, r checks.Result) bool {
+func (s HandcarState) judgmentQueued(path string, r checks.Result) bool {
 	at, ok := judgedAt(r)
 	if !ok {
 		return false
@@ -793,7 +793,7 @@ func (s PrereviewState) judgmentQueued(path string, r checks.Result) bool {
 }
 
 // judgeRow fills a judge's summary, detail and agreement.
-func (s PrereviewState) judgeRow(row *CheckRow, a *checkAgg) {
+func (s HandcarState) judgeRow(row *CheckRow, a *checkAgg) {
 	row.IsJudge = true
 	n := func(st string) int { return a.judged[st] }
 	ignored := n(verdictIgnored)

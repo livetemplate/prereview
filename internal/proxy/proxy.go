@@ -1,7 +1,7 @@
 // Package proxy implements the reverse proxy that fronts the user's live
-// local server in prereview's --external mode: it strips framing/CSP
+// local server in handcar's --external mode: it strips framing/CSP
 // blockers from HTML navigations and injects a postMessage beacon so the
-// prereview UI can iframe the page and track navigation, scroll, and
+// handcar UI can iframe the page and track navigation, scroll, and
 // annotation focus.
 package proxy
 
@@ -23,7 +23,7 @@ const maxInjectableHTML = 8 << 20 // 8 MiB
 
 // proxyBeaconJS is injected into every proxied HTML page. It runs *inside* the
 // proxied (cross-origin) iframe and reports navigation + scroll up to the
-// parent prereview UI via postMessage. It is a beacon, not a UI — no DOM, no
+// parent handcar UI via postMessage. It is a beacon, not a UI — no DOM, no
 // styles, no deps — so it can't collide with the proxied app. The parent side
 // validates event.origin before trusting a message (see the client bridge).
 //
@@ -33,7 +33,7 @@ const maxInjectableHTML = 8 << 20 // 8 MiB
 const proxyBeaconJS = `<script>(function(){
   function rel(){return location.pathname+location.search;}
   function metrics(){var e=document.documentElement;return {scrollX:window.scrollX,scrollY:window.scrollY,docW:e.scrollWidth,docH:e.scrollHeight};}
-  function post(extra){try{parent.postMessage(Object.assign({__prereview:true,url:rel()},metrics(),extra),'*');}catch(e){}}
+  function post(extra){try{parent.postMessage(Object.assign({__handcar:true,url:rel()},metrics(),extra),'*');}catch(e){}}
   function nav(){post({type:'nav'});}
   addEventListener('load',nav);addEventListener('popstate',nav);
   var _p=history.pushState;history.pushState=function(){var r=_p.apply(this,arguments);nav();return r;};
@@ -46,19 +46,19 @@ const proxyBeaconJS = `<script>(function(){
   // the frame mounted under display:none, where every size reads 0, and a box
   // drawn against 0x0 metrics is dropped.
   addEventListener('resize',onMove);
-  // Locate-an-annotation: the parent posts {__prereviewFocus,url,y} when the
+  // Locate-an-annotation: the parent posts {__handcarFocus,url,y} when the
   // user taps a sidebar entry. y is a 0..1 fraction of the document. If the
   // annotation lives on another page, navigate there (stashing the scroll for
   // after load); otherwise scroll it into view. Runs inside the iframe, so it
   // can do both — the parent can't (cross-origin reads/scroll are blocked).
   function scrollToFrac(f){var h=document.documentElement.scrollHeight;window.scrollTo({top:Math.max(0,f*h-80),behavior:'smooth'});}
   addEventListener('message',function(e){
-    var d=e.data; if(!d||d.__prereviewFocus!==true)return;
+    var d=e.data; if(!d||d.__handcarFocus!==true)return;
     var y=typeof d.y==='number'?d.y:0;
-    if(d.url && d.url!==rel()){ try{sessionStorage.setItem('__prereviewFocusY',String(y));}catch(_){} location.href=d.url; return; }
+    if(d.url && d.url!==rel()){ try{sessionStorage.setItem('__handcarFocusY',String(y));}catch(_){} location.href=d.url; return; }
     scrollToFrac(y);
   });
-  try{var py=sessionStorage.getItem('__prereviewFocusY');if(py!==null){sessionStorage.removeItem('__prereviewFocusY');setTimeout(function(){scrollToFrac(parseFloat(py));},60);}}catch(_){}
+  try{var py=sessionStorage.getItem('__handcarFocusY');if(py!==null){sessionStorage.removeItem('__handcarFocusY');setTimeout(function(){scrollToFrac(parseFloat(py));},60);}}catch(_){}
   // postMessage isn't queued for listeners that attach later, and the parent's
   // proxy-bridge attaches only after its deferred client connects — which can
   // be AFTER this (tiny) page has already loaded. Re-announce nav at a few
@@ -66,12 +66,12 @@ const proxyBeaconJS = `<script>(function(){
   [0,250,700,1500,3000].forEach(function(d){setTimeout(nav,d);});
 })();</script>`
 
-// ServerCookiePrefix starts the name of every cookie prereview sets. Cookies
-// ignore ports, so the proxy receives the cookies of every prereview server on
+// ServerCookiePrefix starts the name of every cookie handcar sets. Cookies
+// ignore ports, so the proxy receives the cookies of every handcar server on
 // its host; none of them is forwarded to the proxied site.
-const ServerCookiePrefix = "prereview-"
+const ServerCookiePrefix = "handcar-"
 
-// dropServerCookies removes prereview's own cookies from an outgoing request,
+// dropServerCookies removes handcar's own cookies from an outgoing request,
 // keeping the proxied site's.
 func dropServerCookies(r *http.Request) {
 	cookies := r.Cookies()
@@ -92,7 +92,7 @@ func dropServerCookies(r *http.Request) {
 
 // NewExternalProxy builds the reverse proxy that fronts the user's live local
 // server in `--external` mode. It runs on its OWN port (a separate origin from
-// the prereview UI) so the app's root-relative URLs (`/api/…`, `/@vite/client`,
+// the handcar UI) so the app's root-relative URLs (`/api/…`, `/@vite/client`,
 // its own websocket) resolve against the proxy root and forward cleanly with
 // zero URL rewriting — the make-or-break property a same-origin path-prefix
 // proxy can't provide. httputil.ReverseProxy upgrades websockets natively.
@@ -146,7 +146,7 @@ func NewExternalProxy(target *url.URL) http.Handler {
 
 	rp.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		slog.Debug("proxy upstream error", "url", r.URL.String(), "err", err)
-		http.Error(w, "prereview: proxy target unreachable ("+target.String()+")", http.StatusBadGateway)
+		http.Error(w, "handcar: proxy target unreachable ("+target.String()+")", http.StatusBadGateway)
 	}
 	return rp
 }

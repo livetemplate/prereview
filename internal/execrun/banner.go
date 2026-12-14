@@ -6,7 +6,7 @@ import "strings"
 // to approve says at its top what it is and what approving it does.
 
 // bannerEnd closes a banner. The page does not show it.
-const bannerEnd = "<!-- prereview: end of banner -->"
+const bannerEnd = "<!-- handcar: end of banner -->"
 
 // withBanner returns text under a banner with title and what, replacing a
 // banner it already has.

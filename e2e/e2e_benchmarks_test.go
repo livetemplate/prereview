@@ -15,9 +15,9 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // benchRequest is the open benchmark judge request (the newest), from the store.
@@ -42,7 +42,7 @@ func benchRequest(t *testing.T, p *runningPrereview, after int) string {
 	}
 }
 
-var benchCmd = regexp.MustCompile(`prereview judge --bench (\S+) --run (\S+) --case (\S+) --judge (\S+) --content-hash (\S+) --rubric-hash (\S+)`)
+var benchCmd = regexp.MustCompile(`handcar judge --bench (\S+) --run (\S+) --case (\S+) --judge (\S+) --content-hash (\S+) --rubric-hash (\S+)`)
 
 // answerBench plays the agent: every judge command in the request, run as written.
 func answerBench(t *testing.T, p *runningPrereview, request, verdict string) {
@@ -56,7 +56,7 @@ func answerBench(t *testing.T, p *runningPrereview, request, verdict string) {
 			"--content-hash", m[5], "--rubric-hash", m[6], "--verdict", verdict, "--critique", "Leads with the change.", "--model", "test-model")
 		cmd.Env = prefsIsolatedEnv(p.repo)
 		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("prereview judge --bench: %v: %s", err, out)
+			t.Fatalf("handcar judge --bench: %v: %s", err, out)
 		}
 	}
 }

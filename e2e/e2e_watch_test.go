@@ -1,6 +1,6 @@
 //go:build browser
 
-// End-to-end for the pull request loop of `prereview exec` (#310, milestone
+// End-to-end for the pull request loop of `handcar exec` (#310, milestone
 // 2): after the push, a bot's comment is fixed and pushed with no review and
 // the run page says so; then the reviewer approves the merge in the browser,
 // and the run's branch and worktree are removed. A fake gh plays GitHub.
@@ -18,7 +18,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/execrun"
+	"github.com/livetemplate/handcar/internal/execrun"
 )
 
 // watchedRun is an exec run through its goal, code and push reviews, whose
@@ -78,7 +78,7 @@ esac
 	if err := os.WriteFile(filepath.Join(tools, "gh"), []byte(gh), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"), "PREREVIEW_EXEC_POLL=200ms")
+	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"), "HANDCAR_EXEC_POLL=200ms")
 	setup(e, tools, bare)
 
 	out := e.start("--no-plan", "--repo", e.repo, "retry the login once")

@@ -8,15 +8,15 @@ import (
 
 // NavNext / NavPrev step the open-items bar (#193), and n/p call them too. They open
 // the item's file and scroll the item into view.
-func (c *PrereviewController) NavNext(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) NavNext(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.navGo(state, +1)
 }
 
-func (c *PrereviewController) NavPrev(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) NavPrev(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.navGo(state, -1)
 }
 
-func (c *PrereviewController) navGo(state PrereviewState, delta int) (PrereviewState, error) {
+func (c *HandcarController) navGo(state HandcarState, delta int) (HandcarState, error) {
 	it := state.navStep(delta)
 	if it == nil {
 		return state, nil
@@ -26,7 +26,7 @@ func (c *PrereviewController) navGo(state PrereviewState, delta int) (PrereviewS
 
 // JumpToAnnotation opens an item from its row on the Annotations page (form
 // kind and id), as the stepper would, and closes the page.
-func (c *PrereviewController) JumpToAnnotation(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) JumpToAnnotation(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	kind, id := ctx.GetString("kind"), ctx.GetString("id")
 	for _, e := range state.annotations() {
 		if e.Pos.Kind == kind && e.Pos.ID == id {
@@ -38,7 +38,7 @@ func (c *PrereviewController) JumpToAnnotation(state PrereviewState, ctx *livete
 
 // goToItem opens the item's file (or the live site), scrolls it into view, and moves
 // the stepper's cursor there.
-func (c *PrereviewController) goToItem(state PrereviewState, it NavItem) (PrereviewState, error) {
+func (c *HandcarController) goToItem(state HandcarState, it NavItem) (HandcarState, error) {
 	pos := it.Pos
 	if it.Region {
 		state = focusLive(state, pos.ID)
@@ -67,7 +67,7 @@ func (c *PrereviewController) goToItem(state PrereviewState, it NavItem) (Prerev
 
 // revealItem opens the row, block or file-head group a target sits in if the
 // reviewer had collapsed it (#174's badge), so the scroll lands on a visible card.
-func revealItem(state *PrereviewState, it NavItem) {
+func revealItem(state *HandcarState, it NavItem) {
 	if len(state.ToggledRows) == 0 {
 		return
 	}
@@ -90,13 +90,13 @@ func revealItem(state *PrereviewState, it NavItem) {
 }
 
 // DismissNav collapses the row to its chip for this session (NavCollapsed).
-func (c *PrereviewController) DismissNav(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) DismissNav(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.NavDismissed = true
 	return state, nil
 }
 
 // ExpandNav brings the collapsed row back.
-func (c *PrereviewController) ExpandNav(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ExpandNav(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.NavDismissed = false
 	return state, nil
 }

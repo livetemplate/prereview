@@ -4,7 +4,7 @@ import {
   teardownTextSelectForRoot,
 } from "../src/directives";
 
-// Build a `.code` host whose lines mirror prereview's structure: each line is a
+// Build a `.code` host whose lines mirror handcar's structure: each line is a
 // [data-line] row with a gutter span (excluded from offsets) and a
 // [data-line-text] content span holding one or more token spans (as chroma
 // emits). Returns the host and its content spans for boundary setting.
@@ -309,7 +309,7 @@ describe("textOffsetsFromSelection — block surface (rendered Markdown)", () =>
   });
 });
 
-// #243 (prereview): on iOS, tapping the floating Comment button dismisses the
+// #243 (handcar): on iOS, tapping the floating Comment button dismisses the
 // native selection before the button's click runs, so the button must commit
 // the range it was SHOWN for, survive the collapse mid-press, and commit on a
 // touch release. jsdom fires no selectionchange of its own and does no layout,

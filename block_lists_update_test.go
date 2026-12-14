@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // TestBlockListsUpdateOneBlock: a new comment or suggestion on one rendered
@@ -29,12 +29,12 @@ func TestBlockListsUpdateOneBlock(t *testing.T) {
 
 	for _, change := range []struct {
 		name string
-		add  func(s *review.PrereviewState)
+		add  func(s *review.HandcarState)
 	}{
-		{"comment", func(s *review.PrereviewState) {
+		{"comment", func(s *review.HandcarState) {
 			s.Comments = []review.Comment{{ID: "c1", File: "README.md", Body: "tighten", Kind: "line", FromLine: 10, ToLine: 10, Side: "new"}}
 		}},
-		{"suggestion", func(s *review.PrereviewState) {
+		{"suggestion", func(s *review.HandcarState) {
 			s.Suggestions = []review.Suggestion{{ID: "s1", File: "README.md", FromLine: 10, ToLine: 10, Side: "new", OriginalText: "line 10", ProposedText: "line ten"}}
 		}},
 	} {

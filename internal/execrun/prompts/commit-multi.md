@@ -10,7 +10,7 @@ would need their review again.
   {{.}}{{end}}{{with .Merge}}
   {{.}}{{end}}
 {{end}}
-Leave out any .prereview folder. Let each repository's commit hooks run: do not
+Leave out any .handcar folder. Let each repository's commit hooks run: do not
 skip them. The goal is in {{.GoalPath}} and the task in {{.InputPath}}.
 
 {{template "writing.md" .}}

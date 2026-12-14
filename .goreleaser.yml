@@ -1,32 +1,53 @@
 version: 2
 
+project_name: handcar
+
 builds:
-  - id: prereview
+  - id: handcar
     main: .
-    binary: prereview
-    env:
+    binary: handcar
+    env: &buildenv
       - CGO_ENABLED=0
       - GOWORK=off
-    ldflags:
-      # prereview's main.go only has `var version` (no commit/date),
-      # so only -X main.version is set.
+    ldflags: &ldflags
+      # main.go only has `var version` (no commit/date), so only
+      # -X main.version is set.
       - -s -w
       - -X main.version={{.Version}}
-    goos:
+    goos: &goos
       - linux
       - darwin
       - windows
-    goarch:
+    goarch: &goarch
       - amd64
       - arm64
-    ignore:
+    ignore: &ignore
       - goos: windows
         goarch: arm64
+  # The same program under the old name. Binaries from before the rename
+  # update themselves from prereview_<version>_<os>_<arch> and take the
+  # prereview entry out of it; run as prereview, the new binary says the name
+  # changed and puts a handcar beside itself (oldname.go). Drop this build,
+  # its archive and the prereview Scoop manifest two minor releases after the
+  # rename (PLAN-handcar.md, decision 13).
+  - id: prereview
+    main: .
+    binary: prereview
+    env: *buildenv
+    ldflags: *ldflags
+    goos: *goos
+    goarch: *goarch
+    ignore: *ignore
 
+# Each archive is named after its build's binary: handcar_<v>_<os>_<arch>
+# and prereview_<v>_<os>_<arch>.
 archives:
-  - format: tar.gz
+  - &archive
+    id: handcar
+    ids: [handcar]
+    format: tar.gz
     name_template: >-
-      {{ .ProjectName }}_
+      {{ .Binary }}_
       {{- .Version }}_
       {{- .Os }}_
       {{- .Arch }}
@@ -36,6 +57,9 @@ archives:
     files:
       - README.md
       - LICENSE
+  - <<: *archive
+    id: prereview
+    ids: [prereview]
 
 checksum:
   name_template: 'checksums.txt'
@@ -43,42 +67,55 @@ checksum:
 # Homebrew formula committed into Formula/ in THIS repo on every release, so
 # no separate tap repo and no PAT are needed — goreleaser writes it with the
 # release workflow's built-in GITHUB_TOKEN. Users install with:
-#   brew tap livetemplate/prereview https://github.com/livetemplate/prereview
-#   brew install livetemplate/prereview/prereview
+#   brew tap livetemplate/handcar https://github.com/livetemplate/handcar
+#   brew install livetemplate/handcar/handcar
+# A tap added as livetemplate/handcar keeps working: its remote redirects,
+# and formula_renames.json moves the prereview formula to handcar on upgrade.
 #
 # We use `brews` (a formula) and NOT `homebrew_casks` despite goreleaser's
-# deprecation notice: Homebrew casks are macOS-only, but prereview is
+# deprecation notice: Homebrew casks are macOS-only, but handcar is
 # routinely installed via Homebrew on Linux remote/SSH boxes, and only a
 # formula works on Linuxbrew.
 brews:
-  - repository:
+  - name: handcar
+    ids: [handcar]
+    repository:
       owner: livetemplate
-      name: prereview
+      name: handcar
     directory: Formula
-    homepage: "https://github.com/livetemplate/prereview"
-    description: "Local review-and-fix webapp — review any change and hand the fixes to an LLM before you push"
+    homepage: "https://github.com/livetemplate/handcar"
+    description: "Your agent builds, you review, and you take turns until the change ships"
     license: "MIT"
-    # git is a hard runtime prerequisite; a VPN client is optional.
+    # git is a hard runtime prerequisite.
     dependencies:
       - name: git
     caveats: |
-      prereview needs git on your PATH at runtime.
-      Upgrade with: brew upgrade prereview
+      handcar needs git on your PATH at runtime.
+      Upgrade with: brew upgrade handcar
     test: |
-      system "#{bin}/prereview", "--version"
+      system "#{bin}/handcar", "--version"
 
-# Scoop manifest committed into bucket/ in THIS repo (same no-tap-repo, no-PAT
+# Scoop manifests committed into bucket/ in THIS repo (same no-tap-repo, no-PAT
 # approach). Users install with:
-#   scoop bucket add prereview https://github.com/livetemplate/prereview
-#   scoop install prereview/prereview
+#   scoop bucket add handcar https://github.com/livetemplate/handcar
+#   scoop install handcar/handcar
+# Scoop has no rename, so the prereview manifest goes on installing the
+# prereview build, whose notice names `scoop install handcar`.
 scoops:
-  - repository:
+  - &scoop
+    name: handcar
+    ids: [handcar]
+    repository:
       owner: livetemplate
-      name: prereview
+      name: handcar
     directory: bucket
-    homepage: "https://github.com/livetemplate/prereview"
-    description: "Local review-and-fix webapp — review any change and hand the fixes to an LLM before you push"
+    homepage: "https://github.com/livetemplate/handcar"
+    description: "Your agent builds, you review, and you take turns until the change ships"
     license: "MIT"
+  - <<: *scoop
+    name: prereview
+    ids: [prereview]
+    description: "prereview is now handcar: run scoop install handcar"
 
 changelog:
   use: github
@@ -109,28 +146,27 @@ changelog:
 release:
   github:
     owner: livetemplate
-    name: prereview
+    name: handcar
   draft: false
   prerelease: auto
   mode: replace
   header: |
-    ## prereview {{ .Tag }}
+    ## handcar {{ .Tag }}
 
-    A local review-and-fix webapp. Run it in your repo (or on any file or
-    directory), click what you want changed — a line, a rendered block, a
-    region of an image, or a box on a live local site — and leave comments;
-    a CSV is written that an LLM (or you) can read and act on, before you
-    push.
+    Your agent builds, you review, and you take turns until the change
+    ships. Run it in your repo (or on any file or directory), comment on
+    what you want changed, and your coding agent picks the comments up.
 
     ### Installation
 
     **Go install:**
     ```bash
-    go install github.com/livetemplate/prereview@{{ .Tag }}
+    go install github.com/livetemplate/handcar@{{ .Tag }}
     ```
 
     **Binary download:** grab the archive for your platform from the
-    assets below.
+    assets below. The `prereview_` archives hold the same program under its
+    old name, for installs from before the rename.
   footer: |
     ---
     Built on [livetemplate](https://github.com/livetemplate/livetemplate).

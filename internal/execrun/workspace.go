@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // A run's workspace is the folder it may take repositories from. The agent
@@ -189,7 +189,7 @@ func goEnv(dir string) []string {
 }
 
 // NoRepository is a folder that is in no git repository and holds none. A run
-// needs one, and prereview never makes it: the agent asks the user first.
+// needs one, and handcar never makes it: the agent asks the user first.
 type NoRepository struct {
 	Dir string
 	Err error

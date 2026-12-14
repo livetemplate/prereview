@@ -4,8 +4,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // A question card on a phone holds a few lines. A prompt longer than

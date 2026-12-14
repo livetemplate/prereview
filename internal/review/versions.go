@@ -6,7 +6,7 @@ package review
 // reviewer can see prior versions of a file and roll back — WITHOUT committing to
 // git, and it works identically on git repos, non-git dirs, and single files.
 //
-// Storage layout under <store>/.prereview/versions/:
+// Storage layout under <store>/.handcar/versions/:
 //
 //	blobs/<sha256>   deduplicated file contents (unchanged file reuses its blob)
 //	timeline.jsonl   append-only Checkpoint log, one JSON object per line
@@ -28,8 +28,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/flock"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/flock"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Version triggers recorded on each Checkpoint. Baseline is the v0 snapshot of
@@ -103,8 +103,8 @@ type Checkpoint struct {
 // which the file took on content SHA. Emitted only for checkpoints where the
 // file actually changed (or first appeared).
 type FileHistoryEntry struct {
-	Seq     int
-	TS      time.Time
+	Seq       int
+	TS        time.Time
 	Trigger   string
 	SHA       string
 	Changelog string // the checkpoint's changelog (#155), for the llm-done trigger
@@ -128,7 +128,7 @@ type VersionStore struct {
 }
 
 // NewVersionStore opens (creating if needed) a version store at root, which is
-// <store>/.prereview/versions. It never wipes existing history — the store is
+// <store>/.handcar/versions. It never wipes existing history — the store is
 // the uncommitted version log and must survive server restarts.
 func NewVersionStore(root string) (*VersionStore, error) {
 	if err := os.MkdirAll(filepath.Join(root, "blobs"), 0o755); err != nil {
@@ -459,7 +459,7 @@ func (s *VersionStore) Restore(path string, seq int) ([]byte, error) {
 // decision.go / uiprefs.go / the CSV writer.
 func writeFileAtomicVersions(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".prereview-blob-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".handcar-blob-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create temp blob: %w", err)
 	}

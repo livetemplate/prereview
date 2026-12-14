@@ -10,8 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // suggestion.go wires the LLM's INBOUND "here's an edit I propose" signal into
@@ -19,11 +19,11 @@ import (
 //
 //   - a COMMENT is authored by the human in the browser, stored in the
 //     server-owned comments.csv, and consumed by the LLM on hand-off.
-//   - a SUGGESTION is authored by the LLM (via `prereview suggest`), stored in
-//     the agent-owned, append-only .prereview/suggestions.jsonl, and consumed by
+//   - a SUGGESTION is authored by the LLM (via `handcar suggest`), stored in
+//     the agent-owned, append-only .handcar/suggestions.jsonl, and consumed by
 //     the human, who accepts / rejects (Phase 2). Those
 //     decisions ship back to the LLM on the next hand-off (Phase 3), and the LLM
-//     — not the server — applies the accepted edits. prereview stays read-only on
+//     — not the server — applies the accepted edits. handcar stays read-only on
 //     the reviewed files.
 //
 // Like processed.jsonl, suggestions.jsonl is agent-owned and never rewritten by
@@ -33,7 +33,7 @@ import (
 // suggestion makes its box appear inline with no server restart.
 
 // SuggestionFileName is the fixed name of the agent-written, append-only
-// suggestions file under .prereview/. Durable across launches.
+// suggestions file under .handcar/. Durable across launches.
 const SuggestionFileName = library.SuggestionsFile
 
 // Suggestion is one proposed edit: replace the OriginalText currently at
@@ -41,7 +41,7 @@ const SuggestionFileName = library.SuggestionsFile
 // suggestion box, visually distinct from a comment.
 //
 // The JSON tags are the agent-facing schema written to suggestions.jsonl by
-// `prereview suggest` (snake_case, mirroring the CSV column names). FromLine/
+// `handcar suggest` (snake_case, mirroring the CSV column names). FromLine/
 // ToLine are the LLM's hint; the authoritative fingerprint is OriginalText,
 // which is re-located in the live file on every load (see relocateSuggestion),
 // so a suggestion drifts exactly like a comment and goes `outdated` when its
@@ -227,7 +227,7 @@ func relocateSuggestions(suggestions []Suggestion, file string, diff *gitdiff.Fi
 // even if the LLM's hint was off. Actual re-location against the live file happens
 // in relocateSuggestionsSelected once the selected diff is loaded. Cheap and
 // safe to call from both Mount and the watcher fan-out (LLMStatusChanged).
-func (c *PrereviewController) applySuggestions(state *PrereviewState) {
+func (c *HandcarController) applySuggestions(state *HandcarState) {
 	sugs := loadSuggestions(c.suggestionsPath())
 	for i := range sugs {
 		sugs[i].Anchor = CommentAnchor{Text: normJoinText(sugs[i].OriginalText)}
@@ -286,7 +286,7 @@ func MisgroupedAtStart(sugs []Suggestion) [][2]Suggestion {
 // (SuggestionsByEndLine filters by SelectedFile) — mirrors relocateSelected for
 // comments. Best-effort and read-only: nothing is persisted (the file is
 // agent-owned).
-func (c *PrereviewController) relocateSuggestionsSelected(state *PrereviewState) {
+func (c *HandcarController) relocateSuggestionsSelected(state *HandcarState) {
 	if state.CurrentDiff == nil || state.SelectedFile == "" {
 		return
 	}
@@ -298,7 +298,7 @@ func (c *PrereviewController) relocateSuggestionsSelected(state *PrereviewState)
 // accurate line numbers + anchor_status even for files the reviewer never opened —
 // the suggestion analogue of relocateAll for comments. Used only at hand-off (the
 // CSV/stream become a contract there). Read-only: nothing is persisted.
-func (c *PrereviewController) relocateSuggestionsAll(state *PrereviewState) {
+func (c *HandcarController) relocateSuggestionsAll(state *HandcarState) {
 	base := c.effectiveBase(state)
 	seen := map[string]bool{}
 	for _, sg := range state.Suggestions {
@@ -318,7 +318,7 @@ func (c *PrereviewController) relocateSuggestionsAll(state *PrereviewState) {
 	}
 }
 
-// suggestionsPath is the .prereview/suggestions.jsonl path for this session's store.
-func (c *PrereviewController) suggestionsPath() string {
+// suggestionsPath is the .handcar/suggestions.jsonl path for this session's store.
+func (c *HandcarController) suggestionsPath() string {
 	return SuggestionPath(c.CSVPath)
 }

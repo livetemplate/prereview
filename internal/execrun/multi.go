@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // A run of several repositories keeps every guard of a run of one, applied to
@@ -268,7 +268,7 @@ func (d Deps) commits(ctx context.Context, r *Run) (Stage, error) {
 const together = "These go together, merged in this order:"
 
 // repoHeading opens a repository's part of the last review.
-func repoHeading(name string) string { return "# Repository: " + name + " (heading by prereview)" }
+func repoHeading(name string) string { return "# Repository: " + name + " (heading by handcar)" }
 
 func multiBanner(r *Run, text string) string {
 	return withBanner("Last review: before anything is pushed",

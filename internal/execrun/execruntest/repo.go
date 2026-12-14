@@ -1,4 +1,4 @@
-// Package execruntest holds fixtures for tests of `prereview exec`.
+// Package execruntest holds fixtures for tests of `handcar exec`.
 package execruntest
 
 import (

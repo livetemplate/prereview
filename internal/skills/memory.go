@@ -8,7 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // An agent loads a skill only when it judges the task matches the skill's
@@ -23,14 +24,14 @@ type Memory struct {
 	Label string
 	File  string // relative to the agent home
 	// SetUp is the path (relative to the agent home) whose existence means the
-	// agent is set up here: its folder, which prereview never creates. For
+	// agent is set up here: its folder, which handcar never creates. For
 	// opencode it is the file itself: opencode reads ~/.claude/CLAUDE.md only
 	// while its own AGENTS.md is absent, so creating one would hide your
 	// CLAUDE.md from it.
 	SetUp string
 }
 
-// Memories are the memory files prereview adds its block to.
+// Memories are the memory files handcar adds its block to.
 var Memories = []Memory{
 	{Label: "Claude Code", File: ".claude/CLAUDE.md", SetUp: ".claude"},
 	{Label: "Codex", File: ".codex/AGENTS.md", SetUp: ".codex"},
@@ -39,16 +40,18 @@ var Memories = []Memory{
 }
 
 // The block's markers. Everything outside them is yours and never touched.
+// A block between the markers prereview, the tool's old name, wrote
+// (names.Old) is replaced by the new one.
 const (
-	blockStart = "<!-- prereview:learned-skills -->"
-	blockEnd   = "<!-- /prereview:learned-skills -->"
+	blockStart = "<!-- handcar:learned-skills -->"
+	blockEnd   = "<!-- /handcar:learned-skills -->"
 )
 
 // MemoryBlock is the block that tells an agent to use the generated skills.
 func MemoryBlock(gen []Skill) string {
 	var b strings.Builder
 	b.WriteString(blockStart + "\n")
-	b.WriteString("The user's writing preferences, learned by prereview from their review comments, are skills. Before you write or edit prose (docs, plans, READMEs, release notes, commit and PR messages, and the replies, suggestions, quiz questions and walkthroughs you send through prereview), load the matching one and follow it:\n\n")
+	b.WriteString("The user's writing preferences, learned by handcar from their review comments, are skills. Before you write or edit prose (docs, plans, READMEs, release notes, commit and PR messages, and the replies, suggestions, quiz questions and walkthroughs you send through handcar), load the matching one and follow it:\n\n")
 	for _, s := range gen {
 		switch {
 		case s.Extends == "":
@@ -59,7 +62,7 @@ func MemoryBlock(gen []Skill) string {
 			fmt.Fprintf(&b, "- `%s`: %s (apply `%s` too)\n", s.ID, strings.ToLower(s.Name), s.Extends)
 		}
 	}
-	b.WriteString("\nBefore you finish, run `prereview check <files you changed>` and fix what it reports. prereview keeps this block up to date: change the learnings in prereview (Library → Learnings), not this text.\n")
+	b.WriteString("\nBefore you finish, run `handcar check <files you changed>` and fix what it reports. handcar keeps this block up to date: change the learnings in handcar (Library → Learnings), not this text.\n")
 	b.WriteString(blockEnd + "\n")
 	return b.String()
 }
@@ -81,23 +84,26 @@ type PointerReport struct {
 // findBlock locates the block in data: [start, end) spans the markers and the
 // newline after the end marker; ok is false when there's no complete block.
 func findBlock(data []byte) (start, end int, ok bool) {
-	start = bytes.Index(data, []byte(blockStart))
-	if start < 0 {
-		return 0, 0, false
+	for _, m := range [][2]string{{blockStart, blockEnd}, {names.Old(blockStart), names.Old(blockEnd)}} {
+		start = bytes.Index(data, []byte(m[0]))
+		if start < 0 {
+			continue
+		}
+		rel := bytes.Index(data[start:], []byte(m[1]))
+		if rel < 0 {
+			continue
+		}
+		end = start + rel + len(m[1])
+		if end < len(data) && data[end] == '\n' {
+			end++
+		}
+		return start, end, true
 	}
-	rel := bytes.Index(data[start:], []byte(blockEnd))
-	if rel < 0 {
-		return 0, 0, false
-	}
-	end = start + rel + len(blockEnd)
-	if end < len(data) && data[end] == '\n' {
-		end++
-	}
-	return start, end, true
+	return 0, 0, false
 }
 
 // writeBlock puts block in the memory file at path, or removes it when block
-// is "", and reports whether the file changed. A block edited since prereview
+// is "", and reports whether the file changed. A block edited since handcar
 // wrote it is left (ErrEdited).
 func (o *Owner) writeBlock(path, block string) (bool, error) {
 	reg := o.Region(path, "learned-skills")

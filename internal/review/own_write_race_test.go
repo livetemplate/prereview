@@ -15,7 +15,7 @@ func TestApplyEdit_SaveRightAfterOwnWriteIsNotOurs(t *testing.T) {
 	if err := os.WriteFile(full, []byte("one\ntwo\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	c.editMu.Lock()
 	buf, err := c.bufferLocked(full)
 	c.editMu.Unlock()

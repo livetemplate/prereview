@@ -17,7 +17,7 @@ import (
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // heldReplyDelay is how long a test holds server replies back, and
@@ -194,7 +194,7 @@ func TestE2E_EditClashUseAgentText(t *testing.T) {
 	s.waitDisk(mine)
 }
 
-// agentCursor stamps agent-cursor.json as `prereview watch` does: waiting (a
+// agentCursor stamps agent-cursor.json as `handcar watch` does: waiting (a
 // blocked watch, attached) or delivered (it took a batch and left).
 func (s *editSession) agentCursor(state string, deliveredSeq int) {
 	s.t.Helper()
@@ -204,7 +204,7 @@ func (s *editSession) agentCursor(state string, deliveredSeq int) {
 // While the reviewer edits, a line above the text says that the agent waits.
 // It goes when the hold runs out.
 func TestE2E_EditHoldPill(t *testing.T) {
-	t.Setenv("PREREVIEW_EDIT_HOLD", "2s")
+	t.Setenv("HANDCAR_EDIT_HOLD", "2s")
 	s := openEditorAgent(t)
 	var note string
 	s.run("no note before the first edit", chromedp.Evaluate(`(document.querySelector('`+editorTurnNote+`') || {textContent: ''}).textContent`, &note))
@@ -227,7 +227,7 @@ func TestE2E_EditHoldPill(t *testing.T) {
 // an open editor is read-only. Both open again with no reload: when the agent
 // goes quiet, and when it comes back for more.
 func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
-	t.Setenv("PREREVIEW_AGENT_IDLE", "3s")
+	t.Setenv("HANDCAR_AGENT_IDLE", "3s")
 	p := bootChromeAgainstPrereview(t, 1200, 800, "--agent")
 	diag := captureDiag(t, p)
 	p.waitReady()
@@ -284,7 +284,7 @@ func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
 		t.Fatalf("Edit while the agent works: disabled=%v title=%q\nevents: %s%s", off, title, events, diag())
 	}
 
-	// No sign of work for PREREVIEW_AGENT_IDLE: the button turns on by itself.
+	// No sign of work for HANDCAR_AGENT_IDLE: the button turns on by itself.
 	for end := time.Now().Add(10 * time.Second); time.Now().Before(end) && off; time.Sleep(100 * time.Millisecond) {
 		title, off = editButton()
 	}
@@ -335,7 +335,7 @@ func TestE2E_EditLockedWhileAgentWorks(t *testing.T) {
 // reload and no refresh notice, in Reviewing mode and in Editing mode, and the
 // file header says where the edit came from.
 func TestE2E_OutsideEditShowsLive(t *testing.T) {
-	t.Setenv("PREREVIEW_EDIT_HOLD", "4s")
+	t.Setenv("HANDCAR_EDIT_HOLD", "4s")
 	p := bootChromeAgainstPrereview(t, 1200, 800, "--agent")
 	diag := captureDiag(t, p)
 	p.waitReady()

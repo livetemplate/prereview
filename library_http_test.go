@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/netaddr"
+	"github.com/livetemplate/handcar/internal/netaddr"
 )
 
 // The library review route starts a process, so a cross-site page (an <img>, a

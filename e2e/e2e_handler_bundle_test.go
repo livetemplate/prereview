@@ -1,7 +1,7 @@
 //go:build browser
 
-// prereview's attribute handlers (selection, deep links, viewport report, the
-// bridges) ship in /prereview-handlers.js and register with the livetemplate
+// handcar's attribute handlers (selection, deep links, viewport report, the
+// bridges) ship in /handcar-handlers.js and register with the livetemplate
 // client through its public API (livetemplate#473 Phase 4). These tests pin
 // both sides of that split:
 //
@@ -113,7 +113,7 @@ func TestE2E_HandlerBundleMissingWarnsAndKeepsWorking(t *testing.T) {
 			}()
 		}
 	})
-	if err := chromedp.Run(p.ctx, fetch.Enable().WithPatterns([]*fetch.RequestPattern{{URLPattern: "*/prereview-handlers.js"}})); err != nil {
+	if err := chromedp.Run(p.ctx, fetch.Enable().WithPatterns([]*fetch.RequestPattern{{URLPattern: "*/handcar-handlers.js"}})); err != nil {
 		t.Fatalf("enable request interception: %v", err)
 	}
 

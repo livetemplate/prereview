@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 func bufLines(pairs ...string) []BufferLine {
@@ -79,9 +79,9 @@ func TestChecks_ValeAfterWrite(t *testing.T) {
 		}
 	}
 	csvPath := filepath.Join(repo, "comments.csv")
-	c := &PrereviewController{RepoPath: repo, NoGit: true, SingleFile: "doc.md", CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath),
+	c := &HandcarController{RepoPath: repo, NoGit: true, SingleFile: "doc.md", CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath),
 		UIPrefsPath: filepath.Join(repo, "ui-prefs.json"), ChecksDir: filepath.Join(repo, "checks")}
-	state := PrereviewState{SelectedFile: "doc.md"}
+	state := HandcarState{SelectedFile: "doc.md"}
 	c.reloadLiveDiff(&state)
 	state, _ = c.TrustVale(state, checksCtx("trustVale", nil))
 	c.setEditing(&state, true)

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // judgeFixture is a review root with doc.md, a store, and a judge in the
@@ -15,14 +15,14 @@ import (
 func judgeFixture(t *testing.T) (root, store string) {
 	t.Helper()
 	root = t.TempDir()
-	store = filepath.Join(root, ".prereview")
+	store = filepath.Join(root, ".handcar")
 	os.MkdirAll(store, 0o755)
 	os.WriteFile(filepath.Join(root, "doc.md"), []byte("Plain line.\nThis is very good.\n"), 0o644)
 	checksDir := filepath.Join(t.TempDir(), "checks")
 	os.MkdirAll(checksDir, 0o755)
 	os.WriteFile(filepath.Join(checksDir, "reader-first.md"), []byte("---\nkind: judge\nname: Reader first\n---\nLead with the action?\n"), 0o644)
 	os.WriteFile(filepath.Join(checksDir, "house.yml"), []byte("extends: existence\ntokens: [x]\n"), 0o644)
-	t.Setenv("PREREVIEW_CHECKS_DIR", checksDir)
+	t.Setenv("HANDCAR_CHECKS_DIR", checksDir)
 	return root, store
 }
 

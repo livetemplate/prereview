@@ -72,7 +72,7 @@ type NavItem struct {
 
 // navSurface is what the stepper walks: the live page while it shows, else the
 // open file, also from a full-page view over it, so n there steps that file.
-func (s PrereviewState) navSurface() string {
+func (s HandcarState) navSurface() string {
 	if s.LiveShowing() {
 		return liveKeyPrefix + s.CurrentURL
 	}
@@ -81,13 +81,13 @@ func (s PrereviewState) navSurface() string {
 
 // NavItems is the stepper's stops in document order: every open item on the
 // surface it walks (navSurface) that the surface's filter shows.
-func (s PrereviewState) NavItems() []NavItem {
+func (s HandcarState) NavItems() []NavItem {
 	return s.openItems()[s.navSurface()]
 }
 
 // openItems is every surface's open items, as that surface's filter shows them,
 // in review order.
-func (s PrereviewState) openItems() map[string][]NavItem {
+func (s HandcarState) openItems() map[string][]NavItem {
 	out := map[string][]NavItem{}
 	filters := map[string]AnnFilter{}
 	for _, e := range s.annotations() {
@@ -115,7 +115,7 @@ func (s PrereviewState) openItems() map[string][]NavItem {
 // items (navOtherFile), and wraps within the file only when no other file has
 // any. Nil when nothing is open. With no cursor, next starts at the file's
 // first item and previous at its last.
-func (s PrereviewState) navStep(delta int) *NavItem {
+func (s HandcarState) navStep(delta int) *NavItem {
 	open := s.openItems()
 	items := open[s.navSurface()]
 	if it := stepWithin(items, s.NavAt, delta); it != nil {
@@ -166,7 +166,7 @@ func stepWithin(items []NavItem, at *NavPos, delta int) *NavItem {
 // navOtherFile is the next (delta>0) or previous file in drawer order, wrapping,
 // that has open items, and those items; "" when no other file has any, or while
 // the live site shows, whose stepper stays on the site.
-func (s PrereviewState) navOtherFile(open map[string][]NavItem, delta int) (string, []NavItem) {
+func (s HandcarState) navOtherFile(open map[string][]NavItem, delta int) (string, []NavItem) {
 	if s.LiveShowing() {
 		return "", nil
 	}
@@ -206,7 +206,7 @@ func (s PrereviewState) navOtherFile(open map[string][]NavItem, delta int) (stri
 
 // NavNextFile is the file › opens next, when the cursor is on the open file's
 // last item or the file has none open: the bar names it. "" otherwise.
-func (s PrereviewState) NavNextFile() string {
+func (s HandcarState) NavNextFile() string {
 	open := s.openItems()
 	if stepWithin(open[s.navSurface()], s.NavAt, +1) != nil {
 		return ""
@@ -216,7 +216,7 @@ func (s PrereviewState) NavNextFile() string {
 }
 
 // NavNextName is NavNextFile's base name, short enough for a phone's bar.
-func (s PrereviewState) NavNextName() string {
+func (s HandcarState) NavNextName() string {
 	if f := s.NavNextFile(); f != "" {
 		return path.Base(f)
 	}
@@ -225,7 +225,7 @@ func (s PrereviewState) NavNextName() string {
 
 // NavLabel is the bar's count: "3 / 12 open" while the cursor is on a live item,
 // else "12 open".
-func (s PrereviewState) NavLabel() string {
+func (s HandcarState) NavLabel() string {
 	items := s.NavItems()
 	if s.NavAt != nil {
 		for i, it := range items {
@@ -239,7 +239,7 @@ func (s PrereviewState) NavLabel() string {
 
 // navSlot: a file view is showing (not a full-page view, not a live site, not a
 // walkthrough, whose step bar takes the slot so two bars don't stack on a phone).
-func (s PrereviewState) navSlot() bool {
+func (s HandcarState) navSlot() bool {
 	_, _, _, walking := s.walkPos()
 	return !s.fileCovered() && !walking
 }
@@ -248,7 +248,7 @@ func (s PrereviewState) navSlot() bool {
 // open file has open items, or had some since it was opened (NavSeen), so deciding
 // the last one leaves "0 open" rather than pulling the row out from under the
 // reviewer (#212's rule). It counts after the file's filter.
-func (s PrereviewState) ShowNav() bool {
+func (s HandcarState) ShowNav() bool {
 	return !s.NavDismissed && s.navSlot() && (s.NavSeen || len(s.NavItems()) > 0 || s.NavNextFile() != "")
 }
 
@@ -256,7 +256,7 @@ func (s PrereviewState) ShowNav() bool {
 // reviewer collapsed it with ×, or the row is gone but the open file still has
 // annotations of some kind or state. Either way the filter stays one click away,
 // so no filter setting can hide its own control.
-func (s PrereviewState) NavCollapsed() bool {
+func (s HandcarState) NavCollapsed() bool {
 	if !s.navSlot() {
 		return false
 	}
@@ -268,13 +268,13 @@ func (s PrereviewState) NavCollapsed() bool {
 
 // fileCovered: something covers the file view: a full-page view (the views
 // closeFullViews closes) or the live site.
-func (s PrereviewState) fileCovered() bool {
+func (s HandcarState) fileCovered() bool {
 	return s.ShowAllComments || s.ShowUnderstand || s.ShowLibrary || s.LiveShowing()
 }
 
 // noteNav sets NavSeen once the open file has open items. Called wherever items
 // arrive: Mount, the watcher's reload (LLMStatusChanged), a new comment, a step.
-func (s *PrereviewState) noteNav() {
+func (s *HandcarState) noteNav() {
 	if !s.NavSeen && len(s.NavItems()) > 0 {
 		s.NavSeen = true
 	}
@@ -282,7 +282,7 @@ func (s *PrereviewState) noteNav() {
 
 // resetNav starts the stepper over for a newly opened file: no cursor, and the
 // row stays up for the visit only if this file has open items.
-func (s *PrereviewState) resetNav() {
+func (s *HandcarState) resetNav() {
 	s.NavAt = nil
 	s.NavSeen = false
 	s.noteNav()
@@ -290,7 +290,7 @@ func (s *PrereviewState) resetNav() {
 
 // fileRank is each file's place in the drawer, for ordering across files: files
 // the drawer doesn't list sort after it.
-func (s PrereviewState) fileRank() func(string) int {
+func (s HandcarState) fileRank() func(string) int {
 	rank := map[string]int{}
 	for i, f := range s.scopedFiles() {
 		rank[f.Path] = i
@@ -310,7 +310,7 @@ var navAnchorPrefix = map[string]string{navComment: "c:", navSuggestion: "sg:", 
 // "qz:<id>" or "qs:<id>"), or "" before the first step. That card carries an
 // anchor keyed by NavSteps: the client scrolls an element into view once, so a
 // new key per step is what scrolls again when ‹ › land on the same card.
-func (s PrereviewState) NavAnchor() string {
+func (s HandcarState) NavAnchor() string {
 	if s.NavAt == nil || s.NavSteps == 0 {
 		return ""
 	}

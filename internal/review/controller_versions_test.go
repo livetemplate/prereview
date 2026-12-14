@@ -9,25 +9,25 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/livetemplate/handcar/gitdiff"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/gitdiff"
 )
 
 // TestVersionScope_ExcludesPrereviewDir is the load-bearing safety check: the
-// snapshot scope must never include the version store's own .prereview/ tree, or
+// snapshot scope must never include the version store's own .handcar/ tree, or
 // each checkpoint would version its own blobs (recursive growth). ListFilesNoGit
-// already skips dotdirs, but versionScope filters .prereview/ explicitly so the
-// guarantee holds in git mode too (where .prereview/ is only excluded if the user
+// already skips dotdirs, but versionScope filters .handcar/ explicitly so the
+// guarantee holds in git mode too (where .handcar/ is only excluded if the user
 // gitignored it).
 func TestVersionScope_ExcludesPrereviewDir(t *testing.T) {
 	repo := t.TempDir()
 	mustWrite(t, filepath.Join(repo, "a.txt"), "a")
 	mustWrite(t, filepath.Join(repo, "sub", "b.txt"), "b")
 	// Simulate the store's own files living under the review root.
-	mustWrite(t, filepath.Join(repo, ".prereview", "comments.csv"), "id\n")
-	mustWrite(t, filepath.Join(repo, ".prereview", "versions", "blobs", "deadbeef"), "blob")
+	mustWrite(t, filepath.Join(repo, ".handcar", "comments.csv"), "id\n")
+	mustWrite(t, filepath.Join(repo, ".handcar", "versions", "blobs", "deadbeef"), "blob")
 
-	c := &PrereviewController{RepoPath: repo, NoGit: true, Versions: &VersionStore{}}
+	c := &HandcarController{RepoPath: repo, NoGit: true, Versions: &VersionStore{}}
 	scope := c.versionScope()
 
 	var paths []string
@@ -40,7 +40,7 @@ func TestVersionScope_ExcludesPrereviewDir(t *testing.T) {
 	slices.Sort(paths)
 	want := []string{"a.txt", "sub/b.txt"}
 	if !slices.Equal(paths, want) {
-		t.Fatalf("versionScope = %v, want %v (must exclude .prereview/)", paths, want)
+		t.Fatalf("versionScope = %v, want %v (must exclude .handcar/)", paths, want)
 	}
 }
 
@@ -50,7 +50,7 @@ func TestVersionScope_SingleFile(t *testing.T) {
 	mustWrite(t, filepath.Join(repo, "doc.md"), "# hi")
 	mustWrite(t, filepath.Join(repo, "other.md"), "ignored")
 
-	c := &PrereviewController{RepoPath: repo, NoGit: true, SingleFile: "doc.md", Versions: &VersionStore{}}
+	c := &HandcarController{RepoPath: repo, NoGit: true, SingleFile: "doc.md", Versions: &VersionStore{}}
 	scope := c.versionScope()
 
 	if len(scope) != 1 || scope[0].Path != "doc.md" {
@@ -64,10 +64,10 @@ func TestVersionScope_NilStoreOrExternal(t *testing.T) {
 	repo := t.TempDir()
 	mustWrite(t, filepath.Join(repo, "a.txt"), "a")
 
-	if s := (&PrereviewController{RepoPath: repo, NoGit: true}).versionScope(); s != nil {
+	if s := (&HandcarController{RepoPath: repo, NoGit: true}).versionScope(); s != nil {
 		t.Errorf("nil Versions should yield nil scope, got %v", s)
 	}
-	external := &PrereviewController{RepoPath: repo, NoGit: true, ExternalMode: true, Versions: &VersionStore{}}
+	external := &HandcarController{RepoPath: repo, NoGit: true, ExternalMode: true, Versions: &VersionStore{}}
 	if s := external.versionScope(); s != nil {
 		t.Errorf("external mode should yield nil scope, got %v", s)
 	}
@@ -97,7 +97,7 @@ func TestVersionScope_GitOnlyChangedFiles(t *testing.T) {
 	mustWrite(t, filepath.Join(repo, "modified.txt"), "after") // working-tree edit
 	mustWrite(t, filepath.Join(repo, "untracked.txt"), "new")  // untracked
 
-	c := &PrereviewController{RepoPath: repo, Base: "HEAD", Versions: &VersionStore{}}
+	c := &HandcarController{RepoPath: repo, Base: "HEAD", Versions: &VersionStore{}}
 	var paths []string
 	for _, r := range c.versionScope() {
 		paths = append(paths, r.Path)
@@ -138,9 +138,9 @@ func TestRestoreVersion_RefusesALink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	c := &PrereviewController{RepoPath: repo, NoGit: true, Versions: s}
+	c := &HandcarController{RepoPath: repo, NoGit: true, Versions: s}
 	ctx := livetemplate.NewContext(context.TODO(), "restoreVersion", map[string]interface{}{"seq": 0})
-	if _, err := c.RestoreVersion(PrereviewState{SelectedFile: "a.txt"}, ctx); !errors.Is(err, gitdiff.ErrLinkTarget) {
+	if _, err := c.RestoreVersion(HandcarState{SelectedFile: "a.txt"}, ctx); !errors.Is(err, gitdiff.ErrLinkTarget) {
 		t.Fatalf("RestoreVersion err = %v, want %v", err, gitdiff.ErrLinkTarget)
 	}
 	if b, _ := os.ReadFile(victim); string(b) != "untouched" {
@@ -162,7 +162,7 @@ func TestVersionScope_SkipsLinksOutOfRoot(t *testing.T) {
 	if err := os.Symlink("b.txt", filepath.Join(repo, "in.txt")); err != nil {
 		t.Fatal(err)
 	}
-	c := &PrereviewController{RepoPath: repo, NoGit: true, Versions: &VersionStore{}}
+	c := &HandcarController{RepoPath: repo, NoGit: true, Versions: &VersionStore{}}
 	var paths []string
 	for _, r := range c.versionScope() {
 		paths = append(paths, r.Path)

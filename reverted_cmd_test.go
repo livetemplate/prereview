@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 func revertedMarks(t *testing.T, root string) []string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, ".prereview", review.RevertedFileName))
+	b, err := os.ReadFile(filepath.Join(root, ".handcar", review.RevertedFileName))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil

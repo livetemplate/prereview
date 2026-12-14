@@ -3,7 +3,7 @@ package review
 import (
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 func TestComment_LineSpan(t *testing.T) {
@@ -48,7 +48,7 @@ func TestComment_KindPredicates(t *testing.T) {
 	}
 }
 
-// TestRequestSummary: each request kind prereview queues has a summary line; a
+// TestRequestSummary: each request kind handcar queues has a summary line; a
 // reviewer's comment and an unknown kind have none, so they show their text.
 func TestRequestSummary(t *testing.T) {
 	for _, req := range []string{csv.RequestJudge, csv.RequestBenchmark, csv.RequestQuiz, csv.RequestExplain, csv.RequestExtraction} {

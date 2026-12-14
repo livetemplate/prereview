@@ -1,0 +1,105 @@
+/* handcar landing page. The shipped Solarized tokens, light and dark by
+   prefers-color-scheme; the bundled Geist and JetBrains Mono fonts, which the
+   Pages workflow copies to fonts/. */
+@font-face { font-family: Geist; font-weight: 400; src: url("fonts/Geist-Regular.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-weight: 500; src: url("fonts/Geist-Medium.woff2") format("woff2"); }
+@font-face { font-family: Geist; font-weight: 600 700; src: url("fonts/Geist-SemiBold.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2"); }
+
+:root {
+  --surface: #fdf6e3;
+  --raised: #f1ead4;
+  --border: #d0c8ac;
+  --text: #586e75;
+  --strong: #073642;
+  --muted: #657b83;
+  --agent: #268bd2;
+  --you: #cb4b16;
+  --link: #1f6fa8;
+  --code-bg: #073642;
+  --code-text: #eee8d5;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #002b36;
+    --raised: #073642;
+    --border: #22505c;
+    --text: #93a1a1;
+    --strong: #eee8d5;
+    --muted: #839496;
+    --agent: #4aa3e0;
+    --you: #e07a4a;
+    --link: #6cb6ea;
+    --code-bg: #001f27;
+    --code-text: #eee8d5;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Geist, system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.55;
+  background: var(--surface);
+  color: var(--text);
+  overflow-wrap: break-word; /* a long link must wrap on a phone */
+}
+a { color: var(--link); }
+h1, h2, h3 { color: var(--strong); line-height: 1.15; }
+h2 { font-size: clamp(26px, 3vw, 34px); margin: 0 0 16px; letter-spacing: -0.5px; }
+h3 { font-size: 19px; margin: 0 0 6px; }
+code, pre { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: 15px; }
+pre {
+  background: var(--code-bg);
+  color: var(--code-text);
+  border-radius: 10px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  margin: 0;
+}
+
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 6vw; }
+section { padding: 56px 0; border-top: 1px solid var(--border); }
+
+nav { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 20px 0; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--strong); font-size: 22px; font-weight: 700; }
+.brand img { width: 36px; height: 36px; }
+@media (prefers-color-scheme: dark) { .brand img { filter: invert(1) hue-rotate(180deg); } }
+nav .links { display: flex; flex-wrap: wrap; gap: 20px; }
+nav .links a { text-decoration: none; padding: 10px 0; }
+
+.hero { display: flex; flex-wrap: wrap; gap: 40px; align-items: center; padding: 24px 0 56px; }
+.hero .text { flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.hero h1 { margin: 0; font-size: clamp(34px, 4.2vw, 52px); letter-spacing: -1.5px; }
+.hero pre { white-space: pre-wrap; }
+.hero h1 .agent { color: var(--agent); }
+.hero h1 .you { color: var(--you); }
+.hero p { margin: 0; max-width: 34em; }
+.hero .shot { flex: 1 1 440px; min-width: 0; }
+.hero .shot img { width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); }
+
+.stops { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.stops li { background: var(--raised); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.who { display: inline-block; font-size: 13px; font-weight: 600; border-radius: 999px; padding: 1px 9px; margin-bottom: 6px; }
+.who.agent { color: var(--agent); border: 1px solid var(--agent); }
+.who.you { color: var(--you); border: 1px solid var(--you); }
+
+.features { display: grid; gap: 32px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
+.features figure { margin: 0; }
+.features img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--border); }
+.features figcaption { margin-top: 8px; }
+
+table { border-collapse: collapse; width: 100%; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--strong); }
+.table-scroll { overflow-x: auto; }
+
+ul.plain { padding-left: 20px; margin: 0; }
+ul.plain li { margin: 6px 0; }
+
+.install { display: grid; gap: 16px; }
+
+footer { border-top: 1px solid var(--border); padding: 28px 0 48px; display: flex; flex-wrap: wrap; gap: 20px; font-size: 15px; }

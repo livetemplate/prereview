@@ -82,7 +82,7 @@ func TestE2E_LayoutInvariants(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, "notes.md"), []byte("# Notes\n\nA very short note.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestE2E_LayoutInvariants(t *testing.T) {
 // Queue it still keeps every control whole and on one row, at every width.
 func TestE2E_LiveToolbarFits(t *testing.T) {
 	repo := setupFixtureRepo(t)
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}

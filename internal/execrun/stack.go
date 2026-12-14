@@ -11,13 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // A dev or test stack is a running copy of the app the change can be tried
 // in. The goal and plan page asks whether to try it in one. A yes is held to:
-// the agent starts the stack through `prereview exec stack`, which records
+// the agent starts the stack through `handcar exec stack`, which records
 // what it printed and when it ran in the run's records (not the evidence
 // folder the agent writes to), and the run does not reach the code review
 // without a run of it after the last change to the code.
@@ -36,7 +36,7 @@ const (
 
 // findStack is the command that starts a dev or test stack in the first of
 // dirs that has one: the live site's one `external.run` command in
-// .prereview.yml, a `dev` or `test-stack` make target, or a compose file.
+// .handcar.yml, a `dev` or `test-stack` make target, or a compose file.
 // dirs are the reviewer's checkouts, read as committed, never the run's
 // worktrees: an agent could plant a command there to be offered as found.
 // With several folders it starts from the run's folder, as the goal's
@@ -58,7 +58,7 @@ func findStack(ctx context.Context, dirs []string) string {
 func stackIn(ctx context.Context, dir string) string {
 	// The live site a review attaches to (siteconfig.go) is the stack: one
 	// command that starts it. Several are left to the reviewer to combine.
-	if data, ok := committedFile(ctx, dir, ".prereview.yml"); ok {
+	if data, ok := committedConfig(ctx, dir); ok {
 		if cfg, ok := parseRepoConfig([]byte(data)); ok && len(cfg.External.Run) == 1 && strings.TrimSpace(cfg.External.Run[0]) != "" {
 			return strings.TrimSpace(cfg.External.Run[0])
 		}
@@ -96,7 +96,7 @@ func stackQuestion(found string) review.QuestionStep {
 		Prompt: "Try the change in a running dev or test stack before the code review? Pick one, or type the command that starts one."}
 	if found != "" {
 		rec := 0
-		q.Options = append(q.Options, review.QuestionOption{Label: stackYes + found, Detail: "Found in the repository. The agent starts it, and prereview records what it prints."})
+		q.Options = append(q.Options, review.QuestionOption{Label: stackYes + found, Detail: "Found in the repository. The agent starts it, and handcar records what it prints."})
 		q.Recommended = &rec
 	} else {
 		q.Options = append(q.Options, review.QuestionOption{Label: stackTyped, Detail: "None was found in the repository. Pick Something else below and type the command that starts one."})
@@ -130,7 +130,7 @@ type StackRecord struct {
 	Exit string `json:"exit,omitempty"`
 }
 
-// RunStack starts run id's stack, as `prereview exec stack` does, and keeps it
+// RunStack starts run id's stack, as `handcar exec stack` does, and keeps it
 // running until ctx ends or limit passes. What it prints goes to out and to a
 // log in the run's records folder, and its start and stop are recorded
 // there. It does not lock the run: the agent runs it while it works.

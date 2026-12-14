@@ -10,7 +10,7 @@ import (
 )
 
 // Mermaid diagrams are authored as a ```mermaid fenced code block. Unlike
-// every other Markdown construct prereview renders, a mermaid diagram can't
+// every other Markdown construct handcar renders, a mermaid diagram can't
 // be turned into final HTML in Go: it needs the mermaid.js engine to lay the
 // graph out into SVG in the browser. So this is the single client-rendered
 // element in an otherwise fully server-rendered pipeline (chroma, emoji,

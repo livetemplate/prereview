@@ -452,7 +452,7 @@ func TestE2E_KeyboardCommentLifecycle(t *testing.T) {
 }
 
 // TestE2E_LineCommentClosesComposerAndNavigates is a regression test for
-// livetemplate/prereview#28's "can't switch files after a comment" bug: a LINE
+// livetemplate/handcar#28's "can't switch files after a comment" bug: a LINE
 // composer rendered inside the keyed line-list used to linger (focus-trapped)
 // after save because lvt-form:preserve kept its form alive, which suppressed
 // every skip-when-typing shortcut. The composer now round-trips its draft via
@@ -531,7 +531,7 @@ func TestE2E_LineCommentClosesComposerAndNavigates(t *testing.T) {
 }
 
 // TestE2E_ShowResolvedFlash pins that pressing "r" with no resolved comments
-// shows a flash toast instead of doing nothing (livetemplate/prereview#28 follow-up).
+// shows a flash toast instead of doing nothing (livetemplate/handcar#28 follow-up).
 func TestE2E_ShowResolvedFlash(t *testing.T) {
 	p := bootChromeAgainstPrereview(t, 1200, 800)
 	p.waitReady()

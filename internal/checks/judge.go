@@ -12,7 +12,7 @@ import (
 )
 
 // TypeJudge is a judge: a Markdown rubric the coding agent answers on request
-// (prereview never calls an LLM). It lives in the same library as checkers, with
+// (handcar never calls an LLM). It lives in the same library as checkers, with
 // the same list, on/off switch and categories; its result comes from the agent's
 // latest verdict instead of a run.
 const TypeJudge = "judge"
@@ -140,7 +140,7 @@ func JudgePrompt(file, store, contentHash string, judges []*Rule) string {
 	fmt.Fprintf(&b, "Judge `%s` against %d rubric(s). For each one, read the whole file, decide pass or fail, and record the verdict with the exact command below — one call per judge. Do **not** edit the file and do **not** propose suggestions for this request; then mark this comment done.\n\n", file, len(judges))
 	b.WriteString("A verdict is binary: pass only if the file clearly meets the rubric. The critique says why in one or two sentences; when it is about a specific passage, add `--quote` with that exact text from the file so the reviewer can jump to it.\n")
 	for _, j := range judges {
-		fmt.Fprintf(&b, "\n### %s\n\n%s\n\n```\nprereview judge --out %s --file %s --judge %s --content-hash %s --rubric-hash %s --verdict pass|fail --critique \"…\" [--quote \"exact text\"] [--model <your model id>]\n```\n",
+		fmt.Fprintf(&b, "\n### %s\n\n%s\n\n```\nhandcar judge --out %s --file %s --judge %s --content-hash %s --rubric-hash %s --verdict pass|fail --critique \"…\" [--quote \"exact text\"] [--model <your model id>]\n```\n",
 			j.Name, j.Rubric, shellQuote(store), shellQuote(file), j.ID, contentHash, j.RubricHash)
 	}
 	return b.String()
@@ -157,7 +157,7 @@ func shellQuote(s string) string {
 }
 
 // ValidateDrafted checks a checker (rule YAML) or judge (rubric Markdown) that an
-// agent drafted for a learning, before prereview writes it to your checks
+// agent drafted for a learning, before handcar writes it to your checks
 // folder: it must parse, and a checker may not be a command check — that runs a
 // program on your files, so command checks stay hand-written. judge selects the
 // rubric form.

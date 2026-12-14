@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // explainJSON cites the open file, a second changed file, and a file the review
@@ -32,7 +32,7 @@ func submitExplain(t *testing.T, p *runningPrereview, payload string) {
 
 // TestE2E_UnderstandWalkthrough (#115): the reviewer asks for a walkthrough from
 // the Understand page; the request is queued as an explain request; the agent's
-// `prereview explain` appears live with no reload; every cited line is checked
+// `handcar explain` appears live with no reload; every cited line is checked
 // (one isn't in the review and reads ⚠); and a step's link opens ANOTHER file at
 // the cited line.
 func TestE2E_UnderstandWalkthrough(t *testing.T) {
@@ -58,7 +58,7 @@ func TestE2E_UnderstandWalkthrough(t *testing.T) {
 	if len(last) <= requestCol || last[requestCol] != csv.RequestExplain || last[fileCol] != "edited.go" {
 		t.Fatalf("Explain this change must queue one explain request on the open file, got %q%s", last, diag())
 	}
-	if !strings.Contains(last[bodyCol], "prereview explain") || !strings.Contains(last[bodyCol], "2 changed file(s)") {
+	if !strings.Contains(last[bodyCol], "handcar explain") || !strings.Contains(last[bodyCol], "2 changed file(s)") {
 		t.Errorf("the request body must name the command and the whole-change scope:\n%s", last[bodyCol])
 	}
 

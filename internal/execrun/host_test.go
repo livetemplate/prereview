@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
 )
 
 // repoWithRemote is a repository whose origin is remote.

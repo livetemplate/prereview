@@ -22,7 +22,7 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-const tokenRefused = "open the URL prereview printed"
+const tokenRefused = "open the URL handcar printed"
 
 // freshBrowser starts a second Chromium with its own empty cookie jar: a
 // browser that never opened the printed URL.
@@ -85,7 +85,7 @@ func TestE2E_TokenRequired(t *testing.T) {
 			t.Errorf("a browser without the cookie got %s:\n%s", u, got)
 		}
 	}
-	if css := bodyText(t, other, base+"/prereview.css"); strings.Contains(css, tokenRefused) || css == "" {
+	if css := bodyText(t, other, base+"/handcar.css"); strings.Contains(css, tokenRefused) || css == "" {
 		t.Errorf("an embedded asset needs no token, got %q", css)
 	}
 }
@@ -155,7 +155,7 @@ fetch("/", {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.
 		t.Fatalf("open the repo file: %v%s", err, diag())
 	}
 	if title != "static" {
-		t.Errorf("the repo file's script ran on prereview's origin (title %q)", title)
+		t.Errorf("the repo file's script ran on handcar's origin (title %q)", title)
 	}
 	if got := statuses()[before:]; len(got) != 0 {
 		t.Errorf("the repo file opened a WebSocket (handshakes %v)", got)

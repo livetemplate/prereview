@@ -1,4 +1,4 @@
-module github.com/livetemplate/prereview
+module github.com/livetemplate/handcar
 
 go 1.26.0
 

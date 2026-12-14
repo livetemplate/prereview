@@ -14,7 +14,7 @@ func TestQueueDerivation(t *testing.T) {
 		}
 		return c
 	}
-	s := PrereviewState{
+	s := HandcarState{
 		LLMState: LLMStateWorking,
 		// The queue panel shows the CURRENT file's work (#171), so a queue test has to
 		// sit on the file its comments are about.
@@ -69,7 +69,7 @@ func TestQueueDerivation(t *testing.T) {
 	}
 
 	// Empty review → no queue indicator.
-	if (PrereviewState{}).HasQueue() {
+	if (HandcarState{}).HasQueue() {
 		t.Error("HasQueue should be false on an empty review")
 	}
 }
@@ -102,7 +102,7 @@ func TestQueueReopensOnReviewerReply(t *testing.T) {
 		ThreadEntry{TargetID: "done2", Author: AuthorReviewer, At: 1},
 		ThreadEntry{TargetID: "done2", Author: AuthorAgent, At: 2})
 
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "a.go",
 		Comments: []Comment{
 			mk("q1", nil), // queued (default)
@@ -152,7 +152,7 @@ func TestQueueReopensOnReviewerReply(t *testing.T) {
 // non-selected file still counts, where the per-file QueuedCount would drop it), and drops
 // to zero for a thread the moment the agent replies.
 func TestAwaitingReplyCount_PerReplyReviewWide(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "a.go",
 		Comments: []Comment{
 			{ID: "here", File: "a.go", ToLine: 1},
@@ -185,7 +185,7 @@ func TestAwaitingReplyCount_PerReplyReviewWide(t *testing.T) {
 
 	// A lone cross-file reply: per-file queue is empty (HasQueue false) yet the tally is 1,
 	// so the badge must surface it independent of HasQueue.
-	only := PrereviewState{
+	only := HandcarState{
 		SelectedFile:  "a.go",
 		Comments:      []Comment{{ID: "elsewhere", File: "b.go", ToLine: 2, Processed: true}},
 		ThreadEntries: []ThreadEntry{{TargetID: "elsewhere", Author: AuthorReviewer, At: 1}},
@@ -224,8 +224,8 @@ func TestTrailingReviewerReplies(t *testing.T) {
 // an explicit agent message always wins; otherwise it reflects pending replies.
 func TestAgentWorkingLabel(t *testing.T) {
 	// One comment with a reviewer-last thread, so AwaitingReplyCount tracks the entries.
-	base := func(entries ...ThreadEntry) PrereviewState {
-		return PrereviewState{
+	base := func(entries ...ThreadEntry) HandcarState {
+		return HandcarState{
 			SelectedFile:  "a.go",
 			Comments:      []Comment{{ID: "c", File: "a.go", ToLine: 1}},
 			ThreadEntries: entries,
@@ -272,7 +272,7 @@ func TestAgentWorkingLabel(t *testing.T) {
 // agent still has to apply it), an applied one is "done", and reject/undecided
 // stay out of the queue (#159). Suggestions ride the same counts/rows as comments.
 func TestSuggestionQueueProjection(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "a.go", // the queue panel is per-file (#171)
 		Suggestions: []Suggestion{
 			{ID: "acc", File: "a.go", ToLine: 3, Note: "fix grammar"}, // accepted → queued
@@ -351,7 +351,7 @@ func TestQueueDoneSurvivesAnchorDrift(t *testing.T) {
 		}
 		comments = append(comments, c)
 	}
-	s := PrereviewState{SelectedFile: "a.go", Comments: comments}
+	s := HandcarState{SelectedFile: "a.go", Comments: comments}
 
 	if got := s.DoneCount(); got != 8 {
 		t.Errorf("DoneCount = %d, want 8 — every comment was marked done; the agent's own "+
@@ -368,7 +368,7 @@ func TestQueueDoneSurvivesAnchorDrift(t *testing.T) {
 // Before #203 this row silently left both counts, so the queue's total shrank with no
 // badge, no legend entry and no log line.
 func TestQueueBlockedOnDrift(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "a.go",
 		Comments: []Comment{
 			{ID: "q", File: "a.go", ToLine: 1, Body: "b"},
@@ -400,7 +400,7 @@ func TestQueueBlockedOnDrift(t *testing.T) {
 // gates the whole panel body, so a file whose ONLY work is blocked would collapse to
 // the empty state and hide the very row this change exists to surface.
 func TestQueueHasQueueWithOnlyBlocked(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "a.go",
 		Comments:     []Comment{{ID: "drifted", File: "a.go", ToLine: 1, Body: "b", AnchorStatus: anchorOutdated}},
 	}
@@ -428,7 +428,7 @@ func TestQueueBucketsConserveTotal(t *testing.T) {
 	processed := func(c *Comment) { c.Processed = true }
 	draft := func(c *Comment) { c.Draft = true }
 
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "a.go",
 		Comments: []Comment{
 			mk("a-queued", "a.go", nil),
@@ -476,7 +476,7 @@ func TestQueueBucketsConserveTotal(t *testing.T) {
 // AnchorStatus is re-derived from OriginalText on every load, so this is reachable
 // independently of Applied — the file only has to move under an unapplied accept.
 func TestSuggestionBlockedOnDrift(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "a.go",
 		Suggestions: []Suggestion{
 			{ID: "acc", File: "a.go", ToLine: 3, Note: "fix grammar"},
@@ -510,7 +510,7 @@ func TestAgentActedLabels(t *testing.T) {
 	worked, ans, replied, resolved, fresh := c("w"), c("a"), c("r"), c("x"), c("f")
 	worked.Processed, ans.Answered, replied.Processed = true, true, true
 	resolved.Processed, resolved.Resolved = true, true
-	s := PrereviewState{
+	s := HandcarState{
 		Comments:      []Comment{worked, ans, replied, resolved, fresh},
 		ThreadEntries: []ThreadEntry{{TargetID: "r", Author: AuthorReviewer, Body: "not quite", At: 1}},
 	}

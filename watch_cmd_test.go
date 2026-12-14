@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // syncBuf is a concurrency-safe io.Writer so the follow goroutine and the test
@@ -111,7 +111,7 @@ func TestFollowEvents_RealEmitterContract(t *testing.T) {
 	es := review.NewEventStream(io.Discard, path) // discard the live channel; assert the durable mirror
 	ts := time.Unix(0, 0)
 
-	if err := es.EmitReady("/repo", "/repo/.prereview/comments.csv", false, false, ts); err != nil {
+	if err := es.EmitReady("/repo", "/repo/.handcar/comments.csv", false, false, ts); err != nil {
 		t.Fatalf("EmitReady: %v", err)
 	}
 	c := review.Comment{ID: "c1", File: "a.go", FromLine: 1, ToLine: 1, Side: "new", Body: "fix this", Created: ts}

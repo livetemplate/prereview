@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# prereview Release Script
+# handcar Release Script
 # Usage: ./release.sh <version>
 # Example: ./release.sh 0.0.1
 #
@@ -108,5 +108,5 @@ echo ""
 echo -e "${GREEN}Success! Tag $TAG has been pushed.${NC}"
 echo ""
 echo "The release workflow will now run goreleaser automatically."
-echo "Monitor: https://github.com/livetemplate/prereview/actions"
-echo "Release: https://github.com/livetemplate/prereview/releases/tag/$TAG"
+echo "Monitor: https://github.com/livetemplate/handcar/actions"
+echo "Release: https://github.com/livetemplate/handcar/releases/tag/$TAG"

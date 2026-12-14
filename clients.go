@@ -10,7 +10,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/internal/names"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
 // body.md is the shared, agent-neutral one-shot workflow. Each non-Claude
@@ -23,11 +24,13 @@ var clientBody string
 // clientTrigger is the one-line "when to use this" description shared by every
 // client's command/skill metadata. Phrased as the trigger condition because
 // most agents match on exactly this string to decide whether to invoke.
-const clientTrigger = "Use when the user wants to review their working tree (or a file) and have you apply the fixes: prereview opens a browser review UI, the user queues comments, then you read them (prereview comments --json) and apply the still-open ones."
+const clientTrigger = "Use when the user wants to review their working tree (or a file) and have you apply the fixes: handcar opens a browser review UI, the user queues comments, then you read them (handcar comments --json) and apply the still-open ones."
 
 // clientFile is one file an installer writes, at a path relative to $HOME.
 // rel always uses forward slashes; it is converted per-OS at write time.
 // mode is the file permission (0 means default 0644); executable helpers set 0755.
+// Where prereview, the tool's old name, wrote the same file is oldClientPath:
+// installing or syncing removes it, so the agent doesn't load two copies.
 type clientFile struct {
 	rel  string
 	body string
@@ -42,7 +45,7 @@ type clientTarget struct {
 	files []clientFile
 }
 
-// clientTargets is the single source of truth for which agents prereview can
+// clientTargets is the single source of truth for which agents handcar can
 // install into and where. The docs (docs/integrations.md) and the README table
 // mirror this list — keep them in sync.
 func clientTargets() []clientTarget {
@@ -51,56 +54,56 @@ func clientTargets() []clientTarget {
 		{
 			id:    "claude",
 			label: "Claude Code (streaming, multi-round)",
-			hint:  `Invoke with /prereview (or "review my changes"). If unknown, run /reload.`,
+			hint:  `Invoke with /handcar (or "review my changes"). If unknown, run /reload.`,
 			// Claude gets the real streaming skill, not the one-shot body.
 			// SKILL.md must come first: installSkill returns files[0].
 			files: []clientFile{
-				{rel: ".claude/skills/prereview/SKILL.md", body: skillMD},
-				{rel: ".claude/skills/prereview/reference.md", body: skillReferenceMD},
+				{rel: ".claude/skills/handcar/SKILL.md", body: skillMD},
+				{rel: ".claude/skills/handcar/reference.md", body: skillReferenceMD},
 			},
 		},
 		{
 			id:    "codex",
 			label: "OpenAI Codex CLI",
-			hint:  "Invoke by mentioning $prereview in your message, or via /skills.",
+			hint:  "Invoke by mentioning $handcar in your message, or via /skills.",
 			// Codex is mid-migration between ~/.codex/skills and the
 			// agent-agnostic ~/.agents/skills; versions differ on which they
 			// scan, so write both. See docs/integrations.md.
 			files: []clientFile{
-				{rel: ".codex/skills/prereview/SKILL.md", body: frontmatterDoc("prereview", clientTrigger, body)},
-				{rel: ".agents/skills/prereview/SKILL.md", body: frontmatterDoc("prereview", clientTrigger, body)},
+				{rel: ".codex/skills/handcar/SKILL.md", body: frontmatterDoc("handcar", clientTrigger, body)},
+				{rel: ".agents/skills/handcar/SKILL.md", body: frontmatterDoc("handcar", clientTrigger, body)},
 			},
 		},
 		{
 			id:    "gemini",
 			label: "Gemini CLI",
-			hint:  "Invoke with /prereview.",
+			hint:  "Invoke with /handcar.",
 			files: []clientFile{
-				{rel: ".gemini/commands/prereview.toml", body: geminiCommand(clientTrigger, body)},
+				{rel: ".gemini/commands/handcar.toml", body: geminiCommand(clientTrigger, body)},
 			},
 		},
 		{
 			id:    "opencode",
 			label: "opencode",
-			hint:  "Invoke with /prereview, or headless: opencode run --command prereview",
+			hint:  "Invoke with /handcar, or headless: opencode run --command handcar",
 			files: []clientFile{
-				{rel: ".config/opencode/commands/prereview.md", body: opencodeCommand(clientTrigger, body)},
+				{rel: ".config/opencode/commands/handcar.md", body: opencodeCommand(clientTrigger, body)},
 			},
 		},
 		{
 			id:    "aider",
 			label: "aider (one-shot)",
-			hint:  "Review with prereview, then: ~/.config/prereview/aider/prereview-aider.sh <files>",
+			hint:  "Review with handcar, then: ~/.config/handcar/aider/handcar-aider.sh <files>",
 			files: []clientFile{
-				{rel: ".config/prereview/aider/prereview-aider.sh", body: aiderScript(), mode: 0o755},
+				{rel: ".config/handcar/aider/handcar-aider.sh", body: aiderScript(), mode: 0o755},
 			},
 		},
 		{
 			id:    "cursor",
 			label: "cursor-agent",
-			hint:  `Invoke: cursor-agent -p --force "use prereview to apply the review comments"`,
+			hint:  `Invoke: cursor-agent -p --force "use handcar to apply the review comments"`,
 			files: []clientFile{
-				{rel: ".cursor/rules/prereview.mdc", body: cursorRule(clientTrigger, body)},
+				{rel: ".cursor/rules/handcar.mdc", body: cursorRule(clientTrigger, body)},
 			},
 		},
 	}
@@ -136,6 +139,11 @@ func clientPath(home string, f clientFile) string {
 	return filepath.Join(home, filepath.FromSlash(f.rel))
 }
 
+// oldClientPath is where prereview, the tool's old name, wrote f under home.
+func oldClientPath(home string, f clientFile) string {
+	return filepath.Join(home, filepath.FromSlash(names.Old(f.rel)))
+}
+
 // name is the agent without the label's parenthetical ("Claude Code (streaming,
 // multi-round)" → "Claude Code"): how notices name it.
 func (t clientTarget) name() string {
@@ -153,7 +161,7 @@ func (f clientFile) fileMode() os.FileMode {
 
 // installClient writes every file for one client and returns the paths written.
 // It overwrites whatever is there, a hand edit included (that is how you take
-// this binary's copy back), and records each file as prereview's in the
+// this binary's copy back), and records each file as handcar's in the
 // library's ownership record (lib) so the launch sync keeps it current.
 func installClient(home, lib, id string) ([]string, error) {
 	t, ok := clientByID(id)
@@ -168,6 +176,7 @@ func installClient(home, lib, id string) ([]string, error) {
 				return fmt.Errorf("write %s: %w", path, err)
 			}
 			written = append(written, path)
+			_, _ = o.Remove(oldClientPath(home, f)) // an edited old copy is yours: left
 		}
 		return nil
 	})
@@ -205,7 +214,7 @@ func resolveClients(flagVal string) ([]string, error) {
 // behavior. "all" picks every client.
 func selectClients(in io.Reader, out io.Writer) ([]string, error) {
 	targets := clientTargets()
-	fmt.Fprintln(out, "Install the prereview integration for which agent(s)?")
+	fmt.Fprintln(out, "Install the handcar integration for which agent(s)?")
 	for i, t := range targets {
 		fmt.Fprintf(out, "  %d) %s\n", i+1, t.label)
 	}
@@ -258,7 +267,7 @@ func yamlQuote(s string) string { return skills.YAMLQuote(s) }
 // frontmatterDoc renders a markdown doc with a name+description YAML header,
 // the shape Codex skills and other markdown-skill formats expect.
 func frontmatterDoc(name, desc, body string) string {
-	return fmt.Sprintf("---\nname: %s\ndescription: %s\n---\n\n# prereview\n\n%s\n", name, yamlQuote(desc), body)
+	return fmt.Sprintf("---\nname: %s\ndescription: %s\n---\n\n# handcar\n\n%s\n", name, yamlQuote(desc), body)
 }
 
 // geminiCommand renders a Gemini CLI custom command (TOML; only `description`
@@ -284,7 +293,7 @@ func cursorRule(desc, body string) string {
 
 // aiderScript renders an executable wrapper for aider. aider has no stream/watch
 // mode and no user-global command registry, so this is a one-shot: review with
-// prereview first, then run this script with the files to edit.
+// handcar first, then run this script with the files to edit.
 //
 // It uses `--message` + `--read`, NOT `--load`/`/code`: smoke-testing showed
 // `/code` in a `--load` script is skipped in non-interactive mode ("only
@@ -293,15 +302,19 @@ func cursorRule(desc, body string) string {
 // comment; the message tells it which rows to act on.
 func aiderScript() string {
 	return `#!/bin/sh
-# prereview -> aider: apply the review comments you left in prereview.
+# handcar -> aider: apply the review comments you left in handcar.
 #
-# Usage (after queuing your comments in prereview):
-#   ~/.config/prereview/aider/prereview-aider.sh <files-to-edit>
+# Usage (after queuing your comments in handcar):
+#   ~/.config/handcar/aider/handcar-aider.sh <files-to-edit>
 #
-# Pass the files you commented on. Run from the repo root (where .prereview/ is).
-# A single-file review keeps its comments in its OWN store, so point PREREVIEW_CSV
-# at the STORE line prereview printed at launch: PREREVIEW_CSV=<STORE>/comments.csv
-CSV="${PREREVIEW_CSV:-.prereview/comments.csv}"
+# Pass the files you commented on. Run from the repo root (where .handcar/ is).
+# A single-file review keeps its comments in its OWN store, so point HANDCAR_CSV
+# at the STORE line handcar printed at launch: HANDCAR_CSV=<STORE>/comments.csv
+CSV="${HANDCAR_CSV:-$PREREVIEW_CSV}"
+if [ -z "$CSV" ]; then
+  CSV=.handcar/comments.csv
+  [ -f "$CSV" ] || [ ! -f .prereview/comments.csv ] || CSV=.prereview/comments.csv
+fi
 exec aider \
   --read "$CSV" \
   --message "Apply every comment in $CSV where the resolved column is not true and the anchor_status column is not outdated. Read them all first, then make one coherent change. Use the file column plus from_line/to_line to locate each anchor and the body column for intent. kind=file is whole-file guidance; kind=area or kind=region point at an image or live-page region, not a file edit." \

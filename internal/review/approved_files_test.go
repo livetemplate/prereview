@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 func sha(s string) string {
@@ -26,7 +26,7 @@ func TestApproveAndEnd_RecordsWhatWasApproved(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(c.RepoPath, "plan.md"), []byte("# Plan\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.ApproveAndEnd(PrereviewState{SingleFile: "plan.md", NextStep: "Start building"}, regionCtx("approveAndEnd", nil)); err != nil {
+	if _, err := c.ApproveAndEnd(HandcarState{SingleFile: "plan.md", NextStep: "Start building"}, regionCtx("approveAndEnd", nil)); err != nil {
 		t.Fatal(err)
 	}
 	evs := decodeEvents(t, buf.Bytes())
@@ -37,7 +37,7 @@ func TestApproveAndEnd_RecordsWhatWasApproved(t *testing.T) {
 
 	c2, buf2, _ := newStreamController(t)
 	c2.RepoPath = c.RepoPath
-	if _, err := c2.EndSession(PrereviewState{SingleFile: "plan.md"}, regionCtx("endSession", nil)); err != nil {
+	if _, err := c2.EndSession(HandcarState{SingleFile: "plan.md"}, regionCtx("endSession", nil)); err != nil {
 		t.Fatal(err)
 	}
 	evs = decodeEvents(t, buf2.Bytes())
@@ -49,14 +49,14 @@ func TestApproveAndEnd_RecordsWhatWasApproved(t *testing.T) {
 // A review of a folder records its changed files, a deleted one as deleted,
 // and a scope too large to list records nothing.
 func TestApprovedFiles_Scope(t *testing.T) {
-	c := &PrereviewController{RepoPath: t.TempDir()}
+	c := &HandcarController{RepoPath: t.TempDir()}
 	if err := os.MkdirAll(filepath.Join(c.RepoPath, "docs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(c.RepoPath, "docs", "a.md"), []byte("a"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got := c.approvedFiles(PrereviewState{Files: []gitdiff.FileEntry{
+	got := c.approvedFiles(HandcarState{Files: []gitdiff.FileEntry{
 		{Path: "docs/a.md", Status: "M"}, {Path: "gone.md", Status: "D"},
 	}})
 	if len(got) != 2 || got["docs/a.md"] != sha("a") || got["gone.md"] != ApprovedDeleted {
@@ -67,7 +67,7 @@ func TestApprovedFiles_Scope(t *testing.T) {
 	for i := range MaxApprovedFiles + 1 {
 		many = append(many, gitdiff.FileEntry{Path: fmt.Sprintf("f%d", i), Status: "M"})
 	}
-	if got := c.approvedFiles(PrereviewState{Files: many}); got != nil {
+	if got := c.approvedFiles(HandcarState{Files: many}); got != nil {
 		t.Errorf("a scope over the limit listed %d files", len(got))
 	}
 }
@@ -76,17 +76,17 @@ func TestApprovedFiles_Scope(t *testing.T) {
 // has not refreshed to see, or the agent mid-batch, the approval ends the
 // review but names no file.
 func TestApproveAndEnd_StaleViewNamesNoFile(t *testing.T) {
-	for name, stale := range map[string]func(*PrereviewController, *PrereviewState){
-		"refresh pending": func(_ *PrereviewController, s *PrereviewState) { s.PendingRefresh = true },
-		"agent working":   func(_ *PrereviewController, s *PrereviewState) { s.LLMState = LLMStateWorking },
-		"edit not seen":   func(c *PrereviewController, _ *PrereviewState) { c.reviewedGen.Add(1) },
+	for name, stale := range map[string]func(*HandcarController, *HandcarState){
+		"refresh pending": func(_ *HandcarController, s *HandcarState) { s.PendingRefresh = true },
+		"agent working":   func(_ *HandcarController, s *HandcarState) { s.LLMState = LLMStateWorking },
+		"edit not seen":   func(c *HandcarController, _ *HandcarState) { c.reviewedGen.Add(1) },
 	} {
 		c, buf, _ := newStreamController(t)
 		c.RepoPath = t.TempDir()
 		if err := os.WriteFile(filepath.Join(c.RepoPath, "plan.md"), []byte("# Plan\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		state := PrereviewState{SingleFile: "plan.md", NextStep: "Start building"}
+		state := HandcarState{SingleFile: "plan.md", NextStep: "Start building"}
 		stale(c, &state)
 		if _, err := c.ApproveAndEnd(state, regionCtx("approveAndEnd", nil)); err != nil {
 			t.Fatal(err)

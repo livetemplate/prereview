@@ -62,7 +62,7 @@ func TestLoadThreads_TieBreaksAgentAfterReviewer(t *testing.T) {
 }
 
 func TestThreads_GroupByTarget(t *testing.T) {
-	s := PrereviewState{ThreadEntries: []ThreadEntry{
+	s := HandcarState{ThreadEntries: []ThreadEntry{
 		{TargetID: "a", Author: AuthorAgent, Body: "1", At: 1},
 		{TargetID: "b", Author: AuthorAgent, Body: "2", At: 2},
 		{TargetID: "a", Author: AuthorAgent, Body: "3", At: 3},
@@ -74,7 +74,7 @@ func TestThreads_GroupByTarget(t *testing.T) {
 	if m["a"][0].Body != "1" || m["a"][1].Body != "3" {
 		t.Errorf("group 'a' lost order: %+v", m["a"])
 	}
-	if (PrereviewState{}).Threads() != nil {
+	if (HandcarState{}).Threads() != nil {
 		t.Error("empty state should return nil threads")
 	}
 }
@@ -213,7 +213,7 @@ func TestActionableDecisions_UnreadOverlay(t *testing.T) {
 // TestAwaitingLines maps the awaiting-agent set onto the diff rows carrying those
 // comments, so the #151 badge can show an unread dot on the right row.
 func TestAwaitingLines(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "f",
 		Comments: []Comment{
 			{ID: "c1", File: "f", ToLine: 4, Side: "new"},

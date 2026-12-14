@@ -20,7 +20,7 @@ type RippleGroup struct {
 	NeedPick   int // alternative sets (#117) with more than one undecided member
 }
 
-func (s PrereviewState) rippleMembers(commentID string) []Suggestion {
+func (s HandcarState) rippleMembers(commentID string) []Suggestion {
 	var out []Suggestion
 	for _, sg := range s.scopedSuggestions() {
 		if sg.For == commentID {
@@ -35,7 +35,7 @@ func (s PrereviewState) rippleMembers(commentID string) []Suggestion {
 // judged across the whole review, not just the group: accepting one alternative
 // rejects the others, so taking a member whose set still has another undecided
 // alternative, linked to this comment or not, would decide the pick for them.
-func (s PrereviewState) rippleSplit(members []Suggestion, decisions map[string]SuggestionDecision) (take []Suggestion, open, needPick int) {
+func (s HandcarState) rippleSplit(members []Suggestion, decisions map[string]SuggestionDecision) (take []Suggestion, open, needPick int) {
 	undecidedAlts := map[string]int{}
 	for _, g := range groupByKey(s.scopedSuggestions()) {
 		for _, sg := range g {
@@ -61,7 +61,7 @@ func (s PrereviewState) rippleSplit(members []Suggestion, decisions map[string]S
 
 // RippleByComment maps a comment id to its follow-on group, for the row on the
 // comment's card. Zero-arg; nil when no suggestion names a comment.
-func (s PrereviewState) RippleByComment() map[string]*RippleGroup {
+func (s HandcarState) RippleByComment() map[string]*RippleGroup {
 	byComment := map[string][]Suggestion{}
 	for _, sg := range s.scopedSuggestions() {
 		if sg.For != "" {
@@ -82,12 +82,12 @@ func (s PrereviewState) RippleByComment() map[string]*RippleGroup {
 
 // AcceptRipple accepts every follow-on suggestion of a comment (the button's value),
 // except alternative sets still awaiting a pick, in one write.
-func (c *PrereviewController) AcceptRipple(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) AcceptRipple(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	take, _, _ := state.rippleSplit(state.rippleMembers(ctx.GetString("value")), state.DecisionsBySuggestion())
 	if len(take) == 0 {
 		return state, nil
 	}
-	// #304: the group is written by prereview only when every member can be
+	// #304: the group is written by handcar only when every member can be
 	// written exactly. Half of a rename is worse than none of it, so one member
 	// that cannot leaves the whole group to the agent.
 	if c.acceptDirect(&state, take) {
@@ -103,7 +103,7 @@ func (c *PrereviewController) AcceptRipple(state PrereviewState, ctx *livetempla
 }
 
 // RejectRipple rejects every undecided follow-on suggestion of a comment, in one write.
-func (c *PrereviewController) RejectRipple(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RejectRipple(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	decisions := state.DecisionsBySuggestion()
 	next := slices.Clone(state.Decisions)
 	changed := false

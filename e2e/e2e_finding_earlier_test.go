@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 func TestE2E_FindingCarriesEarlierComments(t *testing.T) {
@@ -45,7 +45,7 @@ func TestE2E_FindingCarriesEarlierComments(t *testing.T) {
 		{"done", "--out", p.store, askedID},
 	} {
 		if out, err := exec.Command(p.binary, args...).CombinedOutput(); err != nil {
-			t.Fatalf("prereview %v: %v\n%s", args, err, out)
+			t.Fatalf("handcar %v: %v\n%s", args, err, out)
 		}
 	}
 	if err := chromedp.Run(ctx, chromedp.WaitVisible(`.file-comments .inline-comment .processed-badge`, chromedp.ByQuery)); err != nil {
@@ -61,7 +61,7 @@ func TestE2E_FindingCarriesEarlierComments(t *testing.T) {
 	playJudge(t, p, repo, request.Body, "--file", "notes.md", "--judge", "reader-first", "--verdict", "fail",
 		"--critique", "Buries what the reader must do.", "--quote", "This is very good.", "--model", "test-model")
 	if out, err := exec.Command(p.binary, "done", "--out", p.store, request.ID).CombinedOutput(); err != nil {
-		t.Fatalf("prereview done (request): %v\n%s", err, out)
+		t.Fatalf("handcar done (request): %v\n%s", err, out)
 	}
 	if err := chromedp.Run(ctx, openCheckStrip(), chromedp.WaitVisible(`.ck-strip .ck-strip-pick button.is-judge`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("the verdict didn't render live: %v%s", err, diag())

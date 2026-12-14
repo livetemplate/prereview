@@ -5,14 +5,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/livetemplate/handcar/csv"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/csv"
 )
 
-func hideController(t *testing.T) *PrereviewController {
+func hideController(t *testing.T) *HandcarController {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "comments.csv")
-	return &PrereviewController{CSVPath: path, CSVWriter: csv.NewWriter(path)}
+	return &HandcarController{CSVPath: path, CSVWriter: csv.NewWriter(path)}
 }
 
 func hideCtx(action, id string) *livetemplate.Context {
@@ -37,7 +37,7 @@ func TestCommentHiddenFromView(t *testing.T) {
 		{true, true, false, true},    // resolved, group off, re-hidden → hidden
 	}
 	for _, tc := range cases {
-		s := PrereviewState{}
+		s := HandcarState{}
 		if tc.showResolved {
 			s.setAnnFilter("f.go", AnnFilter{Show: annShowAll})
 		}
@@ -54,7 +54,7 @@ func TestCommentHiddenFromView(t *testing.T) {
 // comment must still be excluded (the old `if ShowResolved { return all }` would
 // have leaked it).
 func TestVisibleCommentsExcludesIndividuallyHidden(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		AnnFilters: map[string]AnnFilter{annListKey: {Show: annShowAll}},
 		Comments: []Comment{
 			{ID: "open"},
@@ -85,7 +85,7 @@ func TestVisibleCommentsExcludesIndividuallyHidden(t *testing.T) {
 // per-comment hide outlast a relaunch, like Resolved).
 func TestHideComment_PersistsAndRoundTrips(t *testing.T) {
 	c := hideController(t)
-	st := PrereviewState{Comments: []Comment{{ID: "a", Resolved: true}, {ID: "b"}}}
+	st := HandcarState{Comments: []Comment{{ID: "a", Resolved: true}, {ID: "b"}}}
 
 	st, err := c.HideComment(st, hideCtx("hideComment", "a"))
 	if err != nil {
@@ -111,7 +111,7 @@ func TestHideComment_PersistsAndRoundTrips(t *testing.T) {
 // TestUnhideAllResolved clears every hidden flag in one action and persists.
 func TestUnhideAllResolved(t *testing.T) {
 	c := hideController(t)
-	st := PrereviewState{Comments: []Comment{
+	st := HandcarState{Comments: []Comment{
 		{ID: "a", Resolved: true, Hidden: true},
 		{ID: "b", Resolved: true, Hidden: true},
 		{ID: "c", Resolved: true},
@@ -140,7 +140,7 @@ func TestUnhideAllResolved(t *testing.T) {
 // TestHideComment_MissingID is the error path (mirrors ToggleResolved).
 func TestHideComment_MissingID(t *testing.T) {
 	c := hideController(t)
-	st := PrereviewState{Comments: []Comment{{ID: "a", Resolved: true}}}
+	st := HandcarState{Comments: []Comment{{ID: "a", Resolved: true}}}
 	if _, err := c.HideComment(st, hideCtx("hideComment", "nope")); err == nil {
 		t.Error("expected error for unknown id")
 	}

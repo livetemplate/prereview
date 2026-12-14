@@ -15,7 +15,7 @@ import (
 
 type settleHarness struct {
 	t    *testing.T
-	c    *PrereviewController
+	c    *HandcarController
 	vs   *VersionStore
 	doc  string
 	stat string
@@ -47,15 +47,15 @@ func newSettleHarness(t *testing.T, settle time.Duration, extra ...string) *sett
 			t.Fatal(err)
 		}
 	}
-	if err := os.MkdirAll(filepath.Join(repo, ".prereview"), 0o755); err != nil { // the store dir openStore makes
+	if err := os.MkdirAll(filepath.Join(repo, ".handcar"), 0o755); err != nil { // the store dir openStore makes
 		t.Fatal(err)
 	}
-	vs, err := NewVersionStore(filepath.Join(repo, ".prereview", "versions"))
+	vs, err := NewVersionStore(filepath.Join(repo, ".handcar", "versions"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	csv := filepath.Join(repo, ".prereview", "comments.csv")
-	c := &PrereviewController{RepoPath: repo, NoGit: true, SingleFile: single, Versions: vs,
+	csv := filepath.Join(repo, ".handcar", "comments.csv")
+	c := &HandcarController{RepoPath: repo, NoGit: true, SingleFile: single, Versions: vs,
 		CSVPath: csv, Emitter: NewEventStream(io.Discard, EventsPath(csv))}
 	c.CheckpointBaseline()
 
@@ -83,7 +83,7 @@ func newSettleHarness(t *testing.T, settle time.Duration, extra ...string) *sett
 	return &settleHarness{t: t, c: c, vs: vs, doc: doc, stat: c.statusPath()}
 }
 
-func (h *settleHarness) edit(body string) { h.t.Helper(); writeStatus(h.t, h.doc, body) }
+func (h *settleHarness) edit(body string)   { h.t.Helper(); writeStatus(h.t, h.doc, body) }
 func (h *settleHarness) status(body string) { h.t.Helper(); writeStatus(h.t, h.stat, body) }
 
 func (h *settleHarness) versions() []Checkpoint {
@@ -192,7 +192,7 @@ func TestLLMStatusChangedWorkingSuppressesNudge(t *testing.T) {
 	c.reviewedGen.Store(1)
 	c.editsSettling.Store(true)
 	writeStatus(t, sp, `{"state":"working"}`)
-	st, _ := c.LLMStatusChanged(PrereviewState{PendingRefresh: true}, nil)
+	st, _ := c.LLMStatusChanged(HandcarState{PendingRefresh: true}, nil)
 	if st.PendingRefresh || st.EditsSettling {
 		t.Fatalf("while working: PendingRefresh=%v EditsSettling=%v, want both false", st.PendingRefresh, st.EditsSettling)
 	}
@@ -241,9 +241,9 @@ func TestScopeShrinkStillNudges(t *testing.T) {
 // once: it is the copy catching up with the batch the agent finished. Any
 // other review, and a copy before done, waits EditSettle.
 func TestEditSettle_CopyAfterDone(t *testing.T) {
-	plain, copied := &PrereviewController{}, &PrereviewController{CopyOf: "/work"}
+	plain, copied := &HandcarController{}, &HandcarController{CopyOf: "/work"}
 	for _, c := range []struct {
-		ctl   *PrereviewController
+		ctl   *HandcarController
 		state string
 		want  time.Duration
 	}{

@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end coverage for issue #98 Phase 3: the decision round-trip. The LLM
-// submits a suggestion (`prereview suggest`), the reviewer decides on it, and the
+// submits a suggestion (`handcar suggest`), the reviewer decides on it, and the
 // decision auto-emits to the LLM in the stream's snapshot event (stdout +
 // events.jsonl) — carrying the verdict + note + original/proposed. Under
 // continuous enqueue (#119) there is no Hand off button: deciding a suggestion is
@@ -22,14 +22,14 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
-// readEvents returns the contents of the repo's .prereview/events.jsonl (the
+// readEvents returns the contents of the repo's .handcar/events.jsonl (the
 // durable channel the LLM tails), or "" if it isn't there yet.
 func readEvents(t *testing.T, repo string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(repo, ".prereview", "events.jsonl"))
+	b, err := os.ReadFile(filepath.Join(repo, ".handcar", "events.jsonl"))
 	if err != nil {
 		return ""
 	}

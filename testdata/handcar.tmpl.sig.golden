@@ -115,7 +115,7 @@
       <div class="lc-actions">
         <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="runBenchmark"{{if or (not .Rows) (not .Headers)}} disabled{{end}}>Run benchmark</button></form>
         {{if $canAdd}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="addBenchmarkCase" class="outline">Add the open file as a case</button></form>{{end}}
-        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit this definition in prereview">Edit</a>{{end}}
+        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit this definition in handcar">Edit</a>{{end}}
         {{if .EditorURL}}<a role="button" class="outline secondary lib-edit-ide" href="{{.EditorURL}}" title="{{.DefPath}}">Edit in IDE</a>{{end}}
       </div>
       {{if not .EditorURL}}<input class="check-path" type="text" readonly value="{{.DefPath}}" aria-label="Benchmark file path">{{end}}
@@ -168,7 +168,7 @@
     {{if .Reading}}
     <h2>Learning from your reviews…</h2>
     <div class="boot-progress" aria-hidden="true"><span></span></div>
-    {{if .Stalled}}<p>Waiting for your agent's learner. It starts one in the background when it launches the review; if it didn't, ask it to start it (<code>prereview learn wait</code>).</p>
+    {{if .Stalled}}<p>Waiting for your agent's learner. It starts one in the background when it launches the review; if it didn't, ask it to start it (<code>handcar learn wait</code>).</p>
     {{else}}<p>Your agent's learner is reading them in the background{{if .Waiting}} · {{.Waiting}} learning{{if ne .Waiting 1}}s{{end}} waiting for you below{{end}}. You can keep reviewing; you'll be told when learnings are added.</p>{{end}}
     {{else}}{{if .Scanning}}
     <h2>Looking for past reviews…</h2>
@@ -178,7 +178,7 @@
     <p>No review on this machine has comments yet. Learnings come from what you say in reviews.</p>
     {{else}}
     <h2>Learn from your past reviews</h2>
-    <p>prereview found {{len .Stores}} review{{if ne (len .Stores) 1}}s{{end}} with comments on this machine. Your agent can read the comments, replies and accept/reject decisions in the ones you tick, in the background, and {{if .AutoAccept}}add what it learns to your skills: you're told each time, and can undo it{{else}}propose learnings for you to accept: nothing takes effect until you do{{end}}. Nothing is read until you ask.</p>
+    <p>handcar found {{len .Stores}} review{{if ne (len .Stores) 1}}s{{end}} with comments on this machine. Your agent can read the comments, replies and accept/reject decisions in the ones you tick, in the background, and {{if .AutoAccept}}add what it learns to your skills: you're told each time, and can undo it{{else}}propose learnings for you to accept: nothing takes effect until you do{{end}}. Nothing is read until you ask.</p>
     <ul class="boot-list">
       {{range .Stores}}<li data-key="boot-{{.Store}}"><form method="POST"><input type="hidden" name="store" value="{{.Store}}"><button type="submit" name="toggleBootStore" class="boot-item" role="checkbox" aria-checked="{{if .Picked}}true{{else}}false{{end}}" title="{{.Store}}"><span class="boot-box" aria-hidden="true">{{if .Picked}}✓{{end}}</span><span class="bp">{{.Label}}</span><span class="bc">{{.Counts}}</span></button></form></li>
       {{end}}
@@ -186,7 +186,7 @@
     <div class="boot-actions">
       <form method="POST"><button type="submit" name="readPastReviews"{{if or (not .CanRead) (not .Picked)}} disabled{{end}}>Read {{.Picked}} with my agent</button></form>
       <form method="POST"><button type="submit" name="dismissPastReviews" class="outline secondary">Not now</button></form>
-      <span class="boot-note">{{if .CanRead}}Later: Library → Learnings → Read past reviews{{else}}Reading needs an agent: start prereview with <code>--agent</code>.{{end}}</span>
+      <span class="boot-note">{{if .CanRead}}Later: Library → Learnings → Read past reviews{{else}}Reading needs an agent: start handcar with <code>--agent</code>.{{end}}</span>
     </div>
     {{end}}{{end}}{{end}}
   </section>
@@ -242,7 +242,7 @@
                 <span>{{.Detail}} · category <b>{{.Category}}</b>{{with .Agreement}} · {{.}}{{end}}{{with .RulePath}} · <code>{{.}}</code>{{end}}</span>
                 <span class="ckp-rule-actions">
                   {{if eq .Source "learned"}}<span class="ck-src">from a learning: change it on the Learnings tab</span>
-                  {{else}}{{if or .EditURL .EditorURL}}{{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit this rule in prereview">Edit</a>{{end}}{{if .EditorURL}} <a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.RulePath}}">Edit in IDE</a>{{end}}
+                  {{else}}{{if or .EditURL .EditorURL}}{{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit this rule in handcar">Edit</a>{{end}}{{if .EditorURL}} <a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.RulePath}}">Edit in IDE</a>{{end}}
                   {{else}}{{if eq .Source "builtin"}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="copyCheckToUserFolder" class="outline" title="Copy this built-in to your checks folder to change it">Edit a copy</button></form>{{end}}{{end}}{{end}}
                   {{if ne .Source "vale"}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="toggleCheckEnabled" class="outline">{{if eq .Status "off"}}Turn on{{else}}Turn off{{end}}</button></form>{{end}}
                 </span>
@@ -380,8 +380,8 @@
       <button type="button" role="menuitem" data-editor-cmd="comment">Comment<kbd class="kbd-hint" aria-hidden="true">{{$.EditCommentKey}}</kbd></button>{{range $.EditMenuShortcuts}}<button type="button" role="menuitem" data-editor-cmd="comment" data-shortcut="{{.Slug}}">{{.Label}}</button>{{end}}</div>
   </div>{{end}}
 === endSessionDialog ===
-<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops, and the agent asks you what comes next.{{with .NextStep}} To go on with the next step instead, use <strong>{{.}}</strong>.{{else}} To approve instead, use <strong>Approve</strong>.{{end}} This can't be undone.</small></p>{{if .AwaitingApplyCount}}
-  <p class="end-warn" role="alert"><small><strong>{{.AwaitingApplyCount}} accepted edit{{if ne .AwaitingApplyCount 1}}s{{end}} not yet applied.</strong> The agent still has to write {{if eq .AwaitingApplyCount 1}}it{{else}}them{{end}} to the file (<code>prereview applied</code>). Ending now leaves the document without {{if eq .AwaitingApplyCount 1}}that change{{else}}those changes{{end}}.</small></p>{{end}}{{if .AwaitingPickCount}}
+<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and handcar stops, and the agent asks you what comes next.{{with .NextStep}} To go on with the next step instead, use <strong>{{.}}</strong>.{{else}} To approve instead, use <strong>Approve</strong>.{{end}} This can't be undone.</small></p>{{if .AwaitingApplyCount}}
+  <p class="end-warn" role="alert"><small><strong>{{.AwaitingApplyCount}} accepted edit{{if ne .AwaitingApplyCount 1}}s{{end}} not yet applied.</strong> The agent still has to write {{if eq .AwaitingApplyCount 1}}it{{else}}them{{end}} to the file (<code>handcar applied</code>). Ending now leaves the document without {{if eq .AwaitingApplyCount 1}}that change{{else}}those changes{{end}}.</small></p>{{end}}{{if .AwaitingPickCount}}
   <p class="end-warn end-warn-pick" role="alert"><small><strong>{{.AwaitingPickCount}} fork{{if ne .AwaitingPickCount 1}}s{{end}} awaiting your pick.</strong> The agent offered alternatives and is waiting for you to accept one. Ending now leaves {{if eq .AwaitingPickCount 1}}that comment{{else}}those comments{{end}} unaddressed.</small></p>{{end}}{{if .AwaitingAnswerCount}}
   <p class="end-warn end-warn-pick end-warn-answer" role="alert"><small><strong>{{.AwaitingAnswerCount}} question{{if ne .AwaitingAnswerCount 1}}s{{end}} waiting for your answer.</strong> The agent asked and is waiting for you to choose. Ending now leaves {{if eq .AwaitingAnswerCount 1}}it{{else}}them{{end}} unanswered.</small></p>{{end}}<footer>
     <form method="POST">
@@ -396,7 +396,7 @@
 === externalBody ===
 
 <header class="bar bar-external">
-  <span class="ext-target">prereview · annotating <code>{{.TargetURL}}</code>{{if .CurrentURL}} <span class="ext-page">{{.CurrentURL}}</span>{{end}}</span>
+  <span class="ext-target">handcar · annotating <code>{{.TargetURL}}</code>{{if .CurrentURL}} <span class="ext-page">{{.CurrentURL}}</span>{{end}}</span>
   <span class="bar-actions">{{template "regionToggle" $}}<form method="POST" style="margin:0">
       <button type="submit" name="toggleAnnotations" class="outline secondary anno-toggle" aria-pressed="{{if .AnnoDrawerOpen}}true{{else}}false{{end}}" title="Show/hide annotations">💬 {{len $.AllRegionComments}}</button>
     </form>{{if .AgentMode}}
@@ -405,7 +405,7 @@
     </form><form method="POST" style="margin:0">
       <button type="button" command="show-modal" commandfor="confirm-end-session" class="contrast" title="Emit session_end and stop the server — your agent stops consuming the stream">End session</button>
     </form>{{else}}<form method="POST" style="margin:0">
-      <button type="button" command="show-modal" commandfor="confirm-quit" class="contrast" title="Stop the prereview server">Quit</button>
+      <button type="button" command="show-modal" commandfor="confirm-quit" class="contrast" title="Stop the handcar server">Quit</button>
     </form>{{end}}</span>
 </header>
 <div class="banner-slot" data-key="banners">{{template "skillNotice" $}}</div><div class="layout layout-external" data-key="layout">
@@ -429,13 +429,13 @@
     </form>{{end}}<button type="button" class="secondary outline" command="show-modal" commandfor="confirm-delete-{{.ID}}">Delete</button>{{template "deleteDialogTagged" .}}</div></div>{{else}}<p class="empty"><small>No annotations yet — tap Annotate, then drag a box on the page.</small></p>{{end}}</div>
   </aside>
 </div>
-<footer class="app-footer" role="contentinfo"><small>prereview{{if ne .Version "dev"}} v{{.Version}}{{end}} · external mode · <code>{{.TargetURL}}</code></small></footer>
+<footer class="app-footer" role="contentinfo"><small>handcar{{if ne .Version "dev"}} v{{.Version}}{{end}} · external mode · <code>{{.TargetURL}}</code></small></footer>
 === fileBrowser ===
 {{if .Files}}{{if .FileFilter}}<ul class="file-flat">{{range .FilteredFileNodes}}{{template "fileRow" .}}{{else}}
       <li class="empty-filter"><small>No files match "<code>{{$.FileFilter}}</code>"</small></li>
       {{end}}</ul>{{else}}<ul class="file-tree">{{range .FileTree}}{{template "treeNode" .}}{{end}}</ul>{{end}}{{else}}<p class="empty"><small>No files in this repository.</small></p>{{end}}
 === fileDrawer ===
-<dialog id="files-drawer" open class="{{if .FileDrawerOpen}}is-open{{end}}" lvt-fx:resize="--pr-drawer-w" data-resize-handle=".resize-handle" data-resize-min="200" data-resize-max="560" data-resize-store="prereview.drawerW">
+<dialog id="files-drawer" open class="{{if .FileDrawerOpen}}is-open{{end}}" lvt-fx:resize="--pr-drawer-w" data-resize-handle=".resize-handle" data-resize-min="200" data-resize-max="560" data-resize-store="handcar.drawerW">
   
   <div class="drawer-collapse">
     <form method="POST">
@@ -602,6 +602,343 @@
           <form method="POST" class="finding-queue"><input type="hidden" name="id" value="{{.CheckID}}"><input type="hidden" name="index" value="{{.Index}}"><button type="submit" name="hideFinding" class="outline secondary" title="Fold this card for now; the underline stays">Hide</button></form>
         </span>
       </div>
+
+=== handcar ===
+<!DOCTYPE html>
+
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{with .SessionName}}{{.}} · {{end}}handcar · {{.RepoPath}}</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/pico.min.css">
+<link rel="stylesheet" href="/livetemplate.css">
+<link rel="stylesheet" href="/syntax.css">
+<link rel="stylesheet" href="/handcar.css">
+</head>
+<body data-lvt-loading-debounce-ms="200" data-lvt-heartbeat-ms="10000">
+
+<div class="theme-root" data-scheme="{{.DataScheme}}"{{with .DataMode}} data-mode="{{.}}"{{end}}>
+
+<span class="kbd-esc" hidden aria-hidden="true" lvt-on:window:keydown="clearSelection" lvt-key="Escape"></span>
+
+{{if .ExternalMode}}
+{{template "externalBody" $}}
+{{else}}
+
+<div class="kbd-bindings" hidden aria-hidden="true">{{range .KeyBindings}}{{$b := .}}{{range $b.Keys}}{{if $b.Action}}<span lvt-on:window:keydown="{{$b.Action}}" lvt-key="{{.}}" lvt-mod:skip-when-typing></span>{{end}}{{end}}{{end}}</div>
+{{template "toolbar" $}}
+
+
+{{template "moreMenu" $}}
+
+
+<div class="banner-slot" data-key="banners">{{template "runHeader" $}}{{template "nextStepBar" $}}{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
+
+
+<div class="drawer-backdrop{{if .FileDrawerOpen}} open{{end}}" data-key="drawer-backdrop" lvt-on:click="closeFiles" aria-label="Close file list"></div>
+
+<div class="layout{{if .FocusMode}} focus-mode{{end}}{{if .LiveShowing}} live-showing{{end}}{{if .TocCollapsed}} toc-collapsed{{end}}{{if .HideMarks}} marks-hidden{{end}}{{if .ShowResolved}} show-resolved{{end}}" data-key="layout">
+{{template "fileDrawer" $}}
+
+<main class="viewer" lvt-fx:viewport-report="reportViewport" data-lvt-viewport-items=".line, .md-block, .code.editing > .line-row">{{if .LiveAvailable}}<div class="live-wrap{{if not .LiveShowing}} live-hidden{{end}}" data-key="live-wrap">{{template "liveStage" $}}</div>{{end}}
+{{if .ShowUnderstand}}
+{{template "understandView" $}}
+{{else}}{{if .ShowAllComments}}
+{{template "allComments" $}}
+{{else}}{{if .ShowLibrary}}{{template "library" $}}
+{{else}}{{if .LiveView}}{{else}}
+{{with .CurrentDiff}}
+<article>
+<div class="file-sticky" data-key="file-sticky">
+{{template "fileHeader" $}}{{with $.WalkBar}}
+  <div class="ann-nav walk-bar" role="navigation" aria-label="Walkthrough">
+    <div class="walk-bar-nav">
+      <form method="POST"><button type="submit" name="walkPrev" class="outline ann-nav-step" aria-label="Previous step"{{if not .HasPrev}} disabled{{end}}>{{template "iconChevronLeft"}}</button></form>
+      <span class="ann-nav-label">Step {{.Num}} of {{.Total}}</span>
+      <form method="POST"><button type="submit" name="walkNext" class="outline ann-nav-step" aria-label="Next step"{{if not .HasNext}} disabled{{end}}>{{template "iconChevronRight"}}</button></form>
+      <span class="ann-nav-actions">
+        <form method="POST"><input type="hidden" name="tab" value="walkthrough"><button type="submit" name="toggleUnderstand" class="outline" title="See every step">Steps</button></form>
+        <form method="POST"><button type="submit" name="endWalkthrough" class="outline" aria-label="Stop the walkthrough" title="Stop the walkthrough">×</button></form>
+      </span>
+    </div>
+    <div class="walk-bar-text"><strong class="walk-bar-title">{{.Title}}</strong>{{if .Risks}}<span class="walk-bar-risks">{{range .Risks}}<span class="ck-pill ck-fail risk-chip">{{.Kind}}</span>{{end}}</span>{{end}}{{if .Anchor}}<span class="walk-bar-at">{{.Anchor}}</span>{{else}}<span class="walk-bar-at quiz-ungrounded">⚠ None of this step's lines are in the review</span>{{end}}{{if .Body}}<span class="walk-bar-body">{{.Body}}</span>{{end}}</div>
+  </div>{{end}}
+  
+  {{if $.ShowNav}}
+  <div class="ann-nav" role="navigation" aria-label="Open items">
+    <form method="POST"><button type="submit" name="navPrev" class="outline ann-nav-step" aria-label="Previous open item" title="Previous open item (p)">{{template "iconChevronLeft"}}</button></form>
+    <span class="ann-nav-label">{{$.NavLabel}}</span>
+    <form method="POST"><button type="submit" name="navNext" class="outline ann-nav-step" aria-label="Next open item" title="Next open item (n)">{{template "iconChevronRight"}}</button></form>{{with $.NavNextName}}
+    <span class="ann-nav-next" title="› opens {{$.NavNextFile}}">next: {{.}}</span>{{end}}
+    {{template "annFilter" $}}
+    <span class="ann-nav-actions">
+      {{if $.HasQuiz}}<form method="POST"><input type="hidden" name="tab" value="quiz"><button type="submit" name="toggleUnderstand" class="outline" title="Open the quiz overview">Overview</button></form>{{end}}
+      <form method="POST"><button type="submit" name="dismissNav" class="outline" aria-label="Collapse this bar" title="Collapse this bar">×</button></form>
+    </span>
+  </div>
+  {{else}}{{if $.NavCollapsed}}
+  <div class="ann-nav is-collapsed" role="navigation" aria-label="Annotations">
+    {{template "annFilter" $}}{{if $.NavDismissed}}
+    <span class="ann-nav-actions"><form method="POST"><button type="submit" name="expandNav" class="outline" title="Show the open-items bar">Show open items</button></form></span>{{end}}
+  </div>
+  {{end}}{{end}}{{if $.CheckStrip}}{{if $.CheckStrip.Selected}}{{template "checksStrip" $}}{{end}}{{end}}
+</div>
+  {{if $.ViewingVersion}}
+  
+  <div class="version-view-banner" role="status">
+    <span>{{if $.VersionViewDiff}}Comparing a previous version against the current file (read-only).{{else}}Viewing a previous version (read-only).{{end}}</span>
+    <form method="POST" class="toast-dismiss-form"><button type="submit" name="exitVersionView" class="refresh-btn">Back to current</button></form>
+  </div>
+  {{end}}{{with $.SinceLookNotice}}
+  <div class="since-look" role="status">
+    <span>{{.Label}}</span>
+    <form method="POST" class="toast-dismiss-form"><button type="submit" name="diffSinceLook" class="outline">Show the full diff</button></form>
+    <form method="POST" class="toast-dismiss-form"><button type="submit" name="dismissSinceLook" class="outline">Dismiss</button></form>
+  </div>{{end}}
+  {{if $.CheckStrip}}{{if not $.CheckStrip.Selected}}{{template "checksStrip" $}}{{end}}{{end}}{{with $.BootCard}}{{template "bootCard" .}}{{end}}
+  
+  
+  {{$fcs := $.FileLevelComments}}
+  {{$acs := $.AreaComments}}
+  <div class="file-head-marks{{if index $.RowToggled "file"}} row-toggled{{end}}">
+    
+    {{if gt $.FileHeadAnnotationCount 0}}
+    <div class="file-head-badge-row">
+      <button type="button" class="line-marks" lvt-on:click="toggleRow" data-row="file" aria-label="Show or hide this file's annotations" title="Show/hide this file's annotations"><span class="line-mark{{if $.FileHeadHasOpen}} is-open{{else}} is-done{{end}}" aria-hidden="true">{{$.FileHeadAnnotationCount}}</span></button>
+    </div>
+    {{end}}
+    <div class="file-head-cards">
+      {{range $.FileQuizItems}}{{template "quizCard" .}}{{end}}{{range $.FileQuestionCards}}{{template "questionCard" .}}{{end}}
+  
+  {{if or $fcs $acs (eq $.CommentMode "area")}}
+  <section class="file-comments" data-key="file-comments-{{.Path}}">
+    {{range $fcs}}{{template "commentCardSimple" .}}{{end}}
+    {{range $acs}}{{template "commentCardSimple" .}}{{end}}
+    {{if eq $.CommentMode "area"}}{{template "composer" $}}{{end}}
+  </section>
+  {{end}}
+    </div>
+  </div>
+  
+  {{if eq $.CommentMode "file"}}
+  <div class="fc-modal-backdrop" data-key="fc-modal-backdrop" lvt-on:click="clearSelection" aria-hidden="true"></div>
+  <div class="fc-modal" data-key="fc-modal" role="dialog" aria-modal="true" aria-label="Comment on file">
+    {{template "composer" $}}
+  </div>
+  {{end}}
+  {{if .IsBinary}}
+{{template "binaryView" $}}
+  {{else}}{{if $.ShowEdit}}
+{{template "editView" $}}
+  {{else}}{{if $.ShowRenderedHTML}}
+{{template "htmlView" $}}
+  {{else}}{{if $.ShowRenderedMarkdown}}
+{{template "markdownView" $}}
+  {{else}}{{if .Lines}}
+{{template "diffView" $}}
+  {{else}}
+  <p class="empty"><small>No diff content.</small></p>
+  {{end}}{{end}}{{end}}{{end}}{{end}}{{template "pastEndAnnotations" $}}
+</article>
+{{else}}
+  {{if .Files}}
+  <p class="empty">Pick a file from the list.</p>
+  {{else}}
+  <div class="empty empty-diff">
+    <h3>No files in this repository</h3>
+    <p><small>Add some files and refresh, or relaunch handcar pointed at a different repo.</small></p>
+  </div>
+  {{end}}
+{{end}}
+{{end}}{{end}}{{end}}{{end}}
+
+{{template "viewerPrompts" $}}
+</main>
+
+
+{{template "tocSidebar" $}}
+</div>
+
+{{template "tocOverlay" $}}
+
+{{template "kbdHelp" $}}
+
+{{if not .ExternalMode}}
+{{template "searchPalette" $}}
+{{end}}
+<footer class="app-footer" role="contentinfo">
+  handcar{{if ne .Version "dev"}} v{{.Version}}{{end}} · built with <a href="https://github.com/livetemplate/livetemplate" target="_blank" rel="noopener noreferrer">livetemplate</a>
+</footer>
+{{end}}
+
+
+{{if .AgentMode}}{{template "endSessionDialog" .}}{{template "nextStepDialog" .}}{{end}}
+{{if not .AgentMode}}{{template "quitDialog" .}}{{end}}
+
+</div>
+<script defer src="/livetemplate-client.js"></script>
+<script defer src="/handcar-handlers.js"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 === hiddenMarker ===
 <form method="POST" class="sg-hidden-marker"><input type="hidden" name="ids" value="{{.IDs}}"><span class="sg-hidden-label">{{.Label}}</span> <button type="submit" name="unhideSuggestions" class="sg-hide-btn">Show</button></form>
@@ -798,7 +1135,7 @@
         <button type="submit" name="setEditor" class="outline">Save</button>
       </form>
     </details>
-    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review?k={{$.LibKey}}" target="_blank" rel="noopener" title="Open the library folder in prereview's editor: every rule, skill and benchmark. Comments there go to your agent.">Edit library</a>
+    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review?k={{$.LibKey}}" target="_blank" rel="noopener" title="Open the library folder in handcar's editor: every rule, skill and benchmark. Comments there go to your agent.">Edit library</a>
     <form method="POST" class="lib-back"><button type="submit" name="toggleLibrary" class="outline contrast">Back</button></form></span>
   </header>
   <div class="lib-tabs" role="tablist">
@@ -1047,342 +1384,6 @@
   {{range $.PastEndSuggestions}}{{template "suggestionCard" .}}{{end}}{{with $.PastEndHidden}}{{template "hiddenMarker" .}}{{end}}
 </section>
 {{end}}
-=== prereview ===
-<!DOCTYPE html>
-
-<html lang="en" data-theme="light">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{{with .SessionName}}{{.}} · {{end}}prereview · {{.RepoPath}}</title>
-<link rel="stylesheet" href="/pico.min.css">
-<link rel="stylesheet" href="/livetemplate.css">
-<link rel="stylesheet" href="/syntax.css">
-<link rel="stylesheet" href="/prereview.css">
-</head>
-<body data-lvt-loading-debounce-ms="200" data-lvt-heartbeat-ms="10000">
-
-<div class="theme-root" data-scheme="{{.DataScheme}}"{{with .DataMode}} data-mode="{{.}}"{{end}}>
-
-<span class="kbd-esc" hidden aria-hidden="true" lvt-on:window:keydown="clearSelection" lvt-key="Escape"></span>
-
-{{if .ExternalMode}}
-{{template "externalBody" $}}
-{{else}}
-
-<div class="kbd-bindings" hidden aria-hidden="true">{{range .KeyBindings}}{{$b := .}}{{range $b.Keys}}{{if $b.Action}}<span lvt-on:window:keydown="{{$b.Action}}" lvt-key="{{.}}" lvt-mod:skip-when-typing></span>{{end}}{{end}}{{end}}</div>
-{{template "toolbar" $}}
-
-
-{{template "moreMenu" $}}
-
-
-<div class="banner-slot" data-key="banners">{{template "runHeader" $}}{{template "nextStepBar" $}}{{template "statusBanners" $}}{{template "skillNotice" $}}</div>
-
-
-<div class="drawer-backdrop{{if .FileDrawerOpen}} open{{end}}" data-key="drawer-backdrop" lvt-on:click="closeFiles" aria-label="Close file list"></div>
-
-<div class="layout{{if .FocusMode}} focus-mode{{end}}{{if .LiveShowing}} live-showing{{end}}{{if .TocCollapsed}} toc-collapsed{{end}}{{if .HideMarks}} marks-hidden{{end}}{{if .ShowResolved}} show-resolved{{end}}" data-key="layout">
-{{template "fileDrawer" $}}
-
-<main class="viewer" lvt-fx:viewport-report="reportViewport" data-lvt-viewport-items=".line, .md-block, .code.editing > .line-row">{{if .LiveAvailable}}<div class="live-wrap{{if not .LiveShowing}} live-hidden{{end}}" data-key="live-wrap">{{template "liveStage" $}}</div>{{end}}
-{{if .ShowUnderstand}}
-{{template "understandView" $}}
-{{else}}{{if .ShowAllComments}}
-{{template "allComments" $}}
-{{else}}{{if .ShowLibrary}}{{template "library" $}}
-{{else}}{{if .LiveView}}{{else}}
-{{with .CurrentDiff}}
-<article>
-<div class="file-sticky" data-key="file-sticky">
-{{template "fileHeader" $}}{{with $.WalkBar}}
-  <div class="ann-nav walk-bar" role="navigation" aria-label="Walkthrough">
-    <div class="walk-bar-nav">
-      <form method="POST"><button type="submit" name="walkPrev" class="outline ann-nav-step" aria-label="Previous step"{{if not .HasPrev}} disabled{{end}}>{{template "iconChevronLeft"}}</button></form>
-      <span class="ann-nav-label">Step {{.Num}} of {{.Total}}</span>
-      <form method="POST"><button type="submit" name="walkNext" class="outline ann-nav-step" aria-label="Next step"{{if not .HasNext}} disabled{{end}}>{{template "iconChevronRight"}}</button></form>
-      <span class="ann-nav-actions">
-        <form method="POST"><input type="hidden" name="tab" value="walkthrough"><button type="submit" name="toggleUnderstand" class="outline" title="See every step">Steps</button></form>
-        <form method="POST"><button type="submit" name="endWalkthrough" class="outline" aria-label="Stop the walkthrough" title="Stop the walkthrough">×</button></form>
-      </span>
-    </div>
-    <div class="walk-bar-text"><strong class="walk-bar-title">{{.Title}}</strong>{{if .Risks}}<span class="walk-bar-risks">{{range .Risks}}<span class="ck-pill ck-fail risk-chip">{{.Kind}}</span>{{end}}</span>{{end}}{{if .Anchor}}<span class="walk-bar-at">{{.Anchor}}</span>{{else}}<span class="walk-bar-at quiz-ungrounded">⚠ None of this step's lines are in the review</span>{{end}}{{if .Body}}<span class="walk-bar-body">{{.Body}}</span>{{end}}</div>
-  </div>{{end}}
-  
-  {{if $.ShowNav}}
-  <div class="ann-nav" role="navigation" aria-label="Open items">
-    <form method="POST"><button type="submit" name="navPrev" class="outline ann-nav-step" aria-label="Previous open item" title="Previous open item (p)">{{template "iconChevronLeft"}}</button></form>
-    <span class="ann-nav-label">{{$.NavLabel}}</span>
-    <form method="POST"><button type="submit" name="navNext" class="outline ann-nav-step" aria-label="Next open item" title="Next open item (n)">{{template "iconChevronRight"}}</button></form>{{with $.NavNextName}}
-    <span class="ann-nav-next" title="› opens {{$.NavNextFile}}">next: {{.}}</span>{{end}}
-    {{template "annFilter" $}}
-    <span class="ann-nav-actions">
-      {{if $.HasQuiz}}<form method="POST"><input type="hidden" name="tab" value="quiz"><button type="submit" name="toggleUnderstand" class="outline" title="Open the quiz overview">Overview</button></form>{{end}}
-      <form method="POST"><button type="submit" name="dismissNav" class="outline" aria-label="Collapse this bar" title="Collapse this bar">×</button></form>
-    </span>
-  </div>
-  {{else}}{{if $.NavCollapsed}}
-  <div class="ann-nav is-collapsed" role="navigation" aria-label="Annotations">
-    {{template "annFilter" $}}{{if $.NavDismissed}}
-    <span class="ann-nav-actions"><form method="POST"><button type="submit" name="expandNav" class="outline" title="Show the open-items bar">Show open items</button></form></span>{{end}}
-  </div>
-  {{end}}{{end}}{{if $.CheckStrip}}{{if $.CheckStrip.Selected}}{{template "checksStrip" $}}{{end}}{{end}}
-</div>
-  {{if $.ViewingVersion}}
-  
-  <div class="version-view-banner" role="status">
-    <span>{{if $.VersionViewDiff}}Comparing a previous version against the current file (read-only).{{else}}Viewing a previous version (read-only).{{end}}</span>
-    <form method="POST" class="toast-dismiss-form"><button type="submit" name="exitVersionView" class="refresh-btn">Back to current</button></form>
-  </div>
-  {{end}}{{with $.SinceLookNotice}}
-  <div class="since-look" role="status">
-    <span>{{.Label}}</span>
-    <form method="POST" class="toast-dismiss-form"><button type="submit" name="diffSinceLook" class="outline">Show the full diff</button></form>
-    <form method="POST" class="toast-dismiss-form"><button type="submit" name="dismissSinceLook" class="outline">Dismiss</button></form>
-  </div>{{end}}
-  {{if $.CheckStrip}}{{if not $.CheckStrip.Selected}}{{template "checksStrip" $}}{{end}}{{end}}{{with $.BootCard}}{{template "bootCard" .}}{{end}}
-  
-  
-  {{$fcs := $.FileLevelComments}}
-  {{$acs := $.AreaComments}}
-  <div class="file-head-marks{{if index $.RowToggled "file"}} row-toggled{{end}}">
-    
-    {{if gt $.FileHeadAnnotationCount 0}}
-    <div class="file-head-badge-row">
-      <button type="button" class="line-marks" lvt-on:click="toggleRow" data-row="file" aria-label="Show or hide this file's annotations" title="Show/hide this file's annotations"><span class="line-mark{{if $.FileHeadHasOpen}} is-open{{else}} is-done{{end}}" aria-hidden="true">{{$.FileHeadAnnotationCount}}</span></button>
-    </div>
-    {{end}}
-    <div class="file-head-cards">
-      {{range $.FileQuizItems}}{{template "quizCard" .}}{{end}}{{range $.FileQuestionCards}}{{template "questionCard" .}}{{end}}
-  
-  {{if or $fcs $acs (eq $.CommentMode "area")}}
-  <section class="file-comments" data-key="file-comments-{{.Path}}">
-    {{range $fcs}}{{template "commentCardSimple" .}}{{end}}
-    {{range $acs}}{{template "commentCardSimple" .}}{{end}}
-    {{if eq $.CommentMode "area"}}{{template "composer" $}}{{end}}
-  </section>
-  {{end}}
-    </div>
-  </div>
-  
-  {{if eq $.CommentMode "file"}}
-  <div class="fc-modal-backdrop" data-key="fc-modal-backdrop" lvt-on:click="clearSelection" aria-hidden="true"></div>
-  <div class="fc-modal" data-key="fc-modal" role="dialog" aria-modal="true" aria-label="Comment on file">
-    {{template "composer" $}}
-  </div>
-  {{end}}
-  {{if .IsBinary}}
-{{template "binaryView" $}}
-  {{else}}{{if $.ShowEdit}}
-{{template "editView" $}}
-  {{else}}{{if $.ShowRenderedHTML}}
-{{template "htmlView" $}}
-  {{else}}{{if $.ShowRenderedMarkdown}}
-{{template "markdownView" $}}
-  {{else}}{{if .Lines}}
-{{template "diffView" $}}
-  {{else}}
-  <p class="empty"><small>No diff content.</small></p>
-  {{end}}{{end}}{{end}}{{end}}{{end}}{{template "pastEndAnnotations" $}}
-</article>
-{{else}}
-  {{if .Files}}
-  <p class="empty">Pick a file from the list.</p>
-  {{else}}
-  <div class="empty empty-diff">
-    <h3>No files in this repository</h3>
-    <p><small>Add some files and refresh, or relaunch prereview pointed at a different repo.</small></p>
-  </div>
-  {{end}}
-{{end}}
-{{end}}{{end}}{{end}}{{end}}
-
-{{template "viewerPrompts" $}}
-</main>
-
-
-{{template "tocSidebar" $}}
-</div>
-
-{{template "tocOverlay" $}}
-
-{{template "kbdHelp" $}}
-
-{{if not .ExternalMode}}
-{{template "searchPalette" $}}
-{{end}}
-<footer class="app-footer" role="contentinfo">
-  prereview{{if ne .Version "dev"}} v{{.Version}}{{end}} · built with <a href="https://github.com/livetemplate/livetemplate" target="_blank" rel="noopener noreferrer">livetemplate</a>
-</footer>
-{{end}}
-
-
-{{if .AgentMode}}{{template "endSessionDialog" .}}{{template "nextStepDialog" .}}{{end}}
-{{if not .AgentMode}}{{template "quitDialog" .}}{{end}}
-
-</div>
-<script defer src="/livetemplate-client.js"></script>
-<script defer src="/prereview-handlers.js"></script>
-</body>
-</html>
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 === previewCard ===
 {{with $.PreviewCard}}<div class="preview-card{{if .Box}} on-box{{if .Right}} is-right{{end}}{{end}}" data-key="preview-card-{{.Block.StartLine}}-{{.Block.EndLine}}"{{with .Box}} style="--card-top:{{.PercentBottom}};--card-left:{{.PercentX}};--card-right:{{.PercentRight}};"{{end}}>{{if eq $.SelectionEndMax 0}}<div class="preview-card-head"><button type="button" class="outline close-btn" lvt-on:click="closePreviewCard" aria-label="Close">{{template "iconClose16"}}</button></div>{{end}}{{template "blockComments" .Block}}{{template "blockSuggestions" .Block}}
           </div>{{end}}
@@ -1413,7 +1414,7 @@
 === queuedBadge ===
 <small class="queued-badge" title="queued for the agent">queued</small>
 === quitDialog ===
-<dialog id="confirm-quit"><article><header><strong>Quit prereview?</strong></header><p><small>Stops the prereview server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p><footer>
+<dialog id="confirm-quit"><article><header><strong>Quit handcar?</strong></header><p><small>Stops the handcar server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p><footer>
     <form method="POST">
       <fieldset role="group">
         <button type="button" command="close" commandfor="confirm-quit" class="secondary">Cancel</button>
@@ -1591,7 +1592,7 @@
     </li>
 === shortcutsTab ===
 <section class="lib-shortcuts">
-  <p class="sc-intro">One-tap comments. The ones you use most come first. Add your own as Markdown files: line shortcuts in <code>~/.config/prereview/shortcuts/</code>, whole-file ones in <code>~/.config/prereview/prompts/</code>. An accepted learning can add either.</p>
+  <p class="sc-intro">One-tap comments. The ones you use most come first. Add your own as Markdown files: line shortcuts in <code>~/.config/handcar/shortcuts/</code>, whole-file ones in <code>~/.config/handcar/prompts/</code>. An accepted learning can add either.</p>
   <h3 class="sc-group">On a line</h3>
   <ul class="lib-list">
     {{range .Line}}{{template "shortcutRow" .}}{{end}}
@@ -1605,7 +1606,7 @@
 {{if .SkillNotice}}
 <div class="skill-notice" role="status">
   <div class="skill-notice-body">
-    <strong>prereview's agent skill</strong>
+    <strong>handcar's agent skill</strong>
     <ul>{{range .SkillNotice}}
       <li><b>{{.Name}}</b>: {{.Status}}{{with .Fix}}. Run <code>{{.}}</code> to replace it with this version's copy.{{end}}</li>{{end}}
     </ul>
@@ -1618,9 +1619,9 @@
 === skillsTab ===
 
   {{if .Cards}}<div class="lib-pointers">
-    <form method="POST" class="lib-auto-form"><button type="submit" name="toggleAgentPointers" class="lib-auto" role="switch" aria-checked="{{if .PointersOff}}false{{else}}true{{end}}" title="Add a short note to each agent's memory file saying to load these skills before writing prose, and have Claude Code run prereview check after each doc edit"><span class="ck-switch{{if .PointersOff}} off{{end}}" aria-hidden="true"></span>Tell agents to use these skills</button></form>
+    <form method="POST" class="lib-auto-form"><button type="submit" name="toggleAgentPointers" class="lib-auto" role="switch" aria-checked="{{if .PointersOff}}false{{else}}true{{end}}" title="Add a short note to each agent's memory file saying to load these skills before writing prose, and have Claude Code run handcar check after each doc edit"><span class="ck-switch{{if .PointersOff}} off{{end}}" aria-hidden="true"></span>Tell agents to use these skills</button></form>
     {{if .Pointers}}<div class="lc-agents">{{range .Pointers}}<span class="ck-pill {{if .OK}}ck-pass{{else}}ck-muted{{end}}" title="{{.Where}}: {{.State}}">{{.Label}}{{if .OK}} ✓{{else}} — {{.State}}{{end}}</span>{{end}}</div>{{end}}{{if .Always}}
-    <div class="lc-agents lib-always"><small>Not set by this switch; <code>PREREVIEW_ASK=terminal</code> turns it off:</small> {{range .Always}}<span class="ck-pill {{if .OK}}ck-pass{{else}}ck-muted{{end}}" title="{{.Where}}: {{.State}}">{{.Label}}{{if .OK}} ✓{{else}} — {{.State}}{{end}}</span>{{end}}</div>{{end}}
+    <div class="lc-agents lib-always"><small>Not set by this switch; <code>HANDCAR_ASK=terminal</code> turns it off:</small> {{range .Always}}<span class="ck-pill {{if .OK}}ck-pass{{else}}ck-muted{{end}}" title="{{.Where}}: {{.State}}">{{.Label}}{{if .OK}} ✓{{else}} — {{.State}}{{end}}</span>{{end}}</div>{{end}}
   </div>{{end}}
   <ul class="lib-list">
     {{range .Proposals}}<li class="lib-card is-proposed" data-key="skill-proposal-{{.Scope}}">
@@ -1630,16 +1631,16 @@
       <div class="lc-actions"><form method="POST"><input type="hidden" name="scope" value="{{.Scope}}"><button type="submit" name="createSkill" class="accept">Create skill</button></form><form method="POST"><input type="hidden" name="scope" value="{{.Scope}}"><button type="submit" name="dismissSkillScope" class="outline secondary">Not now</button></form></div>
     </li>
     {{end}}{{range .Cards}}<li class="lib-card" data-key="skill-{{.ID}}">
-      <header><span class="ck-pill ck-pass">prereview's</span><span><code>{{.SourceRel}}</code></span></header>
+      <header><span class="ck-pill ck-pass">handcar's</span><span><code>{{.SourceRel}}</code></span></header>
       <p class="lc-text">{{.Name}}</p>
       <div class="lc-row"><span><b>{{.Lines}}</b> instruction{{if ne .Lines 1}}s{{end}}</span><span><b>{{.Checkers}}</b> checker{{if ne .Checkers 1}}s{{end}}</span><span><b>{{.Judges}}</b> judge{{if ne .Judges 1}}s{{end}}</span><span>scope: {{.Scope}}</span></div>
       <div class="lc-agents">{{range .Installs}}<span class="ck-pill {{if .OK}}ck-pass{{else}}ck-muted{{end}}" title="{{.State}}">{{.Label}}{{if .OK}} ✓{{else}} — {{.State}}{{end}}</span>{{end}}</div>
       {{if gt .Lines 50}}<div class="lc-conflict"><b>{{.Lines}} instructions</b>: a skill this long starts to contradict itself. Give a scope its own skill, or reject the learnings that overlap.</div>{{end}}
-      {{if .Edited}}<div class="lc-conflict"><b>You edited this skill</b>, so prereview stopped regenerating it from your learnings; its installs follow your edit.</div>{{end}}
+      {{if .Edited}}<div class="lc-conflict"><b>You edited this skill</b>, so handcar stopped regenerating it from your learnings; its installs follow your edit.</div>{{end}}
       {{with .History}}{{template "libHistory" .}}{{end}}
       <div class="lc-actions">
         {{if .Versions}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="expandSkill" class="outline" aria-expanded="{{if .History}}true{{else}}false{{end}}">{{if .History}}Hide history{{else}}History ({{.Versions}}){{end}}</button></form>{{end}}
-        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit SKILL.md in prereview. prereview then stops regenerating it from your learnings.">Edit</a>{{end}}
+        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit SKILL.md in handcar. handcar then stops regenerating it from your learnings.">Edit</a>{{end}}
         {{if .EditorURL}}<a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.Source}}">Edit in IDE</a>{{end}}
         {{if .Edited}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="regenerateSkill" class="outline">Regenerate from learnings</button></form>{{end}}
       </div>
@@ -1648,12 +1649,12 @@
     {{end}}{{range .Imported}}<li class="lib-card" data-key="skill-imported-{{.Name}}">
       <header><span class="ck-pill ck-advisory">imported · by reference</span><span><code>{{.PathRel}}</code> · {{if .Changed}}changed since you imported it{{else}}unchanged since import{{end}}</span></header>
       <p class="lc-text">{{.Name}}</p>
-      <div class="lc-row"><span>prereview never edits this folder</span>{{with .Checks}}<span><b>{{.}}</b> check{{if ne . 1}}s{{end}} read from its <code>evals/</code></span>{{end}}</div>
+      <div class="lc-row"><span>handcar never edits this folder</span>{{with .Checks}}<span><b>{{.}}</b> check{{if ne . 1}}s{{end}} read from its <code>evals/</code></span>{{end}}</div>
       {{with .Skipped}}<details class="lc-drafted"><summary>{{len .}} grader{{if ne (len .) 1}}s{{end}} not used</summary><ul class="lc-evidence">{{range .}}<li>{{.}}</li>{{end}}</ul></details>{{end}}
       {{if .Overlay}}<div class="lc-conflict"><b>{{.Overlay}} learning{{if ne .Overlay 1}}s{{end}} attached as an overlay</b> (their scope is “{{.Name}}”).{{if .Changed}} The skill changed since you imported it, so check where the patch lands.{{end}} Export them as a patch to apply to the skill yourself.</div>{{end}}
       <div class="lc-actions">
         {{if .Overlay}}<a role="button" class="outline" href="/_library-skill-patch?name={{.Name}}&amp;k={{$.LibKey}}" download>Export patch</a>{{end}}
-        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit SKILL.md in prereview">Edit</a>{{end}}
+        {{with .EditURL}}<a role="button" class="lib-edit" href="{{.}}" target="_blank" rel="noopener" title="Edit SKILL.md in handcar">Edit</a>{{end}}
         {{if .EditorURL}}<a role="button" class="outline lib-edit-ide" href="{{.EditorURL}}" title="{{.Path}}">Edit in IDE</a>{{end}}
         <form method="POST"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" name="forgetImport" class="outline secondary">Stop tracking</button></form>
       </div>
@@ -1727,7 +1728,7 @@
   </div>{{else}}<div class="sg-actions">{{if eq .Origin "clash"}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="useDiskText" class="outline sg-accept-btn">Use the text from disk</button></form>
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="dismissClash" class="outline sg-reject-btn">Dismiss</button></form>{{else}}<form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="acceptSuggestion" class="outline sg-accept-btn"{{if index $.AcceptOff .ID}} disabled{{end}}>Accept</button></form>
     <form method="POST"><input type="hidden" name="id" value="{{.ID}}"><button type="submit" name="rejectSuggestion" class="outline sg-reject-btn">Reject</button></form>{{end}}
-  </div>{{if index $.AcceptOff .ID}}<small class="sg-off-note">prereview cannot write this one itself. Leave Editing mode to accept it, and the agent applies it.</small>{{end}}{{end}}{{end}}{{end}}</div>
+  </div>{{if index $.AcceptOff .ID}}<small class="sg-off-note">handcar cannot write this one itself. Leave Editing mode to accept it, and the agent applies it.</small>{{end}}{{end}}{{end}}{{end}}</div>
 === suggestionClosed ===
 <form method="POST" class="sg-hidden-marker sg-closed-line" data-key="sgc-{{.ID}}"><input type="hidden" name="id" value="{{.ID}}"><span class="sg-hidden-label">{{template "iconSuggestion"}} Agent suggests</span> <button type="submit" name="openSuggestion" class="sg-hide-btn">Show</button></form>
 === thread ===
@@ -1797,7 +1798,7 @@
 {{template "workQueue" $}}
   {{else}}
   <form method="POST" class="tb-action">
-    <button type="button" command="show-modal" commandfor="confirm-quit" class="contrast" title="Stop the prereview server">Quit</button>
+    <button type="button" command="show-modal" commandfor="confirm-quit" class="contrast" title="Stop the handcar server">Quit</button>
   </form>
   {{end}}
   
@@ -1930,7 +1931,7 @@
 {{with .SiteRunAsk}}
 
 <div class="reanchor-prompt site-run-prompt" role="alertdialog" aria-label="Start this repo's site?">
-  <span>This repo's <code>.prereview.yml</code> wants to start its site by running {{range $i, $c := .}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}. Run these commands?</span>
+  <span>This repo's <code>.handcar.yml</code> wants to start its site by running {{range $i, $c := .}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}. Run these commands?</span>
   <form method="POST" class="toast-dismiss-form">
     <button type="submit" name="trustSiteRun" class="refresh-btn">Run</button>
   </form>
@@ -1988,8 +1989,8 @@
 {{else}}
   <div class="empty quiz-empty">
     <p>No walkthrough yet.</p>
-    <p><small>Ask the agent to walk you through the whole change, step by step, in the order it makes sense to read. prereview checks every line it cites.</small></p>
-    {{if $.CanExplain}}{{template "explainButton" $}}{{else}}<p><small>Run prereview with <code>--agent</code> to ask an agent for one.</small></p>{{end}}
+    <p><small>Ask the agent to walk you through the whole change, step by step, in the order it makes sense to read. handcar checks every line it cites.</small></p>
+    {{if $.CanExplain}}{{template "explainButton" $}}{{else}}<p><small>Run handcar with <code>--agent</code> to ask an agent for one.</small></p>{{end}}
   </div>
 {{end}}
 === workQueue ===

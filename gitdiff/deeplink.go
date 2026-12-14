@@ -1,4 +1,4 @@
-// Package gitdiff — deeplink.go centralises the prereview URL-hash
+// Package gitdiff — deeplink.go centralises the handcar URL-hash
 // grammar so every consumer (the SetURLHash action, the markdown +
 // HTML link rewriters, the line-gutter permalink template) shares one
 // parser and one stringifier. Extending the grammar means changing
@@ -26,7 +26,7 @@ import (
 	"strings"
 )
 
-// ParsedHash is the structured form of a prereview URL hash. Empty
+// ParsedHash is the structured form of a handcar URL hash. Empty
 // fields mean "not in this hash". Path is the only required field for
 // the hash to be a meaningful deep link — a hash without a path (e.g.
 // "L42" or ":h-foo") is rejected (Path == "").
@@ -190,7 +190,7 @@ func isExternalTarget(t string) bool {
 }
 
 // ResolveRelativeLink rewrites a link target from inside currentFile
-// to a prereview hash URL when it points at a relative path inside
+// to a handcar hash URL when it points at a relative path inside
 // the repo, or returns the original target unchanged when it points
 // elsewhere (http://, https://, mailto:, tel:, data:, // protocol-
 // relative, or absolute path starting with `/`).

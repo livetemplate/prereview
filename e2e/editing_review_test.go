@@ -19,7 +19,7 @@ import (
 	"github.com/chromedp/chromedp/device"
 	"github.com/chromedp/chromedp/kb"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 const (
@@ -366,8 +366,8 @@ func TestE2E_AcceptWritesFile(t *testing.T) {
 		t.Fatalf("badge = %q, want applied%s", badge, s.diag())
 	}
 	marks, _ := os.ReadFile(filepath.Join(s.store, "applied.jsonl"))
-	if !strings.Contains(string(marks), `"by":"prereview"`) {
-		t.Fatalf("applied.jsonl = %q, want the mark by prereview%s", marks, s.diag())
+	if !strings.Contains(string(marks), `"by":"handcar"`) {
+		t.Fatalf("applied.jsonl = %q, want the mark by handcar%s", marks, s.diag())
 	}
 }
 
@@ -386,7 +386,7 @@ func TestE2E_RevertRestoresOriginal(t *testing.T) {
 }
 
 // A suggestion whose original is not the lines exactly (here it lacks the
-// indent) still anchors, and prereview cannot write it. In the editor Accept is
+// indent) still anchors, and handcar cannot write it. In the editor Accept is
 // off and says why. In Reviewing mode Accept records the decision and leaves
 // the file to the agent.
 func TestE2E_AcceptEditedOriginalFallsBack(t *testing.T) {
@@ -400,7 +400,7 @@ func TestE2E_AcceptEditedOriginalFallsBack(t *testing.T) {
 		chromedp.WaitVisible(`.code.editing .inline-suggestion .sg-off-note`, chromedp.ByQuery),
 		chromedp.Evaluate(`document.querySelector("`+accept+`").disabled`, &off))
 	if !off {
-		t.Fatalf("Accept is on for a suggestion prereview cannot write%s", s.diag())
+		t.Fatalf("Accept is on for a suggestion handcar cannot write%s", s.diag())
 	}
 	s.viewAction("toggleEditing")
 	s.run("accept in Reviewing mode",

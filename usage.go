@@ -6,7 +6,7 @@ import (
 	"html/template"
 	"sync"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // usageMD is the curated in-app usage guide, rendered at /_usage. It is
@@ -25,24 +25,25 @@ var usageMD string
 var usagePage = sync.OnceValue(buildUsagePage)
 
 // usageShell wraps the rendered Markdown in a standalone, themed page. It
-// mirrors the SPA's head (same pico/syntax/prereview stylesheets) and the
+// mirrors the SPA's head (same pico/syntax/handcar stylesheets) and the
 // .theme-root wrapper so the doc is skinned by the exact same tokens as the
 // rest of the app; because no data-mode is set, Light/Dark follows the OS via
-// prereview.css's @media (prefers-color-scheme) blocks (a static page has no
+// handcar.css's @media (prefers-color-scheme) blocks (a static page has no
 // live toggle). The page-layout CSS (centered column, painted surface) lives
-// here rather than in the shared prereview.css — it's specific to this one
+// here rather than in the shared handcar.css — it's specific to this one
 // page and would otherwise be dead weight in the stylesheet the SPA loads.
 var usageShell = template.Must(template.New("usage").Parse(`<!DOCTYPE html>
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>prereview · Usage</title>
+<title>handcar · Usage</title>
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/syntax.css">
-<link rel="stylesheet" href="/prereview.css">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/handcar.css">
 <style>
-/* .theme-root is display:contents (prereview.css), so .usage-page becomes the
+/* .theme-root is display:contents (handcar.css), so .usage-page becomes the
    painted box; body is a 100dvh flex column, so flex:1 fills it. */
 .usage-page { flex: 1; min-height: 100dvh; overflow-y: auto;
   background: var(--surface); color: var(--text); font-family: var(--sans); }
@@ -78,7 +79,7 @@ func buildUsagePage() []byte {
 	// goldmark safe-mode renderer; execution cannot fail on valid input, so a
 	// render error would be a programming bug, not a runtime condition.
 	if err := usageShell.Execute(&buf, body); err != nil {
-		panic("prereview: rendering usage page: " + err.Error())
+		panic("handcar: rendering usage page: " + err.Error())
 	}
 	return buf.Bytes()
 }

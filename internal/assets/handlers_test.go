@@ -19,9 +19,9 @@ func TestHandlerBundleExcludesTheClient(t *testing.T) {
 		t.Fatalf("sentinel %q is not in the vendored client either; pick one the client still logs", clientSentinel)
 	}
 	if strings.Contains(string(handlersJS), clientSentinel) {
-		t.Fatal("prereview-handlers.js contains the livetemplate client; import it with `import type` and keep --external:@livetemplate/client")
+		t.Fatal("handcar-handlers.js contains the livetemplate client; import it with `import type` and keep --external:@livetemplate/client")
 	}
 	if !strings.Contains(string(handlersJS), "lvtAttributes") {
-		t.Fatal("prereview-handlers.js does not register through window.lvtAttributes")
+		t.Fatal("handcar-handlers.js does not register through window.lvtAttributes")
 	}
 }

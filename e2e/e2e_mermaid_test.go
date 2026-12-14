@@ -80,7 +80,7 @@ func setupFixtureMermaidRepo(t *testing.T) string {
 	runCmd(t, dir, "git", "config", "commit.gpgsign", "false")
 
 	// Commit a base diagram.md, then overwrite it with the real content so it
-	// is the single CHANGED file: prereview auto-selects it and enables
+	// is the single CHANGED file: handcar auto-selects it and enables
 	// per-block commenting in the rendered view (an untracked file renders but
 	// isn't part of the changeset comments anchor to).
 	mustWrite(t, dir, "diagram.md", "# Mermaid Demo\n\nplaceholder\n")
@@ -96,7 +96,7 @@ func TestE2E_MermaidRendersAndStaysCommentable(t *testing.T) {
 
 	rec := recordConsole(p)
 
-	// diagram.md is the single changed file, so prereview auto-selects it and
+	// diagram.md is the single changed file, so handcar auto-selects it and
 	// renders Markdown by default — no clickFile needed (mirrors
 	// TestE2E_MarkdownRenderAndComment). waitReady's 1s ceiling plus the SVG
 	// wait below give the deferred client time to connect its WebSocket before
@@ -138,7 +138,7 @@ func TestE2E_MermaidRendersAndStaysCommentable(t *testing.T) {
 	if !strings.Contains(failText, "notadiagramtype lol") {
 		t.Errorf("fallback should keep the raw definition visible; text=%q%s", failText, diag(failHTML))
 	}
-	if warnings := rec.matching("prereview: mermaid diagram"); len(warnings) != 1 {
+	if warnings := rec.matching("handcar: mermaid diagram"); len(warnings) != 1 {
 		t.Errorf("want one render warning for the broken diagram, got %d: %q%s", len(warnings), warnings, diag(failHTML))
 	}
 
@@ -238,7 +238,7 @@ func TestE2E_MermaidRendersAndStaysCommentable(t *testing.T) {
 // client replace it. Without the key the old SVG stayed (#115 A′1's spike); with
 // a key shared by an identical diagram, the old element stayed beside the new.
 func TestE2E_MermaidRevisionRerenders(t *testing.T) {
-	t.Setenv("PREREVIEW_EDIT_SETTLE", "1s")
+	t.Setenv("HANDCAR_EDIT_SETTLE", "1s")
 	repo := setupFixtureMermaidRepo(t)
 	p := bootChromeAgainstRepo(t, repo, 1200, 800, "--agent")
 	diag := captureDiag(t, p)
@@ -268,7 +268,7 @@ func TestE2E_MermaidRevisionRerenders(t *testing.T) {
 // the page's diagrams as source, and the next diagram that arrives loads the
 // library again instead of inheriting the cached failure.
 func TestE2E_MermaidRetriesAfterFailedLoad(t *testing.T) {
-	t.Setenv("PREREVIEW_EDIT_SETTLE", "1s")
+	t.Setenv("HANDCAR_EDIT_SETTLE", "1s")
 	repo := setupFixtureMermaidRepo(t)
 	p := bootChromeAgainstRepo(t, repo, 1200, 800, "--agent")
 	diag := captureDiag(t, p)

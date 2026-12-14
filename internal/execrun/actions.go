@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // Deps is what the stage actions work with. The agent differs between the two
@@ -48,7 +48,7 @@ type Deps struct {
 	// StopReview stops the review server running for store, if one is. It is
 	// called for a review that a stop left open. Nil leaves the server running.
 	StopReview func(store string)
-	// Next is true for `prereview exec next`: the calling agent says it has
+	// Next is true for `handcar exec next`: the calling agent says it has
 	// finished the task it was handed.
 	Next bool
 	// Check runs the reviewer's checks on a draft's text, as the kind of text
@@ -180,7 +180,7 @@ func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
 // do has the agent carry out the stage's task t, unless the calling agent says
 // it already has (`exec next` on a task that was handed out). It returns nil
 // when the work is done and what it left can be checked. In a session the
-// first call returns ErrHandedOff, which ends the call. An agent prereview
+// first call returns ErrHandedOff, which ends the call. An agent handcar
 // started that did not finish stops the run, with an AgentError inside.
 func (d Deps) do(ctx context.Context, r *Run, t Task) error {
 	if r.Handed && d.Next {
@@ -188,7 +188,7 @@ func (d Deps) do(ctx context.Context, r *Run, t Task) error {
 	}
 	if d.Agent == nil {
 		return &StopError{Err: ErrNoAgent, Reason: fmt.Sprintf(
-			"%s needs an agent. Without --agent prereview starts Claude Code itself, and `claude` was not found. The run is saved. Install Claude Code, or from an agent session:  %s exec resume --agent %s", r.Stage, Command, r.ID)}
+			"%s needs an agent. Without --agent handcar starts Claude Code itself, and `claude` was not found. The run is saved. Install Claude Code, or from an agent session:  %s exec resume --agent %s", r.Stage, Command, r.ID)}
 	}
 	t.Run, t.Stage, t.Notes, t.Dir, t.RunDir = r.ID, r.Stage, r.Notes, r.readDir(), d.Store.Dir(r.ID)
 	r.Notes = nil
@@ -523,7 +523,7 @@ func goalQuestion(r *Run, g Goal) *review.QuestionSet {
 		rec := 0
 		steps = append(steps, review.QuestionStep{
 			ID: "run", Header: "Checks",
-			Prompt: "After each round of work, prereview will run these commands on this machine to check the goal: `" +
+			Prompt: "After each round of work, handcar will run these commands on this machine to check the goal: `" +
 				strings.Join(checks, "`, `") + "`. Run them?",
 			Options: []review.QuestionOption{
 				{Label: runThem, Detail: "The work reaches you only when they pass."},
@@ -686,7 +686,7 @@ func (e *LookAgain) Error() string {
 // o says what to review; ask is a question to put on it, or nil. The prompt
 // gets data, plus the review's Link and Store.
 //
-// batch is the data for what an agent prereview starts is told for each batch
+// batch is the data for what an agent handcar starts is told for each batch
 // of the reviewer's comments; nil when comments are not worked during the review.
 //
 // answerEnds says the reviewer's answer to ask is the whole decision: the stop

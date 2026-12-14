@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // askPayload is a minimal well-formed question set, as JSON.
@@ -18,7 +18,7 @@ const askPayload = `{"id":"q-refresh","file":"auth/session.go","from_line":41,"t
  "steps":[{"id":"on-fail","prompt":"When a token refresh fails, what should happen?",
    "options":[{"label":"Retry twice, then sign out"},{"label":"Sign out at once"}],"recommended":0}]}`
 
-// askWith runs `prereview ask` with payload against store root and extra args.
+// askWith runs `handcar ask` with payload against store root and extra args.
 func askWith(t *testing.T, root, payload string, extra ...string) runResult {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "ask.json")
@@ -37,7 +37,7 @@ func TestAsk_AppendsAndReports(t *testing.T) {
 	if !strings.Contains(res.stdout, "asked q-refresh (1 question(s)) on auth/session.go:41-42") {
 		t.Errorf("stdout = %q", res.stdout)
 	}
-	sets := review.LoadQuestionSets(filepath.Join(root, ".prereview", review.CommentsFileName))
+	sets := review.LoadQuestionSets(filepath.Join(root, ".handcar", review.CommentsFileName))
 	if len(sets) != 1 || sets[0].Side != "new" || sets[0].Kind != review.QuestionKindLine {
 		t.Fatalf("stored sets = %+v, want one normalized set", sets)
 	}
@@ -50,7 +50,7 @@ func TestAsk_CheckWritesNothing(t *testing.T) {
 	if res.exit != 0 || !strings.Contains(res.stdout, "would ask q-refresh") {
 		t.Fatalf("exit %d, stdout %q, stderr %s", res.exit, res.stdout, res.stderr)
 	}
-	if _, err := os.Stat(filepath.Join(root, ".prereview", review.QuestionsFileName)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, ".handcar", review.QuestionsFileName)); !os.IsNotExist(err) {
 		t.Fatalf("--check wrote questions.jsonl (stat err %v)", err)
 	}
 }
@@ -71,7 +71,7 @@ func TestAsk_RefusesBadPayloads(t *testing.T) {
 			if res.exit == 0 || !strings.Contains(res.stderr, tc.want) {
 				t.Fatalf("exit %d, stderr %q, want an error mentioning %q", res.exit, res.stderr, tc.want)
 			}
-			if _, err := os.Stat(filepath.Join(root, ".prereview", review.QuestionsFileName)); !os.IsNotExist(err) {
+			if _, err := os.Stat(filepath.Join(root, ".handcar", review.QuestionsFileName)); !os.IsNotExist(err) {
 				t.Fatal("a refused payload was written")
 			}
 		})
@@ -121,7 +121,7 @@ func TestAsk_ForAnyThread(t *testing.T) {
 		t.Fatalf("revise q3: %s", res.stderr)
 	}
 	asked := map[string]string{}
-	raw, err := os.ReadFile(filepath.Join(root, ".prereview", review.AgentRepliesFileName))
+	raw, err := os.ReadFile(filepath.Join(root, ".handcar", review.AgentRepliesFileName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestAsk_DoneAndReplyTakeSetIDs(t *testing.T) {
 	}
 }
 
-// TestQuestions_ListsWhatToActOn: `prereview questions --json` is the polling
+// TestQuestions_ListsWhatToActOn: `handcar questions --json` is the polling
 // read of a snapshot's questions: nothing until the reviewer sends a set, then
 // the set with its labels, and --all lists unanswered sets too.
 func TestQuestions_ListsWhatToActOn(t *testing.T) {
@@ -195,7 +195,7 @@ func TestQuestions_ListsWhatToActOn(t *testing.T) {
 		t.Fatalf("--all = %+v, want the unanswered set", qs)
 	}
 	ans := `{"set_id":"q-refresh","step_id":"on-fail","picked":[1],"sent":true,"at":1}` + "\n"
-	if err := os.WriteFile(filepath.Join(root, ".prereview", review.QuestionAnswersFileName), []byte(ans), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".handcar", review.QuestionAnswersFileName), []byte(ans), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if qs := read(); len(qs) != 1 || qs[0].Answers[0].Picked[0] != "Sign out at once" {

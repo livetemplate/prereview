@@ -2,7 +2,7 @@
 
 // End-to-end: --public-url behind a proxy (#65). The proxy rewrites Host to the
 // bind address, as some forwarding proxies do, so the browser's
-// Origin (the proxy) never matches the Host prereview sees. Without
+// Origin (the proxy) never matches the Host handcar sees. Without
 // --public-url livetemplate's same-origin check rejects the WebSocket and the
 // page never goes live; with it the proxy's origin is allowed, and a tab on
 // the plain loopback URL still goes live too.
@@ -123,7 +123,7 @@ func TestE2E_PublicURLBehindProxy(t *testing.T) {
 	}
 
 	// A second tab on the plain loopback URL still goes live: the allow-list
-	// covers the URLs prereview prints, not just the public one.
+	// covers the URLs handcar prints, not just the public one.
 	local, cancel := chromedp.NewContext(p.ctx)
 	defer cancel()
 	localStatuses := wsHandshakes(t, local)

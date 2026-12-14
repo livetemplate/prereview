@@ -54,7 +54,7 @@ func TestE2E_QueueReopensOnReply(t *testing.T) {
 	// The agent marks it DONE (separate process) → the badge and counts update live:
 	// 0 queued, 1 done.
 	if out, err := exec.Command(p.binary, "done", "--out", p.repo, id).CombinedOutput(); err != nil {
-		t.Fatalf("prereview done: %v\n%s", err, out)
+		t.Fatalf("handcar done: %v\n%s", err, out)
 	}
 	if err := chromedp.Run(p.ctx,
 		chromedp.WaitVisible(`.inline-comment .processed-badge`, chromedp.ByQuery),

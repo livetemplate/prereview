@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // decision.go records the reviewer's verdict on each LLM suggestion (issue #98
@@ -23,7 +23,7 @@ import (
 //
 // Nothing is applied to the reviewed files here. A recorded decision is PENDING
 // until the reviewer hands off (Phase 3), at which point the batch ships to the
-// LLM, which applies the accepted edits itself — prereview stays read-only.
+// LLM, which applies the accepted edits itself — handcar stays read-only.
 //
 // A decision carries a Fingerprint of the suggestion content it was made against,
 // so it auto-invalidates when the suggestion changes: if the LLM revises a
@@ -33,7 +33,7 @@ import (
 // verdict can never silently ride a changed proposal.
 
 // SuggestionDecisionFileName is the fixed name of the server-owned decisions file
-// under .prereview/. Durable across launches (openStore does NOT reset it).
+// under .handcar/. Durable across launches (openStore does NOT reset it).
 const SuggestionDecisionFileName = library.DecisionsFile
 
 // Decision verdicts. accept/reject are STORED on a decision; "revert" is
@@ -47,14 +47,14 @@ const (
 
 // SuggestionDecision is the reviewer's recorded verdict on one suggestion.
 type SuggestionDecision struct {
-	SuggestionID string    `json:"suggestion_id"`
-	Verdict      string    `json:"verdict"` // accept | reject
-	Note         string    `json:"note,omitempty"`
+	SuggestionID string `json:"suggestion_id"`
+	Verdict      string `json:"verdict"` // accept | reject
+	Note         string `json:"note,omitempty"`
 	// Auto marks a reject that was a SIDE EFFECT of accepting another alternative
 	// in the same group (#117), as opposed to a reject the reviewer clicked. It
 	// lets ClearSuggestionDecision re-open the whole group when the accept is
 	// undone (radio-button semantics). Invisible to the LLM — a reject is a reject.
-	Auto        bool      `json:"auto,omitempty"`
+	Auto bool `json:"auto,omitempty"`
 	// Revert marks that the reviewer asked to UNDO an already-applied accept (#159
 	// M4.2): the verdict stays "accept" but the agent must restore the original text
 	// on disk. Set by RequestRevert, surfaced to the agent as verdict="revert", and
@@ -153,7 +153,7 @@ func writeDecisions(path string, decisions []SuggestionDecision) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("mkdir %s: %w", dir, err)
 	}
-	tmp, err := os.CreateTemp(dir, ".prereview-decisions-*.tmp")
+	tmp, err := os.CreateTemp(dir, ".handcar-decisions-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create tmp: %w", err)
 	}
@@ -187,11 +187,11 @@ func writeDecisions(path string, decisions []SuggestionDecision) error {
 // applyDecisions loads the server-owned decisions into state (like Comments from
 // the CSV — the file is the source of truth, reloaded every Mount). The
 // fingerprint gating happens later, at render time, in DecisionsBySuggestion.
-func (c *PrereviewController) applyDecisions(state *PrereviewState) {
+func (c *HandcarController) applyDecisions(state *HandcarState) {
 	state.Decisions = loadDecisions(c.decisionsPath())
 }
 
-// decisionsPath is the .prereview/suggestion-decisions.jsonl path for this store.
-func (c *PrereviewController) decisionsPath() string {
+// decisionsPath is the .handcar/suggestion-decisions.jsonl path for this store.
+func (c *HandcarController) decisionsPath() string {
 	return SuggestionDecisionPath(c.CSVPath)
 }

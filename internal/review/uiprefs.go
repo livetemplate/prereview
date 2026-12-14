@@ -15,7 +15,7 @@ import (
 //
 // Why a file instead of the framework's lvt:"persist" session store: that store
 // is an in-memory SessionStore keyed by a browser cookie. A page reload keeps it,
-// but prereview is a CLI the user relaunches constantly (often from a phone) —
+// but handcar is a CLI the user relaunches constantly (often from a phone) —
 // every relaunch spawns a fresh empty store, so the old cookie misses and EVERY
 // persisted view pref resets to its zero value. Writing these prefs to a per-user
 // file on disk bypasses the session entirely, so a preference set on the phone
@@ -70,7 +70,7 @@ type UIPrefs struct {
 	// TrustedVale lists repos (absolute paths) whose Vale config you let run.
 	TrustedVale []string `json:"trusted_vale,omitempty"`
 	// TrustedSiteRun maps a repo (absolute path) to the hash of the
-	// .prereview.yml `run:` commands you let start its site (#299). A changed
+	// .handcar.yml `run:` commands you let start its site (#299). A changed
 	// command has another hash, so it asks again.
 	TrustedSiteRun map[string]string `json:"trusted_site_run,omitempty"`
 	// AutoLearnOff turns off "Learn after each review" (checks M3): asking the agent
@@ -156,7 +156,7 @@ func saveUIPrefs(path string, p UIPrefs) error {
 // always sourced from disk — the single source of truth — regardless of what the
 // relaunch-wiped session store held. Dropped fields would otherwise come back
 // zeroed on a reconnect.
-func (c *PrereviewController) applyUIPrefs(state *PrereviewState) {
+func (c *HandcarController) applyUIPrefs(state *HandcarState) {
 	p := loadUIPrefs(c.UIPrefsPath)
 	state.SchemeName = p.SchemeName
 	state.ThemeMode = p.ThemeMode
@@ -190,7 +190,7 @@ func LearnEditsOff(path string) bool { return loadUIPrefs(path).LearnEditsOff }
 // file. Every view-toggle action calls it so the choice survives reload and
 // relaunch. Best-effort: a write error is logged, not surfaced — a failed prefs
 // write must not fail the toggle the user just made.
-func (c *PrereviewController) savePrefs(state PrereviewState) {
+func (c *HandcarController) savePrefs(state HandcarState) {
 	if err := saveUIPrefs(c.UIPrefsPath, UIPrefs{
 		SchemeName:       state.SchemeName,
 		ThemeMode:        state.ThemeMode,
@@ -222,7 +222,7 @@ func (c *PrereviewController) savePrefs(state PrereviewState) {
 }
 
 // CheckPrefs is the user's disabled checks and whether repo's Vale config is
-// trusted, for `prereview check`, which honours the same choices the panel makes.
+// trusted, for `handcar check`, which honours the same choices the panel makes.
 func CheckPrefs(prefsPath, repo string) (disabled []string, trustVale bool) {
 	p := loadUIPrefs(prefsPath)
 	return p.DisabledChecks, slices.Contains(p.TrustedVale, repo)
@@ -233,7 +233,7 @@ func CheckPrefs(prefsPath, repo string) (disabled []string, trustVale bool) {
 // such as a run's timeline, use it to look the same.
 func Theme(path string) (scheme, mode string) {
 	p := loadUIPrefs(path)
-	s := PrereviewState{SchemeName: p.SchemeName, ThemeMode: p.ThemeMode}
+	s := HandcarState{SchemeName: p.SchemeName, ThemeMode: p.ThemeMode}
 	return s.DataScheme(), s.DataMode()
 }
 

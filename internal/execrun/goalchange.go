@@ -11,8 +11,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // A run's goal is approved before the work, and the work can show it was
@@ -32,9 +33,9 @@ const (
 	planMarker = "# The plan (not locked: it can change while the agent builds)"
 	// goalTitle opens the goal's part of the page, so the two read as two.
 	goalTitle = "# The goal (locked when you approve: what must be true at the end)"
-	// goalMarker divides what prereview says about a change from the goal
+	// goalMarker divides what handcar says about a change from the goal
 	// that approving it accepts.
-	goalMarker = "<!-- prereview: the new goal starts below this line -->"
+	goalMarker = "<!-- handcar: the new goal starts below this line -->"
 )
 
 // RequestGoalChange records the agent's proposed goal for run id. Like a pause
@@ -136,7 +137,7 @@ func goalDiff(now, proposed string) []string {
 	return diff
 }
 
-// changeSummary is what prereview says above a new goal: why, what differs,
+// changeSummary is what handcar says above a new goal: why, what differs,
 // and which files stop being protected.
 func changeSummary(r *Run, now, proposed, reason string) string {
 	var b strings.Builder
@@ -205,7 +206,7 @@ func (d Deps) goalChange(ctx context.Context, r *Run) (Stage, error) {
 	if err != nil {
 		return "", err
 	}
-	before, current, found := strings.Cut(string(data), goalMarker)
+	before, current, found := cutGoal(string(data))
 	if !found {
 		return "", &StopError{Reason: "The goal change page lost the line that starts the new goal. Delete " + path + " and run `" + r.resume + "`."}
 	}
@@ -237,7 +238,7 @@ func (d Deps) goalChange(ctx context.Context, r *Run) (Stage, error) {
 		fmt.Fprintln(d.Out, "GOAL   the change was not accepted; the goal stands")
 		return StageBuild, nil
 	}
-	_, next, _ := strings.Cut(approvedText, goalMarker)
+	_, next, _ := cutGoal(approvedText)
 	next = strings.TrimSpace(next) + "\n"
 	if problems := goalProblems(next); len(problems) > 0 {
 		return "", &StopError{Reason: "The new goal cannot be used: " + strings.Join(problems, " ") + " `" + r.resume + "` opens it again."}
@@ -330,4 +331,12 @@ func wrap(text string, width int) string {
 		out = append(out, cur)
 	}
 	return strings.Join(out, "\n")
+}
+
+// cutGoal splits a goal change page at its marker line, new or old.
+func cutGoal(page string) (before, goal string, found bool) {
+	if before, goal, found = strings.Cut(page, goalMarker); found {
+		return before, goal, true
+	}
+	return strings.Cut(page, names.Old(goalMarker)) // a page written by prereview
 }

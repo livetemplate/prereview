@@ -1,6 +1,6 @@
 //go:build browser
 
-// End-to-end for git hosts in `prereview exec` (#310, milestone 5): the
+// End-to-end for git hosts in `handcar exec` (#310, milestone 5): the
 // plan's proposal is asked on the plan page and kept; a run with no host is
 // watched with git until its change lands; a kept adapter program carries a
 // run through the merge.
@@ -19,8 +19,8 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
 )
 
 const hostCard = `[id^="qs-exec-page-host-"]`

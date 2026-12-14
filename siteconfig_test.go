@@ -7,10 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/names"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
-// TestLoadSiteConfig: #299. .prereview.yml declares the live site; a missing
+// TestLoadSiteConfig: #299. .handcar.yml declares the live site; a missing
 // file or one with no url declares none, and a url off this machine is refused,
 // so a checked-in file can't point the review at someone else's site.
 func TestLoadSiteConfig(t *testing.T) {
@@ -24,14 +25,14 @@ func TestLoadSiteConfig(t *testing.T) {
 		{"loopback", "external:\n  url: http://127.0.0.1:8084\n  ready: /health\n", true, ""},
 		{"localhost", "external:\n  url: http://localhost:3000\n", true, ""},
 		{"a remote host", "external:\n  url: https://example.com\n", false, "must be on this machine"},
-		{"not http", "external:\n  url: ftp://127.0.0.1\n", false, siteConfigName},
-		{"bad yaml", "external: [\n", false, siteConfigName},
+		{"not http", "external:\n  url: ftp://127.0.0.1\n", false, names.Config},
+		{"bad yaml", "external: [\n", false, names.Config},
 		{"ready is a URL", "external:\n  url: http://127.0.0.1:8084\n  ready: https://evil.example/\n", false, "must be a path"},
 		{"ready is //host", "external:\n  url: http://127.0.0.1:8084\n  ready: //evil.example/x\n", false, "must be a path"},
 	} {
 		repo := t.TempDir()
 		if tc.file != "" {
-			if err := os.WriteFile(filepath.Join(repo, siteConfigName), []byte(tc.file), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(repo, names.Config), []byte(tc.file), 0o644); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -51,7 +52,27 @@ func TestLoadSiteConfig(t *testing.T) {
 	}
 }
 
-// TestHold_Setting: the two turn timings come from .prereview.yml, and an
+// TestSiteConfig_OldName: a repository that still has only .handcar.yml keeps
+// its live site; when both files exist, .handcar.yml is the one read.
+func TestSiteConfig_OldName(t *testing.T) {
+	repo := t.TempDir()
+	write := func(name, port string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repo, name), []byte("external:\n  url: http://127.0.0.1:"+port+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(names.OldConfig, "8001")
+	if site, err := loadSiteConfig(repo); err != nil || site == nil || site.target.Port() != "8001" {
+		t.Fatalf("only .handcar.yml: site %+v, err %v", site, err)
+	}
+	write(names.Config, "8002")
+	if site, err := loadSiteConfig(repo); err != nil || site == nil || site.target.Port() != "8002" {
+		t.Fatalf("both files: site %+v, err %v; want .handcar.yml's port", site, err)
+	}
+}
+
+// TestHold_Setting: the two turn timings come from .handcar.yml, and an
 // environment value wins over the file.
 func TestHold_Setting(t *testing.T) {
 	oldHold, oldIdle := review.EditHold, review.AgentIdle
@@ -59,7 +80,7 @@ func TestHold_Setting(t *testing.T) {
 	write := func(body string) string {
 		t.Helper()
 		dir := t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, siteConfigName), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, names.Config), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return dir
@@ -73,7 +94,7 @@ func TestHold_Setting(t *testing.T) {
 	}
 
 	// The environment is this launch's own choice (main applies it first).
-	t.Setenv("PREREVIEW_EDIT_HOLD", "25s")
+	t.Setenv("HANDCAR_EDIT_HOLD", "25s")
 	review.ApplyAgentTimingEnv()
 	if err := applyTurnTimings(write("edit_hold: 10s\nagent_idle: 3m\n")); err != nil {
 		t.Fatal(err)
@@ -83,7 +104,7 @@ func TestHold_Setting(t *testing.T) {
 	}
 
 	// A value that is no duration is named and skipped; the other still applies.
-	t.Setenv("PREREVIEW_EDIT_HOLD", "")
+	t.Setenv("HANDCAR_EDIT_HOLD", "")
 	err := applyTurnTimings(write("edit_hold: soon\nagent_idle: 45s\n"))
 	if err == nil || !strings.Contains(err.Error(), "edit_hold") || review.AgentIdle != 45*time.Second || review.EditHold != 25*time.Second {
 		t.Fatalf("bad value: err=%v hold=%v idle=%v", err, review.EditHold, review.AgentIdle)

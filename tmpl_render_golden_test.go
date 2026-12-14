@@ -10,13 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/skills"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
-	"github.com/livetemplate/prereview/internal/skills"
 )
 
 // This is the neutrality oracle for the page.tmpl decomposition (#122).
@@ -25,7 +25,7 @@ import (
 // "x" $}}` calls DOES change the template signature (TestTemplateOutputSignature
 // goes red — that is intentional, see CLAUDE.md), so the signature guard can no
 // longer prove the split is rendering-neutral. This test does: it renders the
-// real "prereview" template for a fixture per mutually-exclusive branch and
+// real "handcar" template for a fixture per mutually-exclusive branch and
 // compares the FULL emitted HTML against a golden captured from pre-refactor
 // main. A pure extraction must leave every golden byte-identical.
 //
@@ -52,7 +52,7 @@ func newLiveTemplate(t *testing.T) (*livetemplate.Template, func()) {
 	if err != nil {
 		t.Fatalf("stage templates: %v", err)
 	}
-	tmpl, err := livetemplate.New("prereview", livetemplate.WithParseFiles(paths...))
+	tmpl, err := livetemplate.New("handcar", livetemplate.WithParseFiles(paths...))
 	if err != nil {
 		cleanup()
 		t.Fatalf("livetemplate.New: %v", err)
@@ -75,7 +75,7 @@ func normalizeRender(s string) string {
 
 // renderInitial returns the initial HTML tree livetemplate emits for st, with
 // the per-instance id normalized.
-func renderInitial(t *testing.T, st review.PrereviewState) string {
+func renderInitial(t *testing.T, st review.HandcarState) string {
 	t.Helper()
 	tmpl, cleanup := newLiveTemplate(t)
 	defer cleanup()
@@ -121,7 +121,7 @@ func TestTemplateUpdateGolden(t *testing.T) {
 
 // renderUpdate emits the ExecuteUpdates payload for a before→after transition on
 // one instance (Execute establishes the base tree first), id-normalized.
-func renderUpdate(t *testing.T, before, after review.PrereviewState) string {
+func renderUpdate(t *testing.T, before, after review.HandcarState) string {
 	t.Helper()
 	tmpl, cleanup := newLiveTemplate(t)
 	defer cleanup()
@@ -137,7 +137,7 @@ func renderUpdate(t *testing.T, before, after review.PrereviewState) string {
 
 type updateFixture struct {
 	name          string
-	before, after review.PrereviewState
+	before, after review.HandcarState
 }
 
 func updateFixtures() []updateFixture {
@@ -189,22 +189,22 @@ type goldenKind struct {
 }
 
 var (
-	// renderGolden is the rendered HTML: prereview's own markup, nothing else.
+	// renderGolden is the rendered HTML: handcar's own markup, nothing else.
 	renderGolden = goldenKind{
 		what: "rendered output",
-		hint: "  This is prereview's own markup, so a diff here is a real rendering change.\n" +
+		hint: "  This is handcar's own markup, so a diff here is a real rendering change.\n" +
 			"  A pure template extraction (inline markup -> {{define}} + {{template}} call)\n" +
 			"  must leave it byte-identical.",
 	}
 	// payloadGolden is the ExecuteUpdates payload — livetemplate's wire format,
-	// which is why it can break without prereview changing at all.
+	// which is why it can break without handcar changing at all.
 	payloadGolden = goldenKind{
 		what: "update payload",
-		hint: "  These bytes are livetemplate's fragment-diff WIRE FORMAT, not just prereview\n" +
+		hint: "  These bytes are livetemplate's fragment-diff WIRE FORMAT, not just handcar\n" +
 			"  markup, so there are two very different causes:\n" +
 			"    (a) a template change altered the rendered region, or\n" +
 			"    (b) livetemplate changed its payload encoding — i.e. a version bump,\n" +
-			"        with prereview's markup completely untouched.\n" +
+			"        with handcar's markup completely untouched.\n" +
 			"  Tell them apart before you touch anything: a bare `go test` resolves\n" +
 			"  livetemplate through the parent go.work (the local checkout), while go.mod\n" +
 			"  pins the version CI builds. If `GOWORK=off go test` PASSES and this fails,\n" +
@@ -257,12 +257,12 @@ func reportGoldenDiff(t *testing.T, kind goldenKind, name, want, got string) {
 
 type renderFixture struct {
 	name  string
-	state review.PrereviewState
+	state review.HandcarState
 }
 
 // repoBase is a minimal valid repo-mode session; fixtures clone and tweak it.
-func repoBase() review.PrereviewState {
-	return review.PrereviewState{
+func repoBase() review.HandcarState {
+	return review.HandcarState{
 		RepoPath:     "/repo",
 		Base:         "HEAD",
 		SelectedFile: "app.go",
@@ -287,7 +287,7 @@ func goDiff() *gitdiff.FileDiff {
 
 // goBase is repoBase already viewing app.go's Go diff — the common starting point
 // for the fixtures that exercise the diff/code view (as opposed to md/html/binary).
-func goBase() review.PrereviewState {
+func goBase() review.HandcarState {
 	s := repoBase()
 	s.CurrentDiff = goDiff()
 	return s
@@ -325,7 +325,7 @@ func renderFixtures() []renderFixture {
 	}
 
 	// binary previews — one per BinaryKind branch + fallback
-	binary := func(path string) review.PrereviewState {
+	binary := func(path string) review.HandcarState {
 		s := repoBase()
 		s.SelectedFile = path
 		s.CurrentDiff = &gitdiff.FileDiff{Path: path, IsBinary: true, Note: "file added"}
@@ -359,7 +359,7 @@ func renderFixtures() []renderFixture {
 	}
 	resolvedAll.LastResolvedIDs = []string{"c1", "c2"}
 
-	// a request prereview queued (Run judges): one summary line on its card, the
+	// a request handcar queued (Run judges): one summary line on its card, the
 	// prompt behind Read more; All comments and the Queue row show the summary
 	// alone. A reviewer's file comment beside it renders as it always has.
 	requestCard := goBase()
@@ -539,7 +539,7 @@ func renderFixtures() []renderFixture {
 	changedSinceViewed.ChangedSinceViewed = map[string]bool{"app.go": true}
 
 	// external (live-site) mode
-	external := review.PrereviewState{
+	external := review.HandcarState{
 		RepoPath:     "/repo",
 		ExternalMode: true,
 		TargetURL:    "http://localhost:3000",
@@ -581,7 +581,7 @@ func renderFixtures() []renderFixture {
 	// #114 combined session. Files showing on an armed HTML preview: the live
 	// stage is mounted but hidden, with no overlay of its own (only the
 	// preview's), and the header carries the Live toggle.
-	combine := func(st review.PrereviewState) review.PrereviewState {
+	combine := func(st review.HandcarState) review.HandcarState {
 		st.TargetURL = "http://localhost:3000"
 		st.CurrentURL = "/"
 		st.ProxyBaseURL = "http://localhost:7000/"
@@ -828,12 +828,12 @@ func renderFixtures() []renderFixture {
 		{ID: "l1", Text: "Cut filler words such as “basically”, “simply” and “very”.", Scope: library.DefaultScope, Status: "proposed",
 			Produces: []string{"instruction", "checker"}, CreatedAt: "2026-11-15T09:00:00Z", UpdatedAt: "2026-11-15T09:00:00Z",
 			Evidence: []library.Evidence{
-				ev("/repo/.prereview", "comment", "release-notes.md", 5, "Drop “basically” — it adds nothing.", "2026-11-15T08:00:00Z"),
-				ev("/home/u/notes/.prereview", "reply", "", 0, "no “very” please", "2026-10-28T12:00:00Z"),
+				ev("/repo/.handcar", "comment", "release-notes.md", 5, "Drop “basically” — it adds nothing.", "2026-11-15T08:00:00Z"),
+				ev("/home/u/notes/.handcar", "reply", "", 0, "no “very” please", "2026-10-28T12:00:00Z"),
 			}},
 		{ID: "l2", Text: "Use numbered lists for steps.", Scope: "Technical docs", Status: "proposed", Replaces: "l3",
 			CreatedAt: "2026-11-14T09:00:00Z", UpdatedAt: "2026-11-14T09:00:00Z",
-			Evidence: []library.Evidence{ev("/repo/.prereview", "suggestion", "docs/a.md", 7, "rejected: cut it (keep my wording)", "")}},
+			Evidence: []library.Evidence{ev("/repo/.handcar", "suggestion", "docs/a.md", 7, "rejected: cut it (keep my wording)", "")}},
 		{ID: "l3", Text: "Prefer prose over bullet lists.", Scope: "Technical docs", Status: "accepted",
 			Produces: []string{"instruction", "checker"}, Checker: "extends: existence\nname: Lists\ntokens: [bullet]\n",
 			CreatedAt: "2026-08-02T09:00:00Z", UpdatedAt: "2026-08-02T09:00:00Z"},
@@ -844,7 +844,7 @@ func renderFixtures() []renderFixture {
 	learnings.ShowLibrary = true
 	learnings.Learnings = learns
 	learnings.LearnNew = 2
-	learnings.LearnStore = "/repo/.prereview"
+	learnings.LearnStore = "/repo/.handcar"
 	learnings.LearnEdit = "l2"
 	superseded := learnings
 	superseded.LearnStatus = "superseded"
@@ -858,16 +858,16 @@ func renderFixtures() []renderFixture {
 	shortcutLearn := repoBase()
 	shortcutLearn.ShowLibrary = true
 	shortcutLearn.LearnNew = 1
-	shortcutLearn.LearnStore = "/repo/.prereview"
+	shortcutLearn.LearnStore = "/repo/.handcar"
 	shortcutLearn.Learnings = []library.Learning{{ID: "l9", Text: "Ask why a passage is there before keeping it.", Scope: library.DefaultScope,
 		Status: "proposed", Produces: []string{"instruction", "shortcut"}, ShortcutLabel: "Why is this here?",
 		ShortcutBody: "Why is this here? Reply with the case for keeping it.", CreatedAt: "2026-11-15T09:00:00Z", UpdatedAt: "2026-11-15T09:00:00Z",
-		Evidence: []library.Evidence{ev("/repo/.prereview", "comment", "plan.md", 12, "why is this here", "2026-11-15T08:00:00Z")}},
+		Evidence: []library.Evidence{ev("/repo/.handcar", "comment", "plan.md", 12, "why is this here", "2026-11-15T08:00:00Z")}},
 		// #275: a whole-file shortcut, for the file comment box.
 		{ID: "l10", Text: "Tighten a whole doc before it goes out.", Scope: library.DefaultScope,
 			Status: "proposed", Produces: []string{"instruction", "shortcut"}, ShortcutLabel: "Tighten it", ShortcutScope: "file",
 			ShortcutBody: "Tighten this doc: cut repeats and filler.", CreatedAt: "2026-11-15T09:05:00Z", UpdatedAt: "2026-11-15T09:05:00Z",
-			Evidence: []library.Evidence{ev("/repo/.prereview", "comment", "plan.md", 0, "tighten this doc", "2026-11-15T08:05:00Z")}}}
+			Evidence: []library.Evidence{ev("/repo/.handcar", "comment", "plan.md", 0, "tighten this doc", "2026-11-15T08:05:00Z")}}}
 	shortcutsTab := repoBase()
 	shortcutsTab.ShowLibrary, shortcutsTab.LibraryTab = true, "shortcuts"
 	shortcutsTab.ShortcutsTab = &review.ShortcutsTab{
@@ -890,7 +890,7 @@ func renderFixtures() []renderFixture {
 			{Label: "Codex memory", State: "edited there — not updated", Where: "~/.codex/AGENTS.md"}},
 		Proposals: []skills.Proposal{{Scope: "Technical docs", Count: 5}},
 		Cards: []review.SkillCard{{ID: "learned-writing", Name: "Writing", Scope: "Writing (all documents)",
-			Source: "/home/u/.config/prereview/skills/learned-writing/SKILL.md", SourceRel: "~/.config/prereview/skills/learned-writing/SKILL.md",
+			Source: "/home/u/.config/prereview/skills/learned-writing/SKILL.md", SourceRel: "~/.config/handcar/skills/learned-writing/SKILL.md",
 			Lines: 9, Checkers: 2, Judges: 1, Edited: true, Versions: 2,
 			Installs: []review.SkillInstall{{Label: "Claude Code", State: "installed", OK: true}, {Label: "Cursor", State: "not set up here"}},
 			History: &review.HistoryView{ID: "learned-writing", Action: "restoreSkillVersion", Versions: []review.RuleVersion{
@@ -909,10 +909,10 @@ func renderFixtures() []renderFixture {
 	boot.AgentMode = true
 	boot.BootScanned = true
 	boot.BootStores = []library.StoreInfo{
-		{Store: "/home/u/notes/.prereview", Label: "~/notes", Comments: 16, Suggestions: 6, Versions: 3, Signals: 16},
-		{Store: "/home/u/code/app/.prereview", Label: "~/code/app", Comments: 1, Signals: 1},
+		{Store: "/home/u/notes/.handcar", Label: "~/notes", Comments: 16, Suggestions: 6, Versions: 3, Signals: 16},
+		{Store: "/home/u/code/app/.handcar", Label: "~/code/app", Comments: 1, Signals: 1},
 	}
-	boot.BootSkip = []string{"/home/u/code/app/.prereview"}
+	boot.BootSkip = []string{"/home/u/code/app/.handcar"}
 	// A learning job's progress shows on the Learnings tab only (the stalled one
 	// also has the dot on the Library button).
 	bootReading := goBase()
@@ -949,7 +949,7 @@ func renderFixtures() []renderFixture {
 	// #208 skill notice: one refreshed row (asks for a reload), one edited row
 	// (names the fix), on both the file view and the external page.
 	skillRows := []skills.ClientSync{
-		{Client: "claude", Name: "Claude Code", Paths: []string{"/home/u/.claude/skills/prereview/SKILL.md"}, State: skills.Refreshed},
+		{Client: "claude", Name: "Claude Code", Paths: []string{"/home/u/.claude/skills/handcar/SKILL.md"}, State: skills.Refreshed},
 		{Client: "cursor", Name: "cursor-agent", Paths: []string{"/home/u/.cursor/rules/prereview.mdc"}, State: skills.EditedThere},
 	}
 	skillNotice := diff
@@ -962,7 +962,7 @@ func renderFixtures() []renderFixture {
 	emptyPick.SelectedFile = ""
 	emptyPick.CurrentDiff = nil
 
-	emptyNoFiles := review.PrereviewState{RepoPath: "/repo"} // no files at all
+	emptyNoFiles := review.HandcarState{RepoPath: "/repo"} // no files at all
 
 	return []renderFixture{
 		{"diff-view", diff},

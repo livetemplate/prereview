@@ -7,11 +7,12 @@
   name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover"
 >
-<title>prereview · /repo</title>
+<title>handcar · /repo</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/livetemplate.css">
 <link rel="stylesheet" href="/syntax.css">
-<link rel="stylesheet" href="/prereview.css">
+<link rel="stylesheet" href="/handcar.css">
 </head>
 <body
   data-lvt-loading-debounce-ms="200"
@@ -295,7 +296,7 @@
       command="show-modal"
       commandfor="confirm-quit"
       class="contrast"
-      title="Stop the prereview server"
+      title="Stop the handcar server"
     >Quit</button>
   </form>
   
@@ -483,7 +484,7 @@
   data-resize-handle=".resize-handle"
   data-resize-min="200"
   data-resize-max="560"
-  data-resize-store="prereview.drawerW"
+  data-resize-store="handcar.drawerW"
 >
   
   <div class="drawer-collapse">
@@ -633,7 +634,7 @@
         <button type="submit" name="setEditor" class="outline">Save</button>
       </form>
     </details>
-    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review?k=" target="_blank" rel="noopener" title="Open the library folder in prereview's editor: every rule, skill and benchmark. Comments there go to your agent.">Edit library</a>
+    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review?k=" target="_blank" rel="noopener" title="Open the library folder in handcar's editor: every rule, skill and benchmark. Comments there go to your agent.">Edit library</a>
     <form method="POST" class="lib-back"><button type="submit" name="toggleLibrary" class="outline contrast">Back</button></form></span>
   </header>
   <div class="lib-tabs" role="tablist">
@@ -645,7 +646,7 @@
   </div>
   
   <div class="lib-pointers">
-    <form method="POST" class="lib-auto-form"><button type="submit" name="toggleAgentPointers" class="lib-auto" role="switch" aria-checked="true" title="Add a short note to each agent's memory file saying to load these skills before writing prose, and have Claude Code run prereview check after each doc edit"><span class="ck-switch" aria-hidden="true"></span>Tell agents to use these skills</button></form>
+    <form method="POST" class="lib-auto-form"><button type="submit" name="toggleAgentPointers" class="lib-auto" role="switch" aria-checked="true" title="Add a short note to each agent's memory file saying to load these skills before writing prose, and have Claude Code run handcar check after each doc edit"><span class="ck-switch" aria-hidden="true"></span>Tell agents to use these skills</button></form>
     <div class="lc-agents"><span class="ck-pill ck-pass" title="~/.claude/CLAUDE.md: added">Claude Code memory ✓</span><span class="ck-pill ck-muted" title="~/.codex/AGENTS.md: edited there — not updated">Codex memory — edited there — not updated</span></div>
   </div>
   <ul class="lib-list">
@@ -656,12 +657,12 @@
       <div class="lc-actions"><form method="POST"><input type="hidden" name="scope" value="Technical docs"><button type="submit" name="createSkill" class="accept">Create skill</button></form><form method="POST"><input type="hidden" name="scope" value="Technical docs"><button type="submit" name="dismissSkillScope" class="outline secondary">Not now</button></form></div>
     </li>
     <li class="lib-card" data-key="skill-learned-writing">
-      <header><span class="ck-pill ck-pass">prereview's</span><span><code>~/.config/prereview/skills/learned-writing/SKILL.md</code></span></header>
+      <header><span class="ck-pill ck-pass">handcar's</span><span><code>~/.config/handcar/skills/learned-writing/SKILL.md</code></span></header>
       <p class="lc-text">Writing</p>
       <div class="lc-row"><span><b>9</b> instructions</span><span><b>2</b> checkers</span><span><b>1</b> judge</span><span>scope: Writing (all documents)</span></div>
       <div class="lc-agents"><span class="ck-pill ck-pass" title="installed">Claude Code ✓</span><span class="ck-pill ck-muted" title="not set up here">Cursor — not set up here</span></div>
       
-      <div class="lc-conflict"><b>You edited this skill</b>, so prereview stopped regenerating it from your learnings; its installs follow your edit.</div>
+      <div class="lc-conflict"><b>You edited this skill</b>, so handcar stopped regenerating it from your learnings; its installs follow your edit.</div>
       <details class="ckp-history" open><summary>History (2 versions)</summary>
                 <ol>
                   <li data-key="ckp-v4">
@@ -686,7 +687,7 @@
     <li class="lib-card" data-key="skill-imported-house-style">
       <header><span class="ck-pill ck-advisory">imported · by reference</span><span><code>~/.claude/skills/house-style/SKILL.md</code> · changed since you imported it</span></header>
       <p class="lc-text">house-style</p>
-      <div class="lc-row"><span>prereview never edits this folder</span><span><b>2</b> checks read from its <code>evals/</code></span></div>
+      <div class="lc-row"><span>handcar never edits this folder</span><span><b>2</b> checks read from its <code>evals/</code></span></div>
       <details class="lc-drafted"><summary>1 grader not used</summary><ul class="lc-evidence"><li>notes/ran-tests.md: a tool_used grader grades an agent run, not a document</li></ul></details>
       <div class="lc-conflict"><b>2 learnings attached as an overlay</b> (their scope is “house-style”). The skill changed since you imported it, so check where the patch lands. Export them as a patch to apply to the skill yourself.</div>
       <div class="lc-actions">
@@ -806,7 +807,7 @@
 </div>
 
 <footer class="app-footer" role="contentinfo">
-  prereview v · built with <a
+  handcar v · built with <a
     href="https://github.com/livetemplate/livetemplate"
     target="_blank"
     rel="noopener noreferrer"
@@ -816,7 +817,7 @@
 
 
 
-<dialog id="confirm-quit"><article><header><strong>Quit prereview?</strong></header><p><small>Stops the prereview server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p><footer>
+<dialog id="confirm-quit"><article><header><strong>Quit handcar?</strong></header><p><small>Stops the handcar server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p><footer>
     <form method="POST">
       <fieldset role="group">
         <button
@@ -836,7 +837,7 @@
 
 </div>
 </div><script defer src="/livetemplate-client.js"></script>
-<script defer src="/prereview-handlers.js"></script>
+<script defer src="/handcar-handlers.js"></script>
 </body>
 </html>
 

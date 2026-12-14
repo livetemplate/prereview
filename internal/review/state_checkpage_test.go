@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // writeRepoFile writes a file under the controller's repo.
-func writeRepoFile(t *testing.T, c *PrereviewController, rel, body string) {
+func writeRepoFile(t *testing.T, c *HandcarController, rel, body string) {
 	t.Helper()
 	p := filepath.Join(c.RepoPath, rel)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -26,8 +26,8 @@ func writeRepoFile(t *testing.T, c *PrereviewController, rel, body string) {
 
 // reviewState is a state with the Checks page open whose file list holds the
 // given changed paths plus one unchanged file the page must skip.
-func reviewState(paths ...string) PrereviewState {
-	s := PrereviewState{ShowLibrary: true, LibraryTab: libTabChecks}
+func reviewState(paths ...string) HandcarState {
+	s := HandcarState{ShowLibrary: true, LibraryTab: libTabChecks}
 	for _, p := range paths {
 		s.Files = append(s.Files, gitdiff.FileEntry{Path: p, Status: "M", Added: 1})
 	}
@@ -95,7 +95,7 @@ func TestReviewChecks_NothingChangedChecksEveryFile(t *testing.T) {
 	c := checksController(t)
 	writeRepoFile(t, c, "a.md", "Very.\n")
 	writeRepoFile(t, c, "blob.md", "Very\x00binary.\n") // git didn't flag it; ReadLines does
-	s := PrereviewState{ShowLibrary: true, LibraryTab: libTabChecks}
+	s := HandcarState{ShowLibrary: true, LibraryTab: libTabChecks}
 	s.Files = []gitdiff.FileEntry{{Path: "a.md"}, {Path: "blob.md"}}
 	c.applyReviewChecks(&s)
 	if s.ReviewChecks == nil || len(s.ReviewChecks.Files) != 1 {
@@ -160,8 +160,8 @@ func TestReviewChecks_AsyncLandsPerFile(t *testing.T) {
 }
 
 // pageState is a page over two files with hand-made results, for the view model.
-func pageState() PrereviewState {
-	s := PrereviewState{ShowLibrary: true, LibraryTab: libTabChecks, SelectedFile: "a.md"}
+func pageState() HandcarState {
+	s := HandcarState{ShowLibrary: true, LibraryTab: libTabChecks, SelectedFile: "a.md"}
 	filler := func(msgs ...string) checks.Result {
 		r := checks.Result{ID: "filler", Name: "Filler words", Description: "basically, simply", Category: "Concision", Source: checks.SourceBuiltin, Status: checks.StatusFail}
 		for i, m := range msgs {
@@ -283,13 +283,13 @@ func TestCheckPage_SearchAndFilters(t *testing.T) {
 		t.Errorf("disabled row %+v", r)
 	}
 
-	if (PrereviewState{}).CheckPage() != nil {
+	if (HandcarState{}).CheckPage() != nil {
 		t.Error("a closed page must build nothing (zero-arg methods run every render)")
 	}
 }
 
 func TestCheckPage_ExpandedRowCapsFindings(t *testing.T) {
-	s := PrereviewState{ShowLibrary: true, LibraryTab: libTabChecks, ExpandedCheck: "noisy"}
+	s := HandcarState{ShowLibrary: true, LibraryTab: libTabChecks, ExpandedCheck: "noisy"}
 	r := checks.Result{ID: "noisy", Name: "Noisy", Category: "X", Status: checks.StatusFail}
 	for i := range maxPageFindings + 30 {
 		r.Findings = append(r.Findings, checks.Finding{Line: i + 1, EndLine: i + 1, Message: "m"})
@@ -305,7 +305,7 @@ func TestCheckStrip_ListThenStepper(t *testing.T) {
 	c := checksController(t)
 	d := mdDiff()
 	d.Lines[9].Content = "Really, this is very nice." // a second "very"-family finding, line 10
-	s := PrereviewState{SelectedFile: d.Path}
+	s := HandcarState{SelectedFile: d.Path}
 	c.showDiff(&s, d)
 	st := s.CheckStrip()
 	if st == nil || st.Selected || len(st.Failing) != 1 || st.Failing[0].ID != "filler-intensifiers" || st.Failing[0].Count != 3 {
@@ -392,7 +392,7 @@ func TestQueueFinding_InAnotherFile(t *testing.T) {
 
 func TestCloseFullViews_LibraryExcludesOthers(t *testing.T) {
 	c := checksController(t)
-	s := PrereviewState{ShowAllComments: true}
+	s := HandcarState{ShowAllComments: true}
 	s, _ = c.ToggleLibrary(s, nil)
 	if !s.ShowLibrary || s.ShowAllComments {
 		t.Errorf("opening the Library closes All comments: %+v", s.ShowAllComments)
@@ -407,7 +407,7 @@ func TestCloseFullViews_LibraryExcludesOthers(t *testing.T) {
 // · 3 checks · 5 judges") until the reviewer opens it; toggling flips it, and
 // the summary counts checks and judges apart.
 func TestCheckStrip_Counts(t *testing.T) {
-	s := PrereviewState{AgentMode: true, Checks: &FileChecks{Results: []checks.Result{
+	s := HandcarState{AgentMode: true, Checks: &FileChecks{Results: []checks.Result{
 		{ID: "filler", Name: "Filler", Status: checks.StatusFail, Findings: []checks.Finding{{Line: 1}, {Line: 2}}},
 		{ID: "weasel", Name: "Weasel", Status: checks.StatusFail, Findings: []checks.Finding{{Line: 3}}},
 		{ID: "j1", Name: "Lead with the point", Type: checks.TypeJudge, Status: checks.StatusFail},
@@ -418,7 +418,7 @@ func TestCheckStrip_Counts(t *testing.T) {
 	if st == nil || st.Open || st.FailingChecks != 2 || st.FailingJudges != 2 || len(st.Failing) != 4 {
 		t.Fatalf("idle bar = %+v, want collapsed with 2 checks and 2 judges failing", st)
 	}
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	s, _ = c.ToggleCheckStrip(s, nil)
 	if !s.CheckStrip().Open {
 		t.Fatal("toggling didn't open the bar")

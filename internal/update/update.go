@@ -1,7 +1,7 @@
-// Package update implements prereview's self-update: checking GitHub for a
+// Package update implements handcar's self-update: checking GitHub for a
 // newer release, verifying the download against the release checksums, and
 // atomically swapping the running binary. It also detects package-manager
-// installs (Homebrew, Scoop) whose lifecycle prereview must not disturb.
+// installs (Homebrew, Scoop) whose lifecycle handcar must not disturb.
 package update
 
 import (
@@ -27,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/livetemplate/handcar/internal/names"
 	"github.com/minio/selfupdate"
 )
 
@@ -34,17 +35,17 @@ import (
 // prints to the user, so keep them human-readable. The on-run path
 // treats the "expected, not really a failure" ones as no-ops.
 var (
-	ErrDevBuild         = errors.New("not a released build (version is \"dev\"); this binary was built from a source tree. Install a release from https://github.com/livetemplate/prereview/releases or via `go install github.com/livetemplate/prereview@latest`")
+	ErrDevBuild         = errors.New("not a released build (version is \"dev\"); this binary was built from a source tree. Install a release from https://github.com/livetemplate/handcar/releases or via `go install github.com/livetemplate/handcar@latest`")
 	ErrGoBuildCache     = errors.New("running from the go build cache (go run); self-update is only for installed release binaries")
 	ErrAlreadyCurrent   = errors.New("already on the latest version")
 	ErrThrottled        = errors.New("update check skipped (already checked within the last hour)")
-	ErrUnwritable       = errors.New("the prereview binary is not writable; reinstall it somewhere you own or run with elevated permissions")
+	ErrUnwritable       = errors.New("the handcar binary is not writable; reinstall it somewhere you own or run with elevated permissions")
 	ErrChecksumMismatch = errors.New("checksum mismatch: the downloaded archive is corrupt or has been tampered with")
 )
 
 const (
 	GithubAPIBase  = "https://api.github.com"
-	updateRepoPath = "/repos/livetemplate/prereview/releases/latest"
+	updateRepoPath = "/repos/livetemplate/handcar/releases/latest"
 	checkInterval  = 1 * time.Hour
 	checksumsName  = "checksums.txt"
 )
@@ -53,9 +54,9 @@ const (
 // the running platform (goreleaser ships it un-nested).
 func binaryName() string {
 	if runtime.GOOS == "windows" {
-		return "prereview.exe"
+		return "handcar.exe"
 	}
-	return "prereview"
+	return "handcar"
 }
 
 // archiveExt is the release archive extension for the running platform
@@ -190,8 +191,9 @@ func ResolveExecutablePath() (string, error) {
 // "uninstall").
 type PkgManager struct {
 	Name      string // display name, e.g. "Homebrew"
-	Upgrade   string // e.g. "brew upgrade prereview"
-	Uninstall string // e.g. "brew uninstall prereview"
+	Upgrade   string // e.g. "brew upgrade handcar"
+	Uninstall string // e.g. "brew uninstall handcar"
+	Install   string // e.g. "brew install handcar": how a prereview install gets the new name
 }
 
 // DetectPackageManager reports whether the binary at exePath was installed
@@ -204,29 +206,35 @@ type PkgManager struct {
 // ARM (/opt/homebrew/Cellar) layouts; Scoop installs live under a "scoop"
 // directory. ok is false for binaries placed by curl, `go install`, or a
 // manual download.
+// The package is named after the binary: a Scoop install made as prereview
+// before the rename is still the prereview package.
 func DetectPackageManager(exePath string) (pm PkgManager, ok bool) {
+	pkg := names.Command
+	if names.CommandName(exePath) == names.OldCommand {
+		pkg = names.OldCommand
+	}
 	switch {
 	case strings.Contains(exePath, "/Cellar/"):
-		return PkgManager{"Homebrew", "brew upgrade prereview", "brew uninstall prereview"}, true
+		return PkgManager{"Homebrew", "brew upgrade " + pkg, "brew uninstall " + pkg, "brew install " + names.Command}, true
 	case strings.Contains(exePath, "/scoop/"),
 		strings.Contains(exePath, `\scoop\`):
-		return PkgManager{"Scoop", "scoop update prereview", "scoop uninstall prereview"}, true
+		return PkgManager{"Scoop", "scoop update " + pkg, "scoop uninstall " + pkg, "scoop install " + names.Command}, true
 	default:
 		return PkgManager{}, false
 	}
 }
 
 // ShouldAutoUpdate is the pure predicate gating the on-run check. The check
-// is opt-in: it runs only with PREREVIEW_AUTO_UPDATE=1, so by default prereview
+// is opt-in: it runs only with HANDCAR_AUTO_UPDATE=1, so by default handcar
 // makes no network call at all. It is false for dev builds, when opted out via
 // flag/env (which wins over the opt-in), and inside a re-exec'd child
-// (PREREVIEW_UPDATED set) to prevent an update loop.
+// (HANDCAR_UPDATED set) to prevent an update loop.
 func ShouldAutoUpdate(version string, noUpdateFlag bool) bool {
 	return version != "dev" &&
-		os.Getenv("PREREVIEW_AUTO_UPDATE") == "1" &&
+		names.Env("AUTO_UPDATE") == "1" &&
 		!noUpdateFlag &&
-		os.Getenv("PREREVIEW_NO_UPDATE") != "1" &&
-		os.Getenv("PREREVIEW_UPDATED") == ""
+		names.Env("NO_UPDATE") != "1" &&
+		names.Env("UPDATED") == ""
 }
 
 // autoUpdateNoticeFile marks that this machine has been told auto-update is
@@ -236,13 +244,13 @@ const autoUpdateNoticeFile = "auto-update-notice"
 // AutoUpdateNotice returns, once per machine, the line that tells someone who
 // used to get automatic updates how to turn them back on; "" after that, for
 // dev builds, and when updates are already on or explicitly off. It records
-// that the notice was shown under cacheDir/prereview.
+// that the notice was shown under cacheDir/handcar.
 func AutoUpdateNotice(version, cacheDir string, noUpdateFlag bool) string {
 	if version == "dev" || cacheDir == "" || noUpdateFlag ||
-		os.Getenv("PREREVIEW_AUTO_UPDATE") == "1" || os.Getenv("PREREVIEW_NO_UPDATE") == "1" {
+		names.Env("AUTO_UPDATE") == "1" || names.Env("NO_UPDATE") == "1" {
 		return ""
 	}
-	marker := filepath.Join(cacheDir, "prereview", autoUpdateNoticeFile)
+	marker := filepath.Join(names.UserDir(cacheDir), autoUpdateNoticeFile)
 	if _, err := os.Stat(marker); err == nil {
 		return ""
 	}
@@ -252,7 +260,7 @@ func AutoUpdateNotice(version, cacheDir string, noUpdateFlag bool) string {
 	if err := os.WriteFile(marker, nil, 0o644); err != nil {
 		return ""
 	}
-	return "prereview: automatic updates are now off by default, so prereview makes no network calls. Run `prereview --update` to update, or set PREREVIEW_AUTO_UPDATE=1 to update on launch again."
+	return "handcar: automatic updates are now off by default, so handcar makes no network calls. Run `handcar --update` to update, or set HANDCAR_AUTO_UPDATE=1 to update on launch again."
 }
 
 type updateCache struct {
@@ -261,7 +269,7 @@ type updateCache struct {
 }
 
 func updateCachePath(cacheDir string) string {
-	return filepath.Join(cacheDir, "prereview", "update-check.json")
+	return filepath.Join(names.UserDir(cacheDir), "update-check.json")
 }
 
 // readUpdateCache never errors: a missing or corrupt cache is simply
@@ -343,7 +351,7 @@ func checkForUpdate(ctx context.Context, client *http.Client, apiBase, current s
 		return tag, "", "", false, nil
 	}
 
-	wantArchive := fmt.Sprintf("prereview_%s_%s_%s.%s", tagVer, runtime.GOOS, runtime.GOARCH, archiveExt())
+	wantArchive := fmt.Sprintf("%s_%s_%s_%s.%s", names.Command, tagVer, runtime.GOOS, runtime.GOARCH, archiveExt())
 	for _, a := range rel.Assets {
 		switch a.Name {
 		case wantArchive:
@@ -379,7 +387,7 @@ func performUpdate(ctx context.Context, client *http.Client, archiveURL, checksu
 
 	// Download into the target's directory so the later atomic rename by
 	// selfupdate is same-filesystem; remove the temp on every path.
-	tmp, err := os.CreateTemp(filepath.Dir(targetPath), ".prereview-update-*")
+	tmp, err := os.CreateTemp(filepath.Dir(targetPath), ".handcar-update-*")
 	if err != nil {
 		return fmt.Errorf("create temp: %w", err)
 	}
@@ -471,7 +479,7 @@ func downloadVerified(ctx context.Context, client *http.Client, url string, dst 
 	return nil
 }
 
-// openArchiveBinary returns a reader over the prereview binary entry
+// openArchiveBinary returns a reader over the handcar binary entry
 // inside the downloaded archive. archiveBase decides tar.gz vs zip.
 func openArchiveBinary(archivePath, archiveBase string) (io.Reader, func(), error) {
 	want := binaryName()
@@ -567,12 +575,12 @@ func SelfUpdate(ctx context.Context, current, targetPath, apiBase string, client
 }
 
 // Reexec replaces the current process with the freshly-installed binary
-// so the in-flight invocation runs the new version. PREREVIEW_UPDATED
+// so the in-flight invocation runs the new version. HANDCAR_UPDATED
 // makes the child skip its own update check (loop guard). On unix this
 // never returns on success (the image is replaced); on Windows it spawns
 // a child, waits, and exits with the child's status.
 func Reexec(exe, newTag string) error {
-	env := append(os.Environ(), "PREREVIEW_UPDATED="+newTag)
+	env := append(os.Environ(), names.EnvPairs("UPDATED", newTag)...)
 	if runtime.GOOS == "windows" {
 		cmd := exec.Command(exe, os.Args[1:]...)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr

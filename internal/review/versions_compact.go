@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/flock"
+	"github.com/livetemplate/handcar/internal/flock"
 )
 
 // Compaction removes the versions a write loop left behind. Two servers that

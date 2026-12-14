@@ -2,8 +2,8 @@ package review
 
 import (
 	"fmt"
+	"github.com/livetemplate/handcar/gitdiff"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/gitdiff"
 	"log/slog"
 	"strings"
 	"time"
@@ -18,7 +18,7 @@ import (
 // On success, rebuilds the file list against the new base. If the
 // previously selected file no longer exists in the new file list,
 // SelectedFile is cleared.
-func (c *PrereviewController) SetBase(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetBase(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if c.NoGit {
 		// No refs in no-git mode; the picker is hidden. Guard anyway so a
 		// stale persisted client can't shell git for a meaningless ref.
@@ -61,7 +61,7 @@ func (c *PrereviewController) SetBase(state PrereviewState, ctx *livetemplate.Co
 // input (`name="path"`). Resets any line selection. Auto-closes the
 // mobile file drawer so tapping a file goes straight to the diff —
 // the user doesn't have to also close the drawer manually.
-func (c *PrereviewController) SelectFile(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SelectFile(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	path := ctx.GetString("path")
 	if path == "" {
 		return state, fmt.Errorf("selectFile: missing path")
@@ -87,7 +87,7 @@ func (c *PrereviewController) SelectFile(state PrereviewState, ctx *livetemplate
 // refreshes its Versions panel (#183: a switch that skipped this showed the
 // previous file's versions). SelectFile and the jumps (comments, suggestions,
 // check findings) all switch through it; each sets its own scroll target after.
-func (c *PrereviewController) enterFile(state *PrereviewState, path string, diff *gitdiff.FileDiff) {
+func (c *HandcarController) enterFile(state *HandcarState, path string, diff *gitdiff.FileDiff) {
 	c.openFile(state, path, diff)
 	state.SelectionAnchor = 0
 	state.SelectionEnd = 0
@@ -112,7 +112,7 @@ func (c *PrereviewController) enterFile(state *PrereviewState, path string, diff
 // opens a file for the reviewer goes through it, so in a combined session
 // (#114) the file never loads hidden behind the live site. Mount's own reload
 // of the selected file doesn't: a reconnect must keep the surface it had.
-func (c *PrereviewController) openFile(state *PrereviewState, path string, diff *gitdiff.FileDiff) {
+func (c *HandcarController) openFile(state *HandcarState, path string, diff *gitdiff.FileDiff) {
 	switched := path != state.SelectedFile
 	state.SelectedFile = path
 	if switched {
@@ -126,7 +126,7 @@ func (c *PrereviewController) openFile(state *PrereviewState, path string, diff 
 
 // ToggleFiles flips the mobile file-drawer's open state. Bound to the
 // hamburger button and to the drawer's backdrop "close" form.
-func (c *PrereviewController) ToggleFiles(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleFiles(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.FileDrawerOpen = !state.FileDrawerOpen
 	return state, nil
 }
@@ -136,7 +136,7 @@ func (c *PrereviewController) ToggleFiles(state PrereviewState, ctx *livetemplat
 // file drawer (left) and of Focus mode, which hides both at once (#137). A
 // durable view preference like Focus mode, so it's saved to disk to survive a
 // relaunch.
-func (c *PrereviewController) ToggleTOC(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleTOC(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.TocCollapsed = !state.TocCollapsed
 	c.savePrefs(state)
 	return state, nil
@@ -145,16 +145,16 @@ func (c *PrereviewController) ToggleTOC(state PrereviewState, ctx *livetemplate.
 // NextFile selects the next file in state.Files relative to SelectedFile.
 // Wraps to the first file from the last. If no file is selected, picks the
 // first file. Falls back to no-op for an empty file list.
-func (c *PrereviewController) NextFile(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) NextFile(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.stepFile(state, +1)
 }
 
 // PrevFile selects the previous file. Wraps to the last file from the first.
-func (c *PrereviewController) PrevFile(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) PrevFile(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.stepFile(state, -1)
 }
 
-func (c *PrereviewController) stepFile(state PrereviewState, delta int) (PrereviewState, error) {
+func (c *HandcarController) stepFile(state HandcarState, delta int) (HandcarState, error) {
 	files := state.scopedFiles()
 	if len(files) == 0 {
 		return state, nil
@@ -190,7 +190,7 @@ func (c *PrereviewController) stepFile(state PrereviewState, delta int) (Prerevi
 
 // CloseFiles unconditionally hides the file drawer. Distinct from
 // ToggleFiles because the backdrop tap should only close, never open.
-func (c *PrereviewController) CloseFiles(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) CloseFiles(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.FileDrawerOpen = false
 	return state, nil
 }
@@ -199,7 +199,7 @@ func (c *PrereviewController) CloseFiles(state PrereviewState, ctx *livetemplate
 // its content now, or marks it unread (#115 B3): unmarking also forgets its
 // reading progress, as Mark unread does. A file that changed since it was viewed
 // is marked again with its new content. Bound to the drawer's per-file button.
-func (c *PrereviewController) ToggleViewed(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleViewed(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	path := ctx.GetString("path")
 	if path == "" {
 		return state, fmt.Errorf("toggleViewed: missing path")
@@ -222,7 +222,7 @@ func (c *PrereviewController) ToggleViewed(state PrereviewState, ctx *livetempla
 
 // SetFileFilter updates the search filter applied to the file drawer.
 // Bound to the search input via lvt-on:input with a debounce modifier.
-func (c *PrereviewController) SetFileFilter(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SetFileFilter(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.FileFilter = ctx.GetString("filter")
 	return state, nil
 }

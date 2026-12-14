@@ -19,7 +19,7 @@ func kbCtx(action string) *livetemplate.Context {
 // livetemplate applies to an action string. Catches a typo'd Action or a
 // renamed handler before it ships as a dead key.
 func TestKeyBindings_ActionsResolveToHandlers(t *testing.T) {
-	ct := reflect.TypeOf(&PrereviewController{})
+	ct := reflect.TypeOf(&HandcarController{})
 	for _, b := range keyBindings {
 		if b.Action == "" {
 			continue // help-only row (Esc / Enter)
@@ -34,7 +34,7 @@ func TestKeyBindings_ActionsResolveToHandlers(t *testing.T) {
 // TestKeyBindings_NonEmpty guards against the slice being accidentally emptied
 // (which would silently drop all shortcuts and the help overlay).
 func TestKeyBindings_NonEmpty(t *testing.T) {
-	if len(PrereviewState{}.KeyBindings()) == 0 {
+	if len(HandcarState{}.KeyBindings()) == 0 {
 		t.Fatal("keymap is empty")
 	}
 	for _, b := range keyBindings {
@@ -52,7 +52,7 @@ func TestKeyBindings_NonEmpty(t *testing.T) {
 // help-only rows (Esc/Enter/Mod+Enter, empty Action) are excluded — a button
 // never fires those, so a chip for them would be a lie.
 func TestKeyHint(t *testing.T) {
-	hint := PrereviewState{}.KeyHint()
+	hint := HandcarState{}.KeyHint()
 	// A representative action-bearing binding resolves to its key.
 	if got := hint["toggleFocusMode"]; got != "." {
 		t.Errorf(`KeyHint["toggleFocusMode"] = %q, want "."`, got)
@@ -112,14 +112,14 @@ func TestKeyBindings_StreamOnlyFiltering(t *testing.T) {
 		}
 		return false
 	}
-	if has(PrereviewState{}.KeyBindings(), "toggleAgentPause") {
+	if has(HandcarState{}.KeyBindings(), "toggleAgentPause") {
 		t.Error("repo-mode KeyBindings must not include the agent-only Pause/Resume shortcut")
 	}
-	if !has(PrereviewState{AgentMode: true}.KeyBindings(), "toggleAgentPause") {
+	if !has(HandcarState{AgentMode: true}.KeyBindings(), "toggleAgentPause") {
 		t.Error("agent-mode KeyBindings must include the Pause/Resume shortcut")
 	}
 	// Non-stream-only rows are unaffected in both modes.
-	if !has(PrereviewState{}.KeyBindings(), "nextFile") {
+	if !has(HandcarState{}.KeyBindings(), "nextFile") {
 		t.Error("repo-mode KeyBindings dropped a non-stream-only shortcut (nextFile)")
 	}
 }
@@ -127,8 +127,8 @@ func TestKeyBindings_StreamOnlyFiltering(t *testing.T) {
 // TestToggleKeyboardHelp_Flips pins the help overlay as a pure on/off flip,
 // and that it closes the more-menu so the two overlays don't stack.
 func TestToggleKeyboardHelp_Flips(t *testing.T) {
-	c := &PrereviewController{}
-	st := PrereviewState{MoreMenuOpen: true}
+	c := &HandcarController{}
+	st := HandcarState{MoreMenuOpen: true}
 	st, _ = c.ToggleKeyboardHelp(st, kbCtx("toggleKeyboardHelp"))
 	if !st.KeyHelpOpen {
 		t.Error("expected help open after first toggle")
@@ -145,8 +145,8 @@ func TestToggleKeyboardHelp_Flips(t *testing.T) {
 // TestClearSelection_ClosesKeyboardHelp pins that Esc (clearSelection) also
 // dismisses the help overlay — the universal close key.
 func TestClearSelection_ClosesKeyboardHelp(t *testing.T) {
-	c := &PrereviewController{}
-	st := PrereviewState{KeyHelpOpen: true}
+	c := &HandcarController{}
+	st := HandcarState{KeyHelpOpen: true}
 	st, _ = c.ClearSelection(st, kbCtx("clearSelection"))
 	if st.KeyHelpOpen {
 		t.Error("clearSelection should close the keyboard-help overlay")
@@ -155,18 +155,18 @@ func TestClearSelection_ClosesKeyboardHelp(t *testing.T) {
 
 // navState builds a single-file state with n open comments, so stepping never needs
 // to load a diff (every target is in the selected file).
-func navState(n int) PrereviewState {
+func navState(n int) HandcarState {
 	cs := make([]Comment, n)
 	for i := range cs {
 		cs[i] = Comment{ID: string(rune('a' + i)), File: "a.md", ToLine: i + 1}
 	}
-	return PrereviewState{SelectedFile: "a.md", Comments: cs}
+	return HandcarState{SelectedFile: "a.md", Comments: cs}
 }
 
 // TestNavStep_Wraparound pins n/p (navNext/navPrev) stepping and wrap in both
 // directions, and that a step leaves the all-comments overview.
 func TestNavStep_Wraparound(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	st := navState(3) // ids: a, b, c
 	st.ShowAllComments = true
 	for _, want := range []string{"a", "b", "c", "a"} { // c -> wrap -> a
@@ -187,7 +187,7 @@ func TestNavStep_Wraparound(t *testing.T) {
 // TestNavStep_StartsFromNothing pins the cursor-less case: next lands on the first
 // item, previous on the last.
 func TestNavStep_StartsFromNothing(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	st, _ := c.NavNext(navState(3), kbCtx("navNext"))
 	if st.ScrollToCommentID != "a" {
 		t.Errorf("next from nothing: got %q want a", st.ScrollToCommentID)
@@ -201,12 +201,12 @@ func TestNavStep_StartsFromNothing(t *testing.T) {
 // TestNavStep_EmptyAndResolved pins the no-op cases: no comments, and only resolved
 // comments (which aren't open items).
 func TestNavStep_EmptyAndResolved(t *testing.T) {
-	c := &PrereviewController{}
-	st, err := c.NavNext(PrereviewState{SelectedFile: "a.md"}, kbCtx("navNext"))
+	c := &HandcarController{}
+	st, err := c.NavNext(HandcarState{SelectedFile: "a.md"}, kbCtx("navNext"))
 	if err != nil || st.ScrollToCommentID != "" || st.NavAt != nil {
 		t.Errorf("empty set should be a no-op, got id=%q err=%v", st.ScrollToCommentID, err)
 	}
-	st = PrereviewState{SelectedFile: "a.md", Comments: []Comment{{ID: "a", File: "a.md", Resolved: true}}}
+	st = HandcarState{SelectedFile: "a.md", Comments: []Comment{{ID: "a", File: "a.md", Resolved: true}}}
 	st, _ = c.NavNext(st, kbCtx("navNext"))
 	if st.ScrollToCommentID != "" {
 		t.Errorf("all-resolved should be a no-op, got id=%q", st.ScrollToCommentID)
@@ -217,10 +217,10 @@ func TestNavStep_EmptyAndResolved(t *testing.T) {
 // comments shows a flash instead of silently toggling, and that with a resolved
 // comment present it toggles normally and clears any flash.
 func TestToggleShowResolved_FlashWhenNone(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 
 	// No resolved comments → flash, no toggle.
-	st := PrereviewState{Comments: []Comment{{ID: "a", Resolved: false}}}
+	st := HandcarState{Comments: []Comment{{ID: "a", Resolved: false}}}
 	st, _ = c.ToggleShowResolved(st, kbCtx("toggleShowResolved"))
 	if st.ShowResolved() {
 		t.Error("should not toggle ShowResolved when there are no resolved comments")
@@ -230,7 +230,7 @@ func TestToggleShowResolved_FlashWhenNone(t *testing.T) {
 	}
 
 	// A resolved comment present → toggles and clears the flash.
-	st = PrereviewState{Flash: "stale", Comments: []Comment{{ID: "a", Resolved: true}}}
+	st = HandcarState{Flash: "stale", Comments: []Comment{{ID: "a", Resolved: true}}}
 	st, _ = c.ToggleShowResolved(st, kbCtx("toggleShowResolved"))
 	if !st.ShowResolved() {
 		t.Error("expected ShowResolved to toggle on when a resolved comment exists")
@@ -242,8 +242,8 @@ func TestToggleShowResolved_FlashWhenNone(t *testing.T) {
 
 // TestClearFlash_Clears pins the toast dismiss.
 func TestClearFlash_Clears(t *testing.T) {
-	c := &PrereviewController{}
-	st := PrereviewState{Flash: "No resolved comments"}
+	c := &HandcarController{}
+	st := HandcarState{Flash: "No resolved comments"}
 	st, _ = c.ClearFlash(st, kbCtx("clearFlash"))
 	if st.Flash != "" {
 		t.Errorf("ClearFlash should empty Flash, got %q", st.Flash)
@@ -253,7 +253,7 @@ func TestClearFlash_Clears(t *testing.T) {
 // ⌘/Ctrl+D approves (ApproveLabel): it is bound wherever an agent waits on the
 // review, with or without a next step; elsewhere the browser keeps the chord.
 func TestKeyBindings_NextStepOnly(t *testing.T) {
-	bound := func(s PrereviewState) bool {
+	bound := func(s HandcarState) bool {
 		for _, b := range s.KeyBindings() {
 			if b.Action == "approveAndEnd" && b.Keys[0] == "Mod+d" {
 				return true
@@ -261,16 +261,16 @@ func TestKeyBindings_NextStepOnly(t *testing.T) {
 		}
 		return false
 	}
-	if bound(PrereviewState{}) {
+	if bound(HandcarState{}) {
 		t.Error("a review no agent waits on binds ⌘/Ctrl+D")
 	}
-	if !bound(PrereviewState{AgentMode: true}) {
+	if !bound(HandcarState{AgentMode: true}) {
 		t.Error("an agent review with no next step does not bind ⌘/Ctrl+D (its button is Approve)")
 	}
-	if !bound(PrereviewState{AgentMode: true, NextStep: "Commit"}) {
+	if !bound(HandcarState{AgentMode: true, NextStep: "Commit"}) {
 		t.Error("a review with a next step does not bind ⌘/Ctrl+D")
 	}
-	if (PrereviewState{}).KeyHint()["approveAndEnd"] != "⌘/Ctrl + D" {
+	if (HandcarState{}).KeyHint()["approveAndEnd"] != "⌘/Ctrl + D" {
 		t.Error("the shortcut is not in the keymap's hints")
 	}
 }
@@ -279,12 +279,12 @@ func TestKeyBindings_NextStepOnly(t *testing.T) {
 // Approve when the agent named none; with no agent there is none.
 func TestApproveLabel(t *testing.T) {
 	for _, tc := range []struct {
-		s    PrereviewState
+		s    HandcarState
 		want string
 	}{
-		{PrereviewState{AgentMode: true, NextStep: "Commit"}, "Commit"},
-		{PrereviewState{AgentMode: true}, "Approve"},
-		{PrereviewState{}, ""},
+		{HandcarState{AgentMode: true, NextStep: "Commit"}, "Commit"},
+		{HandcarState{AgentMode: true}, "Approve"},
+		{HandcarState{}, ""},
 	} {
 		if got := tc.s.ApproveLabel(); got != tc.want {
 			t.Errorf("%+v: ApproveLabel = %q, want %q", tc.s, got, tc.want)

@@ -1,8 +1,8 @@
 //go:build browser
 
 // End-to-end coverage for issue #88 item 3: the "worked on" badge. The coding
-// agent calls `prereview processed <id>` after addressing a comment; the running
-// review server (skill mode) watches .prereview/processed.jsonl and pushes a
+// agent calls `handcar processed <id>` after addressing a comment; the running
+// review server (skill mode) watches .handcar/processed.jsonl and pushes a
 // per-comment badge to every open tab — no reload needed. The badge is durable
 // (survives a reload) and scoped to exactly the marked comment.
 //
@@ -48,7 +48,7 @@ func TestE2E_ProcessedBadge(t *testing.T) {
 
 	// The agent marks ONLY the first comment as worked-on (separate process).
 	if out, err := exec.Command(p.binary, "done", "--out", p.repo, markedID).CombinedOutput(); err != nil {
-		t.Fatalf("prereview processed: %v\n%s", err, out)
+		t.Fatalf("handcar processed: %v\n%s", err, out)
 	}
 
 	// Badge appears LIVE (watcher fan-out, no reload) on exactly one card.

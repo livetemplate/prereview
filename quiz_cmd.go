@@ -8,35 +8,35 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
-// runQuiz implements `prereview quiz [--out <dir>] [--file <f>]`: the coding
+// runQuiz implements `handcar quiz [--out <dir>] [--file <f>]`: the coding
 // agent submits a generated comprehension quiz about a file's diff, which the
 // live review UI renders so the reviewer can test their understanding before
 // accepting the change (issue #191).
 //
 // It reads a JSON payload from --file (or stdin) — a single object, a JSON array,
 // or JSONL — and APPENDS one normalized JSON line per quiz to
-// <store>/.prereview/quiz.jsonl. A pure append, like `suggest`, so it never races
+// <store>/.handcar/quiz.jsonl. A pure append, like `suggest`, so it never races
 // the server's comments.csv writes and survives relaunches. Re-submitting the same
 // quiz `id` revises it (the loader keeps the last write per id).
 //
 // Every quiz is validated with review.ValidateQuiz BEFORE anything is written, and
 // a failure names the offending question rather than recording garbage — the same
-// fail-loudly contract `prereview done` applies to unknown ids. That check is
+// fail-loudly contract `handcar done` applies to unknown ids. That check is
 // deliberately here, not in the prompt: quiz prompts are user-replaceable, so a
 // custom prompt must not be able to weaken the schema. (The other half of the
 // contract — that a cited line range actually exists in the diff — is enforced by
 // the server, which is the side that holds the diff.)
 func runQuiz(args []string) error {
 	fs := flag.NewFlagSet("quiz", flag.ContinueOnError)
-	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .prereview/ holds the review, also work); defaults to the current directory")
+	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .handcar/ holds the review, also work); defaults to the current directory")
 	file := fs.String("file", "", "read the JSON payload from this file, or \"-\" for stdin (the default when omitted)")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview quiz [--out <dir>] [--file <quiz.json>]\n\n"+
+			"Usage: handcar quiz [--out <dir>] [--file <quiz.json>]\n\n"+
 				"  Submit a comprehension quiz about the change, which the live review UI\n"+
 				"  renders for the reviewer to answer. Reads a JSON payload from --file or\n"+
 				"  stdin: a single object, a JSON array, or newline-delimited objects (JSONL).\n\n"+

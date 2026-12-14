@@ -10,7 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // Evidence kinds: the reviewer signals a learning can cite.
@@ -47,7 +48,7 @@ type Evidence struct {
 // owns them (it can't import internal/review); review and main alias them, so a
 // rename can't leave Resolve, Scan and the signal count reading nothing.
 const (
-	StoreDir            = ".prereview"
+	StoreDir            = names.StoreDir
 	CommentsFile        = "comments.csv"
 	SuggestionsFile     = "suggestions.jsonl"
 	DecisionsFile       = "suggestion-decisions.jsonl"
@@ -59,7 +60,7 @@ const (
 	VersionsDirName     = "versions"
 	TimelineFileName    = "timeline.jsonl"
 	// TargetsDir is where a directory's per-target (single-file review) stores
-	// live inside its .prereview (#199).
+	// live inside its .handcar (#199).
 	TargetsDir = "files"
 )
 
@@ -118,7 +119,7 @@ func Resolve(ref string) (Evidence, error) {
 			return refuse("that comment is a request to the agent, not a reviewer signal")
 		}
 		if imp, ok := Imports(r.dir)[id]; ok {
-			return refuse("that comment was imported from " + imp.Source + ", so someone else wrote it; cite a comment the reviewer left in prereview")
+			return refuse("that comment was imported from " + imp.Source + ", so someone else wrote it; cite a comment the reviewer left in handcar")
 		}
 		return Evidence{Store: abs, ID: id, Kind: EvidenceComment, File: c.File, Line: c.FromLine,
 			Quote: c.Body, At: c.CreatedAt.UTC().Format(time.RFC3339)}, nil
@@ -245,7 +246,7 @@ func editQuote(r EditRecord) string {
 // QuizThreadID is a question's identity for THREADS. Question ids are only unique
 // within their quiz ("q1" appears in every quiz), while a thread target id is
 // global — so the two are joined. Colon-separated because it is typed by a human
-// or an agent on the `prereview reply` command line, unlike the NUL-joined
+// or an agent on the `handcar reply` command line, unlike the NUL-joined
 // internal answer key.
 func QuizThreadID(quizID, questionID string) string { return quizID + ":" + questionID }
 

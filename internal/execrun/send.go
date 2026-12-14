@@ -9,8 +9,9 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // How a repository's changes are sent for review differs from team to team: a
@@ -92,7 +93,7 @@ func (d Deps) sendWayQuestion(ctx context.Context, r *Run, plan string) (*review
 		// this question.
 		host, _ := d.hostFor(ctx, ref.Dir)
 		if p, ok := proposalFor(hostProposals, ref.Name); host != nil || (r.M5 && ok && p.Kind != "none") {
-			opts = append(opts, review.QuestionOption{Label: sendPR, Detail: "prereview opens it on the git host, then watches it and offers the merge."})
+			opts = append(opts, review.QuestionOption{Label: sendPR, Detail: "handcar opens it on the git host, then watches it and offers the merge."})
 		}
 		opts = append(opts, review.QuestionOption{Label: sendBranch, Detail: "The commits go to the run's branch; the review happens in your team's own tool."})
 		if len(opts) < 2 {
@@ -329,8 +330,11 @@ func (d Deps) sendOther(ctx context.Context, r *Run, commit, title, body string)
 		return "", "", err
 	}
 	cmd := shellCmd(ctx, clean, cmds)
-	cmd.Env = append(append(append(os.Environ(), cmd.Env...),
-		"PREREVIEW_BRANCH="+r.Branch, "PREREVIEW_COMMIT="+commit, "PREREVIEW_TITLE="+title, "PREREVIEW_BODY_FILE="+bodyFile), safeGit...)
+	cmd.Env = append(os.Environ(), cmd.Env...)
+	for _, kv := range [][2]string{{"BRANCH", r.Branch}, {"COMMIT", commit}, {"TITLE", title}, {"BODY_FILE", bodyFile}} {
+		cmd.Env = append(cmd.Env, names.EnvPairs(kv[0], kv[1])...)
+	}
+	cmd.Env = append(cmd.Env, safeGit...)
 	out, err := cmd.CombinedOutput()
 	d.writeRecord(r, "send-"+r.Name+".log", out)
 	if err != nil {

@@ -13,10 +13,10 @@ import (
 
 	"github.com/livetemplate/livetemplate"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/bench"
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/bench"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Benchmarks (checks M5): a set of document snapshots scored by a set of
@@ -46,7 +46,7 @@ type BenchCard struct {
 	Asking                  bool // its judges were asked for and not all answered
 	DefPath                 string
 	EditorURL               template.URL
-	EditURL                 string // Edit in prereview's editor (#304), or ""
+	EditURL                 string // Edit in handcar's editor (#304), or ""
 }
 
 // BenchRow is one case of the latest run.
@@ -76,7 +76,7 @@ type JudgeCalRow struct {
 const maxBenchRuns = 10
 
 // applyBenchTab builds the Benchmarks tab while it's open (nil otherwise).
-func (c *PrereviewController) applyBenchTab(state *PrereviewState) {
+func (c *HandcarController) applyBenchTab(state *HandcarState) {
 	state.BenchTab = nil
 	if !state.ShowLibrary || state.libraryTab() != libTabBenchmarks || c.LibraryDir == "" {
 		return
@@ -97,7 +97,7 @@ func (c *PrereviewController) applyBenchTab(state *PrereviewState) {
 	state.BenchTab = tab
 }
 
-func (c *PrereviewController) benchCard(state *PrereviewState, bm bench.Benchmark, runs []bench.Run, rules map[string]*checks.Rule) BenchCard {
+func (c *HandcarController) benchCard(state *HandcarState, bm bench.Benchmark, runs []bench.Run, rules map[string]*checks.Rule) BenchCard {
 	card := BenchCard{ID: bm.ID, Name: bm.Name, Cases: len(bm.Cases), DefPath: bench.DefPath(c.LibraryDir, bm.ID)}
 	card.EditorURL = editorURL(state.Editor, state.EditorTemplate, state.EditorSSHHost, card.DefPath, 1)
 	card.EditURL = libraryEditURL(LibEditBench, bm.ID, card.DefPath)
@@ -183,7 +183,7 @@ func pinsText(bm bench.Benchmark, p bench.Pins) string {
 }
 
 // rulesByID is the loaded checks, by id.
-func (c *PrereviewController) rulesByID() map[string]*checks.Rule {
+func (c *HandcarController) rulesByID() map[string]*checks.Rule {
 	r := c.runner()
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -205,7 +205,7 @@ func checkPin(rule *checks.Rule) string {
 
 // CreateBenchmark starts a benchmark from the open file: it becomes the first
 // case, scored by every enabled check that applies to it.
-func (c *PrereviewController) CreateBenchmark(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) CreateBenchmark(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	name := strings.TrimSpace(ctx.GetString("name"))
 	if c.LibraryDir == "" || state.SelectedFile == "" || name == "" {
 		return state, errors.New("new benchmark: name it, with a file open")
@@ -230,7 +230,7 @@ func (c *PrereviewController) CreateBenchmark(state PrereviewState, ctx *livetem
 }
 
 // AddBenchmarkCase snapshots the open file into a benchmark.
-func (c *PrereviewController) AddBenchmarkCase(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) AddBenchmarkCase(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if err := c.addOpenFileCase(state, ctx.GetString("id")); err != nil {
 		return state, err
 	}
@@ -239,7 +239,7 @@ func (c *PrereviewController) AddBenchmarkCase(state PrereviewState, ctx *livete
 	return state, nil
 }
 
-func (c *PrereviewController) addOpenFileCase(state PrereviewState, id string) error {
+func (c *HandcarController) addOpenFileCase(state HandcarState, id string) error {
 	if state.SelectedFile == "" {
 		return errors.New("open a file to add it as a case")
 	}
@@ -254,7 +254,7 @@ func (c *PrereviewController) addOpenFileCase(state PrereviewState, id string) e
 // RunBenchmark starts a run: every check's version and case's text pinned, the
 // checkers run now (command checks in the background), and the judges asked of
 // your agent in one request (queued on the open file).
-func (c *PrereviewController) RunBenchmark(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RunBenchmark(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	bm, err := bench.Load(c.LibraryDir, ctx.GetString("id"))
 	if err != nil {
 		return state, err
@@ -296,7 +296,7 @@ func (c *PrereviewController) RunBenchmark(state PrereviewState, ctx *livetempla
 	go c.runBenchCheckers(bm, run, rules, texts)
 	if len(judges) > 0 {
 		if !state.AgentMode || state.SelectedFile == "" {
-			state.Flash = "Ran the checkers; the judges need your agent (start prereview with --agent) and a file open"
+			state.Flash = "Ran the checkers; the judges need your agent (start handcar with --agent) and a file open"
 		} else {
 			var cases []bench.CaseAsk
 			for _, cs := range bm.Cases {
@@ -315,7 +315,7 @@ func (c *PrereviewController) RunBenchmark(state PrereviewState, ctx *livetempla
 
 // runBenchCheckers records every checker's result on every case, then tells the
 // tabs. A missing or broken check is an error (missing from the score, shown).
-func (c *PrereviewController) runBenchCheckers(bm bench.Benchmark, run string, rules map[string]*checks.Rule, texts map[string][]string) {
+func (c *HandcarController) runBenchCheckers(bm bench.Benchmark, run string, rules map[string]*checks.Rule, texts map[string][]string) {
 	for _, cs := range bm.Cases {
 		for _, k := range bm.Checks {
 			r := rules[k.ID]
@@ -360,7 +360,7 @@ func (c *PrereviewController) runBenchCheckers(bm bench.Benchmark, run string, r
 
 // benchFingerprint is every benchmark's definition and run log: a result from
 // the agent, or an edit to a benchmark.yml, refreshes the tab.
-func (c *PrereviewController) benchFingerprint() string {
+func (c *HandcarController) benchFingerprint() string {
 	defs, _ := filepath.Glob(filepath.Join(bench.Dir(c.LibraryDir), "*", bench.DefFile))
 	runs, _ := filepath.Glob(filepath.Join(bench.Dir(c.LibraryDir), "*", bench.RunsFile))
 	var b strings.Builder
@@ -371,7 +371,7 @@ func (c *PrereviewController) benchFingerprint() string {
 }
 
 // benchChanged reports whether any benchmark moved since the watcher last looked.
-func (c *PrereviewController) benchChanged() bool {
+func (c *HandcarController) benchChanged() bool {
 	return c.LibraryDir != "" && c.watchMoved(&c.benchWatchFP, c.benchFingerprint())
 }
 
@@ -383,7 +383,7 @@ type benchEntry struct {
 
 // benchmarks is every benchmark with its runs, re-read only when one changes —
 // once per server, however many tabs show the Benchmarks tab.
-func (c *PrereviewController) benchmarks() []benchEntry {
+func (c *HandcarController) benchmarks() []benchEntry {
 	fp := c.benchFingerprint()
 	c.benchMu.Lock()
 	defer c.benchMu.Unlock()
@@ -397,7 +397,7 @@ func (c *PrereviewController) benchmarks() []benchEntry {
 }
 
 // BenchmarksUpdated refreshes the Benchmarks tab after a result or an edit.
-func (c *PrereviewController) BenchmarksUpdated(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) BenchmarksUpdated(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	c.applyBenchTab(&state)
 	return state, nil
 }

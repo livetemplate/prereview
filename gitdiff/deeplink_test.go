@@ -42,10 +42,10 @@ func TestParseHash(t *testing.T) {
 
 func TestFormatHash(t *testing.T) {
 	tests := []struct {
-		name                       string
-		path, anchor               string
-		fromLine, toLine           int
-		want                       string
+		name             string
+		path, anchor     string
+		fromLine, toLine int
+		want             string
 	}{
 		{name: "empty path", path: "", want: ""},
 		{name: "path only", path: "foo.go", want: "foo.go"},

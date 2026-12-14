@@ -18,7 +18,7 @@ let idSeq = 0;
 
 // mermaid.min.js is 3MB, so it is fetched only when a page has a diagram.
 // securityLevel 'strict' and htmlLabels:false sanitise labels and disable click
-// handlers: this is the one place prereview runs JS over repo content.
+// handlers: this is the one place handcar runs JS over repo content.
 // suppressErrorRendering leaves the fallback to showFallback.
 //
 // A rejection clears the cache, so the next diagram armed tries the load again
@@ -54,7 +54,7 @@ function loadMermaid(): Promise<Mermaid> {
 // Keeps the definition visible and commentable (.md-mermaid-failed reveals the
 // <pre>) under a one-line banner saying it was meant to be a diagram.
 function showFallback(box: Element, err: unknown): void {
-  console.warn(`prereview: mermaid diagram ${box.getAttribute("data-key")} failed to render`, err);
+  console.warn(`handcar: mermaid diagram ${box.getAttribute("data-key")} failed to render`, err);
   box.classList.add("md-mermaid-failed");
   const banner = document.createElement("div");
   banner.className = "md-mermaid-error";

@@ -4,7 +4,7 @@ afterEach(() => {
   delete window.lvtAttributes;
 });
 
-describe("prereview's handler registration", () => {
+describe("handcar's handler registration", () => {
   it("keeps the order the client ran them in", () => {
     expect(handlers.map((h) => h.name)).toEqual([
       "lvt-fx:auto-click",

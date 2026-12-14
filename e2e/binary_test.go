@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// The e2e suite drives a real prereview binary, and every test used to build
+// The e2e suite drives a real handcar binary, and every test used to build
 // its own copy with `go build -o <t.TempDir()>/prereview ..` — 7 build sites
 // reached by 135 test entry points. Go's build cache makes runs 2..n a relink
 // rather than a recompile, but that is still ~145 redundant link+write cycles
@@ -29,7 +29,7 @@ var (
 	buildErr  error
 )
 
-// prereviewBinary returns the path to a freshly built prereview binary, built
+// prereviewBinary returns the path to a freshly built handcar binary, built
 // exactly once per test process. Every test shares the same binary; none of
 // them mutate it.
 func prereviewBinary(t *testing.T) string {
@@ -40,7 +40,7 @@ func prereviewBinary(t *testing.T) string {
 			buildErr = fmt.Errorf("mktemp for e2e binary: %w", buildErr)
 			return
 		}
-		bin := filepath.Join(buildDir, "prereview")
+		bin := filepath.Join(buildDir, "handcar")
 		if out, err := exec.Command("go", "build", "-o", bin, "..").CombinedOutput(); err != nil {
 			buildErr = fmt.Errorf("go build: %w\n%s", err, out)
 			return
@@ -63,9 +63,9 @@ func TestMain(m *testing.M) {
 	// the launches that don't go through it.
 	lib, err := os.MkdirTemp("", "prereview-e2e-library-")
 	if err == nil {
-		os.Setenv("PREREVIEW_LIBRARY_DIR", lib)
-		os.Setenv("PREREVIEW_SCAN_HOME", filepath.Join(lib, "no-home")) // never walk the real $HOME
-		os.Setenv("PREREVIEW_HOME", filepath.Join(lib, "agent-home"))   // never write the real ~/.claude, ~/.agents
+		os.Setenv("HANDCAR_LIBRARY_DIR", lib)
+		os.Setenv("HANDCAR_SCAN_HOME", filepath.Join(lib, "no-home")) // never walk the real $HOME
+		os.Setenv("HANDCAR_HOME", filepath.Join(lib, "agent-home"))   // never write the real ~/.claude, ~/.agents
 	}
 	code := m.Run()
 	if buildDir != "" {

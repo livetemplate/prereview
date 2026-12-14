@@ -9,7 +9,7 @@ import (
 // paths AND line contents across the changed set (default) or all files, with
 // the results stored on state.SearchHits and jumped-to via JumpToSearchResult.
 //
-// The scan lives on the CONTROLLER, not a zero-arg PrereviewState method,
+// The scan lives on the CONTROLLER, not a zero-arg HandcarState method,
 // because it needs loadDiffCached (the mtime-cached per-file line source, which
 // only the controller holds). The actions call computeSearch and stash the
 // slice; the template just ranges state.SearchHits.
@@ -39,7 +39,7 @@ type SearchHit struct {
 // maxSearchHits hits (filename matches first per file, then content matches).
 // Empty/short queries return nil. Files whose diff can't load (binary, oversized,
 // gone) are skipped for content but still match by path.
-func (c *PrereviewController) computeSearch(state PrereviewState) []SearchHit {
+func (c *HandcarController) computeSearch(state HandcarState) []SearchHit {
 	q := strings.TrimSpace(state.SearchQuery)
 	if len([]rune(q)) < minSearchLen {
 		return nil
@@ -115,6 +115,6 @@ func highlightMatch(line, query string) template.HTML {
 
 // SearchTruncated reports whether the result list hit the cap (so the palette
 // can note "showing first N"). Zero-arg for the template.
-func (s PrereviewState) SearchTruncated() bool {
+func (s HandcarState) SearchTruncated() bool {
 	return len(s.SearchHits) >= maxSearchHits
 }

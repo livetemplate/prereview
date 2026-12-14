@@ -21,10 +21,10 @@
 {{/* data-theme=light is PINNED on <html> so Pico's own (un-audited) dark
      palette never activates. The coordinated scheme (data-scheme) and the
      Light/Dark mode (data-mode) live on the .theme-root wrapper INSIDE <body>,
-     not here — see that element below and the rationale in prereview.css. Why
+     not here — see that element below and the rationale in handcar.css. Why
      not <html>: livetemplate morphs its managed subtree, so a data-mode on
      <html> would only change on a full reload; on the wrapper it updates live.
-     All colors derive from those two attributes — see prereview.css. */}}
+     All colors derive from those two attributes — see handcar.css. */}}
 <html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
@@ -32,11 +32,12 @@
   name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover"
 >
-<title>{{with .SessionName}}{{.}} · {{end}}prereview · {{.RepoPath}}</title>
+<title>{{with .SessionName}}{{.}} · {{end}}handcar · {{.RepoPath}}</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/livetemplate.css">
 <link rel="stylesheet" href="/syntax.css">
-<link rel="stylesheet" href="/prereview.css">
+<link rel="stylesheet" href="/handcar.css">
 </head>
 <body
   data-lvt-loading-debounce-ms="200"
@@ -44,7 +45,7 @@
 >
 {{/* .theme-root carries the dynamic theme attributes INSIDE livetemplate's
      managed subtree so the Light/Dark toggle morphs them live (a data-mode on
-     <html> would need a full reload). display:contents (prereview.css) keeps it
+     <html> would need a full reload). display:contents (handcar.css) keeps it
      boxless so the flex/scroll chain is unchanged; the tokens it sets cascade
      into the whole UI by custom-property inheritance. Both axes are dynamic:
      data-scheme (the curated scheme) and data-mode (Light/Dark/System). */}}
@@ -273,7 +274,7 @@
   {{else}}
   <div class="empty empty-diff">
     <h3>No files in this repository</h3>
-    <p><small>Add some files and refresh, or relaunch prereview pointed at a different repo.</small></p>
+    <p><small>Add some files and refresh, or relaunch handcar pointed at a different repo.</small></p>
   </div>
   {{end}}
 {{end}}
@@ -322,7 +323,7 @@
 {{template "searchPalette" $}}
 {{end}}
 <footer class="app-footer" role="contentinfo">
-  prereview{{if ne .Version "dev"}} v{{.Version}}{{end}} · built with <a
+  handcar{{if ne .Version "dev"}} v{{.Version}}{{end}} · built with <a
     href="https://github.com/livetemplate/livetemplate"
     target="_blank"
     rel="noopener noreferrer"
@@ -339,7 +340,7 @@
 
 </div>{{/* .theme-root */}}
 <script defer src="/livetemplate-client.js"></script>
-<script defer src="/prereview-handlers.js"></script>
+<script defer src="/handcar-handlers.js"></script>
 </body>
 </html>
 

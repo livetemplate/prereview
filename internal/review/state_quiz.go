@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // state_quiz.go holds the quiz view's read helpers.
@@ -43,7 +43,7 @@ type QuizItem struct {
 
 // HasQuiz reports the review has quiz questions to show (#115 A′5: the quiz is
 // on the whole change, not the open file) — the gate for offering it at all.
-func (s PrereviewState) HasQuiz() bool {
+func (s HandcarState) HasQuiz() bool {
 	for _, q := range s.Quizzes {
 		for _, qu := range q.Questions {
 			if s.inScope(q.fileOf(qu)) {
@@ -61,7 +61,7 @@ func (s PrereviewState) HasQuiz() bool {
 // Ordered and numbered like the drawer: by file, then the file head, then line.
 // It is the one list the Quiz tab, the inline cards, the stepper and Retake read.
 // The conversation is attached only by the views that render it (withThreads).
-func (s PrereviewState) allQuizItems() []QuizItem {
+func (s HandcarState) allQuizItems() []QuizItem {
 	owner := map[string]int{} // file -> index of the quiz whose questions it shows
 	for i, q := range s.Quizzes {
 		for _, qu := range q.Questions {
@@ -116,7 +116,7 @@ func (s PrereviewState) allQuizItems() []QuizItem {
 
 // withThreads attaches each question's conversation, and the open reply form,
 // for a view that renders the cards.
-func (s PrereviewState) withThreads(items []QuizItem) []QuizItem {
+func (s HandcarState) withThreads(items []QuizItem) []QuizItem {
 	if len(items) == 0 {
 		return items
 	}
@@ -131,7 +131,7 @@ func (s PrereviewState) withThreads(items []QuizItem) []QuizItem {
 }
 
 // QuizItems is the open file's questions: the ones its diff renders inline.
-func (s PrereviewState) QuizItems() []QuizItem {
+func (s HandcarState) QuizItems() []QuizItem {
 	if s.SelectedFile == "" || !s.kindShownHere(navQuiz) {
 		return nil
 	}
@@ -152,7 +152,7 @@ type QuizFileGroup struct {
 
 // QuizFiles is the Quiz tab's questions, grouped by file in drawer order. Only
 // while the tab is on screen: livetemplate computes it on every render.
-func (s PrereviewState) QuizFiles() []QuizFileGroup {
+func (s HandcarState) QuizFiles() []QuizFileGroup {
 	if !s.ShowUnderstand || s.UnderstandTabOn() != understandTabQuiz {
 		return nil
 	}
@@ -169,7 +169,7 @@ func (s PrereviewState) QuizFiles() []QuizFileGroup {
 // quizTally counts the questions the review shows (allQuizItems' rule) and the
 // reviewer's answers, in one pass with nothing built or sorted: the score shows
 // in menus on every render.
-func (s PrereviewState) quizTally() (total, answered, correct int) {
+func (s HandcarState) quizTally() (total, answered, correct int) {
 	owner := map[string]int{}
 	for i, q := range s.Quizzes {
 		for _, qu := range q.Questions {
@@ -196,19 +196,19 @@ func (s PrereviewState) quizTally() (total, answered, correct int) {
 }
 
 // QuizAnsweredCount is how many questions have been answered.
-func (s PrereviewState) QuizAnsweredCount() int {
+func (s HandcarState) QuizAnsweredCount() int {
 	_, answered, _ := s.quizTally()
 	return answered
 }
 
 // QuizComplete reports that every question has been answered.
-func (s PrereviewState) QuizComplete() bool {
+func (s HandcarState) QuizComplete() bool {
 	total, answered, _ := s.quizTally()
 	return total > 0 && answered == total
 }
 
 // QuizScoreLabel renders the running score for the quiz header, e.g. "2/5".
-func (s PrereviewState) QuizScoreLabel() string {
+func (s HandcarState) QuizScoreLabel() string {
 	total, _, correct := s.quizTally()
 	if total == 0 {
 		return ""
@@ -248,7 +248,7 @@ func (q Question) Jumpable() bool {
 // to the review (inScope), the same as scopedComments and scopedSuggestions. Without
 // that, a single-file review sharing a pre-#199 store reported the sibling file's
 // quizzes as this file's comprehension record.
-func (s PrereviewState) QuizResults() []StreamQuiz {
+func (s HandcarState) QuizResults() []StreamQuiz {
 	var out []StreamQuiz
 	threads := s.Threads()
 	for _, q := range s.Quizzes {
@@ -283,7 +283,7 @@ func (s PrereviewState) QuizResults() []StreamQuiz {
 // QuizPending: a quiz request is still open in the queue and no quiz has arrived
 // since it was sent, so the control reads "Quiz requested…" instead of inviting a
 // second tap. Derived from the request row, as ExplainPending is.
-func (s PrereviewState) QuizPending() bool {
+func (s HandcarState) QuizPending() bool {
 	asked := s.openRequest(csv.RequestQuiz, "")
 	if asked.IsZero() {
 		return false
@@ -300,7 +300,7 @@ func (s PrereviewState) QuizPending() bool {
 // put the quiz on its own screen and then had to reproduce the cited code inside
 // it, which was a worse re-implementation of the diff view; anchoring the
 // question to the line makes the code its own context.
-func (s PrereviewState) QuizByEndLine() map[int][]QuizItem {
+func (s HandcarState) QuizByEndLine() map[int][]QuizItem {
 	out := map[int][]QuizItem{}
 	for _, it := range s.lineQuizItems() {
 		end := it.EndLine()
@@ -312,13 +312,13 @@ func (s PrereviewState) QuizByEndLine() map[int][]QuizItem {
 // BlockQuizItems is the open file's line-grounded quiz questions grouped by
 // rendered block (Markdown or the HTML preview), like BlockComments, so a quiz
 // question renders under its block there too.
-func (s PrereviewState) BlockQuizItems() map[string][]QuizItem {
+func (s HandcarState) BlockQuizItems() map[string][]QuizItem {
 	return groupByBlock(s, s.lineQuizItems(), func(it QuizItem) int { return it.EndLine() })
 }
 
 // lineQuizItems is the open file's quiz questions with a line in the diff: the
 // ones a row or a rendered block shows. FileQuizItems is the rest.
-func (s PrereviewState) lineQuizItems() []QuizItem {
+func (s HandcarState) lineQuizItems() []QuizItem {
 	var out []QuizItem
 	for _, it := range s.QuizItems() {
 		if it.LineGrounded() {
@@ -341,7 +341,7 @@ func (s PrereviewState) lineQuizItems() []QuizItem {
 //     hallucinated question instead of surfacing it — undoing the entire point of
 //     the grounding check. The reviewer needs to see that the agent asked about
 //     code that isn't there.
-func (s PrereviewState) FileQuizItems() []QuizItem {
+func (s HandcarState) FileQuizItems() []QuizItem {
 	var out []QuizItem
 	for _, it := range s.QuizItems() {
 		// Exactly the complement of QuizByEndLine's inline set: anything not
@@ -359,7 +359,7 @@ func (s PrereviewState) FileQuizItems() []QuizItem {
 // fileHeadAnnotations is every annotation at the file head: file-level and
 // area comments, and quiz questions and the agent's questions with no line in
 // the diff. They collapse together under one badge (FileHeadRowKey).
-func (s PrereviewState) fileHeadAnnotations() []rowAnnotation {
+func (s HandcarState) fileHeadAnnotations() []rowAnnotation {
 	var out []rowAnnotation
 	for _, c := range s.FileLevelComments() {
 		out = append(out, rowAnnotation{Open: !c.Resolved, Showing: !c.Resolved})
@@ -378,10 +378,10 @@ func (s PrereviewState) fileHeadAnnotations() []rowAnnotation {
 
 // FileHeadAnnotationCount is how many annotations sit at the file head — the
 // number the shared head badge shows.
-func (s PrereviewState) FileHeadAnnotationCount() int { return len(s.fileHeadAnnotations()) }
+func (s HandcarState) FileHeadAnnotationCount() int { return len(s.fileHeadAnnotations()) }
 
 // FileHeadHasOpen reports whether anything at the file head is still open work,
 // which is what makes the shared badge read "open" rather than "done".
-func (s PrereviewState) FileHeadHasOpen() bool {
+func (s HandcarState) FileHeadHasOpen() bool {
 	return slices.ContainsFunc(s.fileHeadAnnotations(), func(a rowAnnotation) bool { return a.Open })
 }

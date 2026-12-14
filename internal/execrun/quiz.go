@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 	"gopkg.in/yaml.v3"
 )
 
@@ -30,16 +30,16 @@ func (d Deps) quizTask(r *Run, store, page string) string {
 }
 
 // quizBlocks reports whether a wrong answer holds the push: a repository's
-// `quiz:` in .prereview.yml wins over the reviewer's own setting. It is read
+// `quiz:` in .handcar.yml (or .prereview.yml) wins over the reviewer's own setting. It is read
 // as committed in the reviewer's checkout, never from the run's worktree,
 // where the agent could change it.
 func (d Deps) quizBlocks(ctx context.Context, r *Run) bool {
 	for _, st := range r.Repos() {
-		data, err := gitRaw(ctx, st.Repo, nil, "show", "HEAD:.prereview.yml")
-		if err != nil {
+		data, found := committedConfig(ctx, st.Repo)
+		if !found {
 			continue
 		}
-		if cfg, ok := parseRepoConfig(data); ok {
+		if cfg, ok := parseRepoConfig([]byte(data)); ok {
 			switch cfg.Quiz {
 			case "block":
 				return true
@@ -115,7 +115,7 @@ func (r *Run) quizNote() string {
 	return " **" + r.QuizNote + "**"
 }
 
-// repoConfig is what exec reads of a repository's .prereview.yml (the file
+// repoConfig is what exec reads of a repository's .handcar.yml (the file
 // main's siteConfig describes in full).
 type repoConfig struct {
 	External struct {

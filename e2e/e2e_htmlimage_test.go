@@ -5,7 +5,7 @@
 // The GitHub hero pattern puts a centered image <p> immediately before a caption
 // <p> with NO blank line between them; goldmark (safe mode) groups both into one
 // raw-HTML block, and before the fix the caption vetoed the whole block so the
-// image rendered as `<!-- raw HTML omitted -->`. Boots prereview against a repo
+// image rendered as `<!-- raw HTML omitted -->`. Boots handcar against a repo
 // whose README exercises the pattern and reads the rendered .md-view DOM the
 // reviewer actually sees. Per project convention the failure path dumps browser
 // console + server stderr + rendered HTML.

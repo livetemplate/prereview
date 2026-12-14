@@ -16,20 +16,20 @@ import (
 
 	"github.com/livetemplate/livetemplate"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Comments on a remote copy of a reviewed doc (#209). The agent reads them
 // from wherever the doc was synced (Google Docs, Notion, a wiki…) and runs
-// `prereview import`, which appends them to the store's inbox. The server
+// `handcar import`, which appends them to the store's inbox. The server
 // drains the inbox into comments.csv, the one store every surface reads, so an
 // imported comment is queued, done, threaded and re-anchored like any other.
 // The quote is the truth: the anchor is found in the text the review shows at
 // drain time, never taken from line numbers the agent sent.
 
-// RemoteComment is one comment as `prereview import` takes it.
+// RemoteComment is one comment as `handcar import` takes it.
 type RemoteComment struct {
 	RemoteID  string        `json:"remote_id"`
 	Source    string        `json:"source"` // shown as is: "Google Docs"
@@ -275,7 +275,7 @@ func readInbox(csvPath string) []RemoteComment {
 // isn't brought in, a remote reopen changes nothing, and a record naming a file
 // the review doesn't cover is skipped. Run once per server: at launch and from
 // the watcher.
-func (c *PrereviewController) DrainImports() (int, error) {
+func (c *HandcarController) DrainImports() (int, error) {
 	if c.CSVPath == "" || c.ExternalMode {
 		return 0, nil
 	}
@@ -360,7 +360,7 @@ func (c *PrereviewController) DrainImports() (int, error) {
 // importNew is remote comment r as a new comment, anchored on its quote in the
 // file's text (files caches each file's index for the drain); false when the
 // record names a file the review doesn't cover.
-func (c *PrereviewController) importNew(r RemoteComment, scope string, files map[string]*quoteIndex) (Comment, bool) {
+func (c *HandcarController) importNew(r RemoteComment, scope string, files map[string]*quoteIndex) (Comment, bool) {
 	if err := r.Normalize(c.RepoPath, scope); err != nil { // the inbox is a file anyone can write
 		slog.Warn("import: skipped a remote comment", "remote_id", r.RemoteID, "err", err)
 		return Comment{}, false
@@ -379,7 +379,7 @@ func (c *PrereviewController) importNew(r RemoteComment, scope string, files map
 
 // resolveRows sets Resolved on the rows named by ids, changing only that field
 // of each, under persistMu, so a tab's save in between can't be overwritten.
-func (c *PrereviewController) resolveRows(ids map[string]bool) error {
+func (c *HandcarController) resolveRows(ids map[string]bool) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -420,7 +420,7 @@ func applyImportSources(comments []Comment, csvPath string) {
 // row's resolved state from disk (every tab saves as it acts, so disk is the
 // latest), and reloads the threads. Only Resolved is taken: a tab's relocated
 // anchors reach disk on its own schedule (persistAnchors).
-func (c *PrereviewController) CommentsChanged(state PrereviewState, _ *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) CommentsChanged(state HandcarState, _ *livetemplate.Context) (HandcarState, error) {
 	at := make(map[string]int, len(state.Comments))
 	for i, cm := range state.Comments {
 		at[cm.ID] = i

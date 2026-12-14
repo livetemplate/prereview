@@ -96,7 +96,7 @@ func (s QuestionSet) AnchorLabel() string {
 
 // questionStepAt is the question the card shows: the tab the reviewer chose,
 // or else the first unanswered question, or else the first.
-func (s PrereviewState) questionStepAt(set QuestionSet) int {
+func (s HandcarState) questionStepAt(set QuestionSet) int {
 	if i, ok := s.QuestionView[set.ID]; ok && i >= 0 && i < len(set.Steps) {
 		return i
 	}
@@ -131,7 +131,7 @@ func answerText(st QuestionStep, a QuestionAnswer) string {
 }
 
 // questionCard builds set's card from the review state.
-func (s PrereviewState) questionCard(set QuestionSet, threads map[string][]ThreadEntry, awaiting map[string]bool) QuestionCard {
+func (s HandcarState) questionCard(set QuestionSet, threads map[string][]ThreadEntry, awaiting map[string]bool) QuestionCard {
 	c := QuestionCard{QuestionSet: set, Sent: questionSetSent(set, s.QuestionAnswers),
 		Done: s.QuestionsDone[set.ID], Thread: threads[set.ID],
 		QueueState: s.questionRowState(set, awaiting),
@@ -176,7 +176,7 @@ func (s PrereviewState) questionCard(set QuestionSet, threads map[string][]Threa
 
 // questionCards is the cards for the open file's sets that stand on their own:
 // a set asked `for` a thread renders in that thread instead (ThreadViews).
-func (s PrereviewState) questionCards() []QuestionCard {
+func (s HandcarState) questionCards() []QuestionCard {
 	if s.SelectedFile == "" || len(s.QuestionSets) == 0 || !s.kindShownHere(navQuestion) {
 		return nil
 	}
@@ -187,7 +187,7 @@ func (s PrereviewState) questionCards() []QuestionCard {
 
 // lineQuestionCards is the open file's question cards with a line in the diff:
 // the ones a row or a rendered block shows.
-func (s PrereviewState) lineQuestionCards() []QuestionCard {
+func (s HandcarState) lineQuestionCards() []QuestionCard {
 	var out []QuestionCard
 	for _, c := range s.questionCards() {
 		if c.LineGrounded() {
@@ -202,7 +202,7 @@ func (s PrereviewState) lineQuestionCards() []QuestionCard {
 // as the agent's reply. `ask` writes an agent entry naming the set, so the
 // card takes that entry's place; a set with no entry goes in by when it was
 // asked. Every file's, so the Annotations page has them too.
-func (s PrereviewState) ThreadViews() map[string][]ThreadItem {
+func (s HandcarState) ThreadViews() map[string][]ThreadItem {
 	threads := s.Threads()
 	var list []QuestionCard
 	if len(s.QuestionSets) > 0 {
@@ -263,7 +263,7 @@ func (c QuestionCard) When() string {
 }
 
 // forComment is the comment a set was asked for, if it exists.
-func (s PrereviewState) forComment(set QuestionSet) (*Comment, bool) {
+func (s HandcarState) forComment(set QuestionSet) (*Comment, bool) {
 	if set.For == "" {
 		return nil, false
 	}
@@ -275,9 +275,9 @@ func (s PrereviewState) forComment(set QuestionSet) (*Comment, bool) {
 }
 
 // inThread reports whether set renders in a thread: it names a comment, a
-// suggestion or a quiz question that exists (the targets `prereview reply`
+// suggestion or a quiz question that exists (the targets `handcar reply`
 // takes).
-func (s PrereviewState) inThread(set QuestionSet) bool {
+func (s HandcarState) inThread(set QuestionSet) bool {
 	if set.For == "" {
 		return false
 	}
@@ -298,7 +298,7 @@ func (s PrereviewState) inThread(set QuestionSet) bool {
 // questionResolved reports whether set is closed: the reviewer resolved it, or
 // it is in a comment's thread and that comment is resolved (the comment's
 // Resolve covers the question asked on it).
-func (s PrereviewState) questionResolved(set QuestionSet) bool {
+func (s HandcarState) questionResolved(set QuestionSet) bool {
 	if s.QuestionStatus[set.ID].Resolved {
 		return true
 	}
@@ -309,7 +309,7 @@ func (s PrereviewState) questionResolved(set QuestionSet) bool {
 // questionAwaitingAnswer reports whether set waits on the reviewer: not
 // submitted, resolved, hidden or replaced. The stepper and the End-session
 // warning share it.
-func (s PrereviewState) questionAwaitingAnswer(set QuestionSet) bool {
+func (s HandcarState) questionAwaitingAnswer(set QuestionSet) bool {
 	return !questionSetSent(set, s.QuestionAnswers) && !s.questionResolved(set) &&
 		!s.QuestionStatus[set.ID].Hidden && !s.questionReplaced(set)
 }
@@ -318,7 +318,7 @@ func (s PrereviewState) questionAwaitingAnswer(set QuestionSet) bool {
 // reviewer has not submitted it, and the agent has since asked a newer set in
 // that thread. Its options answer a question the agent has moved past, so the
 // card drops them.
-func (s PrereviewState) questionReplaced(set QuestionSet) bool {
+func (s HandcarState) questionReplaced(set QuestionSet) bool {
 	if questionSetSent(set, s.QuestionAnswers) || !s.inThread(set) {
 		return false
 	}
@@ -330,7 +330,7 @@ func (s PrereviewState) questionReplaced(set QuestionSet) bool {
 
 // questionsResolved is questionResolved for every in-scope set, by id: what the
 // snapshot reports as "resolved".
-func (s PrereviewState) questionsResolved() map[string]bool {
+func (s HandcarState) questionsResolved() map[string]bool {
 	out := map[string]bool{}
 	for _, set := range s.scopedQuestionSets() {
 		if s.questionResolved(set) {
@@ -343,7 +343,7 @@ func (s PrereviewState) questionsResolved() map[string]bool {
 // questionCardsWhere builds the cards for the in-scope sets keep accepts. A
 // resolved card is kept, as a resolved inline comment is: the page folds it
 // behind its row's badge, and "Show resolved" opens it.
-func (s PrereviewState) questionCardsWhere(keep func(QuestionSet) bool) []QuestionCard {
+func (s HandcarState) questionCardsWhere(keep func(QuestionSet) bool) []QuestionCard {
 	var (
 		out      []QuestionCard
 		threads  map[string][]ThreadEntry
@@ -363,7 +363,7 @@ func (s PrereviewState) questionCardsWhere(keep func(QuestionSet) bool) []Questi
 
 // QuestionsByEndLine is the open file's line-grounded question cards by the
 // line they end on, like QuizByEndLine.
-func (s PrereviewState) QuestionsByEndLine() map[int][]QuestionCard {
+func (s HandcarState) QuestionsByEndLine() map[int][]QuestionCard {
 	out := map[int][]QuestionCard{}
 	for _, c := range s.lineQuestionCards() {
 		out[c.ToLine] = append(out[c.ToLine], c)
@@ -375,7 +375,7 @@ func (s PrereviewState) QuestionsByEndLine() map[int][]QuestionCard {
 // head: file sets, and sets whose lines are not in the diff (shown with a
 // warning, never dropped). The complement of QuestionsByEndLine, except that a
 // resolved one follows "Show resolved", as a file-level comment does.
-func (s PrereviewState) FileQuestionCards() []QuestionCard {
+func (s HandcarState) FileQuestionCards() []QuestionCard {
 	var out []QuestionCard
 	for _, c := range s.questionCards() {
 		if !c.LineGrounded() && (!c.Resolved || s.ShowResolved()) {
@@ -388,6 +388,6 @@ func (s PrereviewState) FileQuestionCards() []QuestionCard {
 // BlockQuestions is the open file's line-grounded question cards grouped by
 // rendered block (Markdown or the HTML preview), like BlockComments, so they
 // render under their block and count toward its marker.
-func (s PrereviewState) BlockQuestions() map[string][]QuestionCard {
+func (s HandcarState) BlockQuestions() map[string][]QuestionCard {
 	return groupByBlock(s, s.lineQuestionCards(), func(c QuestionCard) int { return c.ToLine })
 }

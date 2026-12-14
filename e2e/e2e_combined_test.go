@@ -1,6 +1,6 @@
 //go:build browser
 
-// End-to-end tests for #114: `prereview --external <url> <path>` reviews the
+// End-to-end tests for #114: `handcar --external <url> <path>` reviews the
 // path and annotates the live site in one session, one store and one queue.
 // Run with: go test -tags=browser -run 'TestCombined|TestE2E_Combined' ./e2e/
 package e2e
@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // TestCombined_Launch pins Phase 1: a path with --external runs the repo review
@@ -31,7 +31,7 @@ func TestCombined_Launch(t *testing.T) {
 	p := &runningPrereview{t: t, binary: prereviewBinary(t), store: store, stderr: stderr}
 	diag := func() string { return "\n--- server ---\n" + stderr.String() }
 
-	if want := filepath.Join(repo, ".prereview"); store != want {
+	if want := filepath.Join(repo, ".handcar"); store != want {
 		t.Errorf("STORE = %q, want the repo's default store %q", store, want)
 	}
 
@@ -236,7 +236,7 @@ func TestE2E_CombinedOneQueue(t *testing.T) {
 	// The agent reads both from the one store.
 	raw, err := exec.Command(p.binary, "comments", "--json", "--out", p.store).Output()
 	if err != nil {
-		t.Fatalf("prereview comments: %v", err)
+		t.Fatalf("handcar comments: %v", err)
 	}
 	var cs []struct{ Kind, File, URL string }
 	if err := json.Unmarshal(raw, &cs); err != nil || len(cs) != 2 {

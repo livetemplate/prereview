@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // validQuestion is a minimal question that passes ValidateQuiz, so each test can
@@ -219,7 +219,7 @@ func TestLoadQuizzes_SkipsTornAndIdlessLines(t *testing.T) {
 }
 
 // quiz.jsonl is agent-owned and append-only, so a line can arrive without going
-// through `prereview quiz` (which would have defaulted Side). The loader must
+// through `handcar quiz` (which would have defaulted Side). The loader must
 // default it too — a question with no side puts its jump link on the wrong row of
 // a modified line, which is the exact failure Side exists to prevent.
 func TestLoadQuizzes_DefaultsSideOnDirectlyAppendedLines(t *testing.T) {
@@ -321,7 +321,7 @@ func writeQuizFile(t *testing.T, path, body string) {
 // "not attempted" from "attempted and scored 0" — otherwise a reviewer who got
 // everything wrong is indistinguishable from one who never opened the quiz.
 func TestQuizResults_ReportsScoreAndWhetherTaken(t *testing.T) {
-	st := PrereviewState{
+	st := HandcarState{
 		Quizzes: []Quiz{
 			{ID: "z1", File: "a.go", Questions: []Question{
 				{ID: "q1", Answer: 1}, {ID: "q2", Answer: 0}, {ID: "q3", Answer: 1},
@@ -349,7 +349,7 @@ func TestQuizResults_ReportsScoreAndWhetherTaken(t *testing.T) {
 // No quizzes ⇒ nil, so the `quizzes` key is omitted entirely and the snapshot
 // shape is byte-identical for every review that doesn't use the feature.
 func TestQuizResults_NilWhenNoQuizzes(t *testing.T) {
-	if got := (PrereviewState{}).QuizResults(); got != nil {
+	if got := (HandcarState{}).QuizResults(); got != nil {
 		t.Errorf("no quizzes must yield nil so the wire format is unchanged, got %v", got)
 	}
 }
@@ -378,7 +378,7 @@ func TestBuiltinQuizPrompt_StaysShortEnoughForTheQueue(t *testing.T) {
 	}
 	// The two instructions that stop the agent doing the wrong thing must survive
 	// any shortening — without them a quiz request reads like a suggestions prompt.
-	for _, must := range []string{"prereview quiz", "prereview suggest", "decision"} {
+	for _, must := range []string{"handcar quiz", "handcar suggest", "decision"} {
 		if !strings.Contains(body, must) {
 			t.Errorf("the body must still mention %q, or the agent can't tell what to do", must)
 		}
@@ -407,7 +407,7 @@ func TestQuizQuestions(t *testing.T) {
 	q := func(id, file string, line int) Question {
 		return Question{ID: id, File: file, Kind: QuestionKindLine, Probe: ProbeConsequence, FromLine: line, ToLine: line, Side: "new", AnchorStatus: quizAnchorOK}
 	}
-	s := PrereviewState{
+	s := HandcarState{
 		Files: []gitdiff.FileEntry{{Path: "b.go", Status: "M"}, {Path: "a.go", Status: "M"}, {Path: "c.go", Status: "M"}},
 		Quizzes: []Quiz{
 			{ID: "legacy-c", File: "c.go", Questions: []Question{{ID: "q1", Kind: QuestionKindLine, Probe: ProbeConsequence, FromLine: 2, ToLine: 2, Side: "new"}}},
@@ -476,7 +476,7 @@ func TestValidateQuizWholeChange(t *testing.T) {
 // TestQuizResultsWholeChange: one row per quiz, file "" for the whole change, and
 // totals that count only the review's scope.
 func TestQuizResultsWholeChange(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		Quizzes: []Quiz{{ID: "w", Questions: []Question{
 			{ID: "q1", File: "a.go", Answer: 0}, {ID: "q2", File: "b.go", Answer: 1},
 		}}},
@@ -496,7 +496,7 @@ func TestQuizResultsWholeChange(t *testing.T) {
 // after the request arrives, or the agent marks the request done.
 func TestQuizPending(t *testing.T) {
 	asked := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
-	s := PrereviewState{Comments: []Comment{{ID: "r", File: "a.go", Request: csv.RequestQuiz, Created: asked}}}
+	s := HandcarState{Comments: []Comment{{ID: "r", File: "a.go", Request: csv.RequestQuiz, Created: asked}}}
 	if !s.QuizPending() {
 		t.Fatal("an open quiz request must read pending")
 	}
@@ -519,7 +519,7 @@ func TestQuizPending(t *testing.T) {
 // answer's picked option and whether it was right, and a question whose thread
 // ends with the reviewer, so the agent can answer it.
 func TestQuizResults_AnswersAndThreads(t *testing.T) {
-	s := PrereviewState{
+	s := HandcarState{
 		Quizzes: []Quiz{{ID: "z", File: "a.go", Questions: []Question{
 			{ID: "q1", Options: []string{"yes", "no"}, Answer: 0},
 			{ID: "q2", Options: []string{"red", "blue"}, Answer: 1},

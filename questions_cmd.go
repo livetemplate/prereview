@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
-// runQuestions implements `prereview questions [--out <dir>] [--json] [--all]`:
-// the question sets the agent asked (`prereview ask`), as it should read them.
-// It is `prereview comments` for questions, for agents that read the review by
-// polling instead of `prereview watch`: by default the sets to act on (the
+// runQuestions implements `handcar questions [--out <dir>] [--json] [--all]`:
+// the question sets the agent asked (`handcar ask`), as it should read them.
+// It is `handcar comments` for questions, for agents that read the review by
+// polling instead of `handcar watch`: by default the sets to act on (the
 // reviewer sent or resolved them, and they are not done), which is exactly a
 // snapshot's questions field; --all lists every set.
 func runQuestions(args []string) error {
@@ -21,11 +21,11 @@ func runQuestions(args []string) error {
 	all := fs.Bool("all", false, "include every set, unanswered ones too (default: only the sets to act on)")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview questions [--out <dir>] [--json] [--all]\n\n"+
-				"  List the question sets you asked with `prereview ask`. Defaults to the\n"+
+			"Usage: handcar questions [--out <dir>] [--json] [--all]\n\n"+
+				"  List the question sets you asked with `handcar ask`. Defaults to the\n"+
 				"  ones to act on: answered and sent, or resolved, and not yet done. Each\n"+
 				"  answer carries the picked option labels, or `other`, a typed answer.\n"+
-				"  Close a set with `prereview done <id>`.\n")
+				"  Close a set with `handcar done <id>`.\n")
 	}
 	if err := parseInterspersed(fs, args); err != nil {
 		return err

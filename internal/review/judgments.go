@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // Judges (checks M2). A judge is a Markdown rubric in the check library; the
-// coding agent answers "Run judges" requests with `prereview judge`, which
+// coding agent answers "Run judges" requests with `handcar judge`, which
 // appends verdicts to the AGENT-owned judgments.jsonl. The reviewer's Agree /
 // Disagree answers go to the SERVER-owned judge-labels.jsonl (one writer per
 // file, like quiz.jsonl / quiz-answers.jsonl). Both are append-only and loaded
@@ -164,7 +164,7 @@ func AppendJSONL(path string, vs ...any) error {
 	return f.Close()
 }
 
-// AppendJudgment validates and records a verdict (the `prereview judge` write
+// AppendJudgment validates and records a verdict (the `handcar judge` write
 // path). The caller supplies the hashes it computed from the file and rubric.
 func AppendJudgment(csvPath string, j Judgment) error {
 	if !ValidVerdict(j.Verdict) {

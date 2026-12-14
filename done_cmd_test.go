@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
-// seedStore writes a comments.csv under <root>/.prereview with the given rows so
+// seedStore writes a comments.csv under <root>/.handcar with the given rows so
 // the validation in `processed` has ids to check against.
 func seedStore(t *testing.T, root string, rows []csv.Row) {
 	t.Helper()
-	dir := filepath.Join(root, ".prereview")
+	dir := filepath.Join(root, ".handcar")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func row(id string) csv.Row {
 }
 
 // TestRunProcessed_AppendsMarks verifies the subcommand writes one JSONL line per
-// id into <out>/.prereview/processed.jsonl and APPENDS on subsequent calls (never
+// id into <out>/.handcar/processed.jsonl and APPENDS on subsequent calls (never
 // rewrites — the append-only contract that keeps it off the server's CSV rail).
 func TestRunProcessed_AppendsMarks(t *testing.T) {
 	dir := t.TempDir()
@@ -41,7 +41,7 @@ func TestRunProcessed_AppendsMarks(t *testing.T) {
 	if err := runDone([]string{"--out", dir, "id1", "id2"}); err != nil {
 		t.Fatalf("runDone: %v", err)
 	}
-	path := filepath.Join(dir, ".prereview", review.ProcessedFileName)
+	path := filepath.Join(dir, ".handcar", review.ProcessedFileName)
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read markers: %v", err)
@@ -128,7 +128,7 @@ func prereviewBin(t *testing.T) string {
 			binErr = err
 			return
 		}
-		binPath = filepath.Join(dir, "prereview")
+		binPath = filepath.Join(dir, "handcar")
 		cmd := exec.Command("go", "build", "-o", binPath, ".")
 		cmd.Env = append(os.Environ(), "GOWORK=off")
 		if out, buildErr := cmd.CombinedOutput(); buildErr != nil {
@@ -169,7 +169,7 @@ func runBin(t *testing.T, stdin string, args ...string) runResult {
 
 func processedIDs(t *testing.T, root string) []string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, ".prereview", review.ProcessedFileName))
+	b, err := os.ReadFile(filepath.Join(root, ".handcar", review.ProcessedFileName))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
@@ -331,7 +331,7 @@ func TestDone_AllOpenSkipsAnswered(t *testing.T) {
 	// The reviewer pushes back by replying → it is work again, so the agent's next
 	// --all-open (after it edits, before it replies) must mark it.
 	line := `{"target_id":"ans-1","author":"reviewer","body":"please change it","at":` + fmt.Sprint(time.Now().UnixNano()) + "}\n"
-	if err := os.WriteFile(filepath.Join(root, ".prereview", review.ReviewerRepliesFileName), []byte(line), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, ".handcar", review.ReviewerRepliesFileName), []byte(line), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if res := runBin(t, "", "done", "--out", root, "--all-open"); res.exit != 0 {

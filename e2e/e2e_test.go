@@ -1,9 +1,9 @@
 //go:build browser
 
-// End-to-end test for prereview. Run with: go test -tags=browser ./...
+// End-to-end test for handcar. Run with: go test -tags=browser ./...
 //
 // Requires a chromium/chrome binary on PATH (or /run/current-system/sw/bin/chromium).
-// Boots a fixture git repo, launches the prereview binary, navigates Chrome
+// Boots a fixture git repo, launches the handcar binary, navigates Chrome
 // to the printed URL, and asserts the diff renders correctly. Captures
 // browser console logs and the server's stderr so failures can be diagnosed
 // without re-running the test manually.
@@ -133,7 +133,7 @@ func mustWrite(t *testing.T, dir, path, content string) {
 	}
 }
 
-// prefsIsolatedEnv returns the child env with PREREVIEW_UI_PREFS_PATH pointed at
+// prefsIsolatedEnv returns the child env with HANDCAR_UI_PREFS_PATH pointed at
 // a per-repo file OUTSIDE the review dir. This keeps e2e hermetic: the durable
 // per-user view prefs (theme/mode/focus/show-resolved) never touch the real
 // ~/.config (no pollution) and never leak between tests (each test has its own
@@ -145,13 +145,13 @@ func mustWrite(t *testing.T, dir, path, content string) {
 // rules never come from — or get copied into — the developer's real folder.
 //
 // The suggestion- and quiz-prompt overlays live inside the library folder, so the
-// isolated PREREVIEW_LIBRARY_DIR also keeps a developer's own prompts out of every
+// isolated HANDCAR_LIBRARY_DIR also keeps a developer's own prompts out of every
 // test.
 func prefsIsolatedEnv(repo string) []string {
 	prefs := filepath.Join(filepath.Dir(repo), "prereview-ui-prefs.json")
-	return append(os.Environ(), "PREREVIEW_UI_PREFS_PATH="+prefs, "PREREVIEW_CHECKS_DIR="+checksDirFor(repo),
-		"PREREVIEW_LIBRARY_DIR="+libraryDirFor(repo), "PREREVIEW_SCAN_HOME="+scanHomeFor(repo),
-		"PREREVIEW_HOME="+agentHomeFor(repo))
+	return append(os.Environ(), "HANDCAR_UI_PREFS_PATH="+prefs, "HANDCAR_CHECKS_DIR="+checksDirFor(repo),
+		"HANDCAR_LIBRARY_DIR="+libraryDirFor(repo), "HANDCAR_SCAN_HOME="+scanHomeFor(repo),
+		"HANDCAR_HOME="+agentHomeFor(repo))
 }
 
 // agentHomeFor is the fake $HOME a test server writes agent integrations into
@@ -168,7 +168,7 @@ func scanHomeFor(repo string) string {
 }
 
 // checksDirFor is the isolated checks rule folder a test server for repo reads:
-// inside the test's library folder, as ~/.config/prereview/checks is.
+// inside the test's library folder, as ~/.config/handcar/checks is.
 func checksDirFor(repo string) string {
 	return filepath.Join(libraryDirFor(repo), "checks")
 }
@@ -235,7 +235,7 @@ func startPrereviewStdout(t *testing.T, binary, repo string, afterPreamble func(
 		var p preamble
 		for sc.Scan() {
 			line := sc.Text()
-			t.Logf("prereview stdout: %s", line)
+			t.Logf("handcar stdout: %s", line)
 			switch {
 			case strings.HasPrefix(line, "READY "):
 				p.url = strings.TrimPrefix(line, "READY ")
@@ -260,7 +260,7 @@ func startPrereviewStdout(t *testing.T, binary, repo string, afterPreamble func(
 		t.Fatalf("scan stdout: %v\nstderr: %s", err, stderr.String())
 	case <-time.After(10 * time.Second):
 		_ = cmd.Process.Kill()
-		t.Fatalf("prereview never printed READY + STORE\nstderr: %s", stderr.String())
+		t.Fatalf("handcar never printed READY + STORE\nstderr: %s", stderr.String())
 	}
 	return "", "", nil, nil
 }
@@ -463,7 +463,7 @@ type runningPrereview struct {
 	url    string
 	repo   string
 	store  string // the STORE line: this review's annotation store, the subcommands' --out
-	binary string // path to the built prereview binary (for `prereview processed …`)
+	binary string // path to the built handcar binary (for `handcar processed …`)
 	cmd    *exec.Cmd
 	stderr *bytesBuf
 	ctx    context.Context
@@ -471,7 +471,7 @@ type runningPrereview struct {
 }
 
 // bootChromeAgainstPrereview compiles the binary, sets up a fixture repo,
-// launches prereview, and opens a chromedp session at the given viewport.
+// launches handcar, and opens a chromedp session at the given viewport.
 // Above 900px the template renders desktop mode (sidebar always visible);
 // at/below 900px it renders mobile mode (drawer overlay).
 // Pass extraArgs (e.g. --agent) to enable agent mode for tests asserting
@@ -480,7 +480,7 @@ func bootChromeAgainstPrereview(t *testing.T, viewportW, viewportH int, extraArg
 	return bootChromeAgainstRepo(t, setupFixtureRepo(t), viewportW, viewportH, extraArgs...)
 }
 
-// bootChromeAgainstRepo is the underlying helper that boots prereview
+// bootChromeAgainstRepo is the underlying helper that boots handcar
 // against a caller-supplied repo path. Pass the result of
 // setupFixtureRepo (working-tree mutations) or setupFixtureRepoClean
 // (no mutations) depending on what scenario the test exercises.
@@ -520,7 +520,7 @@ func bootChromeAgainstRepoStdout(t *testing.T, repo string, viewportW, viewportH
 	}
 }
 
-// waitReady navigates the chromedp browser to the prereview URL after
+// waitReady navigates the chromedp browser to the handcar URL after
 // forcing a desktop viewport via DevTools emulation (headless chromium
 // otherwise pins the viewport to 800x600 regardless of --window-size).
 // Pass viewportW = 0 to skip emulation and keep the default mobile viewport.
@@ -715,16 +715,21 @@ func (p *runningPrereview) clickLine(oldNum, newNum int) {
 func (p *runningPrereview) peekRow(line int) {
 	p.t.Helper()
 	row := fmt.Sprintf(`.line-row:has(.line[data-line="%d"][data-side="new"])`, line)
-	if err := chromedp.Run(p.ctx,
+	// Bounded: a badge that never appears must fail this test, not hang the suite.
+	ctx, cancel := context.WithTimeout(p.ctx, 20*time.Second)
+	defer cancel()
+	if err := chromedp.Run(ctx,
 		chromedp.Click(row+` .line-marks`, chromedp.ByQuery),
 		chromedp.WaitVisible(row+`.row-toggled .inline-suggestion, `+row+`.row-toggled .inline-comment`, chromedp.ByQuery),
 	); err != nil {
-		p.t.Fatalf("peekRow %d: %v", line, err)
+		var html string
+		_ = chromedp.Run(p.ctx, chromedp.OuterHTML(`.code`, &html, chromedp.ByQuery))
+		p.t.Fatalf("peekRow %d: %v\n--- server ---\n%s\n--- diff html ---\n%.6000s", line, err, p.stderr.String(), html)
 	}
 }
 
-// readCSV returns the rows in the prereview CSV file (header included). It reads the
-// STORE this review printed, which is <repo>/.prereview for a repo or directory review
+// readCSV returns the rows in the handcar CSV file (header included). It reads the
+// STORE this review printed, which is <repo>/.handcar for a repo or directory review
 // and a per-target subdirectory for a single-file one (#199).
 func (p *runningPrereview) readCSV() [][]string {
 	p.t.Helper()
@@ -1045,10 +1050,25 @@ func TestE2E_Footer(t *testing.T) {
 		t.Fatalf("footer.app-footer should be present%s", diag())
 	}
 	// e2e builds with plain `go build` (no -ldflags), so version == "dev" —
-	// which the footer renders as a bare "prereview" (the noisy "(dev)" suffix
-	// was dropped in the polish pass; only real releases show "prereview vX.Y.Z").
-	if !strings.Contains(footerText, "prereview") {
-		t.Errorf("footer text = %q, want it to start with the product name (prereview)%s", footerText, diag())
+	// which the footer renders as a bare "handcar" (the noisy "(dev)" suffix
+	// was dropped in the polish pass; only real releases show "handcar vX.Y.Z").
+	if !strings.Contains(footerText, "handcar") {
+		t.Errorf("footer text = %q, want it to start with the product name (handcar)%s", footerText, diag())
+	}
+	// The page's title and its favicon carry the name too (PLAN-handcar.md).
+	var title string
+	var iconStatus int
+	if err := chromedp.Run(p.ctx,
+		chromedp.Title(&title),
+		chromedp.Evaluate(`fetch(document.querySelector('link[rel=icon]').href).then(r => r.ok && r.headers.get('content-type') === 'image/svg+xml' ? r.status : 0)`, &iconStatus, func(ep *cdpruntime.EvaluateParams) *cdpruntime.EvaluateParams { return ep.WithAwaitPromise(true) }),
+	); err != nil {
+		t.Fatalf("title and icon: %v%s", err, diag())
+	}
+	if !strings.Contains(title, "handcar") {
+		t.Errorf("title = %q, want it to name handcar%s", title, diag())
+	}
+	if iconStatus != 200 {
+		t.Errorf("the favicon did not load as SVG (status %d)%s", iconStatus, diag())
 	}
 	if strings.Contains(footerText, "(dev)") {
 		t.Errorf("footer text = %q, should no longer show the '(dev)' suffix%s", footerText, diag())
@@ -1370,7 +1390,7 @@ func TestE2E_ProgressBarOnAction(t *testing.T) {
 
 // TestE2E_CodeScrollResetsOnFileSwitch verifies that .code's scrollLeft is
 // reset to 0 when the user switches files. The .code element is intentionally
-// not data-keyed (statics-cache reasons documented in prereview.tmpl), so
+// not data-keyed (statics-cache reasons documented in handcar.tmpl), so
 // morphdom reuses it across renders and its prior scroll position would
 // otherwise carry over. The `lvt-fx:scroll="reset-on:data-path"` directive
 // (added to .code) clears scrollLeft/scrollTop on data-path changes.
@@ -3422,7 +3442,7 @@ func TestE2E_DismissUndo(t *testing.T) {
 // setupNoGitPlanDir creates a NON-git temp directory holding a
 // one-sentence-per-line Markdown plan plus a sibling note — the exact
 // shape of the user's core case: reviewing a Claude plan that lives
-// outside any git repo. No `git init`; prereview must synthesize the
+// outside any git repo. No `git init`; handcar must synthesize the
 // file list and an all-added diff from the filesystem alone.
 func setupNoGitPlanDir(t *testing.T) string {
 	t.Helper()
@@ -3436,14 +3456,14 @@ func setupNoGitPlanDir(t *testing.T) string {
 	return dir
 }
 
-// readCSVRowsAt reads <csvDir>/.prereview/comments.csv (header included).
-// Single-file review puts .prereview/ in the file's PARENT dir, so the
+// readCSVRowsAt reads <csvDir>/.handcar/comments.csv (header included).
+// Single-file review puts .handcar/ in the file's PARENT dir, so the
 // harness's p.readCSV (which joins p.repo) can't be used there.
 // TestE2E_NoGitSingleFile is the core "review a Claude plan" scenario:
 // the path arg points at a single Markdown file in a NON-git directory. It
 // asserts (1) the file is reviewable with the base picker hidden (no
 // refs exist), (2) Markdown renders, (3) a comment persists to this
-// file's own store under the PARENT directory's .prereview/, and (4) the git-free
+// file's own store under the PARENT directory's .handcar/, and (4) the git-free
 // re-anchor engine still follows the sentence after the file is
 // rewritten (an LLM editing the plan before hand-off) — CSV self-heals
 // with anchor_status=moved. Captures console + server stderr + WS
@@ -3529,7 +3549,7 @@ func TestE2E_NoGitSingleFile(t *testing.T) {
 		t.Fatalf("add comment: %v%s", err, diag())
 	}
 
-	rows := p.readCSV() // this file's own store, under the PARENT dir's .prereview/
+	rows := p.readCSV() // this file's own store, under the PARENT dir's .handcar/
 	if len(rows) != 2 {
 		t.Fatalf("want header + 1 row, got %d: %v%s", len(rows), rows, diag())
 	}
@@ -3586,7 +3606,7 @@ func TestE2E_NoGitSingleFile(t *testing.T) {
 	mu.Unlock()
 }
 
-// TestE2E_NoGitDirWalk asserts that pointing prereview at a NON-git
+// TestE2E_NoGitDirWalk asserts that pointing handcar at a NON-git
 // directory reviews every file in it (recursively, here flat): both the
 // .md and the .txt show up, with the base picker hidden. The single-
 // file test above covers the comment + re-anchor flow; this one pins

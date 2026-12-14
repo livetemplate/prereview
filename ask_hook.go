@@ -11,14 +11,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/names"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // An agent that asks with its options UI (Claude Code's AskUserQuestion) asks
 // in its terminal, where a reviewer on the review page cannot see it: the page
-// shows the agent still working. `prereview check --ask-hook` is a PreToolUse
+// shows the agent still working. `handcar check --ask-hook` is a PreToolUse
 // hook on that tool. It asks in both places:
 //
 //   - A review shows the agent's folder: the question becomes a card on it,
@@ -29,9 +30,9 @@ import (
 //
 // Either way it blocks the tool (exit 2), since its picker could not be closed
 // once the question is answered on the page. With neither, or with
-// PREREVIEW_ASK=terminal, it does nothing and the picker opens as usual.
+// HANDCAR_ASK=terminal, it does nothing and the picker opens as usual.
 
-// errHookAsked makes `prereview check --ask-hook` exit 2: Claude Code then
+// errHookAsked makes `handcar check --ask-hook` exit 2: Claude Code then
 // blocks the tool and shows its stderr to the agent and in the terminal.
 var errHookAsked = errors.New("the question was put on the page")
 
@@ -56,7 +57,7 @@ type askHookInput struct {
 // options UI that has no field for it.
 const recommendedSuffix = " (Recommended)"
 
-// steps is the questions as prereview asks them.
+// steps is the questions as handcar asks them.
 func (in askHookInput) steps() []review.QuestionStep {
 	var steps []review.QuestionStep
 	for _, q := range in.ToolInput.Questions {
@@ -93,9 +94,9 @@ func terminalText(steps []review.QuestionStep) string {
 	return b.String()
 }
 
-// runAskHook implements `prereview check --ask-hook`.
+// runAskHook implements `handcar check --ask-hook`.
 func runAskHook(stdin io.Reader, stderr io.Writer) error {
-	if os.Getenv("PREREVIEW_ASK") == "terminal" {
+	if names.Env("ASK") == "terminal" {
 		return nil
 	}
 	var in askHookInput
@@ -118,9 +119,9 @@ func runAskHook(stdin io.Reader, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stderr, "prereview: this question is here and on the review page, as question %s on %s.\n%s\nAnswer it here by typing, or on the page: %s\n\n"+
-			"To the agent: do not ask it again. Take whichever answer comes first: the user's reply here, or the set's answers in a snapshot (prereview watch --out %q). "+
-			"If the user answers here, close the card: prereview done --out %q %s\n",
+		fmt.Fprintf(stderr, "handcar: this question is here and on the review page, as question %s on %s.\n%s\nAnswer it here by typing, or on the page: %s\n\n"+
+			"To the agent: do not ask it again. Take whichever answer comes first: the user's reply here, or the set's answers in a snapshot (handcar watch --out %q). "+
+			"If the user answers here, close the card: handcar done --out %q %s\n",
 			id, file, terminalText(steps), rec.Ready, rec.Store, rec.Store, id)
 		return errHookAsked
 	}
@@ -129,7 +130,7 @@ func runAskHook(stdin io.Reader, stderr io.Writer) error {
 			if err := store.RequestAsk(r.ID, steps); err != nil {
 				return err
 			}
-			fmt.Fprintf(stderr, "prereview: run %s pauses on this question, and its page asks it.\n%s\nAnswer it on the run's page.\n\n"+
+			fmt.Fprintf(stderr, "handcar: run %s pauses on this question, and its page asks it.\n%s\nAnswer it on the run's page.\n\n"+
 				"To the agent: stop working on this task now and end it the way it says. The answer comes with your next task.\n",
 				r.ID, terminalText(steps))
 			return errHookAsked
@@ -177,7 +178,7 @@ func buildingRunFor(store execrun.Store, dir string) (*execrun.Run, bool) {
 	return nil, false
 }
 
-// askOnReview asks steps on rec's review, as `prereview ask` would, in a card
+// askOnReview asks steps on rec's review, as `handcar ask` would, in a card
 // on the file the reviewer looked at last, else the first the work changed.
 func askOnReview(rec runningRecord, steps []review.QuestionStep) (id, file string, err error) {
 	file = lastLooked(rec.Store)

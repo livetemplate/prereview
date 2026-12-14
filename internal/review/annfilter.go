@@ -72,7 +72,7 @@ func (f AnnFilter) flipKind(kind string) AnnFilter { return f.withKind(kind, !f.
 
 func (f AnnFilter) isDefault() bool { return f.Show == annShowOpen && len(f.Off) == 0 }
 
-func (s PrereviewState) annFilter(key string) AnnFilter { return s.AnnFilters[key] }
+func (s HandcarState) annFilter(key string) AnnFilter { return s.AnnFilters[key] }
 
 // newItemFiles is the files of the items whose id is not in prev: what the
 // agent just sent, as opposed to a revision, which keeps its id.
@@ -88,7 +88,7 @@ func newItemFiles[T any](prev map[string]bool, items []T, idFile func(T) (id, fi
 
 // revealKind turns kind back on in each file's filter: the agent sent something
 // new of that kind there, and a filter must never swallow fresh work (#116).
-func (s *PrereviewState) revealKind(kind string, files []string) {
+func (s *HandcarState) revealKind(kind string, files []string) {
 	// files may repeat; withKind is idempotent.
 	for _, file := range files {
 		if f := s.annFilter(file); !f.kindOn(kind) {
@@ -99,7 +99,7 @@ func (s *PrereviewState) revealKind(kind string, files []string) {
 
 // setAnnFilter stores f for key; the default deletes the key so the persisted
 // map holds only surfaces the reviewer changed.
-func (s *PrereviewState) setAnnFilter(key string, f AnnFilter) {
+func (s *HandcarState) setAnnFilter(key string, f AnnFilter) {
 	if f.isDefault() {
 		delete(s.AnnFilters, key)
 		return
@@ -115,7 +115,7 @@ func (s *PrereviewState) setAnnFilter(key string, f AnnFilter) {
 // file then shows exactly what the filter says: a resolved card a badge opened
 // folds again when the reviewer picks Open, even if Open was already on. Row keys
 // are not scoped by file, so the open file's are all of them.
-func (s *PrereviewState) editAnnShow(edit func(AnnFilter) AnnFilter) {
+func (s *HandcarState) editAnnShow(edit func(AnnFilter) AnnFilter) {
 	s.editAnnFilter(edit)
 	if s.annSurface() == s.SelectedFile {
 		s.ToggledRows = nil
@@ -124,7 +124,7 @@ func (s *PrereviewState) editAnnShow(edit func(AnnFilter) AnnFilter) {
 
 // annSurface is the key of what the reviewer is looking at: the Annotations
 // page, a live-site page, or the open file.
-func (s PrereviewState) annSurface() string {
+func (s HandcarState) annSurface() string {
 	switch {
 	case s.ShowAllComments:
 		return annListKey
@@ -142,10 +142,10 @@ func commentSurface(c Comment) string {
 	return c.File
 }
 
-func (s PrereviewState) openFilter() AnnFilter { return s.annFilter(s.annSurface()) }
+func (s HandcarState) openFilter() AnnFilter { return s.annFilter(s.annSurface()) }
 
 // editAnnFilter applies edit to the open surface's filter.
-func (s *PrereviewState) editAnnFilter(edit func(AnnFilter) AnnFilter) {
+func (s *HandcarState) editAnnFilter(edit func(AnnFilter) AnnFilter) {
 	key := s.annSurface()
 	s.setAnnFilter(key, edit(s.annFilter(key)))
 }
@@ -153,12 +153,12 @@ func (s *PrereviewState) editAnnFilter(edit func(AnnFilter) AnnFilter) {
 // ShowResolved, HideMarks and HideSuggestions read the open surface's filter.
 // They keep the names of the toggles they replace, so templates that read them
 // need no change.
-func (s PrereviewState) ShowResolved() bool    { return s.openFilter().showsResolved() }
-func (s PrereviewState) HideMarks() bool       { return s.openFilter().Show == annShowNone }
-func (s PrereviewState) HideSuggestions() bool { return !s.openFilter().kindOn(navSuggestion) }
+func (s HandcarState) ShowResolved() bool    { return s.openFilter().showsResolved() }
+func (s HandcarState) HideMarks() bool       { return s.openFilter().Show == annShowNone }
+func (s HandcarState) HideSuggestions() bool { return !s.openFilter().kindOn(navSuggestion) }
 
 // kindShownHere reports whether the open surface draws cards of kind.
-func (s PrereviewState) kindShownHere(kind string) bool { return s.openFilter().kindOn(kind) }
+func (s HandcarState) kindShownHere(kind string) bool { return s.openFilter().kindOn(kind) }
 
 // commentHiddenOn is the comment rule for a surface's filter f: its kind is off,
 // or it is resolved and either resolved items are hidden or it was hidden on its
@@ -191,7 +191,7 @@ type AnnFilterPanel struct {
 }
 
 // AnnFilterView is the open surface's filter panel.
-func (s PrereviewState) AnnFilterView() AnnFilterPanel {
+func (s HandcarState) AnnFilterView() AnnFilterPanel {
 	f := s.openFilter()
 	counts := s.annCounts(s.annSurface())
 	label := "Open"
@@ -241,7 +241,7 @@ type annCount struct {
 
 // annCounts counts a surface's annotations before the filter: open and
 // resolved, and per kind in any state. annListKey counts the whole review.
-func (s PrereviewState) annCounts(key string) annCount {
+func (s HandcarState) annCounts(key string) annCount {
 	n := annCount{byKind: map[string]int{}}
 	add := func(kind string, resolved bool) {
 		n.byKind[kind]++
@@ -265,7 +265,7 @@ func (s PrereviewState) annCounts(key string) annCount {
 
 // hasAnnotations reports whether the open surface has any annotation, in any
 // state, before the filter.
-func (s PrereviewState) hasAnnotations() bool {
+func (s HandcarState) hasAnnotations() bool {
 	key := s.annSurface()
 	return slices.ContainsFunc(s.annotations(), func(e annEntry) bool { return !e.Request && e.Surface == key })
 }
@@ -275,7 +275,7 @@ func (s PrereviewState) hasAnnotations() bool {
 type AnnTotals struct{ Open, Resolved, Outdated int }
 
 // AnnotationTotals counts every kind across the review, before any filter.
-func (s PrereviewState) AnnotationTotals() AnnTotals {
+func (s HandcarState) AnnotationTotals() AnnTotals {
 	c := s.annCounts(annListKey)
 	return AnnTotals{Open: c.open, Resolved: c.resolved, Outdated: s.OutdatedCount()}
 }

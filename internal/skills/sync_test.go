@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 func TestSync_Lifecycle(t *testing.T) {
@@ -93,7 +93,7 @@ func TestSync_ForeignSkillNameAndCursor(t *testing.T) {
 		t.Fatal(err)
 	}
 	if read(t, theirs) != "someone else's\n" {
-		t.Fatal("overwrote a skill prereview didn't write")
+		t.Fatal("overwrote a skill handcar didn't write")
 	}
 	mdc := read(t, filepath.Join(home, ".cursor", "rules", WritingID+".mdc"))
 	if !strings.HasPrefix(mdc, "---\ndescription: ") || strings.Contains(mdc, "globs:") || strings.Contains(mdc, "name: learned-writing") || !strings.Contains(mdc, "- Number the steps. (in docs/**)") {
@@ -107,20 +107,20 @@ func TestSync_ForeignSkillNameAndCursor(t *testing.T) {
 }
 
 // The sweep only removes what a sync generates: another owned file (say, a
-// future owner of prereview's own skill) is never touched.
+// future owner of handcar's own skill) is never touched.
 func TestSync_SweepOnlyGenerated(t *testing.T) {
 	home := t.TempDir()
 	env := Env{LibDir: t.TempDir(), Home: home}
 	root := filepath.Join(home, ".claude", "skills")
-	other := filepath.Join(root, "prereview", "SKILL.md")
+	other := filepath.Join(root, "handcar", "SKILL.md")
 	mustMkdir(t, root)
-	if err := Own(env.LibDir, func(o *Owner) error { _, err := o.Write(root, other, []byte("prereview's own")); return err }); err != nil {
+	if err := Own(env.LibDir, func(o *Owner) error { _, err := o.Write(root, other, []byte("handcar's own")); return err }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Sync(env, nil); err != nil {
 		t.Fatal(err)
 	}
-	if read(t, other) != "prereview's own" {
+	if read(t, other) != "handcar's own" {
 		t.Fatal("a learnings sync removed a file it doesn't generate")
 	}
 }

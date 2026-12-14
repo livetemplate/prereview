@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
 )
 
 // workspaceOf makes a folder holding the named repositories.

@@ -13,9 +13,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // openStore prepares the store (comments.csv) in dir — the directory resolved by
@@ -87,7 +88,7 @@ func seedFromLegacyStore(csvPath, storeRoot, singleFile string) error {
 	if _, err := os.Stat(csvPath); err == nil {
 		return nil // this target already has its own rows
 	}
-	legacyDir := filepath.Join(storeRoot, storeDirName)
+	legacyDir := filepath.Join(storeRoot, names.StoreDirIn(storeRoot))
 	legacyCSV := filepath.Join(legacyDir, review.CommentsFileName)
 	if legacyCSV == csvPath {
 		// Unreachable while a single-file store is nested (storeDirFor), and
@@ -184,42 +185,42 @@ func seedMarksFile(src, dst string, ids map[string]bool) error {
 // uiPrefsPath returns the durable per-user view-prefs file (see
 // internal/review/uiprefs.go). It is deliberately per-USER, not per-repo:
 // theme/mode/focus/file-view/raw/show-resolved mean the same thing in every repo,
-// so they live under the OS user-config dir, shared across every prereview
-// session. PREREVIEW_UI_PREFS_PATH overrides the location — used by e2e tests to
+// so they live under the OS user-config dir, shared across every handcar
+// session. HANDCAR_UI_PREFS_PATH overrides the location — used by e2e tests to
 // isolate each run from the real config (and available to users who want a custom
 // path). Returns "" when the user-config dir can't be resolved, which disables
 // durable prefs (session-only) rather than failing — a prefs file must never
 // block launching a review.
 func uiPrefsPath() string {
-	if p := os.Getenv("PREREVIEW_UI_PREFS_PATH"); p != "" {
+	if p := names.Env("UI_PREFS_PATH"); p != "" {
 		return p
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(dir, "prereview", "ui-prefs.json")
+	return filepath.Join(names.UserDir(dir), "ui-prefs.json")
 }
 
 // userPromptsDir is the whole-file shortcut (prompt) overlay directory (#147,
-// #275): <library>/prompts, so ~/.config/prereview/prompts by default.
-// PREREVIEW_PROMPTS_DIR overrides it. "" when the library dir can't be resolved —
+// #275): <library>/prompts, so ~/.config/handcar/prompts by default.
+// HANDCAR_PROMPTS_DIR overrides it. "" when the library dir can't be resolved —
 // the built-in prompts still ship, so the chips never depend on this resolving.
 func userPromptsDir() string {
-	return libraryOverlayDir("PREREVIEW_PROMPTS_DIR", "prompts")
+	return libraryOverlayDir("PROMPTS_DIR", "prompts")
 }
 
 // userShortcutsDir is the composer-shortcut overlay directory (#204):
-// <library>/shortcuts. PREREVIEW_SHORTCUTS_DIR overrides it.
+// <library>/shortcuts. HANDCAR_SHORTCUTS_DIR overrides it.
 func userShortcutsDir() string {
-	return libraryOverlayDir("PREREVIEW_SHORTCUTS_DIR", "shortcuts")
+	return libraryOverlayDir("SHORTCUTS_DIR", "shortcuts")
 }
 
 // libraryOverlayDir resolves a per-user overlay folder: the env var when set, else
-// the named folder inside the library (library.Dir), so PREREVIEW_LIBRARY_DIR moves
+// the named folder inside the library (library.Dir), so HANDCAR_LIBRARY_DIR moves
 // every overlay with it. "" when the library dir can't be resolved.
 func libraryOverlayDir(env, name string) string {
-	if p := os.Getenv(env); p != "" {
+	if p := names.Env(env); p != "" {
 		return p
 	}
 	if dir := library.Dir(); dir != "" {
@@ -228,42 +229,39 @@ func libraryOverlayDir(env, name string) string {
 	return ""
 }
 
-// userChecksDir is the checks rule folder (checks M1): ~/.config/prereview/checks.
+// userChecksDir is the checks rule folder (checks M1): ~/.config/handcar/checks.
 // A rule file there with a built-in's ID replaces it; command checks may only live
-// here. PREREVIEW_CHECKS_DIR overrides it (tests). "" when the user-config dir can't
+// here. HANDCAR_CHECKS_DIR overrides it (tests). "" when the user-config dir can't
 // be resolved: the built-in rules still run.
 func userChecksDir() string {
-	return libraryOverlayDir("PREREVIEW_CHECKS_DIR", "checks") // inside the library, so rule history keys match its review
+	return libraryOverlayDir("CHECKS_DIR", "checks") // inside the library, so rule history keys match its review
 }
 
 // userQuizzesDir is the comprehension-quiz prompt overlay directory (#191):
-// <library>/quizzes. PREREVIEW_QUIZZES_DIR overrides it. Kept separate
+// <library>/quizzes. HANDCAR_QUIZZES_DIR overrides it. Kept separate
 // from the suggestions library above because the two answer with different verbs
-// — a quiz prompt asks for `prereview quiz`, a suggestions prompt for
-// `prereview suggest` — so mixing them in one directory would put the wrong
+// — a quiz prompt asks for `handcar quiz`, a suggestions prompt for
+// `handcar suggest` — so mixing them in one directory would put the wrong
 // instructions in the wrong picker. Same "" fallback: built-ins still ship.
 func userQuizzesDir() string {
-	return libraryOverlayDir("PREREVIEW_QUIZZES_DIR", "quizzes")
+	return libraryOverlayDir("QUIZZES_DIR", "quizzes")
 }
 
 // userExplainDir is the walkthrough-prompt overlay directory (#115):
-// <library>/explain. PREREVIEW_EXPLAIN_DIR overrides it. Its own directory for
-// the same reason as quizzes: the prompt asks for `prereview explain`.
+// <library>/explain. HANDCAR_EXPLAIN_DIR overrides it. Its own directory for
+// the same reason as quizzes: the prompt asks for `handcar explain`.
 func userExplainDir() string {
-	return libraryOverlayDir("PREREVIEW_EXPLAIN_DIR", "explain")
+	return libraryOverlayDir("EXPLAIN_DIR", "explain")
 }
 
-// storeDirName is the on-disk store directory, and targetsDirName the container
-// inside it that holds the per-target stores. Both are path segments gitdiff
-// already skips (a .prereview segment is machinery, never review material), so
-// nesting the per-target stores keeps that — and the repo's .gitignore entry —
+// targetsDirName is the container inside the store (names.StoreDirIn) that holds the
+// per-target stores. The store folder is a path segment gitdiff already skips, so
+// nesting the per-target stores keeps that, and the repo's .gitignore entry,
 // working unchanged.
-const (
-	storeDirName   = library.StoreDir
-	targetsDirName = library.TargetsDir
-)
+const targetsDirName = library.TargetsDir
 
-// storeDirFor resolves the store directory for a review: <storeRoot>/.prereview
+// storeDirFor resolves the store directory for a review: <storeRoot>/.handcar
+// (or an existing .prereview, names.StoreDirIn)
 // for a git repo, a plain directory or --external, and a per-target subdirectory
 // for a SINGLE-FILE review (absTarget non-empty).
 //
@@ -278,7 +276,7 @@ const (
 // --out shared by reviews of same-named files in different directories still gets
 // one store each.
 func storeDirFor(storeRoot, absTarget string) string {
-	dir := filepath.Join(storeRoot, storeDirName)
+	dir := filepath.Join(storeRoot, names.StoreDirIn(storeRoot))
 	if absTarget == "" {
 		return dir
 	}
@@ -288,7 +286,7 @@ func storeDirFor(storeRoot, absTarget string) string {
 // targetSlug is the per-target store directory name: a readable, filesystem-safe
 // rendering of the target's basename plus a short digest of its absolute path. The
 // digest carries the uniqueness (the basename may be sanitized or truncated into a
-// collision); the basename is there so a human listing .prereview/files/ can tell
+// collision); the basename is there so a human listing .handcar/files/ can tell
 // which store belongs to which document.
 func targetSlug(absTarget string) string {
 	sum := sha256.Sum256([]byte(absTarget))
@@ -366,7 +364,7 @@ func stageTemplates(fsys embed.FS) (paths []string, cleanup func(), err error) {
 
 // reviewTarget is the classified path argument after normalization.
 // RepoPath is ALWAYS a directory: the comment store lives
-// at RepoPath/.prereview/, and every downstream filepath.Join(RepoPath,
+// at RepoPath/.handcar/, and every downstream filepath.Join(RepoPath,
 // relPath) stays valid. SingleFile, when non-empty, is the only
 // reviewable file (its basename, relative to RepoPath). NoGit is true
 // whenever the target isn't backed by a git repo — the file list and

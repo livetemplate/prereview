@@ -4,7 +4,7 @@ import "testing"
 
 // #171: applied != decided.
 //
-// The agent can apply an edit the reviewer never accepted — `prereview applied <id>`
+// The agent can apply an edit the reviewer never accepted — `handcar applied <id>`
 // with no verdict in suggestion-decisions.jsonl. The edit is then already IN the file,
 // but the card rendered as an open proposal forever: suggestionUndecided ignored
 // s.Applied (so the badge stayed amber "open"), and the CSS collapse rules keyed off
@@ -14,7 +14,7 @@ import "testing"
 func TestApplied_WithoutAVerdictIsDoneNotOpen(t *testing.T) {
 	sg := Suggestion{ID: "s1", File: "doc.md", FromLine: 1, ToLine: 1, Side: "new",
 		OriginalText: "teh", ProposedText: "the"}
-	s := PrereviewState{
+	s := HandcarState{
 		SelectedFile: "doc.md",
 		Suggestions:  []Suggestion{sg},
 		Applied:      map[string]bool{"s1": true}, // agent wrote it to the file...
@@ -39,12 +39,12 @@ func TestApplied_WithoutAVerdictIsDoneNotOpen(t *testing.T) {
 	}
 
 	// The badge ladder is unchanged for the states that already worked.
-	undecided := PrereviewState{SelectedFile: "doc.md", Suggestions: []Suggestion{sg}}
+	undecided := HandcarState{SelectedFile: "doc.md", Suggestions: []Suggestion{sg}}
 	if !undecided.suggestionUndecided("s1") {
 		t.Error("a genuinely undecided suggestion must still read as open")
 	}
 
-	accepted := PrereviewState{
+	accepted := HandcarState{
 		SelectedFile: "doc.md",
 		Suggestions:  []Suggestion{sg},
 		Decisions: []SuggestionDecision{
@@ -69,7 +69,7 @@ func TestAwaitingApplyCount_TracksTheAcceptApplyCycle(t *testing.T) {
 		Fingerprint: suggestionFingerprint(sg)}
 
 	// Undecided — nothing is owed.
-	s := PrereviewState{SelectedFile: "doc.md", Suggestions: []Suggestion{sg}}
+	s := HandcarState{SelectedFile: "doc.md", Suggestions: []Suggestion{sg}}
 	if got := s.AwaitingApplyCount(); got != 0 {
 		t.Errorf("undecided: AwaitingApplyCount = %d, want 0", got)
 	}
@@ -126,23 +126,23 @@ func TestAwaitingPickCount(t *testing.T) {
 
 	for _, tc := range []struct {
 		name string
-		s    PrereviewState
+		s    HandcarState
 		want int
 	}{
-		{"a lone suggestion is not a fork", PrereviewState{Suggestions: []Suggestion{lone}}, 0},
-		{"undecided fork", PrereviewState{Suggestions: []Suggestion{a, b, lone}}, 1},
-		{"one rejected, one undecided", PrereviewState{Suggestions: []Suggestion{a, b},
+		{"a lone suggestion is not a fork", HandcarState{Suggestions: []Suggestion{lone}}, 0},
+		{"undecided fork", HandcarState{Suggestions: []Suggestion{a, b, lone}}, 1},
+		{"one rejected, one undecided", HandcarState{Suggestions: []Suggestion{a, b},
 			Decisions: []SuggestionDecision{verdict(a, verdictReject)}}, 1},
-		{"one accepted (sibling auto-rejected)", PrereviewState{Suggestions: []Suggestion{a, b},
+		{"one accepted (sibling auto-rejected)", HandcarState{Suggestions: []Suggestion{a, b},
 			Decisions: []SuggestionDecision{verdict(a, verdictAccept), verdict(b, verdictReject)}}, 0},
-		{"accepted and applied", PrereviewState{Suggestions: []Suggestion{a, b},
+		{"accepted and applied", HandcarState{Suggestions: []Suggestion{a, b},
 			Decisions: []SuggestionDecision{verdict(a, verdictAccept)}, Applied: map[string]bool{"c1-a": true}}, 0},
-		{"both rejected: neither, the agent's turn", PrereviewState{Suggestions: []Suggestion{a, b},
+		{"both rejected: neither, the agent's turn", HandcarState{Suggestions: []Suggestion{a, b},
 			Decisions: []SuggestionDecision{verdict(a, verdictReject), verdict(b, verdictReject)}}, 0},
-		{"an outdated member: the cards can't be acted on", PrereviewState{Suggestions: []Suggestion{a, outdated}}, 0},
-		{"hidden cards still count (hiding is view-only)", PrereviewState{Suggestions: []Suggestion{a, b},
+		{"an outdated member: the cards can't be acted on", HandcarState{Suggestions: []Suggestion{a, outdated}}, 0},
+		{"hidden cards still count (hiding is view-only)", HandcarState{Suggestions: []Suggestion{a, b},
 			Hidden: []HiddenSuggestion{{SuggestionID: "c1-a", Fingerprint: suggestionFingerprint(a)}, {SuggestionID: "c1-b", Fingerprint: suggestionFingerprint(b)}}}, 1},
-		{"counts forks, not suggestions; whole review", PrereviewState{SelectedFile: "doc.md",
+		{"counts forks, not suggestions; whole review", HandcarState{SelectedFile: "doc.md",
 			Suggestions: []Suggestion{a, b, alt("c2-a", "other.md", 5), alt("c2-b", "other.md", 5), alt("c2-c", "other.md", 5)}}, 2},
 	} {
 		if got := tc.s.AwaitingPickCount(); got != tc.want {

@@ -109,7 +109,7 @@ func TestGuardedHandler(t *testing.T) {
 		h http.Handler
 		guardCase
 	}{
-		{repo, guardCase{name: "asset", method: "GET", target: "/prereview.css", want: 200}},
+		{repo, guardCase{name: "asset", method: "GET", target: "/handcar.css", want: 200}},
 		{repo, guardCase{name: "pid", method: "GET", target: serverPIDRoute, want: 200}},
 		{repo, guardCase{name: "usage needs the token", method: "GET", target: "/_usage", want: 403}},
 		{repo, guardCase{name: "page needs the token", method: "GET", target: "/", want: 403}},

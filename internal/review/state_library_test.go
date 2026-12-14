@@ -5,12 +5,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 func TestLearnPage_FiltersAndEmpty(t *testing.T) {
-	s := PrereviewState{ShowLibrary: true}
+	s := HandcarState{ShowLibrary: true}
 	if p := s.LearnPage(); p == nil || !strings.Contains(p.Empty, "No learnings yet") {
 		t.Fatalf("empty library: %+v", p)
 	}
@@ -42,8 +42,8 @@ func TestLearnPage_FiltersAndEmpty(t *testing.T) {
 
 func TestStoreLabel(t *testing.T) {
 	for in, want := range map[string]string{
-		"/home/u/notes/.prereview":            "notes",
-		"/home/u/notes/.prereview/plan.md-1a": "notes/plan.md-1a",
+		"/home/u/notes/.handcar":            "notes",
+		"/home/u/notes/.handcar/plan.md-1a": "notes/plan.md-1a",
 	} {
 		if got := storeLabel(in); got != want {
 			t.Errorf("storeLabel(%q) = %q, want %q", in, got, want)
@@ -52,8 +52,8 @@ func TestStoreLabel(t *testing.T) {
 }
 
 func TestBootCard_WhenItShows(t *testing.T) {
-	stores := []library.StoreInfo{{Store: "/h/a/.prereview", Label: "~/a", Comments: 2}, {Store: "/h/b/.prereview", Label: "~/b", Comments: 1}}
-	s := PrereviewState{BootStores: stores}
+	stores := []library.StoreInfo{{Store: "/h/a/.handcar", Label: "~/a", Comments: 2}, {Store: "/h/b/.handcar", Label: "~/b", Comments: 1}}
+	s := HandcarState{BootStores: stores}
 	if s.BootCard() != nil {
 		t.Fatal("shown while the scan is still running")
 	}
@@ -62,8 +62,8 @@ func TestBootCard_WhenItShows(t *testing.T) {
 	if c == nil || c.Picked != 2 || c.CanRead {
 		t.Fatalf("offer = %+v, want both ticked and no agent", c)
 	}
-	s.BootSkip, s.AgentMode = []string{"/h/b/.prereview"}, true
-	if c := s.BootCard(); c.Picked != 1 || !c.CanRead || s.pickedBootStores()[0] != "/h/a/.prereview" || len(s.pickedBootStores()) != 1 {
+	s.BootSkip, s.AgentMode = []string{"/h/b/.handcar"}, true
+	if c := s.BootCard(); c.Picked != 1 || !c.CanRead || s.pickedBootStores()[0] != "/h/a/.handcar" || len(s.pickedBootStores()) != 1 {
 		t.Fatalf("unticked b: %+v %v", c, s.pickedBootStores())
 	}
 	s.Bootstrapped = true
@@ -112,16 +112,16 @@ func TestBootCard_WhenItShows(t *testing.T) {
 // TestEvidenceWhere: the card's location line names a reply on a quiz question
 // as one, and keeps a reply's file and line from what it replied to.
 func TestEvidenceWhere(t *testing.T) {
-	s := PrereviewState{LearnStore: "/r/.prereview"}
+	s := HandcarState{LearnStore: "/r/.handcar"}
 	for _, c := range []struct {
 		e    library.Evidence
 		want string
 	}{
-		{library.Evidence{Store: "/r/.prereview", ID: "c1@1", Kind: library.EvidenceReply, File: "README.md", Line: 5, At: "2026-11-02T09:00:00Z"},
+		{library.Evidence{Store: "/r/.handcar", ID: "c1@1", Kind: library.EvidenceReply, File: "README.md", Line: 5, At: "2026-11-02T09:00:00Z"},
 			"thread reply · README.md L5 · this review · 2 Nov 2026"},
-		{library.Evidence{Store: "/r/.prereview", ID: "qz1:q2@1", Kind: library.EvidenceReply, File: "docs/a.md", Line: 3},
+		{library.Evidence{Store: "/r/.handcar", ID: "qz1:q2@1", Kind: library.EvidenceReply, File: "docs/a.md", Line: 3},
 			"reply on a quiz question · docs/a.md L3 · this review"},
-		{library.Evidence{Store: "/h/notes/.prereview", ID: "s3", Kind: library.EvidenceSuggestion, File: "docs/a.md", Line: 11},
+		{library.Evidence{Store: "/h/notes/.handcar", ID: "s3", Kind: library.EvidenceSuggestion, File: "docs/a.md", Line: 11},
 			"suggestion decision · docs/a.md L11 · notes"},
 	} {
 		if got := s.evidenceWhere(c.e); got != c.want {

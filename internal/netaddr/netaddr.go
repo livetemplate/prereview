@@ -8,7 +8,7 @@ package netaddr
 // source diff on every interface, a public one included.
 //
 // A VPN is the better answer: a private network whose addresses only the
-// reviewer's own devices reach. prereview does not assume which VPN. On an SSH
+// reviewer's own devices reach. handcar does not assume which VPN. On an SSH
 // session the session itself names the address of this machine the reviewer's
 // device reached, and when that address is a VPN tunnel's the review binds it.
 //
@@ -180,7 +180,7 @@ func vpnClientName(ctx context.Context, ip string) string {
 // server's side of the connection, so it is an address the device has already
 // reached, on whatever network that was. It counts only when it is private and
 // still on an interface. A session that came in over IPv6 gives the IPv4
-// address of the same interface, which is the one prereview binds and prints.
+// address of the same interface, which is the one handcar binds and prints.
 func Reached() Reach {
 	s := sources()
 	fields := strings.Fields(s.Env("SSH_CONNECTION"))
@@ -295,7 +295,7 @@ func cleanHost(h string) string { return strings.TrimSuffix(strings.ToLower(h), 
 // OwnName reports whether host is the name this machine goes by at ip. It is
 // the test for a Host header that is a name: under DNS rebinding an attacker's
 // name resolves here too, so resolving the header proves nothing, and only the
-// name prereview found for its own address is trusted.
+// name handcar found for its own address is trusted.
 func OwnName(host, ip string) bool {
 	host = cleanHost(host)
 	return host != "" && net.ParseIP(ip) != nil && host == NameOf(ip)
@@ -338,7 +338,7 @@ func PrivateHost(host string) bool {
 	return false
 }
 
-// IsRemoteBox reports whether prereview runs on a machine the user is connected
+// IsRemoteBox reports whether handcar runs on a machine the user is connected
 // to over the network, not sitting at. An SSH session is the signal: sshd sets
 // these for the session's processes.
 //
@@ -421,7 +421,7 @@ func AltURLs(bindHost, ip, name string, port int) []string {
 // AllowedOrigins is the WebSocket origin allow-list for a server reached
 // through publicURL, a proxy's address (#65); nil without one, which keeps
 // livetemplate's same-origin check. livetemplate's list REPLACES that check, so
-// it must also hold every URL prereview prints (the bind URL and AltURLs) or
+// it must also hold every URL handcar prints (the bind URL and AltURLs) or
 // those pages load and never go live; on a loopback bind, localhost and
 // 127.0.0.1 are both listed since either may be typed. It's built from AltURLs,
 // so a new ALT line can't be left out.

@@ -12,8 +12,8 @@ func lineCtx(line int, side string) *livetemplate.Context {
 		map[string]interface{}{"line": line, "side": side})
 }
 
-func stateWithComment(cm Comment) PrereviewState {
-	return PrereviewState{SelectedFile: "a.md", Comments: []Comment{cm}}
+func stateWithComment(cm Comment) HandcarState {
+	return HandcarState{SelectedFile: "a.md", Comments: []Comment{cm}}
 }
 
 func lineComment(id string, line int, side string) Comment {
@@ -26,7 +26,7 @@ func lineComment(id string, line int, side string) Comment {
 // top of it. Before this, the click always dropped a fresh new-comment composer on the row,
 // so the natural way to answer a comment ("click the line it's on") created a rival comment.
 func TestSelectLine_OpensExistingThread(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	state := stateWithComment(lineComment("c1", 3, "new"))
 
 	state, err := c.SelectLine(state, lineCtx(3, "new"))
@@ -52,7 +52,7 @@ func TestSelectLine_OpensExistingThread(t *testing.T) {
 // does render a reply form, so this is a live affordance, not a dead click —
 // TestE2E_LineClickOpensThread proves that end-to-end.)
 func TestSelectLine_OpensATextCommentsThread(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	cm := lineComment("c1", 3, "new")
 	cm.Kind = commentKindText
 	cm.FromCol, cm.ToCol = 9, 14
@@ -72,7 +72,7 @@ func TestSelectLine_OpensATextCommentsThread(t *testing.T) {
 // brand-new one — by selecting a phrase on it (kind=text). That path is SelectText, which the
 // thread-opening pre-check must not touch.
 func TestSelectText_StillComposesNewCommentOnACommentedLine(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	state := stateWithComment(lineComment("c1", 3, "new"))
 
 	// Worst case: the reviewer got here by CLICKING the line, so its thread is already open.
@@ -115,7 +115,7 @@ func TestSelectText_StillComposesNewCommentOnACommentedLine(t *testing.T) {
 // the card back — otherwise the click opens a reply box on a hidden card and looks like it
 // did nothing at all.
 func TestSelectLine_UncollapsesTheRowItOpens(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	state := stateWithComment(lineComment("c1", 3, "new"))
 	state.ToggledRows = map[string]string{"3-new": rowStateOpen, "9-new": rowStateOpen}
 
@@ -158,7 +158,7 @@ func TestSelectLine_FallsThroughToComposer(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := &PrereviewController{}
+			c := &HandcarController{}
 			state, err := c.SelectLine(stateWithComment(tc.cm), lineCtx(tc.line, "new"))
 			if err != nil {
 				t.Fatalf("SelectLine: %v", err)
@@ -184,7 +184,7 @@ func blockCtx(from, to int) *livetemplate.Context {
 // paragraph, not a line, so the same rule has to hold there or the fix is half-delivered for
 // exactly the markdown-draft review that motivated it.
 func TestSelectBlock_OpensExistingThread(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	// The comment is anchored to line 4, INSIDE the clicked block's 3–5 source range — the
 	// membership rule the blockComments partial uses.
 	state := stateWithComment(lineComment("c1", 4, "new"))
@@ -206,7 +206,7 @@ func TestSelectBlock_OpensExistingThread(t *testing.T) {
 // Un-collapse the BLOCK the thread lives in — the md-view's badge key is namespaced
 // "MB-<start>-<end>", not "<line>-<side>".
 func TestSelectBlock_UncollapsesTheBlockItOpens(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	state := stateWithComment(lineComment("c1", 4, "new"))
 	state.ToggledRows = map[string]string{"MB-3-5": rowStateOpen, "MB-7-9": rowStateOpen}
 
@@ -227,7 +227,7 @@ func TestSelectBlock_UncollapsesTheBlockItOpens(t *testing.T) {
 // THIS area" — it must never be swallowed into an existing thread. The armed overlay is what
 // tells the two gestures apart (it only exists while armed, and capturing disarms it).
 func TestSelectBlock_DrawnRegionStillComposesANewComment(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	state := stateWithComment(lineComment("c1", 4, "new"))
 	state.RegionSelectArmed = true // the reviewer armed "draw a box to comment"
 
@@ -250,7 +250,7 @@ func TestSelectBlock_DrawnRegionStillComposesANewComment(t *testing.T) {
 
 // A block with no open comment composes as before.
 func TestSelectBlock_FallsThroughToComposer(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	// The only comment sits on line 9 — OUTSIDE the clicked block's 3–5 range.
 	state, err := c.SelectBlock(stateWithComment(lineComment("c1", 9, "new")), blockCtx(3, 5))
 	if err != nil {
@@ -270,7 +270,7 @@ func TestSelectBlock_FallsThroughToComposer(t *testing.T) {
 // lines happening to carry a comment must NOT hijack it — you'd lose the range you were
 // halfway through drawing.
 func TestSelectLine_MidRangeExtensionIsNotHijacked(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	state := stateWithComment(lineComment("c1", 5, "new"))
 
 	// First click on a bare line 3 — anchor placed.

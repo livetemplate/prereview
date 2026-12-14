@@ -293,7 +293,7 @@ describe("lvt-fx:editor", () => {
     expect(sent[0].data.ops).toEqual([{ seq: 1, set: "s2", text: "cd", was: "changed by the agent" }]);
   });
 
-  it("drops its undo steps when prereview wrote an accepted suggestion into the file", () => {
+  it("drops its undo steps when handcar wrote an accepted suggestion into the file", () => {
     const { host } = mount(["ab", "second"]);
     type(host, 0, 2, "c");
     jest.advanceTimersByTime(1000);

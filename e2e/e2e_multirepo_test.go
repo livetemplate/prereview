@@ -1,6 +1,6 @@
 //go:build browser
 
-// End-to-end for a `prereview exec` run across two repositories (#310): the
+// End-to-end for a `handcar exec` run across two repositories (#310): the
 // plan names them, one code review in the browser shows both, one last
 // review shows both, and only its approval pushes them and opens a pull
 // request in each. Then the watch puts each merge to the reviewer in merge
@@ -21,7 +21,7 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/execrun"
+	"github.com/livetemplate/handcar/internal/execrun"
 )
 
 func TestE2E_ExecTwoRepos(t *testing.T) {
@@ -76,7 +76,7 @@ esac
 	if err := os.WriteFile(filepath.Join(tools, "gh"), []byte(gh), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"), "PREREVIEW_EXEC_POLL=200ms")
+	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"), "HANDCAR_EXEC_POLL=200ms")
 	// client is released by a command the reviewer gave on an earlier run,
 	// kept for the repository. It records where it ran.
 	released := filepath.Join(tools, "released-client")
@@ -118,7 +118,7 @@ esac
 		cmd.Env = e.env
 		b, err := cmd.CombinedOutput()
 		if err != nil {
-			t.Fatalf("prereview %v: %v\n%s%s", args, err, b, diag())
+			t.Fatalf("handcar %v: %v\n%s%s", args, err, b, diag())
 		}
 		return string(b)
 	}

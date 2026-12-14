@@ -7,18 +7,19 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/names"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // storeDir resolves the store directory a subcommand should read or write for the
 // review named by out. It accepts the three things a user or agent plausibly has in
 // hand, so --out is never a guessing game:
 //
-//  1. a STORE path (any path with a .prereview segment) — the STORE line printed at
+//  1. a STORE path (any path with a .handcar segment) — the STORE line printed at
 //     launch, used verbatim;
 //  2. the reviewed FILE — resolved to that target's own store (#199), so --out takes
 //     the same path the review was launched with;
-//  3. a directory — <dir>/.prereview, the repo / plain-directory review's store, and
+//  3. a directory — <dir>/.handcar, the repo / plain-directory review's store, and
 //     the historical meaning of --out.
 //
 // An empty out means the current directory (form 3). Form 2 assumes the review used
@@ -44,7 +45,7 @@ func storeDir(out string) (string, error) {
 	if info, serr := os.Stat(abs); serr == nil && info.Mode().IsRegular() {
 		return storeDirFor(filepath.Dir(abs), abs), nil
 	}
-	dir := filepath.Join(abs, storeDirName)
+	dir := filepath.Join(abs, names.StoreDirIn(abs))
 	if err := errIfOnlyTargetStores(dir); err != nil {
 		return "", err
 	}
@@ -53,14 +54,14 @@ func storeDir(out string) (string, error) {
 
 // hasStoreSegment reports whether p already names a store — i.e. some path segment
 // is the store directory. That is what makes the printed STORE line usable as --out
-// verbatim, in both its forms (<dir>/.prereview and a per-target subdirectory of it).
+// verbatim, in both its forms (<dir>/.handcar and a per-target subdirectory of it).
 func hasStoreSegment(p string) bool {
-	return slices.Contains(strings.Split(filepath.ToSlash(p), "/"), storeDirName)
+	return slices.ContainsFunc(strings.Split(filepath.ToSlash(p), "/"), names.IsStoreDir)
 }
 
 // errIfOnlyTargetStores turns the one silent failure the #199 store split can
-// produce into a loud one. A skill installed by an older prereview still runs
-// `prereview watch --out "<REPO>"`, which resolves to the directory's own store —
+// produce into a loud one. A skill installed by an older handcar still runs
+// `handcar watch --out "<REPO>"`, which resolves to the directory's own store —
 // and for a directory whose only reviews are single-file ones, nothing writes there
 // any more, so the agent would block forever on an event log that never appears.
 //
@@ -115,4 +116,13 @@ func targetStores(dir string) []string {
 func pathExists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
+}
+
+// warnBothStores says once, on stderr, that root has both store folders and
+// that the .handcar one is used, so comments left in the other aren't lost
+// from view without a word.
+func warnBothStores(root string) {
+	if names.BothStoreDirs(root) {
+		fmt.Fprintf(os.Stderr, "handcar: %s has both %s and %s; using %s\n", root, names.StoreDir, names.OldStoreDir, names.StoreDir)
+	}
 }

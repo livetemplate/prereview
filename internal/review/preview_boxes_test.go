@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // TestAnnotationColors: live annotations are numbered and coloured within
@@ -23,7 +23,7 @@ func TestAnnotationColors(t *testing.T) {
 	for _, id := range []string{"h1", "h2", "h3", "h4", "h5", "h6", "h7"} {
 		add(id, Comment{File: "index.html", FromLine: 4, ToLine: 4, Anchor: drawn})
 	}
-	s := PrereviewState{Comments: cs}
+	s := HandcarState{Comments: cs}
 	nums, got := s.AnnotationNumbers(), s.AnnotationColors()
 	want := map[string]string{
 		"a1": "ann ann-c1", "a2": "ann ann-c2", "b1": "ann ann-c1",
@@ -44,8 +44,8 @@ func TestAnnotationColors(t *testing.T) {
 	}
 }
 
-func previewState() PrereviewState {
-	return PrereviewState{
+func previewState() HandcarState {
+	return HandcarState{
 		SelectedFile: "index.html",
 		CurrentDiff: &gitdiff.FileDiff{
 			Path:       "index.html",
@@ -83,7 +83,7 @@ func TestHTMLMarkers_Boxes(t *testing.T) {
 // keeps it; another line selection drops a box not yet saved.
 func TestPreviewComment_KeepsItsBox(t *testing.T) {
 	csvPath := filepath.Join(t.TempDir(), "comments.csv")
-	c := &PrereviewController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
+	c := &HandcarController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
 	s := previewState()
 	s.RegionSelectArmed = true
 	s, err := c.SelectBlock(s, regionCtx("selectBlock", map[string]interface{}{"from": 1, "to": 1, "x": 0.1, "y": 0.2, "w": 0.3, "h": 0.05}))
@@ -157,9 +157,9 @@ func TestDrawnBox(t *testing.T) {
 // boxes; Hide on a corner bar clears only its own surface's focus; deleting
 // the focused live annotation unfocuses it.
 func TestFocusHTMLBlock_Toggles(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 	tap := regionCtx("focusHTMLBlock", map[string]interface{}{"id": "MB-1-1"})
-	s, _ := c.FocusHTMLBlock(PrereviewState{}, tap)
+	s, _ := c.FocusHTMLBlock(HandcarState{}, tap)
 	if s.FocusedHTMLBlock != "MB-1-1" {
 		t.Fatalf("first tap: FocusedHTMLBlock = %q", s.FocusedHTMLBlock)
 	}
@@ -197,8 +197,8 @@ func TestFocusHTMLBlock_Toggles(t *testing.T) {
 	}
 
 	csvPath := filepath.Join(t.TempDir(), "comments.csv")
-	c = &PrereviewController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
-	s = PrereviewState{FocusedCommentID: "live1", Comments: []Comment{{ID: "live1", Kind: commentKindRegion, URL: "http://x/"}}}
+	c = &HandcarController{CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath)}
+	s = HandcarState{FocusedCommentID: "live1", Comments: []Comment{{ID: "live1", Kind: commentKindRegion, URL: "http://x/"}}}
 	s, err := c.DeleteComment(s, regionCtx("deleteComment", map[string]interface{}{"id": "live1"}))
 	if err != nil {
 		t.Fatal(err)

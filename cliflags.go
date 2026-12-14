@@ -6,8 +6,8 @@ import (
 )
 
 // parseInterspersed parses fs like fs.Parse, but keeps reading flags after a
-// positional argument, so `prereview reply <id> --body "…"` works the same as
-// `prereview reply --body "…" <id>`. Go's flag package stops at the first
+// positional argument, so `handcar reply <id> --body "…"` works the same as
+// `handcar reply --body "…" <id>`. Go's flag package stops at the first
 // non-flag, which left every later flag as a stray positional: the documented
 // `reply --answered <id> --body …` failed with "takes exactly one id", and a
 // `--out` after a path was silently ignored. A bare `--` still ends flag parsing;

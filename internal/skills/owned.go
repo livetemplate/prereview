@@ -1,6 +1,6 @@
 // Package skills turns accepted learnings into prereview-owned agent skills
 // and checks (checks M4), installs them where each agent loads skills, and
-// imports the skills you already have — by reference: prereview never writes a
+// imports the skills you already have — by reference: handcar never writes a
 // file it didn't create, except for one marked region it owns inside a file of
 // yours (a memory-file block, a settings hook entry: see Region).
 package skills
@@ -13,36 +13,37 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
-// AgentHome is the root prereview writes agent integrations under — its own
-// skill (--install-skill, the startup sync) and generated skills: $PREREVIEW_HOME,
+// AgentHome is the root handcar writes agent integrations under — its own
+// skill (--install-skill, the startup sync) and generated skills: $HANDCAR_HOME,
 // else $HOME. Tests set it so no run ever rewrites the real agent folders.
 func AgentHome() (string, error) {
-	if d := os.Getenv("PREREVIEW_HOME"); d != "" {
+	if d := names.Env("HOME"); d != "" {
 		return d, nil
 	}
 	return os.UserHomeDir()
 }
 
-// OwnedFile records, per absolute path, the hash of the bytes prereview last
-// wrote there. A file whose content still has that hash is prereview's to
+// OwnedFile records, per absolute path, the hash of the bytes handcar last
+// wrote there. A file whose content still has that hash is handcar's to
 // rewrite or remove; anything else was made or changed by someone else.
 const OwnedFile = "owned.json"
 
 // Write outcomes.
 var (
 	// ErrNoRoot: the agent's skills root doesn't exist (the agent isn't set up
-	// here) — prereview never creates an agent's folder.
+	// here) — handcar never creates an agent's folder.
 	ErrNoRoot = errors.New("not set up on this machine")
-	// ErrForeign: a file prereview didn't write is at that path.
-	ErrForeign = errors.New("a file prereview didn't write is already there")
-	// ErrEdited: prereview wrote it, but it has been edited since.
-	ErrEdited = errors.New("edited since prereview wrote it")
+	// ErrForeign: a file handcar didn't write is at that path.
+	ErrForeign = errors.New("a file handcar didn't write is already there")
+	// ErrEdited: handcar wrote it, but it has been edited since.
+	ErrEdited = errors.New("edited since handcar wrote it")
 	// ErrNoLibrary: there is no library folder to keep the record in (no config
-	// dir and no $PREREVIEW_LIBRARY_DIR).
-	ErrNoLibrary = errors.New("no library folder to record what prereview wrote (set PREREVIEW_LIBRARY_DIR)")
+	// dir and no $HANDCAR_LIBRARY_DIR).
+	ErrNoLibrary = errors.New("no library folder to record what handcar wrote (set HANDCAR_LIBRARY_DIR)")
 )
 
 // Owner is the ownership record, read and written under the library lock.
@@ -69,7 +70,7 @@ func Own(libDir string, fn func(*Owner) error) error {
 }
 
 // status is a path's ownership given its current bytes: nil when it's
-// prereview's, else ErrForeign / ErrEdited.
+// handcar's, else ErrForeign / ErrEdited.
 func (o *Owner) status(path string, cur []byte) error {
 	want, ok := o.hashes[path]
 	switch {
@@ -81,10 +82,10 @@ func (o *Owner) status(path string, cur []byte) error {
 	return nil
 }
 
-// Write puts data at path inside an agent's skills root when prereview may: the
-// root already exists (prereview never creates an agent's folder, only its own
+// Write puts data at path inside an agent's skills root when handcar may: the
+// root already exists (handcar never creates an agent's folder, only its own
 // skill folder inside it), and the file is absent or still exactly what
-// prereview last wrote. It reports whether it changed anything.
+// handcar last wrote. It reports whether it changed anything.
 func (o *Owner) Write(root, path string, data []byte) (bool, error) {
 	if !isDir(root) {
 		return false, ErrNoRoot
@@ -92,7 +93,7 @@ func (o *Owner) Write(root, path string, data []byte) (bool, error) {
 	return o.WriteIn(root, path, data)
 }
 
-// WriteIn is Write for prereview's own folders (the library's skill sources,
+// WriteIn is Write for handcar's own folders (the library's skill sources,
 // the learned checks): base may be created, but path must stay inside it.
 func (o *Owner) WriteIn(base, path string, data []byte) (bool, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || !within(base, path) {
@@ -102,8 +103,8 @@ func (o *Owner) WriteIn(base, path string, data []byte) (bool, error) {
 }
 
 // Update writes data at path when the file is absent or still exactly what
-// prereview last wrote, and reports whether it changed anything; mode is a new
-// file's permission. Otherwise ErrForeign (prereview never wrote it) or
+// handcar last wrote, and reports whether it changed anything; mode is a new
+// file's permission. Otherwise ErrForeign (handcar never wrote it) or
 // ErrEdited (edited since). The caller vouches for path; WriteIn and Write are
 // the guarded forms.
 func (o *Owner) Update(path string, data []byte, mode os.FileMode) (bool, error) {
@@ -118,8 +119,8 @@ func (o *Owner) Update(path string, data []byte, mode os.FileMode) (bool, error)
 	return true, o.Put(path, data, mode)
 }
 
-// Remove deletes a file prereview wrote and nobody changed since (and its own
-// folder when that leaves it empty). A file that isn't prereview's is left.
+// Remove deletes a file handcar wrote and nobody changed since (and its own
+// folder when that leaves it empty). A file that isn't handcar's is left.
 func (o *Owner) Remove(path string) (bool, error) {
 	if _, ok := o.hashes[path]; !ok {
 		return false, nil
@@ -139,8 +140,8 @@ func (o *Owner) Remove(path string) (bool, error) {
 	return err == nil, nil
 }
 
-// Reclaim overwrites a file prereview wrote that has been edited since — only
-// when you chose to discard the edit and regenerate. A file prereview never
+// Reclaim overwrites a file handcar wrote that has been edited since — only
+// when you chose to discard the edit and regenerate. A file handcar never
 // wrote is still refused.
 func (o *Owner) Reclaim(path string, data []byte) error {
 	if _, ok := o.hashes[path]; !ok {
@@ -163,11 +164,11 @@ func (o *Owner) Put(path string, data []byte, mode os.FileMode) error {
 	return nil
 }
 
-// Region is a part of a file you own that prereview writes: a block in an
-// agent's memory file, prereview's entry in Claude Code's settings. Its hash is
+// Region is a part of a file you own that handcar writes: a block in an
+// agent's memory file, handcar's entry in Claude Code's settings. Its hash is
 // recorded under "<path>#<name>", which no file path can be, so the sweep for
 // files never touches it. Unlike a file, a region with no record is taken
-// over: it is found by prereview's own marker, so it is prereview's.
+// over: it is found by handcar's own marker, so it is handcar's.
 func (o *Owner) Region(path, name string) Region { return Region{o, path + "#" + name} }
 
 // Region is one owned region (Owner.Region).
@@ -176,7 +177,7 @@ type Region struct {
 	key string
 }
 
-// Edited reports whether the region's current bytes differ from what prereview
+// Edited reports whether the region's current bytes differ from what handcar
 // last wrote there (false with no record: a region is taken over).
 func (r Region) Edited(cur []byte) bool {
 	want, ok := r.o.hashes[r.key]

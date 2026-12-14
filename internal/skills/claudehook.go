@@ -10,35 +10,37 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // The Claude Code hook: one PostToolUse entry in ~/.claude/settings.json that
-// runs `prereview check --hook` after every Write or Edit, so the checks reach the
+// runs `handcar check --hook` after every Write or Edit, so the checks reach the
 // agent whether or not it loaded a learned skill. settings.json is yours: only
 // that entry is ever added, changed or removed, every other key keeps its value
 // and its place, and the previous bytes are kept beside it.
 
-// HookMarker identifies prereview's entry among your hooks.
-const HookMarker = "prereview check --hook"
+// HookMarker identifies handcar's entry among your hooks. The entry prereview,
+// the tool's old name, wrote carries names.Old(HookMarker): an update replaces it.
+const HookMarker = "handcar check --hook"
 
-// HookCommand is the entry's command. A missing prereview (uninstalled, not on
+// HookCommand is the entry's command. A missing handcar (uninstalled, not on
 // PATH) exits 0, so it never fails your edits; `|| true` would also swallow
 // exit 2, which is how the findings reach the agent.
-const HookCommand = "command -v prereview >/dev/null 2>&1 || exit 0; " + HookMarker
+const HookCommand = "command -v handcar >/dev/null 2>&1 || exit 0; " + HookMarker
 
 // hookTimeout is the entry's timeout, in seconds.
 const hookTimeout = 30
 
-// AskHookMarker identifies prereview's entry for an agent's questions.
-const AskHookMarker = "prereview check --ask-hook"
+// AskHookMarker identifies handcar's entry for an agent's questions.
+const AskHookMarker = "handcar check --ask-hook"
 
-// AskHookCommand is that entry's command. A missing prereview exits 0, and an
+// AskHookCommand is that entry's command. A missing handcar exits 0, and an
 // older one rejects the flag with exit 1: either way the question opens in the
 // terminal as before, since only exit 2 blocks it.
-const AskHookCommand = "command -v prereview >/dev/null 2>&1 || exit 0; " + AskHookMarker
+const AskHookCommand = "command -v handcar >/dev/null 2>&1 || exit 0; " + AskHookMarker
 
-// hookSpec is one entry prereview keeps in Claude Code's settings.
+// hookSpec is one entry handcar keeps in Claude Code's settings.
 type hookSpec struct {
 	Event, Matcher, Marker, Command, Region, Label string
 	// Always: the hook is on whenever Claude Code is set up, not by the skills switch.
@@ -48,13 +50,13 @@ type hookSpec struct {
 var (
 	// checkHook runs the checks after each edit, while you have learned skills.
 	checkHook = hookSpec{Event: "PostToolUse", Matcher: "Write|Edit|MultiEdit", Marker: HookMarker, Command: HookCommand,
-		Region: "prereview-hook", Label: "Claude Code checks after each edit"}
+		Region: "handcar-hook", Label: "Claude Code checks after each edit"}
 	// askHook puts an agent's question on the review page (ask_hook.go).
 	askHook = hookSpec{Event: "PreToolUse", Matcher: "AskUserQuestion", Marker: AskHookMarker, Command: AskHookCommand,
-		Region: "prereview-ask-hook", Label: "Claude Code questions on the review page", Always: true}
+		Region: "handcar-ask-hook", Label: "Claude Code questions on the review page", Always: true}
 )
 
-// entryJSON is the entry prereview writes, compact.
+// entryJSON is the entry handcar writes, compact.
 func (h hookSpec) entryJSON() string {
 	return string(marshalNoEscape(hookEntry{Matcher: h.Matcher, Hooks: []hookCmd{{Type: "command", Command: h.Command, Timeout: hookTimeout}}}))
 }
@@ -62,8 +64,8 @@ func (h hookSpec) entryJSON() string {
 // claudeSettings is Claude Code's settings file, relative to the agent home.
 const claudeSettings = ".claude/settings.json"
 
-// errSettingsShape: settings.json isn't the shape prereview expects; nothing is written.
-var errSettingsShape = errors.New("not the JSON shape prereview expects, so it was left alone")
+// errSettingsShape: settings.json isn't the shape handcar expects; nothing is written.
+var errSettingsShape = errors.New("not the JSON shape handcar expects, so it was left alone")
 
 type hookEntry struct {
 	Matcher string    `json:"matcher"`
@@ -159,7 +161,7 @@ func compact(raw []byte) string {
 	return b.String()
 }
 
-// isOurs reports whether an entry is prereview's: its command carries marker.
+// isOurs reports whether an entry is handcar's: its command carries marker.
 func isOurs(raw json.RawMessage, marker string) bool {
 	var e hookEntry
 	if json.Unmarshal(raw, &e) != nil {
@@ -173,9 +175,9 @@ func isOurs(raw json.RawMessage, marker string) bool {
 	return false
 }
 
-// writeHook adds prereview's entry to the settings file at path (on) or removes
+// writeHook adds handcar's entry to the settings file at path (on) or removes
 // it (!on), and reports whether the file changed. An entry edited since
-// prereview wrote it is left (ErrEdited).
+// handcar wrote it is left (ErrEdited).
 func (o *Owner) writeHook(path string, spec hookSpec, on bool) (bool, error) {
 	reg := o.Region(path, spec.Region)
 	entry := spec.entryJSON()
@@ -210,9 +212,15 @@ func (o *Owner) writeHook(path string, spec hookSpec, on bool) (bool, error) {
 		}
 	}
 	ours := slices.IndexFunc(post, func(raw json.RawMessage) bool { return isOurs(raw, spec.Marker) })
+	oldReg := o.Region(path, names.Old(spec.Region)) // the entry prereview wrote
+	found := reg                                     // the region whose record says whether the entry was edited
+	if ours < 0 {                                    // the entry prereview wrote, if any, is the one to replace
+		ours = slices.IndexFunc(post, func(raw json.RawMessage) bool { return isOurs(raw, names.Old(spec.Marker)) })
+		found = oldReg
+	}
 	if ours >= 0 {
 		have := compact(post[ours])
-		if have != entry && reg.Edited([]byte(have)) {
+		if have != entry && found.Edited([]byte(have)) {
 			return false, ErrEdited
 		}
 		if have == want {
@@ -254,7 +262,7 @@ func (o *Owner) writeHook(path string, spec hookSpec, on bool) (bool, error) {
 	}
 	out.WriteByte('\n')
 	if existed { // settings can hold tokens: the copy is yours alone
-		if err := library.WriteFileAtomic(path+".prereview-bak", cur, 0o600); err != nil {
+		if err := library.WriteFileAtomic(path+".handcar-bak", cur, 0o600); err != nil {
 			return false, err
 		}
 	}
@@ -262,6 +270,7 @@ func (o *Owner) writeHook(path string, spec hookSpec, on bool) (bool, error) {
 		return false, err
 	}
 	reg.Set(want)
+	oldReg.Set("")
 	return true, nil
 }
 

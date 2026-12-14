@@ -16,10 +16,10 @@ func groupAlt(id, proposed string) Suggestion {
 // clearing the accept re-opens the whole group.
 func TestAcceptSuggestion_AutoRejectsGroup(t *testing.T) {
 	c := decisionController(t)
-	st := PrereviewState{Suggestions: []Suggestion{
+	st := HandcarState{Suggestions: []Suggestion{
 		groupAlt("a", "return err"), groupAlt("b", "return errors.New(x)"), groupAlt("cc", "return fmt.Errorf(x)"),
 	}}
-	v := func(s PrereviewState, id string) SuggestionDecision { return s.DecisionsBySuggestion()[id] }
+	v := func(s HandcarState, id string) SuggestionDecision { return s.DecisionsBySuggestion()[id] }
 
 	// Accept a → b, cc auto-rejected.
 	st, _ = c.AcceptSuggestion(st, decisionCtx("acceptSuggestion", "a"))
@@ -55,7 +55,7 @@ func TestAcceptSuggestion_AutoRejectsGroup(t *testing.T) {
 // TestSuggestionGroups: multi-member groups surface a distinct index + total; a
 // lone suggestion is not a group.
 func TestSuggestionGroups(t *testing.T) {
-	st := PrereviewState{Suggestions: []Suggestion{
+	st := HandcarState{Suggestions: []Suggestion{
 		groupAlt("a", "x"), groupAlt("b", "y"), // same area → group of 2
 		{ID: "lone", File: "a.md", Side: "new", FromLine: 9, ToLine: 9, OriginalText: "foo", ProposedText: "bar"},
 	}}
@@ -75,7 +75,7 @@ func TestSuggestionGroups(t *testing.T) {
 // location is a distinct area — accepting one must NOT auto-reject the other.
 func TestAcceptSuggestion_DoesNotOverGroup(t *testing.T) {
 	c := decisionController(t)
-	st := PrereviewState{Suggestions: []Suggestion{
+	st := HandcarState{Suggestions: []Suggestion{
 		{ID: "here", File: "a.go", Side: "new", FromLine: 4, ToLine: 4, OriginalText: "return nil", ProposedText: "return err"},
 		{ID: "far", File: "a.go", Side: "new", FromLine: 40, ToLine: 40, OriginalText: "return nil", ProposedText: "return err2"},
 	}}
@@ -89,7 +89,7 @@ func TestAcceptSuggestion_DoesNotOverGroup(t *testing.T) {
 // only touch that group's Auto rejects, never a manual reject in another group.
 func TestClearAccept_PreservesUnrelatedManualReject(t *testing.T) {
 	c := decisionController(t)
-	st := PrereviewState{Suggestions: []Suggestion{
+	st := HandcarState{Suggestions: []Suggestion{
 		groupAlt("a", "x"), groupAlt("b", "y"),
 		{ID: "other", File: "a.md", Side: "new", FromLine: 9, ToLine: 9, OriginalText: "foo", ProposedText: "bar"},
 	}}
@@ -113,7 +113,7 @@ func TestSuggestionGroups_ToLineHintIgnored(t *testing.T) {
 		`{"id":"ins-a","file":"a.md","side":"new","from_line":20,"to_line":20,"original":"","proposed":"x"}`,
 		`{"id":"ins-b","file":"a.md","side":"new","from_line":20,"to_line":21,"original":"","proposed":"y"}`,
 	)
-	var st PrereviewState
+	var st HandcarState
 	c.applySuggestions(&st)
 	g := st.SuggestionGroups()
 	if g["c1-a"].Total != 2 || g["c1-b"].Total != 2 {

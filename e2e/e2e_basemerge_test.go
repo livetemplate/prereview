@@ -1,6 +1,6 @@
 //go:build browser
 
-// End-to-end for a base merge in `prereview exec` (#310, milestone 4, Phase
+// End-to-end for a base merge in `handcar exec` (#310, milestone 4, Phase
 // 7): the base branch moves on and clashes with the watched pull request. The run merges
 // main in with no commit, the agent resolves the conflict, the code review
 // lists only the resolved file, and the one merge commit is pushed.
@@ -15,8 +15,8 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
 )
 
 func TestE2E_ExecBaseMerge(t *testing.T) {

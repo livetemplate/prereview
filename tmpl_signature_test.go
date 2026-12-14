@@ -26,11 +26,11 @@ import (
 //	go test -run TestTemplateOutputSignature -update-sig .
 const (
 	templateDir = "templates"
-	goldenPath  = "testdata/prereview.tmpl.sig.golden"
+	goldenPath  = "testdata/handcar.tmpl.sig.golden"
 )
 
 var updateSig = flag.Bool("update-sig", false,
-	"regenerate testdata/prereview.tmpl.sig.golden from the current templates/ set")
+	"regenerate testdata/handcar.tmpl.sig.golden from the current templates/ set")
 
 // readTemplateSource concatenates the split template files in templateOrder
 // (page.tmpl first). The concatenation reproduces the pre-split monolith
@@ -69,7 +69,7 @@ func TestTemplateOutputSignature(t *testing.T) {
 	}
 	if got != string(want) {
 		off, gctx, wctx := firstDivergence(string(want), got)
-		t.Errorf(`prereview.tmpl's rendered-output signature changed.
+		t.Errorf(`handcar.tmpl's rendered-output signature changed.
 
 If you only REFORMATTED (layout/whitespace), this means the edit changed what the
 browser will actually render — i.e. it CORRUPTED the template. Revert the offending
@@ -133,7 +133,7 @@ var undefinedFuncRe = regexp.MustCompile(`function "([^"]+)" not defined`)
 func parseWithStubs(t *testing.T, src string) *template.Template {
 	funcs := template.FuncMap{}
 	for i := 0; i < 200; i++ {
-		tmpl, err := template.New("prereview").Funcs(funcs).Parse(src)
+		tmpl, err := template.New("handcar").Funcs(funcs).Parse(src)
 		if err == nil {
 			return tmpl
 		}

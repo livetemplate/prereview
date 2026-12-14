@@ -1,0 +1,46 @@
+name: Pages
+
+# Publishes the landing page in site/ to GitHub Pages. The page uses the
+# bundled fonts and the docs' GIFs; both are copied in here so the repository
+# keeps one copy of each. Pages must be switched on once in the repository's
+# settings, with GitHub Actions as the source.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'docs/*.gif'
+      - 'internal/assets/fonts/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble the page
+        run: |
+          set -euo pipefail
+          mkdir -p _site/fonts _site/img
+          cp -R site/. _site/
+          cp internal/assets/fonts/*.woff2 _site/fonts/
+          cp docs/*.gif _site/img/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 const (
@@ -28,7 +28,7 @@ const (
 // fileEditCheckpoints counts the review's file-edit versions via the store itself.
 func fileEditCheckpoints(t *testing.T, repo string) int {
 	t.Helper()
-	vs, err := review.NewVersionStore(review.VersionsDir(filepath.Join(repo, ".prereview", "comments.csv")))
+	vs, err := review.NewVersionStore(review.VersionsDir(filepath.Join(repo, ".handcar", "comments.csv")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func fileEditCheckpoints(t *testing.T, repo string) int {
 
 func TestE2E_ReviewedFileEditBurstNudgesOnce(t *testing.T) {
 	const settle = 2 * time.Second
-	t.Setenv("PREREVIEW_EDIT_SETTLE", settle.String())
+	t.Setenv("HANDCAR_EDIT_SETTLE", settle.String())
 
 	repo := t.TempDir()
 	plan := filepath.Join(repo, "plan.md")

@@ -163,4 +163,3 @@ func TestRenderMarkdownBlocks_ImageWithAdjacentCaption(t *testing.T) {
 		t.Errorf("merged image+caption block dropped as omitted raw HTML: %q", joined)
 	}
 }
-

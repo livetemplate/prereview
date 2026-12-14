@@ -1,4 +1,4 @@
-// prereview's attribute handlers: area/region/text selection, the viewport
+// handcar's attribute handlers: area/region/text selection, the viewport
 // report, the live-site and HTML-preview bridges, the URL hash mirror and
 // auto-click. They lived in @livetemplate/client until #473 Phase 4 moved them
 // here, their only consumer. index.ts registers them through the client's
@@ -325,7 +325,7 @@ export function teardownAreaSelectForRoot(rootElement: Element): void {
 
 // PreviewBlock is one rendered-HTML block's source line range plus its rect in
 // the PREVIEW IFRAME's own viewport coordinates, as posted out by the in-iframe
-// bridge beacon (previewBridgeJS, prereview/gitdiff/previewbridge.go). The
+// bridge beacon (previewBridgeJS, handcar/gitdiff/previewbridge.go). The
 // preview iframe is an opaque-origin sandbox (`sandbox="allow-scripts"`) so it
 // can run the page's own scripts (e.g. the Tailwind Play CDN that generates the
 // CSS) without ever reaching the parent — which also means the parent can no
@@ -372,7 +372,7 @@ interface PreviewBridgeEntry {
 }
 
 /**
- * Apply `lvt-fx:preview-bridge` directives. prereview's HTML preview is an
+ * Apply `lvt-fx:preview-bridge` directives. handcar's HTML preview is an
  * opaque-origin `sandbox="allow-scripts"` frame (so a previewed page's own JS
  * runs but can never touch the parent app), and the parent therefore can't read
  * `contentDocument`. The in-iframe beacon posts two message types out:
@@ -855,7 +855,7 @@ function warnIfUnencodedHash(hash: string): void {
   }
 }
 
-// looksLikeDeepLinkHash discriminates URL hashes the prereview deep-
+// looksLikeDeepLinkHash discriminates URL hashes the handcar deep-
 // link grammar can produce (file path with optional :L<n> or :h-id)
 // from hashes that belong to other native machinery (HTML element
 // anchors, dialog/popover/details ids, etc.). Deep-link hashes always
@@ -866,7 +866,7 @@ function warnIfUnencodedHash(hash: string): void {
 // `#v1.0.0`, `#menu/item`, or `#key:value` matches this heuristic
 // and will dispatch the action — but the consuming server is
 // expected to no-op on hashes whose path doesn't resolve to a known
-// file (prereview's SetURLHash does, via the loadDiffCached failure
+// file (handcar's SetURLHash does, via the loadDiffCached failure
 // path). The cost is one wasted roundtrip per false positive, which
 // is acceptable for the alternative of missing real deep links.
 //
@@ -2320,7 +2320,7 @@ function attachProxyBridge(
   const onMessage = (e: MessageEvent) => {
     if (!expectedOrigin || e.origin !== expectedOrigin) return;
     const d = e.data;
-    if (!d || d.__prereview !== true) return;
+    if (!d || d.__handcar !== true) return;
 
     pageBridgeMetrics = {
       scrollX: Number(d.scrollX) || 0,
@@ -2360,7 +2360,7 @@ function attachProxyBridge(
     const y = parseFloat(el.getAttribute("data-focus-y") || "");
     try {
       win.postMessage(
-        { __prereviewFocus: true, url, y: Number.isFinite(y) ? y : 0 },
+        { __handcarFocus: true, url, y: Number.isFinite(y) ? y : 0 },
         expectedOrigin
       );
     } catch {

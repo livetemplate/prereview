@@ -25,7 +25,7 @@ type ColRange struct {
 }
 
 // markSpanClass is the class on every injected <mark>; styled per scheme in
-// prereview.css so a text comment's span is visibly highlighted in the diff.
+// handcar.css so a text comment's span is visibly highlighted in the diff.
 const markSpanClass = "comment-span"
 
 // MarkRanges wraps each [From, To) rune range of a line's rendered HTML in a

@@ -7,11 +7,12 @@
   name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover"
 >
-<title>prereview · /repo</title>
+<title>handcar · /repo</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/livetemplate.css">
 <link rel="stylesheet" href="/syntax.css">
-<link rel="stylesheet" href="/prereview.css">
+<link rel="stylesheet" href="/handcar.css">
 </head>
 <body
   data-lvt-loading-debounce-ms="200"
@@ -655,7 +656,7 @@
   data-resize-handle=".resize-handle"
   data-resize-min="200"
   data-resize-max="560"
-  data-resize-store="prereview.drawerW"
+  data-resize-store="handcar.drawerW"
 >
   
   <div class="drawer-collapse">
@@ -1024,7 +1025,7 @@
 </div>
 
 <footer class="app-footer" role="contentinfo">
-  prereview v · built with <a
+  handcar v · built with <a
     href="https://github.com/livetemplate/livetemplate"
     target="_blank"
     rel="noopener noreferrer"
@@ -1033,7 +1034,7 @@
 
 
 
-<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and prereview stops, and the agent asks you what comes next. To approve instead, use <strong>Approve</strong>. This can't be undone.</small></p><footer>
+<dialog id="confirm-end-session"><article><header><strong>End session?</strong></header><p><small>Your agent stops watching and handcar stops, and the agent asks you what comes next. To approve instead, use <strong>Approve</strong>. This can't be undone.</small></p><footer>
     <form method="POST">
       <fieldset role="group">
         <button
@@ -1054,7 +1055,7 @@
 
 </div>
 </div><script defer src="/livetemplate-client.js"></script>
-<script defer src="/prereview-handlers.js"></script>
+<script defer src="/handcar-handlers.js"></script>
 </body>
 </html>
 

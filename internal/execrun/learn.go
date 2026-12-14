@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
 // learnTries is how many times a learning task is handed out before the run
@@ -35,7 +35,7 @@ func (d Deps) learnFirst(act Action) Action {
 
 // learn works the run's learning jobs, oldest first. A job is learned from by
 // a task of its own: in a session the agent is handed it; headless, Claude
-// Code runs it able to read and run the `prereview learn` commands and nothing
+// Code runs it able to read and run the `handcar learn` commands and nothing
 // else. Learning never stops the run: a task that does not finish is handed
 // out once more, then noted on the timeline and left.
 func (d Deps) learn(ctx context.Context, r *Run) error {
@@ -152,7 +152,7 @@ func (r *Run) sendBackOnce(key string, found []string) []string {
 	}
 	if !slices.Contains(r.SentBack, key) {
 		r.SentBack = append(r.SentBack, key)
-		return append([]string{"prereview found this in " + key + ". Fix it, then write the file again:"}, found...)
+		return append([]string{"handcar found this in " + key + ". Fix it, then write the file again:"}, found...)
 	}
 	if r.Findings == nil {
 		r.Findings = map[string][]string{}

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // fixedTS is a deterministic timestamp for stream tests.
@@ -38,7 +38,7 @@ func TestEventStream_SeqMonotonicAndDualSink(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "events.jsonl")
 	es := NewEventStream(&out, file)
 
-	if err := es.EmitReady("/repo", "/repo/.prereview/comments.csv", false, false, fixedTS); err != nil {
+	if err := es.EmitReady("/repo", "/repo/.handcar/comments.csv", false, false, fixedTS); err != nil {
 		t.Fatalf("EmitReady: %v", err)
 	}
 	if err := es.EmitSnapshot(nil, nil, nil, nil, nil, nil, nil, nil, false, fixedTS); err != nil {
@@ -143,7 +143,7 @@ func TestActionableDecisions_FiltersAndMaps(t *testing.T) {
 	sgOutdated := Suggestion{ID: "stale", File: "a.md", OriginalText: "gone", ProposedText: "x",
 		AnchorStatus: anchorOutdated}
 	sgUndecided := Suggestion{ID: "none", File: "a.md", OriginalText: "p", ProposedText: "q"}
-	st := PrereviewState{
+	st := HandcarState{
 		Suggestions: []Suggestion{sgOK, sgMoved, sgOutdated, sgUndecided},
 		Decisions: []SuggestionDecision{
 			{SuggestionID: "ok", Verdict: verdictAccept, Fingerprint: suggestionFingerprint(sgOK)},
@@ -233,7 +233,7 @@ func TestToStreamComment_OmitsAnchorNestsArea(t *testing.T) {
 	if !strings.Contains(string(lb), `"area":null`) {
 		t.Errorf("line comment area should be null, got %s", lb)
 	}
-	// `request` is only on what prereview queued: a reviewer comment omits it.
+	// `request` is only on what handcar queued: a reviewer comment omits it.
 	if strings.Contains(string(lb), `"request"`) {
 		t.Errorf("a reviewer comment carries request: %s", lb)
 	}
@@ -266,7 +266,7 @@ func TestActionableComments_FiltersResolvedAndOutdated(t *testing.T) {
 	}
 }
 
-// TestActionableComments_DoneSettles is the #203 half of the stall: `prereview done` has
+// TestActionableComments_DoneSettles is the #203 half of the stall: `handcar done` has
 // to be a terminator. Without Processed in the settled set, a done comment with no thread
 // reads as fresh-and-unsettled, so every later snapshot re-hands the agent work it has
 // already finished — and on a growing queue it re-chews the front of the backlog forever.
@@ -375,7 +375,7 @@ func TestEmitSnapshot_WriteWith(t *testing.T) {
 // lesson accepted while it runs.
 func TestWriteWith_External(t *testing.T) {
 	lib := t.TempDir()
-	c := &PrereviewController{SkillsLibDir: lib}
+	c := &HandcarController{SkillsLibDir: lib}
 	if ww := c.WriteWith(); ww != nil {
 		t.Fatalf("no learnings gave %v", ww)
 	}

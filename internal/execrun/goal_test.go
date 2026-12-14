@@ -3,6 +3,8 @@ package execrun
 import (
 	"strings"
 	"testing"
+
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 const sampleGoal = "# Goal\n\nSome framing the agent wrote.\n\n" +
@@ -89,5 +91,16 @@ func TestGoal_HashTracksTheText(t *testing.T) {
 	a, b := ParseGoal(sampleGoal), ParseGoal(sampleGoal+" ")
 	if a.Hash() == b.Hash() || a.Hash() != ParseGoal(sampleGoal).Hash() || len(a.Hash()) != 64 {
 		t.Errorf("hashes: %s / %s", a.Hash(), b.Hash())
+	}
+}
+
+// TestGoalMarker_OldForm: a goal change page written by prereview, open across
+// the upgrade, still splits at its marker.
+func TestGoalMarker_OldForm(t *testing.T) {
+	for _, marker := range []string{goalMarker, names.Old(goalMarker)} {
+		before, goal, found := cutGoal("why\n" + marker + "\n\n# Goal\n")
+		if !found || before != "why\n" || goal != "\n\n# Goal\n" {
+			t.Errorf("%s: before %q goal %q found %v", marker, before, goal, found)
+		}
 	}
 }

@@ -3,7 +3,7 @@
 // End-to-end for #149 Phase 4 (reviewer→agent, the loop closes): the reviewer replies
 // under a card to steer the agent; the reply RE-SURFACES the comment on the agent's
 // snapshot (the unread-reply overlay) even after it was resolved; the agent responds
-// and the comment drops back out. Uses `prereview comments --json` as the synchronous
+// and the comment drops back out. Uses `handcar comments --json` as the synchronous
 // view of the actionable snapshot (same set `watch` ships).
 //
 // Run: go test -tags=browser -run TestE2E_ReviewerReply ./e2e/...
@@ -96,7 +96,7 @@ func TestE2E_ReviewerReplyRoundTrip(t *testing.T) {
 		t.Fatalf("after the reviewer reply, the resolved comment must re-surface with a reviewer-last thread; ids=%v reviewerLast=%v", got, revLast)
 	}
 
-	// 4) The agent responds (`prereview reply`) — the comment drops back out
+	// 4) The agent responds (`handcar reply`) — the comment drops back out
 	//    (agent-last, awaiting the reviewer), and the response renders live.
 	if out, err := exec.Command(p.binary, "reply", "--out", p.repo, "--body", "Done — warmer greeting applied.", id).CombinedOutput(); err != nil {
 		t.Fatalf("agent reply: %v\n%s", err, out)

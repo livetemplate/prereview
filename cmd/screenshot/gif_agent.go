@@ -15,18 +15,18 @@ import (
 
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // The four agent-loop flows (checks, learning, understand, alternatives). The agent's
 // side is the real binary, played by agentOut, as in the versions/thread flows.
 
-// agentOut runs the prereview binary as the coding agent, with optional stdin,
+// agentOut runs the handcar binary as the coding agent, with optional stdin,
 // and returns its stdout.
 func agentOut(bin, stdin string, args ...string) (string, error) {
 	cmd := exec.Command(bin, args...)
-	cmd.Env = append(os.Environ(), "PREREVIEW_NO_UPDATE=1")
+	cmd.Env = append(os.Environ(), "HANDCAR_NO_UPDATE=1")
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
@@ -52,7 +52,7 @@ func agentComments(bin, repo string) ([]review.StreamComment, error) {
 	return list, nil
 }
 
-// requestComment is the open request prereview queued for the agent.
+// requestComment is the open request handcar queued for the agent.
 func requestComment(bin, repo, kind string) (review.StreamComment, error) {
 	cs, err := agentComments(bin, repo)
 	if err != nil {
@@ -97,7 +97,7 @@ func gifChecks(allocCtx context.Context, url, repo, bin, outDir string) {
 		// filler word in guide.md is added before the server starts
 		// (capture-gifs.sh): a reviewed file changing under the server would
 		// show the "changing on disk" notice in every frame.
-		dir := os.Getenv("PREREVIEW_CHECKS_DIR")
+		dir := os.Getenv("HANDCAR_CHECKS_DIR")
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
@@ -187,9 +187,9 @@ func gifChecks(allocCtx context.Context, url, repo, bin, outDir string) {
 func gifLearning(allocCtx context.Context, url, repo, bin, outDir string) {
 	withCtx(allocCtx, "gif:learning", func(ctx context.Context) error {
 		rec := &gifRec{}
-		store := filepath.Join(repo, ".prereview")
+		store := filepath.Join(repo, ".handcar")
 		// A skills folder, so Claude Code counts as set up on the Skills tab.
-		if err := os.MkdirAll(filepath.Join(os.Getenv("PREREVIEW_HOME"), ".claude", "skills"), 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Join(os.Getenv("HANDCAR_HOME"), ".claude", "skills"), 0o755); err != nil {
 			return err
 		}
 		if err := chromedp.Run(ctx, base(url, "guide.md:L12", 1280, 800)...); err != nil {
@@ -416,18 +416,19 @@ func gifAlternatives(allocCtx context.Context, url, repo, bin, outDir string) {
 		step(ctx, settled())
 		check(rec.capture(ctx, 240)) // two alternatives, one to pick
 
-		// The decided cards fold away, so the pick is shown where it now waits:
-		// the Queue, accepted and awaiting the agent.
+		// The pick's original text is the line as it stands, so handcar writes
+		// it into the file itself (#304) and both cards fold away. The page,
+		// reloaded, shows the line as it now reads.
 		step(ctx,
 			clickJS(b+` button[name="acceptSuggestion"]`),
-			chromedp.WaitReady(b+`.is-decided.sg-accept`, chromedp.ByQuery),
-			chromedp.Sleep(300*time.Millisecond),
-			chromedp.Click(`.queue-trigger`, chromedp.ByQuery),
-			chromedp.WaitVisible(`.queue-awaiting`, chromedp.ByQuery),
-			chromedp.Sleep(300*time.Millisecond),
+			chromedp.Poll(`!!document.querySelector('`+b+`.is-applied')`, nil, chromedp.WithPollingTimeout(15*time.Second)),
+			chromedp.Reload(),
+			chromedp.Poll(`[...document.querySelectorAll('.md-view p')].some(p => p.textContent.includes('Gateway errors are retried with backoff.'))`, nil, chromedp.WithPollingTimeout(15*time.Second)),
+			chromedp.Evaluate(`[...document.querySelectorAll('.md-view p')].find(p => p.textContent.includes('Gateway errors are retried with backoff.')).scrollIntoView({block: 'center'})`, nil),
+			chromedp.Sleep(400*time.Millisecond),
 		)
 		step(ctx, settled())
-		check(rec.capture(ctx, 280)) // picked one: accepted, waiting for the agent
+		check(rec.capture(ctx, 280)) // picked one: written into the file
 		return rec.encode(filepath.Join(outDir, "alternatives.gif"))
 	})
 }

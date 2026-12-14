@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // Checks while the reviewer types (#304 M3).
@@ -17,7 +17,7 @@ import (
 // text that is gone.
 
 // EditChecksQuiet is how long after the last edit op Checks run. A timing knob
-// like EditSettle: PREREVIEW_EDIT_CHECKS_QUIET overrides it (ApplyAgentTimingEnv).
+// like EditSettle: HANDCAR_EDIT_CHECKS_QUIET overrides it (ApplyAgentTimingEnv).
 var EditChecksQuiet = 300 * time.Millisecond
 
 // editChecksQuiet holds one timer per file that has an edit Checks have not
@@ -29,7 +29,7 @@ type editChecksQuiet struct {
 
 // deferChecks starts, or restarts, the quiet period for path. When it ends,
 // every tab applies Checks to the text then on screen.
-func (c *PrereviewController) deferChecks(path string) {
+func (c *HandcarController) deferChecks(path string) {
 	q := &c.checksQuiet
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -55,7 +55,7 @@ func (c *PrereviewController) deferChecks(path string) {
 }
 
 // checksDeferred reports whether path has an edit Checks have not seen yet.
-func (c *PrereviewController) checksDeferred(path string) bool {
+func (c *HandcarController) checksDeferred(path string) bool {
 	q := &c.checksQuiet
 	q.mu.Lock()
 	defer q.mu.Unlock()

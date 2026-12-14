@@ -12,7 +12,7 @@ import (
 )
 
 // setupTallNewFile: a repo whose working tree adds a 60-line untracked file, so
-// prereview renders every line (no fold) → a genuinely scrollable page.
+// handcar renders every line (no fold) → a genuinely scrollable page.
 func setupTallNewFile(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

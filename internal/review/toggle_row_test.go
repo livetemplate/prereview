@@ -19,8 +19,8 @@ func toggleCtx(key string) *livetemplate.Context {
 // inversion. Un-toggling DELETES the key rather than storing false, so the persisted map
 // stays the size of what was actually flipped.
 func TestToggleRow_FlipsAndUnflipsARow(t *testing.T) {
-	c := &PrereviewController{}
-	state := PrereviewState{}
+	c := &HandcarController{}
+	state := HandcarState{}
 
 	// Nothing is flipped to start: every row renders at its #165 default.
 	if len(state.ToggledRows) != 0 {
@@ -54,8 +54,8 @@ func TestToggleRow_FlipsAndUnflipsARow(t *testing.T) {
 // Rows are independent, and the md-view's block key shares the same set (it is namespaced
 // "MB-<start>-<end>", so it can never collide with the diff's "<line>-<side>").
 func TestToggleRow_RowsAndBlocksAreIndependent(t *testing.T) {
-	c := &PrereviewController{}
-	state := PrereviewState{}
+	c := &HandcarController{}
+	state := HandcarState{}
 
 	for _, key := range []string{"4-new", "9-old", "MB-3-5"} {
 		var err error
@@ -87,8 +87,8 @@ func TestToggleRow_RowsAndBlocksAreIndependent(t *testing.T) {
 // A missing key is a programming error in the template, not something to swallow silently:
 // a badge that quietly did nothing is exactly the bug being fixed.
 func TestToggleRow_MissingKeyErrors(t *testing.T) {
-	c := &PrereviewController{}
-	if _, err := c.ToggleRow(PrereviewState{}, toggleCtx("")); err == nil {
+	c := &HandcarController{}
+	if _, err := c.ToggleRow(HandcarState{}, toggleCtx("")); err == nil {
 		t.Error("a badge click with no row key must error, not no-op")
 	}
 }
@@ -102,10 +102,10 @@ func TestToggleRow_MissingKeyErrors(t *testing.T) {
 // undo flow unusable (TestE2E_SuggestionDecisions / TestE2E_RevertRestoresFile hung on a
 // button that could never become visible).
 func TestRowToggled_ExpiresWhenTheRowsDefaultChanges(t *testing.T) {
-	c := &PrereviewController{}
+	c := &HandcarController{}
 
 	// A row whose only annotation is RESOLVED: collapsed by default.
-	state := PrereviewState{
+	state := HandcarState{
 		SelectedFile: "a.go",
 		Comments: []Comment{{
 			ID: "c1", File: "a.go", FromLine: 4, ToLine: 4, Side: "new",

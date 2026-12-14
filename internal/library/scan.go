@@ -8,12 +8,14 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // StoreInfo is one review store found on this machine: where it is and how much
 // it holds, so the first-launch list can show what reading it would cover.
 type StoreInfo struct {
-	Store       string // the store directory (…/.prereview or a per-target subdirectory)
+	Store       string // the store directory (…/.handcar or a per-target subdirectory)
 	Label       string // what was reviewed, as the list shows it: "~/code/app", plus a per-target store's name
 	Comments    int    // the reviewer's comments (requests to the agent excluded)
 	Suggestions int
@@ -52,7 +54,7 @@ func Scan(home string, maxDepth int) []StoreInfo {
 		if p != home && (scanSkip[d.Name()] || strings.Count(p, string(filepath.Separator))-base > maxDepth) {
 			return filepath.SkipDir
 		}
-		if d.Name() != StoreDir {
+		if !names.IsStoreDir(d.Name()) {
 			return nil
 		}
 		label := HomeLabel(home, filepath.Dir(p))
@@ -60,7 +62,7 @@ func Scan(home string, maxDepth int) []StoreInfo {
 			info.Label = label
 			out = append(out, info)
 		}
-		// Per-target stores (#199): .prereview/files/<target slug>.
+		// Per-target stores (#199): .handcar/files/<target slug>.
 		if entries, err := os.ReadDir(filepath.Join(p, TargetsDir)); err == nil {
 			for _, e := range entries {
 				if e.IsDir() {

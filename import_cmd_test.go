@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // TestImportCmd: a valid payload is queued in the store's inbox; any bad record
@@ -14,7 +14,7 @@ import (
 // review runs (it records its root); otherwise the review checks at launch.
 func TestImportCmd(t *testing.T) {
 	repo := t.TempDir()
-	store := filepath.Join(repo, ".prereview")
+	store := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(store, 0o755); err != nil {
 		t.Fatal(err)
 	}

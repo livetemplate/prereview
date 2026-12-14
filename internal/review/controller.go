@@ -12,16 +12,16 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/skills"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/skills"
 )
 
-// PrereviewController holds singleton dependencies. State is cloned per
+// HandcarController holds singleton dependencies. State is cloned per
 // session by the framework — never store per-user data on the controller.
-type PrereviewController struct {
+type HandcarController struct {
 	// RepoPath, Base, CSVPath are set once by main.go and are read-only.
 	// CSVWriter is a goroutine-safe serializer over CSVPath.
 	RepoPath string
@@ -48,7 +48,7 @@ type PrereviewController struct {
 	NoGit      bool
 	SingleFile string
 
-	// ExternalMode is true under `prereview --external <url>` with no path: the
+	// ExternalMode is true under `handcar --external <url>` with no path: the
 	// session fronts a live local website through the reverse proxy instead of
 	// a repo. ProxyBaseURL is the second-origin URL the UI iframes; TargetURL
 	// is the upstream shown to the user. A combined session (#114, --external
@@ -67,8 +67,8 @@ type PrereviewController struct {
 	Version   string
 	CSVWriter *csv.Writer
 
-	// AgentMode is true under `prereview --agent`: prereview streams the review
-	// queue as JSON events (stdout + .prereview/events.jsonl) and the UI shows
+	// AgentMode is true under `handcar --agent`: handcar streams the review
+	// queue as JSON events (stdout + .handcar/events.jsonl) and the UI shows
 	// the Queue (Pause/Resume) + "End session" (which emits the terminating
 	// end event) instead of "Quit". Set once by main.go.
 	AgentMode bool
@@ -80,12 +80,12 @@ type PrereviewController struct {
 	skillNoticeOff atomic.Bool
 
 	// PromptsDir is the user's whole-file shortcut (prompt) overlay directory
-	// (~/.config/prereview/prompts), set once by main.go. Merged with the embedded
+	// (~/.config/handcar/prompts), set once by main.go. Merged with the embedded
 	// built-ins in LoadPrompts by allShortcuts (#275). "" = built-ins only.
 	PromptsDir string
 
 	// QuizzesDir is the user overlay for #191 quiz prompts
-	// (~/.config/prereview/quizzes). Read every Mount and merged with the embedded
+	// (~/.config/handcar/quizzes). Read every Mount and merged with the embedded
 	// built-ins in LoadQuizPrompts. "" = built-ins only. Separate from PromptsDir
 	// because the two libraries answer with different verbs.
 	QuizzesDir string
@@ -99,7 +99,7 @@ type PrereviewController struct {
 	ShortcutsDir string
 
 	// Emitter is the agent-mode JSON event log writer (stdout +
-	// .prereview/events.jsonl). Non-nil only in agent mode; the emit path and
+	// .handcar/events.jsonl). Non-nil only in agent mode; the emit path and
 	// EndSession guard on nil so non-agent sessions emit nothing.
 	Emitter *EventStream
 
@@ -219,7 +219,7 @@ type PrereviewController struct {
 	// that the copy never loaded.
 	deletedIDs map[string]bool
 
-	// ChecksDir is the user's rule folder (~/.config/prereview/checks); "" =
+	// ChecksDir is the user's rule folder (~/.config/handcar/checks); "" =
 	// built-ins only. checks is the rule library + result cache, built on first use.
 	ChecksDir  string
 	checksOnce sync.Once
@@ -235,7 +235,7 @@ type PrereviewController struct {
 	dismissFP    string
 	dismissCache map[string]Dismissal
 
-	// LibraryDir is the per-user library (~/.config/prereview): learnings,
+	// LibraryDir is the per-user library (~/.config/handcar): learnings,
 	// sessions, extractions. "" disables the Learnings tab. The folded learnings
 	// are cached by the log's fingerprint; learnWatchFP is what the watcher last
 	// fanned out.
@@ -310,7 +310,7 @@ type cachedDiff struct {
 // loadDiffCached returns the highlighted FileDiff for (base, path), reusing
 // a previously-parsed copy when the working-tree file's mtime hasn't
 // changed since it was cached.
-func (c *PrereviewController) loadDiffCached(base, path string) (*gitdiff.FileDiff, error) {
+func (c *HandcarController) loadDiffCached(base, path string) (*gitdiff.FileDiff, error) {
 	key := base + "\t" + path
 	curMtime := fileMtime(filepath.Join(c.RepoPath, path))
 	if v, ok := c.diffCache.Load(key); ok {
@@ -329,7 +329,7 @@ func (c *PrereviewController) loadDiffCached(base, path string) (*gitdiff.FileDi
 // hydrated it), and `git diff ” -- file` fails with "bad revision", which would
 // silently skip re-anchoring and leak an edited-away comment/suggestion into the
 // snapshot (the real #121). NoGit mode ignores the base entirely.
-func (c *PrereviewController) effectiveBase(state *PrereviewState) string {
+func (c *HandcarController) effectiveBase(state *HandcarState) string {
 	if state.Base != "" {
 		return state.Base
 	}
@@ -344,7 +344,7 @@ func (c *PrereviewController) effectiveBase(state *PrereviewState) string {
 // target was just edited away would fail to re-anchor `outdated` and would keep
 // leaking into the snapshot (#121). It refreshes the cache so later cached
 // reads are correct.
-func (c *PrereviewController) loadDiffFresh(base, path string) (*gitdiff.FileDiff, error) {
+func (c *HandcarController) loadDiffFresh(base, path string) (*gitdiff.FileDiff, error) {
 	var diff *gitdiff.FileDiff
 	var err error
 	if c.NoGit {
@@ -362,7 +362,7 @@ func (c *PrereviewController) loadDiffFresh(base, path string) (*gitdiff.FileDif
 // relocateSelected re-anchors the selected file's comments against
 // CurrentDiff and self-heals the CSV. Best-effort: a persist error is
 // logged, not fatal.
-func (c *PrereviewController) relocateSelected(state *PrereviewState) {
+func (c *HandcarController) relocateSelected(state *HandcarState) {
 	if state.CurrentDiff == nil || state.SelectedFile == "" {
 		return
 	}
@@ -381,7 +381,7 @@ func (c *PrereviewController) relocateSelected(state *PrereviewState) {
 // It does not persist: the caller owns that decision (#228). Two callers hold a
 // write-back buffer and persist it; the emit holds a list it read from disk, which a
 // save may have outdated by now, so it merges with persistAnchors instead.
-func (c *PrereviewController) relocateAll(state *PrereviewState) bool {
+func (c *HandcarController) relocateAll(state *HandcarState) bool {
 	base := c.effectiveBase(state)
 	seen := map[string]bool{}
 	anyChanged := false
@@ -430,14 +430,14 @@ func (c *PrereviewController) relocateAll(state *PrereviewState) bool {
 // startup, and self-heals the CSV.
 //
 // relocateAll already does this, but it only runs on a live path (a snapshot emit, opening
-// the all-comments view). The CLI readers — `prereview comments` / `done` — read the CSV
+// the all-comments view). The CLI readers — `handcar comments` / `done` — read the CSV
 // directly, so until something relocated, they kept handing the agent work on files that
 // no longer exist while the UI had already stopped showing it. Doing the sweep at launch
 // means the store is TRUE from the first moment and every reader agrees.
 //
 // Cheap: one os.Stat per commented file, no git. It saves the list it read through
 // persist, whose per-field merge writes only the status it changed.
-func (c *PrereviewController) SweepGoneFiles() {
+func (c *HandcarController) SweepGoneFiles() {
 	comments := c.loadCommentsFromDisk()
 	seen := map[string]bool{}
 	changed := false
@@ -460,7 +460,7 @@ func (c *PrereviewController) SweepGoneFiles() {
 // fileGone reports that the comment's file is no longer on disk under the review root.
 // External-mode annotations carry a URL rather than a file, so an empty path is never
 // "gone" — there is nothing to look for.
-func (c *PrereviewController) fileGone(file string) bool {
+func (c *HandcarController) fileGone(file string) bool {
 	if file == "" || c.ExternalMode {
 		return false
 	}
@@ -496,7 +496,7 @@ func fileMtime(full string) time.Time {
 // Mount runs on every HTTP GET and WebSocket connect. It rebuilds the file
 // list from `git diff` so the user sees current state without restarting
 // the binary.
-func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) Mount(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	// Reload comments from CSV every Mount. The framework doesn't persist
 	// state.Comments across WebSocket reconnects (it's not lvt:"persist"
 	// tagged, and we don't want it to be — comments can be large).
@@ -509,7 +509,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	state.SeenReviewedGen = c.reviewedGen.Load()
 	state.SeenOutsideSeq = c.outsideSeq.Load()
 
-	// Refresh the agent's inbound status (.prereview/llm-status.json) on every
+	// Refresh the agent's inbound status (.handcar/llm-status.json) on every
 	// connect so a newly-opened or reconnecting tab renders current status
 	// without waiting for the next watcher tick. Covers repo and external mode
 	// (both short-circuit below).
@@ -523,30 +523,30 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	c.applyUIPrefs(&state)
 	c.applyViewed(&state)
 
-	// Overlay the agent's per-comment "worked on" markers (.prereview/
+	// Overlay the agent's per-comment "worked on" markers (.handcar/
 	// processed.jsonl) onto the just-loaded comments — before the external
 	// short-circuit so region comments get badged too. Cheap by-ID flag flip.
 	c.applyProcessed(&state)
 
-	// Load the LLM's proposed edits (.prereview/suggestions.jsonl, #98) so they
+	// Load the LLM's proposed edits (.handcar/suggestions.jsonl, #98) so they
 	// render inline as suggestion boxes. Their drift anchors are derived from the
 	// original text here; actual re-location against the selected file's live diff
 	// happens after the diff loads (relocateSuggestionsSelected below).
 	c.applySuggestions(&state)
 
 	// Load the reviewer's recorded decisions on those suggestions (#98 Phase 2)
-	// from the server-owned .prereview/suggestion-decisions.jsonl. Overlaid onto
+	// from the server-owned .handcar/suggestion-decisions.jsonl. Overlaid onto
 	// suggestions (by ID + content fingerprint) at render time in
 	// DecisionsBySuggestion, so a revised suggestion drops its stale verdict.
 	c.applyDecisions(&state)
 
-	// Load the agent's applied-suggestion acks (#159, .prereview/applied.jsonl): an
+	// Load the agent's applied-suggestion acks (#159, .handcar/applied.jsonl): an
 	// accepted suggestion the agent has written to disk renders "applied" and drops
 	// from the actionable snapshot. Cheap by-id set, like applyProcessed.
 	state.Applied = loadAppliedSet(c.CSVPath)
 
 	// Load the reviewer's hidden-from-view set (server-owned
-	// .prereview/hidden-suggestions.jsonl). Filtered out of every render surface
+	// .handcar/hidden-suggestions.jsonl). Filtered out of every render surface
 	// in visibleSuggestions, fingerprint-gated so a revised suggestion un-hides.
 	c.applyHidden(&state)
 
@@ -580,7 +580,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 	// review's store lives in the file's PARENT directory, so it is shared with every
 	// other file reviewed from there; without this, the queue / all-comments view /
 	// agent snapshot show the previous file's work. Every file-agnostic surface reads
-	// it through PrereviewState.inScope. "" in a directory / git review (no narrowing).
+	// it through HandcarState.inScope. "" in a directory / git review (no narrowing).
 	state.SingleFile = c.SingleFile
 
 	// The live surface's identity is mirror-only: the controller is the source
@@ -711,7 +711,7 @@ func (c *PrereviewController) Mount(state PrereviewState, ctx *livetemplate.Cont
 // what it changed, and leaving a comment out of the slice deletes nothing: a
 // delete must also call setDeleted (DeleteComment does). After the write, each
 // comment's base is its row as written from this copy.
-func (c *PrereviewController) persist(comments []Comment) error {
+func (c *HandcarController) persist(comments []Comment) error {
 	if c.CSVWriter == nil {
 		return fmt.Errorf("csv writer not configured")
 	}
@@ -738,7 +738,7 @@ func (c *PrereviewController) persist(comments []Comment) error {
 // tab's new rows. mine is each comment's own row, for its next base. It fails
 // rather than write from the tab alone when the file can't be read: that would
 // drop every row the tab never loaded.
-func (c *PrereviewController) mergeRows(comments []Comment) (rows, mine []csv.Row, err error) {
+func (c *HandcarController) mergeRows(comments []Comment) (rows, mine []csv.Row, err error) {
 	disk, err := csv.Read(c.CSVPath)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read before saving: %w", err)
@@ -794,7 +794,7 @@ func mergeRow(base, mine, disk csv.Row) csv.Row {
 
 // setDeleted marks id deleted on this server (persist drops it from every
 // copy), or, for an undone delete, not.
-func (c *PrereviewController) setDeleted(id string, deleted bool) {
+func (c *HandcarController) setDeleted(id string, deleted bool) {
 	c.persistMu.Lock()
 	defer c.persistMu.Unlock()
 	if c.deletedIDs == nil {
@@ -864,7 +864,7 @@ func setRowAnchor(r *csv.Row, a anchorFields) {
 //
 // It does not schedule an emit: it runs inside one, and the result it writes is the one
 // that emit is about to ship.
-func (c *PrereviewController) persistAnchors(loaded, relocated []Comment) error {
+func (c *HandcarController) persistAnchors(loaded, relocated []Comment) error {
 	if c.CSVWriter == nil {
 		return fmt.Errorf("csv writer not configured")
 	}
@@ -899,7 +899,7 @@ func (c *PrereviewController) persistAnchors(loaded, relocated []Comment) error 
 // loadCommentsFromDisk reads the CSV and converts to []Comment. Errors
 // are logged and an empty slice returned so a corrupt CSV doesn't break
 // the UI — the next write regenerates the file from in-memory state.
-func (c *PrereviewController) loadCommentsFromDisk() []Comment {
+func (c *HandcarController) loadCommentsFromDisk() []Comment {
 	rows, err := csv.Read(c.CSVPath)
 	if err != nil {
 		slog.Warn("loadCommentsFromDisk", "err", err)
@@ -913,7 +913,7 @@ func (c *PrereviewController) loadCommentsFromDisk() []Comment {
 }
 
 // CommentsFromRows is the shared CSV-row → Comment projection used by the live
-// server (loadCommentsFromDisk, the startup preload) and the `prereview comments`
+// server (loadCommentsFromDisk, the startup preload) and the `handcar comments`
 // subcommand (LoadComments), so they never drift on how a row maps to a comment.
 func CommentsFromRows(rows []csv.Row) []Comment {
 	out := make([]Comment, 0, len(rows))
@@ -932,13 +932,13 @@ func CommentsFromRows(rows []csv.Row) []Comment {
 
 // LoadComments reads the review's comments.csv at csvPath and returns the
 // comments as StreamComment — the SAME JSON shape the live snapshot
-// emits, so the `prereview comments` reader and the stream never diverge. With
+// emits, so the `handcar comments` reader and the stream never diverge. With
 // all=false it returns only the actionable set (unresolved, non-outdated,
 // non-draft — what the agent should act on); with all=true, every comment. The
 // returned slice is always non-nil (JSON-encodes as `[]`, never `null`).
 //
 // Scoped to the session's file (#171) — comments.csv is shared by every file
-// reviewed from the store's directory, and `prereview comments` / `done` must not
+// reviewed from the store's directory, and `handcar comments` / `done` must not
 // list work from a file the reviewer isn't reviewing. Unscoped when the store holds
 // no session scope (a directory review, or a pre-#171 store).
 //
@@ -968,7 +968,7 @@ func LoadComments(csvPath string, all bool) ([]StreamComment, error) {
 	return out, nil
 }
 
-// OpenSet is the work `prereview done --all-open` should mark, plus what it left out.
+// OpenSet is the work `handcar done --all-open` should mark, plus what it left out.
 //
 // It is deliberately NOT the actionable set (#203). --all-open used to source its ids from
 // LoadComments(csvPath, false) — the same filter the agent's snapshot uses — which drops

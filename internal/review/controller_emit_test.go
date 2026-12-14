@@ -50,7 +50,7 @@ func TestEmit_PausedSuppressesThenResumeFlushes(t *testing.T) {
 	}
 
 	// Resume → the held batch ships.
-	if _, err := c.ResumeAgent(PrereviewState{}, regionCtx("resumeAgent", nil)); err != nil {
+	if _, err := c.ResumeAgent(HandcarState{}, regionCtx("resumeAgent", nil)); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(60 * time.Millisecond)
@@ -73,7 +73,7 @@ func TestEmit_NoSnapshotAfterSessionEnd(t *testing.T) {
 	if err := c.persist([]Comment{regionComment("a", "one")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := c.EndSession(PrereviewState{Comments: []Comment{regionComment("a", "one")}}, regionCtx("endSession", nil)); err != nil {
+	if _, err := c.EndSession(HandcarState{Comments: []Comment{regionComment("a", "one")}}, regionCtx("endSession", nil)); err != nil {
 		t.Fatal(err)
 	}
 	// Wait well past the debounce window: the pending timer must have been stopped.

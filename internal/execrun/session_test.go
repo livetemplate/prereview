@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // fakeReviews stands in for the review server and its store. The test ends
@@ -41,7 +41,7 @@ func (f *fakeReviews) Open(_ context.Context, o OpenRequest) (Review, error) {
 	f.outs = append(f.outs, o.Out)
 	f.targets = append(f.targets, o.Target)
 	f.state, f.picked, f.typed = ReviewOpen, nil, "" // a review that is opened again is open and unanswered
-	return Review{Ready: "http://127.0.0.1:1/?token=t", Store: filepath.Join(filepath.Dir(o.Target), ".prereview")}, nil
+	return Review{Ready: "http://127.0.0.1:1/?token=t", Store: filepath.Join(filepath.Dir(o.Target), ".handcar")}, nil
 }
 
 func (f *fakeReviews) Ask(_ string, set review.QuestionSet) error {
@@ -194,7 +194,7 @@ func newSession(t *testing.T, input string, o Options) *session {
 	return s
 }
 
-// call is one `prereview exec` invocation: next says the task is done. It
+// call is one `handcar exec` invocation: next says the task is done. It
 // returns what was printed and the run as saved.
 func (s *session) call(next bool) (string, *Run, error) {
 	s.t.Helper()
@@ -304,7 +304,7 @@ func TestSession_HandOffAndNext(t *testing.T) {
 	if !strings.Contains(out, "stop and") || !strings.Contains(out, "outside it") {
 		t.Errorf("the task does not say to stop when exec fails:\n%s", out)
 	}
-	if !strings.Contains(out, "DO     goal-draft") || !strings.Contains(out, "Then run:  prereview exec next "+s.id) {
+	if !strings.Contains(out, "DO     goal-draft") || !strings.Contains(out, "Then run:  handcar exec next "+s.id) {
 		t.Errorf("first call printed:\n%s", out)
 	}
 	// The issue was fetched into the task file the draft reads.
@@ -515,7 +515,7 @@ func TestSession_RunNothingIsKept(t *testing.T) {
 }
 
 // The real store reader: how a review stands is its log's last event, and an
-// answer is read from the store `prereview ask` writes.
+// answer is read from the store `handcar ask` writes.
 func TestBinReviews_StateAndAsk(t *testing.T) {
 	store := t.TempDir()
 	b := BinReviews{}
@@ -726,11 +726,11 @@ func TestPromptsRender_ReleaseIsNotAStop(t *testing.T) {
 // The build task tells the agent to ask with exec ask: headless it has no
 // options UI, and a question left in its reply reads as finished work.
 func TestPromptsRender_BuildAsksWithExecAsk(t *testing.T) {
-	data := map[string]any{"Run": "r-1", "Cmd": "prereview", "Repos": "", "Dir": "d", "GoalPath": "g", "PlanPath": "", "Checks": []string(nil), "DecisionsPath": "x", "PlanFirst": false, "Stack": "", "Evidence": "e", "BuildRules": "", "ReviewRules": "", "HouseChecks": "h"}
+	data := map[string]any{"Run": "r-1", "Cmd": "handcar", "Repos": "", "Dir": "d", "GoalPath": "g", "PlanPath": "", "Checks": []string(nil), "DecisionsPath": "x", "PlanFirst": false, "Stack": "", "Evidence": "e", "BuildRules": "", "ReviewRules": "", "HouseChecks": "h"}
 	if p := prompt("build", data); !strings.Contains(p, "come after the plan: where they conflict with it, follow them") {
 		t.Errorf("the build task does not put the reviewer's instructions over the plan:\n%s", p)
 	}
-	if p := prompt("build", data); !strings.Contains(p, "prereview exec ask r-1 --file <questions.json>") || !strings.Contains(p, "not in\nyour reply") {
+	if p := prompt("build", data); !strings.Contains(p, "handcar exec ask r-1 --file <questions.json>") || !strings.Contains(p, "not in\nyour reply") {
 		t.Errorf("the build task does not say how to ask:\n%s", p)
 	}
 }

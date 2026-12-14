@@ -40,7 +40,7 @@ func TestInstallSkill(t *testing.T) {
 	}
 	path := paths[0]
 
-	wantPath := filepath.Join(home, ".claude", "skills", "prereview", "SKILL.md")
+	wantPath := filepath.Join(home, ".claude", "skills", "handcar", "SKILL.md")
 	if path != wantPath {
 		t.Errorf("returned path = %q, want %q", path, wantPath)
 	}
@@ -51,7 +51,7 @@ func TestInstallSkill(t *testing.T) {
 	if _, err := os.Stat(wantPath); err != nil {
 		t.Fatalf("SKILL.md not written: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "prereview", "skill.md")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(home, ".claude", "skills", "handcar", "skill.md")); !os.IsNotExist(err) {
 		t.Errorf("a lowercase skill.md must NOT be created (got err=%v)", err)
 	}
 
@@ -63,7 +63,7 @@ func TestInstallSkill(t *testing.T) {
 		t.Errorf("SKILL.md content doesn't match the embedded skill")
 	}
 
-	ref, err := os.ReadFile(filepath.Join(home, ".claude", "skills", "prereview", "reference.md"))
+	ref, err := os.ReadFile(filepath.Join(home, ".claude", "skills", "handcar", "reference.md"))
 	if err != nil {
 		t.Fatalf("read reference.md: %v", err)
 	}
@@ -108,10 +108,10 @@ func TestStaticFallback(t *testing.T) {
 	}
 	// Dot-prefixed directories that must NEVER be reachable.
 	mustWriteFile(t, filepath.Join(root, ".git", "config"), []byte("secret"))
-	mustWriteFile(t, filepath.Join(root, ".prereview", "comments.csv"), []byte("secret"))
+	mustWriteFile(t, filepath.Join(root, ".handcar", "comments.csv"), []byte("secret"))
 	// Allowlisted-ext file under a dot dir — proves dot-component check
 	// fires before file-existence check.
-	mustWriteFile(t, filepath.Join(root, ".prereview", "evil.png"), pngBody)
+	mustWriteFile(t, filepath.Join(root, ".handcar", "evil.png"), pngBody)
 	// Uppercase extension — case-insensitive lookup must serve it.
 	mustWriteFile(t, filepath.Join(root, "SHOUT.PNG"), pngBody)
 	// Real HTML file — the iframe preview consumer drives this allowlist
@@ -200,8 +200,8 @@ func TestStaticFallback(t *testing.T) {
 			wantNextHit: true,
 		},
 		{
-			name:   "fallthrough: .prereview/evil.png (dot-component fires before ext + existence)",
-			method: http.MethodGet, path: "/.prereview/evil.png",
+			name:   "fallthrough: .handcar/evil.png (dot-component fires before ext + existence)",
+			method: http.MethodGet, path: "/.handcar/evil.png",
 			wantNextHit: true,
 		},
 		{
@@ -268,7 +268,7 @@ func TestStaticFallback(t *testing.T) {
 // the path itself has no dot-components or ../ to spot syntactically.
 func TestStaticFallbackSymlinkEscape(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("symlink semantics differ on Windows; prereview e2e is Linux-only")
+		t.Skip("symlink semantics differ on Windows; handcar e2e is Linux-only")
 	}
 	root := t.TempDir()
 	outside := t.TempDir()
@@ -304,22 +304,22 @@ func TestStaticFallbackSymlinkEscape(t *testing.T) {
 // behind an allowlisted name, and a link to a servable file still works.
 func TestStaticFallbackInRootLinks(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("symlink semantics differ on Windows; prereview e2e is Linux-only")
+		t.Skip("symlink semantics differ on Windows; handcar e2e is Linux-only")
 	}
 	root := t.TempDir()
 	for name, body := range map[string]string{
-		".env":                    "TOKEN=env-secret",
-		".git/config":             "url = https://user:git-secret@example.com/r.git",
-		".prereview/comments.csv": "id,body\n1,store-secret",
-		"notes.txt":               "txt-secret",
-		"assets/real.png":         "png-bytes",
+		".env":                  "TOKEN=env-secret",
+		".git/config":           "url = https://user:git-secret@example.com/r.git",
+		".handcar/comments.csv": "id,body\n1,store-secret",
+		"notes.txt":             "txt-secret",
+		"assets/real.png":       "png-bytes",
 	} {
 		mustWriteFile(t, filepath.Join(root, name), []byte(body))
 	}
 	for link, target := range map[string]string{
 		"logo.png":  ".env",
 		"cfg.js":    ".git/config",
-		"page.html": ".prereview/comments.csv",
+		"page.html": ".handcar/comments.csv",
 		"img.svg":   "notes.txt",
 		"ok.png":    "assets/real.png",
 	} {

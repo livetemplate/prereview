@@ -13,26 +13,26 @@ import (
 // / ReplyDraft (mirrors EditingCommentID for the comment edit-form).
 
 // OpenReply opens the inline reply form on the given comment/suggestion, draft empty.
-func (c *PrereviewController) OpenReply(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) OpenReply(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.ReplyingID = ctx.GetString("id")
 	state.ReplyDraft = ""
 	return state, nil
 }
 
 // SaveReplyDraft autosaves the reply textarea so it survives a reconnect.
-func (c *PrereviewController) SaveReplyDraft(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) SaveReplyDraft(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.ReplyDraft = ctx.GetString("body")
 	return state, nil
 }
 
 // CancelReply closes the reply form without posting.
-func (c *PrereviewController) CancelReply(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) CancelReply(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	closeReply(&state)
 	return state, nil
 }
 
 // closeReply closes the open reply form and drops its draft.
-func closeReply(state *PrereviewState) {
+func closeReply(state *HandcarState) {
 	state.ReplyingID = ""
 	state.ReplyDraft = ""
 }
@@ -42,7 +42,7 @@ func closeReply(state *PrereviewState) {
 // so the card shows it immediately, and re-arms the snapshot emit so the agent's watch
 // sees it. It does NOT touch Resolved — a reply is a steer, not a reopen; the
 // unread-reply overlay (threadActionable) re-surfaces a resolved comment on the wire.
-func (c *PrereviewController) PostReply(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) PostReply(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	body := strings.TrimSpace(ctx.GetString("body"))
 	if id == "" {

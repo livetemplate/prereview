@@ -100,21 +100,21 @@ func TestE2E_EditLearnToggleOff(t *testing.T) {
 }
 
 // learnAsk queues a learning job for the review's store, by hand, and runs
-// `prereview learn ask` for it about edit record id, with two reasons.
+// `handcar learn ask` for it about edit record id, with two reasons.
 func (s *editSession) learnAsk(id string) {
 	s.t.Helper()
 	s.queueTestJob()
 	s.learn("ask", "--job", "jtest1", "--edit", id, "--option", "Shorter is better", "--option", "Say how big")
 }
 
-// learn runs `prereview learn` against the test's own library.
+// learn runs `handcar learn` against the test's own library.
 func (s *editSession) learn(args ...string) string {
 	s.t.Helper()
 	cmd := exec.Command(s.binary, append([]string{"learn"}, args...)...)
 	cmd.Env = prefsIsolatedEnv(s.repo)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		s.t.Fatalf("prereview learn %s: %v: %s%s", args[0], err, out, s.diag())
+		s.t.Fatalf("handcar learn %s: %v: %s%s", args[0], err, out, s.diag())
 	}
 	return string(out)
 }
@@ -146,7 +146,7 @@ func (s *editSession) waitRecord() editRecord {
 
 // The learner's question about an edit shows as a card on the edited line,
 // with the text before and after, the learner's reasons, and the one-time-fix
-// option that prereview adds. Picking a reason answers it.
+// option that handcar adds. Picking a reason answers it.
 func TestLearnAsk_CardOnEditedLine(t *testing.T) {
 	s := openEditorAgent(t)
 	s.run("rewrite a line", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
@@ -191,7 +191,7 @@ func TestLearnAsk_CardOnEditedLine(t *testing.T) {
 // In Editing mode the learner's question arrives closed, as one line, and the
 // caret stays where it was. Show opens the card.
 func TestE2E_LearnAskArrivesClosed(t *testing.T) {
-	t.Setenv("PREREVIEW_EDIT_SETTLE", "1s") // the edits settle, and the record is written, while the editor stays open
+	t.Setenv("HANDCAR_EDIT_SETTLE", "1s") // the edits settle, and the record is written, while the editor stays open
 	s := openEditorAgent(t)
 	s.run("rewrite a line", s.caret(3, len("\treturn \"hello")), chromedp.KeyEvent(" big"))
 	s.waitDisk(strings.Replace(editFixture, "hello world", "hello big world", 1))

@@ -5,13 +5,13 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/livetemplate/handcar/gitdiff"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/gitdiff"
 )
 
 // visIDs returns the IDs the render surfaces would show (through the single
 // visibleSuggestions seam).
-func visIDs(s PrereviewState) []string {
+func visIDs(s HandcarState) []string {
 	var ids []string
 	for _, sg := range s.visibleSuggestions() {
 		ids = append(ids, sg.ID)
@@ -48,7 +48,7 @@ func TestHidden_RoundTripAndTolerant(t *testing.T) {
 // surface; the others stay.
 func TestHideSuggestion(t *testing.T) {
 	c := decisionController(t)
-	st := PrereviewState{
+	st := HandcarState{
 		SelectedFile: "a.md",
 		Suggestions: []Suggestion{
 			{ID: "a", File: "a.md", ProposedText: "x"},
@@ -76,7 +76,7 @@ func TestHideSuggestion(t *testing.T) {
 // area (#117), in one write.
 func TestHideSuggestionGroup(t *testing.T) {
 	c := decisionController(t)
-	st := PrereviewState{
+	st := HandcarState{
 		SelectedFile: "a.md",
 		Suggestions: []Suggestion{
 			groupAlt("a", "x"), groupAlt("b", "y"), // same area → group
@@ -98,7 +98,7 @@ func TestHideSuggestionGroup(t *testing.T) {
 // silently swallowed (the same guarantee decisions and #116 make).
 func TestHide_RevealsOnRevision(t *testing.T) {
 	c := decisionController(t)
-	st := PrereviewState{
+	st := HandcarState{
 		SelectedFile: "a.md",
 		Suggestions:  []Suggestion{{ID: "a", File: "a.md", OriginalText: "o", ProposedText: "v1"}},
 	}
@@ -118,7 +118,7 @@ func TestHide_RevealsOnRevision(t *testing.T) {
 // leaves other files' hides intact.
 func TestShowHiddenSuggestions(t *testing.T) {
 	c := decisionController(t)
-	st := PrereviewState{
+	st := HandcarState{
 		SelectedFile: "a.md",
 		Suggestions: []Suggestion{
 			{ID: "a", File: "a.md", ProposedText: "x"},
@@ -144,7 +144,7 @@ func TestShowHiddenSuggestions(t *testing.T) {
 // decision, so the suggestion is still an open (un-decided) item for hand-off.
 func TestHideIsViewOnly(t *testing.T) {
 	c := decisionController(t)
-	st := PrereviewState{
+	st := HandcarState{
 		SelectedFile: "a.md",
 		Suggestions:  []Suggestion{{ID: "a", File: "a.md", ProposedText: "x"}},
 	}
@@ -163,7 +163,7 @@ func TestHideIsViewOnly(t *testing.T) {
 func TestHiddenSuggestionLines(t *testing.T) {
 	newSide := Suggestion{ID: "a", File: "a.md", ToLine: 4, Side: "new", ProposedText: "x"}
 	both := Suggestion{ID: "b", File: "a.md", ToLine: 7, ProposedText: "y"}
-	st := PrereviewState{
+	st := HandcarState{
 		SelectedFile: "a.md",
 		Suggestions:  []Suggestion{newSide, both},
 		Hidden:       []HiddenSuggestion{NewHidden(newSide), NewHidden(both)},
@@ -204,7 +204,7 @@ func TestVisibleLines_KeepsHiddenSuggestionRow(t *testing.T) {
 		lines = append(lines, gitdiff.DiffLine{Kind: kind, OldNum: i, NewNum: i, Content: "x"})
 	}
 	sg := Suggestion{ID: "a", File: "a.md", ToLine: 20, Side: "new", ProposedText: "y"}
-	st := PrereviewState{
+	st := HandcarState{
 		SelectedFile: "a.md",
 		CurrentDiff:  &gitdiff.FileDiff{Path: "a.md", Lines: lines},
 		Suggestions:  []Suggestion{sg},
@@ -231,7 +231,7 @@ func TestVisibleLines_KeepsHiddenSuggestionRow(t *testing.T) {
 // #233: the marker's Show brings back exactly its IDs and leaves other hides alone.
 func TestUnhideSuggestions(t *testing.T) {
 	c := decisionController(t)
-	st := PrereviewState{
+	st := HandcarState{
 		SelectedFile: "a.md",
 		Suggestions: []Suggestion{
 			{ID: "a", File: "a.md", ToLine: 3, ProposedText: "x"},

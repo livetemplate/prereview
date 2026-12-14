@@ -8,8 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 type learnStatus struct{ status, label string }
@@ -82,7 +83,7 @@ type LearnEvidence struct {
 type Rewrite struct{ Before, After string }
 
 // libraryTab is the open Library tab, defaulting to Learnings.
-func (s PrereviewState) libraryTab() string {
+func (s HandcarState) libraryTab() string {
 	if s.LibraryTab == "" {
 		return libTabLearnings
 	}
@@ -90,11 +91,11 @@ func (s PrereviewState) libraryTab() string {
 }
 
 // LibraryOnLearnings / LibraryOnChecks pick the tab (zero-arg for the template).
-func (s PrereviewState) LibraryOnLearnings() bool { return s.libraryTab() == libTabLearnings }
-func (s PrereviewState) LibraryOnChecks() bool    { return s.libraryTab() == libTabChecks }
-func (s PrereviewState) LibraryOnSkills() bool    { return s.libraryTab() == libTabSkills }
-func (s PrereviewState) LibraryOnShortcuts() bool { return s.libraryTab() == libTabShortcuts }
-func (s PrereviewState) LibraryOnBenchmarks() bool {
+func (s HandcarState) LibraryOnLearnings() bool { return s.libraryTab() == libTabLearnings }
+func (s HandcarState) LibraryOnChecks() bool    { return s.libraryTab() == libTabChecks }
+func (s HandcarState) LibraryOnSkills() bool    { return s.libraryTab() == libTabSkills }
+func (s HandcarState) LibraryOnShortcuts() bool { return s.libraryTab() == libTabShortcuts }
+func (s HandcarState) LibraryOnBenchmarks() bool {
 	return s.libraryTab() == libTabBenchmarks
 }
 
@@ -112,7 +113,7 @@ func learnStatusFor(picked string, ls []library.Learning) string {
 }
 
 // LearnPage builds the Learnings tab, or nil when it isn't showing.
-func (s PrereviewState) LearnPage() *LearnPage {
+func (s HandcarState) LearnPage() *LearnPage {
 	if !s.ShowLibrary || !s.LibraryOnLearnings() {
 		return nil
 	}
@@ -162,7 +163,7 @@ func (s PrereviewState) LearnPage() *LearnPage {
 	return p
 }
 
-func (s PrereviewState) learnCard(l library.Learning, byID map[string]library.Learning) LearnCard {
+func (s HandcarState) learnCard(l library.Learning, byID map[string]library.Learning) LearnCard {
 	c := LearnCard{ID: l.ID, Text: l.Text, Scope: l.Scope, Status: l.Status, Editing: s.LearnEdit == l.ID}
 	switch l.Status {
 	case library.StatusProposed:
@@ -210,7 +211,7 @@ func (s PrereviewState) learnCard(l library.Learning, byID map[string]library.Le
 
 // evidenceWhere is an evidence row's location line: "comment · README.md L5 ·
 // this review · 2 Nov".
-func (s PrereviewState) evidenceWhere(e library.Evidence) string {
+func (s HandcarState) evidenceWhere(e library.Evidence) string {
 	w := e.Kind
 	switch e.Kind {
 	case library.EvidenceReply:
@@ -243,11 +244,11 @@ func (s PrereviewState) evidenceWhere(e library.Evidence) string {
 	return w
 }
 
-// storeLabel names a store by what it reviewed: the folder above .prereview
+// storeLabel names a store by what it reviewed: the folder above .handcar
 // (plus the per-target subfolder, if any).
 func storeLabel(store string) string {
 	dir, base := filepath.Split(filepath.Clean(store))
-	if base == library.StoreDir {
+	if names.IsStoreDir(base) {
 		return filepath.Base(filepath.Clean(dir))
 	}
 	parent := filepath.Dir(filepath.Clean(dir))
@@ -276,7 +277,7 @@ func clip(s string, n int) string {
 type LearnedRef struct{ ID, Text, At string }
 
 // LearnAddedLabel is the notice's text: the learning itself when there is one.
-func (s PrereviewState) LearnAddedLabel() string { return learnedLabel(s.LearnAdded) }
+func (s HandcarState) LearnAddedLabel() string { return learnedLabel(s.LearnAdded) }
 
 // learnedLabel names learnings added for you: the notice, and the library
 // version they cause.
@@ -310,7 +311,7 @@ type BootStore struct {
 // machine, and hidden while a learning job runs: the progress shows only on the
 // Learnings tab (a job can run for a while; the toolbar's Library button says
 // when it's stuck).
-func (s PrereviewState) BootCard() *BootCard {
+func (s HandcarState) BootCard() *BootCard {
 	if s.ShowLibrary || s.learnOpen() {
 		return nil
 	}
@@ -319,7 +320,7 @@ func (s PrereviewState) BootCard() *BootCard {
 
 // LibraryBootCard is the Learnings tab's card: a learning job's progress, else
 // the offer (reopened there by "Read past reviews", or still unanswered).
-func (s PrereviewState) LibraryBootCard() *BootCard {
+func (s HandcarState) LibraryBootCard() *BootCard {
 	if !s.ShowLibrary || !s.LibraryOnLearnings() {
 		return nil
 	}
@@ -331,10 +332,10 @@ func (s PrereviewState) LibraryBootCard() *BootCard {
 
 // learnOpen reports a learning job open for this review (or a pre-job
 // extraction request).
-func (s PrereviewState) learnOpen() bool { return s.LearnReading || s.extractionOpen() }
+func (s HandcarState) learnOpen() bool { return s.LearnReading || s.extractionOpen() }
 
 // bootCard is the first-launch offer, when offer is set.
-func (s PrereviewState) bootCard(offer bool) *BootCard {
+func (s HandcarState) bootCard(offer bool) *BootCard {
 	if !offer {
 		return nil
 	}
@@ -359,7 +360,7 @@ func (s PrereviewState) bootCard(offer bool) *BootCard {
 }
 
 // pickedBootStores is the ticked stores' paths, in list order.
-func (s PrereviewState) pickedBootStores() []string {
+func (s HandcarState) pickedBootStores() []string {
 	var out []string
 	for _, st := range s.BootStores {
 		if !slices.Contains(s.BootSkip, st.Store) {
@@ -371,7 +372,7 @@ func (s PrereviewState) pickedBootStores() []string {
 
 // extractionOpen reports an extraction request comment the agent hasn't
 // finished: one queued before learning moved to background jobs.
-func (s PrereviewState) extractionOpen() bool {
+func (s HandcarState) extractionOpen() bool {
 	for _, c := range s.Comments {
 		if c.Request == csv.RequestExtraction && !c.Resolved && !c.Processed {
 			return true

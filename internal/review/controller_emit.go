@@ -31,7 +31,7 @@ var emitSnapshotHook func()
 // emit is in flight it only records emitPending, and the emit re-arms on its way out
 // (#228). Arming now would let two emits overlap and put an older full snapshot on the
 // wire after a newer one; doing nothing would leave the save unsent until the next one.
-func (c *PrereviewController) scheduleEmit() {
+func (c *HandcarController) scheduleEmit() {
 	if c.Emitter == nil || c.emitDisabled.Load() {
 		return
 	}
@@ -45,7 +45,7 @@ func (c *PrereviewController) scheduleEmit() {
 }
 
 // armLocked starts (or restarts) the debounce timer. The caller holds emitMu.
-func (c *PrereviewController) armLocked() {
+func (c *HandcarController) armLocked() {
 	if c.emitTimer != nil {
 		c.emitTimer.Stop()
 	}
@@ -55,7 +55,7 @@ func (c *PrereviewController) armLocked() {
 // stopPendingEmit cancels any armed debounce timer. EndSession calls it (and
 // sets emitDisabled) before its synchronous final flush, so a queued emit can't
 // fire a snapshot AFTER end — the skill's only stop signal.
-func (c *PrereviewController) stopPendingEmit() {
+func (c *HandcarController) stopPendingEmit() {
 	c.emitMu.Lock()
 	defer c.emitMu.Unlock()
 	c.emitPending = false
@@ -71,7 +71,7 @@ func (c *PrereviewController) stopPendingEmit() {
 // timer goroutine. Gated on: no emitter (non-stream), session ended, or paused
 // (the reviewer is re-steering — hold the batch until resume). A mutation landing
 // while it runs is re-armed when it finishes (see scheduleEmit).
-func (c *PrereviewController) emitSnapshot() {
+func (c *HandcarController) emitSnapshot() {
 	// The reviewer's hold is checked here too, before the snapshot is built: an
 	// edit in a commented line schedules an emit on every pause in typing, and
 	// endHold schedules the one that will go out. claimBatch below stays the
@@ -97,7 +97,7 @@ func (c *PrereviewController) emitSnapshot() {
 	// This state is built here, NOT via Mount, so the review scope has to be carried
 	// over explicitly (#171) — without it the agent's snapshot would still stream the
 	// previous file's work even though the UI no longer shows it.
-	st := &PrereviewState{Base: c.Base, SingleFile: c.SingleFile}
+	st := &HandcarState{Base: c.Base, SingleFile: c.SingleFile}
 	st.Comments = c.loadCommentsFromDisk()
 	loaded := slices.Clone(st.Comments) // what persistAnchors compares against
 	if emitSnapshotHook != nil {
@@ -138,11 +138,11 @@ func (c *PrereviewController) emitSnapshot() {
 	}
 }
 
-// isPaused reports whether the agent is paused — the .prereview/paused marker
+// isPaused reports whether the agent is paused — the .handcar/paused marker
 // exists. Set by a rollback (#90) or the pause/resume toggle (#119). While
 // paused, mutations still persist (nothing is lost) but no snapshot is emitted;
 // resume re-arms an emit so the accumulated batch ships in one go.
-func (c *PrereviewController) isPaused() bool {
+func (c *HandcarController) isPaused() bool {
 	_, err := os.Stat(c.pausedMarkerPath())
 	return err == nil
 }

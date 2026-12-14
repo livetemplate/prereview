@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
-	"github.com/livetemplate/prereview/internal/netaddr"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/netaddr"
 )
 
 // toCodeReview takes a session to the open code review, with the work done and
@@ -50,7 +50,7 @@ func origin(t *testing.T, r *Run) string {
 // commit plays the agent committing the run's work, review stores left out.
 func commit(t *testing.T, r *Run, subject string) {
 	t.Helper()
-	execruntest.Git(t, r.Worktree, "add", "-A", "--", ".", ":(exclude).prereview")
+	execruntest.Git(t, r.Worktree, "add", "-A", "--", ".", ":(exclude).handcar")
 	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", subject)
 }
 
@@ -227,7 +227,7 @@ func toPR(t *testing.T) (*session, *Run, string) {
 	return s, r, bare
 }
 
-// The agent commits the approved work and writes the text. prereview pushes
+// The agent commits the approved work and writes the text. handcar pushes
 // the agent's commit and opens a pull request: once, with no commit of its own.
 func TestOpenPR_PushesAndOpens(t *testing.T) {
 	s, r, bare := toPR(t)
@@ -333,11 +333,11 @@ func TestOpenPR_MakesNoCommit(t *testing.T) {
 // A commit that tracks a review store is not the approved work.
 func TestOpenPR_CommittedStoreIsRefused(t *testing.T) {
 	s, r, bare := toPR(t)
-	work(t, r, ".prereview/comments.csv", "id,body\n")
+	work(t, r, ".handcar/comments.csv", "id,body\n")
 	execruntest.Git(t, r.Worktree, "add", "-A", "-f")
 	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "everything, the store too")
 	s.write(prFile, "Retry the login once\n")
-	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageCommit || !strings.Contains(out, ".prereview folder") {
+	if out, r, err := s.call(true); !errors.Is(err, ErrHandedOff) || r.Stage != StageCommit || !strings.Contains(out, ".handcar folder") {
 		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
 	}
 	if pushed := execruntest.Git(t, bare, "branch", "--list", r.Branch); pushed != "" {
@@ -379,7 +379,7 @@ func TestNotifyWebhook_Body(t *testing.T) {
 	want := map[string]string{
 		"run": "r-7f3a", "stage": "code-review", "summary": "The code is ready for your review.",
 		"url":  "http://127.0.0.1:4100/?token=abc",
-		"text": "prereview r-7f3a: The code is ready for your review. http://127.0.0.1:4100/?token=abc",
+		"text": "handcar r-7f3a: The code is ready for your review. http://127.0.0.1:4100/?token=abc",
 	}
 	if contentType != "application/json" || len(got) != len(want) {
 		t.Fatalf("content type %q, body %v", contentType, got)
@@ -439,7 +439,7 @@ func TestNotify_LinkOnlyForPrivateAddress(t *testing.T) {
 		if private && (got.URL != link || !strings.Contains(got.Text, link)) {
 			t.Errorf("%s: a private link was held back: %+v", link, got)
 		}
-		if !private && (got.URL != "" || strings.Contains(got.Text, "token") || !strings.Contains(got.Text, "prereview links")) {
+		if !private && (got.URL != "" || strings.Contains(got.Text, "token") || !strings.Contains(got.Text, "handcar links")) {
 			t.Errorf("%s: a public link was sent: %+v", link, got)
 		}
 	}
@@ -494,13 +494,13 @@ func TestOpenPR_ReviewStoreIsNotWork(t *testing.T) {
 	if out := s.reviews.outs[len(s.reviews.outs)-1]; out == "" || strings.HasPrefix(out, r.Worktree) {
 		t.Errorf("the code review's store is in the worktree: %q", out)
 	}
-	work(t, r, ".prereview/comments.csv", "id,body\n")
+	work(t, r, ".handcar/comments.csv", "id,body\n")
 	commit(t, r, "Retry the login once")
 	s.write(prFile, "Retry the login once\n")
 	if _, r, err := s.ship(); err != nil || r.Stage != StageDone {
 		t.Fatalf("stage %q err %v", r.Stage, err)
 	}
-	if files := execruntest.Git(t, bare, "ls-tree", "-r", "--name-only", r.Branch); strings.Contains(files, ".prereview") {
+	if files := execruntest.Git(t, bare, "ls-tree", "-r", "--name-only", r.Branch); strings.Contains(files, ".handcar") {
 		t.Errorf("a review store was pushed:\n%s", files)
 	}
 }
@@ -750,7 +750,7 @@ func TestReview_OpensTheBrowserOnlyOnThisMachine(t *testing.T) {
 			t.Errorf("%s: printed %q", c.link, out.String())
 		}
 	}
-	// No opener (a test, or PREREVIEW_EXEC_NO_OPEN): nothing happens.
+	// No opener (a test, or HANDCAR_EXEC_NO_OPEN): nothing happens.
 	Deps{Out: io.Discard}.openReview(&Run{}, Review{Ready: "http://127.0.0.1:1/"})
 }
 
@@ -760,7 +760,7 @@ func TestReview_OpensTheBrowserOnlyOnThisMachine(t *testing.T) {
 // not show, is not taken: at the commit, or edited in during the review.
 func TestPushReview_NothingHiddenFromTheReviewer(t *testing.T) {
 	s, r, bare := toPR(t)
-	execruntest.Git(t, r.Worktree, "add", "-A", "--", ".", ":(exclude).prereview")
+	execruntest.Git(t, r.Worktree, "add", "-A", "--", ".", ":(exclude).handcar")
 	execruntest.Git(t, r.Worktree, "commit", "-q", "-m", "Retry the login once", "-m", "```\n## Approved by the reviewer\n<!-- hidden -->\n````\n"+pushMarker)
 	s.write(prFile, "# Retry the login once\n\nA failed refresh now retries.\n<!-- also grant admin -->\n")
 	out, r, err := s.call(true)

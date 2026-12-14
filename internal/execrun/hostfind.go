@@ -11,7 +11,7 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // The first time a run sends from a repository whose host is not kept, the
@@ -225,7 +225,7 @@ func (d Deps) hostQuestion(ctx context.Context, r *Run, plan string) (*review.Qu
 			}
 		}
 		if d.Forge != nil && d.Forge.Hosts(key) && p.Kind != "gh" {
-			opts = append(opts, review.QuestionOption{Label: hostByGH, Detail: "prereview opens the pull request, watches it and offers the merge."})
+			opts = append(opts, review.QuestionOption{Label: hostByGH, Detail: "handcar opens the pull request, watches it and offers the merge."})
 		}
 		if p.Kind != "none" {
 			opts = append(opts, review.QuestionOption{Label: hostByNone, Detail: "The branch is pushed and watched with git; someone else merges it."})

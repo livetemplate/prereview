@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // judgeController is a checks controller with one judge in its rule folder.
-func judgeController(t *testing.T) *PrereviewController {
+func judgeController(t *testing.T) *HandcarController {
 	t.Helper()
 	c := checksController(t)
 	os.MkdirAll(c.ChecksDir, 0o755)
@@ -22,7 +22,7 @@ func judgeController(t *testing.T) *PrereviewController {
 	return c
 }
 
-func judgeRule(t *testing.T, c *PrereviewController) *checks.Rule {
+func judgeRule(t *testing.T, c *HandcarController) *checks.Rule {
 	t.Helper()
 	for _, r := range c.runner().lib.Rules {
 		if r.ID == "reader-first" {
@@ -75,7 +75,7 @@ func TestKeyContentHashMatchesContentHash(t *testing.T) {
 }
 
 // judgedState shows mdDiff with the judge's verdict recorded as given.
-func judgedState(t *testing.T, c *PrereviewController, verdict, quote string, mutate func(*Judgment)) PrereviewState {
+func judgedState(t *testing.T, c *HandcarController, verdict, quote string, mutate func(*Judgment)) HandcarState {
 	t.Helper()
 	d := mdDiff()
 	r := judgeRule(t, c)
@@ -89,7 +89,7 @@ func judgedState(t *testing.T, c *PrereviewController, verdict, quote string, mu
 			t.Fatal(err)
 		}
 	}
-	s := PrereviewState{SelectedFile: d.Path, AgentMode: true}
+	s := HandcarState{SelectedFile: d.Path, AgentMode: true}
 	c.showDiff(&s, d)
 	return s
 }
@@ -100,7 +100,7 @@ func TestCheckSummary_MergesJudges(t *testing.T) {
 	if got := judgedState(t, c, "", "", nil).CheckSummary(); got.Total != 3 || got.Passed != 2 {
 		t.Errorf("a judge with no verdict counts in neither number: %+v", got)
 	}
-	calibrated := func(s PrereviewState) PrereviewState { // as applyChecks marks a calibrated judge
+	calibrated := func(s HandcarState) HandcarState { // as applyChecks marks a calibrated judge
 		for i := range s.Checks.Results {
 			if s.Checks.Results[i].ID == "reader-first" {
 				s.Checks.Results[i].Advisory = false
@@ -171,12 +171,12 @@ func TestCheckSummary_Judges(t *testing.T) {
 	// words is not a request, so it never makes the bar wait.
 	said := last
 	said.Request = ""
-	if cs := (PrereviewState{SelectedFile: s.SelectedFile, Comments: []Comment{said}, Checks: s.Checks, AgentMode: true}).CheckSummary(); cs.JudgeWaiting != 0 {
+	if cs := (HandcarState{SelectedFile: s.SelectedFile, Comments: []Comment{said}, Checks: s.Checks, AgentMode: true}).CheckSummary(); cs.JudgeWaiting != 0 {
 		t.Errorf("an unmarked comment that reads like a judge request made the menu wait: %+v", cs)
 	}
 	// Waiting is the queue's own: the open request comment, so another tab (or a
 	// reload) sees it too.
-	other := PrereviewState{SelectedFile: s.SelectedFile, Comments: s.Comments, Checks: s.Checks, AgentMode: true}
+	other := HandcarState{SelectedFile: s.SelectedFile, Comments: s.Comments, Checks: s.Checks, AgentMode: true}
 	if cs := other.CheckSummary(); cs.JudgeWaiting != 1 {
 		t.Errorf("another tab sees the wait: %+v", cs)
 	}
@@ -281,11 +281,11 @@ func TestQueueJudgment(t *testing.T) {
 			c := judgeController(t)
 			s := judgedState(t, c, "fail", tc.quote, nil)
 			s, _ = c.SelectCheck(s, checksCtx("selectCheck", map[string]interface{}{"id": "reader-first"}))
-			queued := func(s PrereviewState) bool { return s.CheckStrip().Judge.Queued }
+			queued := func(s HandcarState) bool { return s.CheckStrip().Judge.Queued }
 			if queued(s) {
 				t.Fatal("Queued before anything was queued")
 			}
-			queue := func(s PrereviewState) PrereviewState {
+			queue := func(s HandcarState) HandcarState {
 				t.Helper()
 				s, err := c.QueueJudgment(s, checksCtx("queueJudgment", map[string]interface{}{"id": "reader-first"}))
 				if err != nil {

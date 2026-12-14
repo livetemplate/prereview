@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end test for the inbound LLM-status signal (issue #78): the agent
-// writes .prereview/llm-status.json and the running server shows it live in the
+// writes .handcar/llm-status.json and the running server shows it live in the
 // browser, across every open tab, plus for a tab opened mid-work (Mount path).
 //
 // The agent is simulated by writing the status file directly — no real LLM is
@@ -87,7 +87,7 @@ func waitJSTrueDiag(t *testing.T, ctx context.Context, js string, timeout time.D
 
 func writeLLMStatusFile(t *testing.T, repo, body string) {
 	t.Helper()
-	dir := filepath.Join(repo, ".prereview")
+	dir := filepath.Join(repo, ".handcar")
 	tmp := filepath.Join(dir, ".llm-status.tmp")
 	if err := os.WriteFile(tmp, []byte(body), 0o644); err != nil {
 		t.Fatalf("write status tmp: %v", err)

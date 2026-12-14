@@ -11,16 +11,16 @@ import (
 
 // explain.go wires the #115 walkthrough: the reviewer asks the agent to explain
 // the whole change, the agent writes the steps in the order to read them, each
-// citing the lines it explains, and prereview checks those lines and walks the
+// citing the lines it explains, and handcar checks those lines and walks the
 // reviewer through them.
 //
 // The files follow the quiz's ownership rule (see quiz.go, thread.go): never one
 // file with two writers.
 //
-//   - .prereview/explain.jsonl       is AGENT-owned and append-only, written by
-//     `prereview explain`. Durable across launches; deduped by id, last write
+//   - .handcar/explain.jsonl       is AGENT-owned and append-only, written by
+//     `handcar explain`. Durable across launches; deduped by id, last write
 //     wins, so the agent revises an explanation by re-appending its id.
-//   - .prereview/first-seen.json     is SERVER-owned: the diff fingerprint each
+//   - .handcar/first-seen.json     is SERVER-owned: the diff fingerprint each
 //     explanation was first seen against (firstseen.go), which is how the page
 //     knows the files moved on after it was written. The agent can't record this
 //     itself: the command doesn't know the review's base.
@@ -65,7 +65,7 @@ type Step struct {
 	// Impact points at code outside the diff the change affects (callers,
 	// tests). Context only: never a walk stop, never coverage.
 	Impact []ImpactAnchor `json:"impact,omitempty"`
-	// Derived marks a step prereview made (the "Not explained" step), never the
+	// Derived marks a step handcar made (the "Not explained" step), never the
 	// agent's: code that treats steps as agent text skips it.
 	Derived bool `json:"-"`
 }
@@ -252,7 +252,7 @@ func ValidateExplanation(e Explanation) error {
 	for i, s := range e.Steps {
 		where := fmt.Sprintf("step %d (%s)", i+1, s.ID)
 		if s.ID == notExplainedStepID {
-			return fmt.Errorf("%s: id %q is reserved for prereview's own step", where, s.ID)
+			return fmt.Errorf("%s: id %q is reserved for handcar's own step", where, s.ID)
 		}
 		if seen[s.ID] {
 			return fmt.Errorf("%s: duplicate id", where)

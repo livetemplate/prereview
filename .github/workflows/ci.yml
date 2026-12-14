@@ -46,10 +46,10 @@ jobs:
         run: go test -skip='E2E|e2e|Browser|browser' ./...
 
   handlers:
-    # prereview's attribute handlers (handlers/src) and the vendored client are
+    # handcar's attribute handlers (handlers/src) and the vendored client are
     # committed as built files, so `go install` needs no Node. This job runs
     # their jest suite and fails when either committed file no longer matches
-    # what its source builds: handlers/src for prereview-handlers.js, and the
+    # what its source builds: handlers/src for handcar-handlers.js, and the
     # @livetemplate/client pin in handlers/package-lock.json for the client.
     # Node and esbuild are pinned (here and by the lockfile), so a rebuild is
     # byte-identical.
@@ -93,12 +93,12 @@ jobs:
           # job is deterministic and avoids install.sh's unauthenticated API
           # call hitting the shared-runner rate limit. This still exercises
           # the full download -> checksum -> extract -> install path.
-          tag="$(gh release view --repo livetemplate/prereview --json tagName -q .tagName)"
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)"
           echo "Installing $tag"
-          PREREVIEW_VERSION="$tag" PREREVIEW_INSTALL_DIR="$dir" sh ./install.sh
+          HANDCAR_VERSION="$tag" HANDCAR_INSTALL_DIR="$dir" sh ./install.sh
           # Invoke by full path: install dir may not be on PATH.
-          "$dir/prereview" --version
-          rm -f "$dir/prereview"
+          "$dir/handcar" --version
+          rm -f "$dir/handcar"
           echo "install.sh OK"
       - name: --uninstall removes an unmanaged (curl-style) binary
         shell: bash
@@ -112,14 +112,14 @@ jobs:
           go build -o /tmp/prbuilt .
           d="$HOME/plainbin"
           mkdir -p "$d"
-          cp /tmp/prbuilt "$d/prereview"
-          out="$("$d/prereview" --uninstall)"
+          cp /tmp/prbuilt "$d/handcar"
+          out="$("$d/handcar" --uninstall)"
           echo "$out"
           echo "$out" | grep -q 'left untouched' || {
             echo "FAIL: expected comments-preserved message"
             exit 1
           }
-          if [ -e "$d/prereview" ]; then
+          if [ -e "$d/handcar" ]; then
             echo "FAIL: --uninstall did not remove the binary"
             exit 1
           fi
@@ -141,7 +141,7 @@ jobs:
       - name: Build binary
         env:
           GOWORK: 'off'
-        run: go build -o prereview .
+        run: go build -o handcar .
       - name: brew install (local tap) + uninstall gate
         shell: bash
         run: |
@@ -154,30 +154,33 @@ jobs:
           # just-built binary from a local tarball — no release or network
           # needed — putting it under Homebrew's Cellar prefix, exactly the
           # layout the defer gate keys on.
-          tar czf prereview.tar.gz prereview
-          sha="$(shasum -a 256 prereview.tar.gz | awk '{print $1}')"
-          brew tap-new --no-git local/ci
-          formula_dir="$(brew --repository)/Library/Taps/local/homebrew-ci/Formula"
-          mkdir -p "$formula_dir"
-          cat > "$formula_dir/prereview.rb" <<EOF
-          class Prereview < Formula
-            desc "CI test build of prereview"
-            homepage "https://github.com/livetemplate/prereview"
-            url "file://$(pwd)/prereview.tar.gz"
-            sha256 "$sha"
+          formula() { # name class binary
+            tar czf "$1.tar.gz" "$3"
+            cat > "$formula_dir/$1.rb" <<EOF
+          class $2 < Formula
+            desc "CI test build of handcar"
+            homepage "https://github.com/livetemplate/handcar"
+            url "file://$(pwd)/$1.tar.gz"
+            sha256 "$(shasum -a 256 "$1.tar.gz" | awk '{print $1}')"
             version "0.0.0-ci"
             def install
-              bin.install "prereview"
+              bin.install "$3"
             end
           end
           EOF
-          brew install local/ci/prereview
-          bin="$(brew --prefix)/bin/prereview"
+          }
+          brew tap-new --no-git local/ci
+          tap="$(brew --repository)/Library/Taps/local/homebrew-ci"
+          formula_dir="$tap/Formula"
+          mkdir -p "$formula_dir"
+          formula handcar Handcar handcar
+          brew install local/ci/handcar
+          bin="$(brew --prefix)/bin/handcar"
           # The gate firing IS the proof that the binary's own EvalSymlinks
           # resolved its path under /Cellar/ — the real-layout assertion.
           out="$("$bin" --uninstall)"
           echo "$out"
-          echo "$out" | grep -q 'brew uninstall prereview' || {
+          echo "$out" | grep -q 'brew uninstall handcar' || {
             echo "FAIL: expected Homebrew defer message"
             exit 1
           }
@@ -185,8 +188,61 @@ jobs:
             echo "FAIL: gate must NOT delete a brew-managed binary"
             exit 1
           }
-          brew uninstall prereview
+          brew uninstall handcar
           echo "homebrew gate OK"
+      - name: formula_renames.json moves a prereview install to handcar
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v brew >/dev/null 2>&1; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          fi
+          tap="$(brew --repository)/Library/Taps/local/homebrew-ci"
+          formula_dir="$tap/Formula"
+          # The install a user has today: the prereview formula.
+          cp handcar prereview
+          tar czf prereview.tar.gz prereview
+          cat > "$formula_dir/prereview.rb" <<EOF
+          class Prereview < Formula
+            desc "CI test build of prereview"
+            homepage "https://github.com/livetemplate/handcar"
+            url "file://$(pwd)/prereview.tar.gz"
+            sha256 "$(shasum -a 256 prereview.tar.gz | awk '{print $1}')"
+            version "0.0.0-ci"
+            def install
+              bin.install "prereview"
+            end
+          end
+          EOF
+          brew install local/ci/prereview
+          # The release: the formula is now handcar, and the tap says so.
+          rm "$formula_dir/prereview.rb"
+          tar czf handcar.tar.gz handcar
+          cat > "$formula_dir/handcar.rb" <<EOF
+          class Handcar < Formula
+            desc "CI test build of handcar"
+            homepage "https://github.com/livetemplate/handcar"
+            url "file://$(pwd)/handcar.tar.gz"
+            sha256 "$(shasum -a 256 handcar.tar.gz | awk '{print $1}')"
+            version "0.0.0-ci"
+            def install
+              bin.install "handcar"
+            end
+          end
+          EOF
+          cp formula_renames.json "$tap/formula_renames.json"
+          # A user who trusted only the prereview formula trusts the new one
+          # once, as docs/install.md says; then the move needs nothing else.
+          brew trust --formula local/ci/handcar
+          brew migrate prereview
+          brew list --versions handcar
+          # The migration renames the install; the upgrade that follows it
+          # installs the handcar formula's binary. This CI build has no newer
+          # version to upgrade to, so it reinstalls instead.
+          brew reinstall local/ci/handcar
+          "$(brew --prefix)/bin/handcar" --version
+          brew uninstall handcar
+          echo "formula rename OK"
 
   scoop:
     name: Scoop (windows)
@@ -201,7 +257,7 @@ jobs:
         shell: pwsh
         env:
           GOWORK: 'off'
-        run: go build -o prereview.exe .
+        run: go build -o handcar.exe .
       - name: Install Scoop
         shell: pwsh
         run: |
@@ -215,28 +271,28 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Compress-Archive -Path .\prereview.exe -DestinationPath .\prereview.zip -Force
-          $hash = (Get-FileHash .\prereview.zip -Algorithm SHA256).Hash
-          $uri  = ([System.Uri](Resolve-Path .\prereview.zip).Path).AbsoluteUri
+          Compress-Archive -Path .\handcar.exe -DestinationPath .\handcar.zip -Force
+          $hash = (Get-FileHash .\handcar.zip -Algorithm SHA256).Hash
+          $uri  = ([System.Uri](Resolve-Path .\handcar.zip).Path).AbsoluteUri
           @{
             version      = '0.0.0-ci'
             url          = $uri
             hash         = $hash
-            bin          = 'prereview.exe'
-          } | ConvertTo-Json | Set-Content -Path .\prereview.json
-          scoop install .\prereview.json
+            bin          = 'handcar.exe'
+          } | ConvertTo-Json | Set-Content -Path .\handcar.json
+          scoop install .\handcar.json
           # The shim execs the app exe under ...\scoop\apps\...; either path
           # contains \scoop\, so the gate must defer.
-          $exe = "$env:USERPROFILE\scoop\shims\prereview.exe"
+          $exe = "$env:USERPROFILE\scoop\shims\handcar.exe"
           $out = (& $exe --uninstall | Out-String)
           Write-Host $out
-          if ($out -notmatch 'scoop uninstall prereview') {
+          if ($out -notmatch 'scoop uninstall handcar') {
             Write-Error 'FAIL: expected Scoop defer message'
           }
           if (-not (Test-Path $exe)) {
             Write-Error 'FAIL: gate must NOT remove a scoop-managed binary'
           }
-          scoop uninstall prereview
+          scoop uninstall handcar
           Write-Host 'scoop gate OK'
 
   goreleaser:
@@ -261,15 +317,23 @@ jobs:
       - name: Assert formula, manifest, and archive naming
         run: |
           set -euo pipefail
-          test -f dist/homebrew/Formula/prereview.rb
+          test -f dist/homebrew/Formula/handcar.rb
+          test -f dist/scoop/bucket/handcar.json
           test -f dist/scoop/bucket/prereview.json
-          grep -q 'on_linux' dist/homebrew/Formula/prereview.rb
-          grep -q 'depends_on "git"' dist/homebrew/Formula/prereview.rb
-          # Cross-check that the archive name shape install.sh constructs
-          # (prereview_<ver>_<os>_<arch>.<ext>) still matches goreleaser output.
-          ls dist/prereview_*_linux_amd64.tar.gz >/dev/null
-          ls dist/prereview_*_darwin_arm64.tar.gz >/dev/null
-          ls dist/prereview_*_windows_amd64.zip >/dev/null
+          grep -q 'on_linux' dist/homebrew/Formula/handcar.rb
+          grep -q 'depends_on "git"' dist/homebrew/Formula/handcar.rb
+          # Cross-check that the archive name shape install.sh and the
+          # updater construct (handcar_<ver>_<os>_<arch>.<ext>) still matches
+          # goreleaser output, and that binaries from before the rename still
+          # find theirs: prereview_<ver>_<os>_<arch>, with a prereview entry,
+          # listed in checksums.txt.
+          for name in handcar prereview; do
+            ls dist/${name}_*_linux_amd64.tar.gz >/dev/null
+            ls dist/${name}_*_darwin_arm64.tar.gz >/dev/null
+            ls dist/${name}_*_windows_amd64.zip >/dev/null
+            grep -q " ${name}_.*_linux_amd64.tar.gz$" dist/checksums.txt
+            tar -tzf dist/${name}_*_linux_amd64.tar.gz | grep -qx "$name"
+          done
           echo "goreleaser artifacts OK"
 
   browser-e2e:
@@ -328,7 +392,7 @@ jobs:
           name: e2e-shard-${{ matrix.shard }}-artifacts
           path: |
             e2e/testdata/**/*.png
-            /tmp/prereview-e2e-*
+            /tmp/handcar-e2e-*
           if-no-files-found: ignore
           retention-days: 7
 
@@ -368,13 +432,13 @@ jobs:
           if [ "$RUNNER_OS" = "Linux" ]; then
             brew update
           fi
-          brew tap livetemplate/prereview https://github.com/livetemplate/prereview
-          brew install livetemplate/prereview/prereview
-          bin="$(brew --prefix)/bin/prereview"
+          brew tap livetemplate/handcar https://github.com/livetemplate/handcar
+          brew install livetemplate/handcar/handcar
+          bin="$(brew --prefix)/bin/handcar"
           "$bin" --version
           out="$("$bin" --uninstall)"
           echo "$out"
-          echo "$out" | grep -q 'brew uninstall prereview' || {
+          echo "$out" | grep -q 'brew uninstall handcar' || {
             echo "FAIL: expected Homebrew defer message"
             exit 1
           }
@@ -382,4 +446,4 @@ jobs:
             echo "FAIL: gate must NOT delete a brew-managed binary"
             exit 1
           }
-          brew uninstall livetemplate/prereview/prereview
+          brew uninstall livetemplate/handcar/handcar

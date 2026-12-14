@@ -24,7 +24,7 @@ import (
 )
 
 // releaseArchive builds a real release archive for the running platform
-// (tar.gz, or zip on Windows) containing the bare prereview binary with
+// (tar.gz, or zip on Windows) containing the bare handcar binary with
 // the given content, exactly as goreleaser ships it. Returns the asset
 // name, archive bytes, and the archive's sha256 hex.
 func releaseArchive(t *testing.T, tag, binContent string) (assetName string, data []byte, sumHex string) {
@@ -33,7 +33,7 @@ func releaseArchive(t *testing.T, tag, binContent string) (assetName string, dat
 	if len(tagVer) > 0 && tagVer[0] == 'v' {
 		tagVer = tagVer[1:]
 	}
-	assetName = fmt.Sprintf("prereview_%s_%s_%s.%s", tagVer, runtime.GOOS, runtime.GOARCH, archiveExt())
+	assetName = fmt.Sprintf("handcar_%s_%s_%s.%s", tagVer, runtime.GOOS, runtime.GOARCH, archiveExt())
 
 	var buf bytes.Buffer
 	if archiveExt() == "zip" {
@@ -92,7 +92,7 @@ func releaseServer(t *testing.T, tag, binContent string, opts serverOpts) (srv *
 	releasesHits = &hits
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("/repos/livetemplate/prereview/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/repos/livetemplate/handcar/releases/latest", func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		body := ghRelease{TagName: tag}
 		body.Assets = []struct {
@@ -160,7 +160,7 @@ func TestShouldAutoUpdate(t *testing.T) {
 		{"released, opted in", "0.0.1", false, "", "", true},
 		{"dev build", "dev", false, "", "", false},
 		{"--no-update flag wins over the opt-in", "0.0.1", true, "", "", false},
-		{"PREREVIEW_NO_UPDATE=1 wins over the opt-in", "0.0.1", false, "1", "", false},
+		{"HANDCAR_NO_UPDATE=1 wins over the opt-in", "0.0.1", false, "1", "", false},
 		{"re-exec child guard", "0.0.1", false, "", "v0.0.2", false},
 	}
 	for _, c := range cases {
@@ -169,9 +169,9 @@ func TestShouldAutoUpdate(t *testing.T) {
 			if strings.Contains(c.name, "not opted in") {
 				auto = ""
 			}
-			t.Setenv("PREREVIEW_AUTO_UPDATE", auto)
-			t.Setenv("PREREVIEW_NO_UPDATE", c.envNo)
-			t.Setenv("PREREVIEW_UPDATED", c.envUpdated)
+			t.Setenv("HANDCAR_AUTO_UPDATE", auto)
+			t.Setenv("HANDCAR_NO_UPDATE", c.envNo)
+			t.Setenv("HANDCAR_UPDATED", c.envUpdated)
 			if got := ShouldAutoUpdate(c.version, c.noFlag); got != c.want {
 				t.Errorf("ShouldAutoUpdate(%q,%v) = %v, want %v", c.version, c.noFlag, got, c.want)
 			}
@@ -180,10 +180,10 @@ func TestShouldAutoUpdate(t *testing.T) {
 }
 
 func TestAutoUpdateNotice(t *testing.T) {
-	t.Setenv("PREREVIEW_AUTO_UPDATE", "")
-	t.Setenv("PREREVIEW_NO_UPDATE", "")
+	t.Setenv("HANDCAR_AUTO_UPDATE", "")
+	t.Setenv("HANDCAR_NO_UPDATE", "")
 	cache := t.TempDir()
-	if got := AutoUpdateNotice("0.29.0", cache, false); !strings.Contains(got, "PREREVIEW_AUTO_UPDATE=1") {
+	if got := AutoUpdateNotice("0.29.0", cache, false); !strings.Contains(got, "HANDCAR_AUTO_UPDATE=1") {
 		t.Fatalf("first launch notice = %q", got)
 	}
 	if got := AutoUpdateNotice("0.29.0", cache, false); got != "" {
@@ -193,8 +193,8 @@ func TestAutoUpdateNotice(t *testing.T) {
 		"dev build":   func() string { return AutoUpdateNotice("dev", t.TempDir(), false) },
 		"--no-update": func() string { return AutoUpdateNotice("0.29.0", t.TempDir(), true) },
 		"opted in": func() string {
-			t.Setenv("PREREVIEW_AUTO_UPDATE", "1")
-			defer t.Setenv("PREREVIEW_AUTO_UPDATE", "")
+			t.Setenv("HANDCAR_AUTO_UPDATE", "1")
+			defer t.Setenv("HANDCAR_AUTO_UPDATE", "")
 			return AutoUpdateNotice("0.29.0", t.TempDir(), false)
 		},
 	} {
@@ -205,18 +205,20 @@ func TestAutoUpdateNotice(t *testing.T) {
 }
 
 func TestDetectPackageManager(t *testing.T) {
-	brew := PkgManager{"Homebrew", "brew upgrade prereview", "brew uninstall prereview"}
-	scoop := PkgManager{"Scoop", "scoop update prereview", "scoop uninstall prereview"}
+	brew := PkgManager{"Homebrew", "brew upgrade handcar", "brew uninstall handcar", "brew install handcar"}
+	scoop := PkgManager{"Scoop", "scoop update handcar", "scoop uninstall handcar", "scoop install handcar"}
 	cases := []struct {
 		name    string
 		exePath string
 		wantPM  PkgManager
 		wantOK  bool
 	}{
-		{"homebrew arm", "/opt/homebrew/Cellar/prereview/0.3.6/bin/prereview", brew, true},
-		{"homebrew intel", "/usr/local/Cellar/prereview/0.3.6/bin/prereview", brew, true},
-		{"scoop windows", `C:\Users\me\scoop\apps\prereview\current\prereview.exe`, scoop, true},
-		{"scoop posix-sep", "/c/Users/me/scoop/apps/prereview/current/prereview.exe", scoop, true},
+		{"homebrew arm", "/opt/homebrew/Cellar/handcar/0.3.6/bin/handcar", brew, true},
+		{"homebrew intel", "/usr/local/Cellar/handcar/0.3.6/bin/handcar", brew, true},
+		{"scoop windows", `C:\Users\me\scoop\apps\handcar\current\handcar.exe`, scoop, true},
+		{"scoop posix-sep", "/c/Users/me/scoop/apps/handcar/current/handcar.exe", scoop, true},
+		// A Scoop install made before the rename is still the prereview package.
+		{"scoop, old name", `C:\Users\me\scoop\apps\prereview\current\prereview.exe`, PkgManager{"Scoop", "scoop update prereview", "scoop uninstall prereview", "scoop install handcar"}, true},
 		{"system bin", "/usr/local/bin/prereview", PkgManager{}, false},
 		{"go install bin", "/home/me/go/bin/prereview", PkgManager{}, false},
 	}
@@ -273,7 +275,7 @@ func TestCheckForUpdate_NewerAvailable(t *testing.T) {
 
 func TestSelfUpdate_DevSkip(t *testing.T) {
 	srv, hits, _, _ := releaseServer(t, "v9.9.9", "new", serverOpts{})
-	target := filepath.Join(t.TempDir(), "prereview")
+	target := filepath.Join(t.TempDir(), "handcar")
 	seedFile(t, target, "old")
 
 	tag, err := SelfUpdate(context.Background(), "dev", target, srv.URL, srv.Client(), t.TempDir(), true)
@@ -293,7 +295,7 @@ func TestSelfUpdate_DevSkip(t *testing.T) {
 
 func TestSelfUpdate_Throttled(t *testing.T) {
 	srv, hits, _, _ := releaseServer(t, "v9.9.9", "new", serverOpts{})
-	target := filepath.Join(t.TempDir(), "prereview")
+	target := filepath.Join(t.TempDir(), "handcar")
 	seedFile(t, target, "old")
 	cacheDir := t.TempDir()
 
@@ -326,7 +328,7 @@ func TestSelfUpdate_Throttled(t *testing.T) {
 // test tracks any future change to the interval).
 func TestSelfUpdate_NotThrottledAfterInterval(t *testing.T) {
 	srv, hits, _, _ := releaseServer(t, "v9.9.9", "new", serverOpts{})
-	target := filepath.Join(t.TempDir(), "prereview")
+	target := filepath.Join(t.TempDir(), "handcar")
 	seedFile(t, target, "old")
 	cacheDir := t.TempDir()
 
@@ -360,7 +362,7 @@ func TestSelfUpdate_NotThrottledAfterInterval(t *testing.T) {
 func TestSelfUpdate_UpdatesAndSwaps(t *testing.T) {
 	srv, _, _, _ := releaseServer(t, "v0.0.2", "NEW BINARY BYTES", serverOpts{})
 	dir := t.TempDir()
-	target := filepath.Join(dir, "prereview")
+	target := filepath.Join(dir, "handcar")
 	seedFile(t, target, "OLD BINARY BYTES")
 	cacheDir := t.TempDir()
 
@@ -382,7 +384,7 @@ func TestSelfUpdate_UpdatesAndSwaps(t *testing.T) {
 func TestSelfUpdate_BadChecksum(t *testing.T) {
 	srv, _, _, _ := releaseServer(t, "v0.0.2", "NEW", serverOpts{wrongChecksum: true})
 	dir := t.TempDir()
-	target := filepath.Join(dir, "prereview")
+	target := filepath.Join(dir, "handcar")
 	seedFile(t, target, "OLD")
 	cacheDir := t.TempDir()
 
@@ -402,7 +404,7 @@ func TestSelfUpdate_BadChecksum(t *testing.T) {
 func TestSelfUpdate_FailedDownloadDoesNotThrottle(t *testing.T) {
 	srv, hits, _, _ := releaseServer(t, "v0.0.2", "NEW", serverOpts{archiveStatus: http.StatusInternalServerError})
 	dir := t.TempDir()
-	target := filepath.Join(dir, "prereview")
+	target := filepath.Join(dir, "handcar")
 	seedFile(t, target, "OLD")
 	cacheDir := t.TempDir()
 
@@ -431,7 +433,7 @@ func TestSelfUpdate_UnwritableTarget(t *testing.T) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	target := filepath.Join(dir, "prereview")
+	target := filepath.Join(dir, "handcar")
 	seedFile(t, target, "OLD")
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatalf("chmod: %v", err)
@@ -545,5 +547,18 @@ func TestReleaseVersion(t *testing.T) {
 				t.Errorf("releaseVersion(%q, …) = %q, want %q", c.ldflag, got, c.want)
 			}
 		})
+	}
+}
+
+// TestCheckForUpdate_FollowsRename: GitHub answers a renamed repository's API
+// path with a 301 to the repository's new address. The update check must
+// follow it to the release, as every binary from before the rename relies on.
+func TestCheckForUpdate_FollowsRename(t *testing.T) {
+	srv, _, _, _ := releaseServer(t, "v0.0.2", "x", serverOpts{})
+	moved := httptest.NewServer(http.RedirectHandler(srv.URL+updateRepoPath, http.StatusMovedPermanently))
+	t.Cleanup(moved.Close)
+	_, archiveURL, _, newer, err := checkForUpdate(context.Background(), moved.Client(), moved.URL, "0.0.1")
+	if err != nil || !newer || archiveURL == "" {
+		t.Fatalf("after the redirect: newer %v, archive %q, err %v", newer, archiveURL, err)
 	}
 }

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Target is a place an agent loads skills from, under the agent home.
@@ -96,7 +96,7 @@ const (
 type SkillReport struct {
 	Skill
 	Source   string
-	Edited   bool // you edited the source: prereview stopped regenerating it
+	Edited   bool // you edited the source: handcar stopped regenerating it
 	Installs []InstallReport
 }
 
@@ -237,7 +237,7 @@ func Sync(env Env, ls []library.Learning) (Report, error) {
 		}
 		rep.Pointers, rep.Changed = append(rep.Pointers, mems...), append(rep.Changed, changed...)
 		// The checks hook follows the learned skills; the questions hook is on
-		// whenever Claude Code is set up (PREREVIEW_ASK=terminal turns it off).
+		// whenever Claude Code is set up (HANDCAR_ASK=terminal turns it off).
 		for _, spec := range []hookSpec{checkHook, askHook} {
 			hook, changed, err := syncHook(o, env.Home, spec, spec.Always || block != "")
 			if err != nil {

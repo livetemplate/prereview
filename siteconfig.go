@@ -15,18 +15,16 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/names"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // The live site without --external (#299). A repo can declare its site in a
-// checked-in .prereview.yml; prereview then adds the live site to the review
+// checked-in .handcar.yml; handcar then adds the live site to the review
 // once it answers, and keeps the same link and token when that is after
 // launch. --external still wins; --no-external turns this off.
 
-// siteConfigName is the repo-root file that declares the live site.
-const siteConfigName = ".prereview.yml"
-
-// siteConfig is .prereview.yml.
+// siteConfig is .handcar.yml.
 type siteConfig struct {
 	External struct {
 		URL   string   `yaml:"url"`   // the running site
@@ -40,8 +38,8 @@ type siteConfig struct {
 	AgentIdle string `yaml:"agent_idle"`
 }
 
-// applyTurnTimings sets the turn timings from repo's .prereview.yml. An
-// environment value (PREREVIEW_EDIT_HOLD, PREREVIEW_AGENT_IDLE) wins over the
+// applyTurnTimings sets the turn timings from repo's .handcar.yml. An
+// environment value (HANDCAR_EDIT_HOLD, HANDCAR_AGENT_IDLE) wins over the
 // file: it is this launch's own choice. A missing file changes nothing; a
 // value that is not a positive duration is reported and skipped.
 func applyTurnTimings(repo string) error {
@@ -54,11 +52,11 @@ func applyTurnTimings(repo string) error {
 		key, value, env string
 		knob            *time.Duration
 	}{
-		{"edit_hold", cfg.EditHold, "PREREVIEW_EDIT_HOLD", &review.EditHold},
-		{"agent_idle", cfg.AgentIdle, "PREREVIEW_AGENT_IDLE", &review.AgentIdle},
+		{"edit_hold", cfg.EditHold, "EDIT_HOLD", &review.EditHold},
+		{"agent_idle", cfg.AgentIdle, "AGENT_IDLE", &review.AgentIdle},
 	} {
 		// Only an environment value that ApplyAgentTimingEnv took counts as set.
-		if d, err := time.ParseDuration(os.Getenv(k.env)); strings.TrimSpace(k.value) == "" || (err == nil && d > 0) {
+		if d, err := time.ParseDuration(names.Env(k.env)); strings.TrimSpace(k.value) == "" || (err == nil && d > 0) {
 			continue
 		}
 		d, err := time.ParseDuration(strings.TrimSpace(k.value))
@@ -69,35 +67,38 @@ func applyTurnTimings(repo string) error {
 		*k.knob = d
 	}
 	if len(bad) > 0 {
-		return fmt.Errorf("%s: %s", siteConfigName, strings.Join(bad, "; "))
+		return fmt.Errorf("%s: %s", names.Config, strings.Join(bad, "; "))
 	}
 	return nil
 }
 
-// declaredSite is the live site .prereview.yml declares.
+// declaredSite is the live site .handcar.yml declares.
 type declaredSite struct {
 	target *url.URL // the running site
 	probe  *url.URL // where to ask whether it's up: target, at ready's path
 	run    []string // commands that start it
 }
 
-// readSiteConfig reads and parses repo's .prereview.yml. ok is false when
-// there is none.
+// readSiteConfig reads and parses repo's .handcar.yml, or its .prereview.yml
+// when there is none. ok is false when there is neither.
 func readSiteConfig(repo string) (cfg siteConfig, ok bool, err error) {
-	b, err := os.ReadFile(filepath.Join(repo, siteConfigName))
-	if errors.Is(err, os.ErrNotExist) {
-		return cfg, false, nil
+	for _, name := range names.Configs {
+		b, err := os.ReadFile(filepath.Join(repo, name))
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return cfg, false, err
+		}
+		if err := yaml.Unmarshal(b, &cfg); err != nil {
+			return cfg, false, fmt.Errorf("%s: %w", name, err)
+		}
+		return cfg, true, nil
 	}
-	if err != nil {
-		return cfg, false, err
-	}
-	if err := yaml.Unmarshal(b, &cfg); err != nil {
-		return cfg, false, fmt.Errorf("%s: %w", siteConfigName, err)
-	}
-	return cfg, true, nil
+	return cfg, false, nil
 }
 
-// loadSiteConfig reads repo's .prereview.yml: nil when there is none or it
+// loadSiteConfig reads repo's .handcar.yml: nil when there is none or it
 // declares no site; err reports a file that can't be used.
 func loadSiteConfig(repo string) (*declaredSite, error) {
 	cfg, ok, err := readSiteConfig(repo)
@@ -109,17 +110,17 @@ func loadSiteConfig(repo string) (*declaredSite, error) {
 	}
 	target, err := parseExternalURL(cfg.External.URL)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", siteConfigName, err)
+		return nil, fmt.Errorf("%s: %w", names.Config, err)
 	}
 	if !isOwnHost(target.Hostname()) {
-		return nil, fmt.Errorf("%s: external.url must be on this machine (localhost, 127.0.0.1 or one of its own addresses), not %s; pass --external to review another host", siteConfigName, target.Hostname())
+		return nil, fmt.Errorf("%s: external.url must be on this machine (localhost, 127.0.0.1 or one of its own addresses), not %s; pass --external to review another host", names.Config, target.Hostname())
 	}
 	probe := *target // the site's own host: ready only sets the path
 	if ready := strings.TrimSpace(cfg.External.Ready); ready != "" {
 		p, err := url.Parse(ready)
 		// A full URL or `//host` would send the probe off this machine.
 		if err != nil || p.Scheme != "" || p.Host != "" || p.User != nil || p.Opaque != "" || strings.HasPrefix(ready, "//") || !strings.HasPrefix(p.Path, "/") {
-			return nil, fmt.Errorf("%s: external.ready must be a path on the site, such as /health, not %q", siteConfigName, ready)
+			return nil, fmt.Errorf("%s: external.ready must be a path on the site, such as /health, not %q", names.Config, ready)
 		}
 		probe.Path, probe.RawQuery = p.Path, p.RawQuery
 	}
@@ -150,14 +151,14 @@ func isOwnHost(host string) bool {
 }
 
 // startDeclaredSite adds the repo's live site in the background: the one
-// .prereview.yml declares, once it answers, or else the one site found running
+// .handcar.yml declares, once it answers, or else the one site found running
 // from the repo (sitefind.go). With none, it says how to add one, so a missing
 // Live button has an explanation.
 //
 // `run:` commands start only once this user trusts them for this repo: the page
 // asks, and Run starts them. The returned stop ends the search and the
 // commands, with the review.
-func startDeclaredSite(repo, store, bindHost string, token launchToken, proxy *lateProxy, controller *review.PrereviewController, links *runningFile) (stop func()) {
+func startDeclaredSite(repo, store, bindHost string, token launchToken, proxy *lateProxy, controller *review.HandcarController, links *runningFile) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	attach := func(target, probe *url.URL) {
 		attachWhenUp(ctx, target, probe, bindHost, token, proxy, controller, links)
@@ -165,7 +166,7 @@ func startDeclaredSite(repo, store, bindHost string, token launchToken, proxy *l
 	site, err := loadSiteConfig(repo)
 	switch {
 	case err != nil:
-		fmt.Fprintln(os.Stderr, "prereview:", err)
+		fmt.Fprintln(os.Stderr, "handcar:", err)
 		return cancel
 	case site == nil:
 		// No declared site: look for one already running from the repo.
@@ -174,9 +175,9 @@ func startDeclaredSite(repo, store, bindHost string, token launchToken, proxy *l
 			case 1:
 				attach(sites[0], sites[0])
 			case 0:
-				fmt.Fprintf(os.Stderr, "prereview: no live site: start it, declare it in %s (external: url: http://127.0.0.1:PORT), or pass --external <url>\n", siteConfigName)
+				fmt.Fprintf(os.Stderr, "handcar: no live site: start it, declare it in %s (external: url: http://127.0.0.1:PORT), or pass --external <url>\n", names.Config)
 			default:
-				fmt.Fprintf(os.Stderr, "prereview: several sites are running from this repo (%s); declare the one to review in %s, or pass --external <url>\n", describeSites(sites), siteConfigName)
+				fmt.Fprintf(os.Stderr, "handcar: several sites are running from this repo (%s); declare the one to review in %s, or pass --external <url>\n", describeSites(sites), names.Config)
 			}
 		}()
 		return cancel
@@ -187,13 +188,13 @@ func startDeclaredSite(repo, store, bindHost string, token launchToken, proxy *l
 		stop = func() { cancel(); runner.stop() }
 		start := func() {
 			if err := runner.start(repo, siteLogPath(store), site.run); err != nil {
-				fmt.Fprintln(os.Stderr, "prereview: starting the site:", err)
+				fmt.Fprintln(os.Stderr, "handcar: starting the site:", err)
 			}
 		}
 		if hash := siteRunHash(site.run); controller.SiteRunTrusted(hash) {
 			start()
 		} else {
-			fmt.Fprintf(os.Stderr, "prereview: %s wants to run %d command(s) to start the site; the review page asks before running them\n", siteConfigName, len(site.run))
+			fmt.Fprintf(os.Stderr, "handcar: %s wants to run %d command(s) to start the site; the review page asks before running them\n", names.Config, len(site.run))
 			controller.OfferSiteRun(site.run, hash, start)
 		}
 	}
@@ -230,16 +231,16 @@ var sitePollInterval = time.Second
 
 // attachWhenUp polls probe until the site answers, then starts the proxy for
 // target and adds the live site to the session: open tabs get the Live toggle,
-// `prereview links` names the site, and a PROXY line is printed. It stops when
+// `handcar links` names the site, and a PROXY line is printed. It stops when
 // ctx ends.
-func attachWhenUp(ctx context.Context, target, probe *url.URL, bindHost string, token launchToken, proxy *lateProxy, controller *review.PrereviewController, links *runningFile) {
+func attachWhenUp(ctx context.Context, target, probe *url.URL, bindHost string, token launchToken, proxy *lateProxy, controller *review.HandcarController, links *runningFile) {
 	tick := time.NewTicker(sitePollInterval)
 	defer tick.Stop()
 	for {
 		if resp := probeSite(ctx, probe.String()); resp != nil && resp.StatusCode < 500 {
 			srv, base, err := startProxy(target, bindHost, token)
 			if err != nil {
-				fmt.Fprintln(os.Stderr, "prereview: the live site is up, but its proxy didn't start:", err)
+				fmt.Fprintln(os.Stderr, "handcar: the live site is up, but its proxy didn't start:", err)
 				return
 			}
 			proxy.set(srv)

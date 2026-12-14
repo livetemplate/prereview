@@ -55,10 +55,10 @@
 </div>
 {{end}}
 {{with .SiteRunAsk}}
-{{/* #299: the repo's .prereview.yml wants to start its site. Nothing runs until
+{{/* #299: the repo's .handcar.yml wants to start its site. Nothing runs until
      you tap Run; the answer is kept for this repo and these commands. */}}
 <div class="reanchor-prompt site-run-prompt" role="alertdialog" aria-label="Start this repo's site?">
-  <span>This repo's <code>.prereview.yml</code> wants to start its site by running {{range $i, $c := .}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}. Run these commands?</span>
+  <span>This repo's <code>.handcar.yml</code> wants to start its site by running {{range $i, $c := .}}{{if $i}}, {{end}}<code>{{$c}}</code>{{end}}. Run these commands?</span>
   <form method="POST" class="toast-dismiss-form">
     <button type="submit" name="trustSiteRun" class="refresh-btn">Run</button>
   </form>
@@ -175,7 +175,7 @@
 {{- if .SkillNotice}}
 <div class="skill-notice" role="status">
   <div class="skill-notice-body">
-    <strong>prereview's agent skill</strong>
+    <strong>handcar's agent skill</strong>
     <ul>
       {{- range .SkillNotice}}
       <li><b>{{.Name}}</b>: {{.Status}}{{with .Fix}}. Run <code>{{.}}</code> to replace it with this version's copy.{{end}}</li>

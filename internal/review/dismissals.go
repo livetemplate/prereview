@@ -10,7 +10,7 @@ import (
 
 	"github.com/livetemplate/livetemplate"
 
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // Ignoring a finding (dismissing it as fine — a false positive): the
@@ -70,13 +70,13 @@ func ignoredVerdict(dismissed map[string]Dismissal, file, check string, j Judgme
 	return ok
 }
 
-func (c *PrereviewController) dismissalsPath() string {
+func (c *HandcarController) dismissalsPath() string {
 	return filepath.Join(filepath.Dir(c.CSVPath), CheckDismissalsFileName)
 }
 
 // dismissals is the review's live dismissals (latest record per key), re-read
 // only when the log changes. Shared read-only by every tab.
-func (c *PrereviewController) dismissals() map[string]Dismissal {
+func (c *HandcarController) dismissals() map[string]Dismissal {
 	if c.CSVPath == "" {
 		return nil
 	}
@@ -141,7 +141,7 @@ func withoutDismissed(res []checks.Result, path string, lines func() []string, d
 
 // DismissFinding ignores one finding: it's fine here. Recorded in the review's
 // store; every tab drops it.
-func (c *PrereviewController) DismissFinding(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) DismissFinding(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	path := ctx.GetString("path")
 	if path == "" {
 		path = state.SelectedFile
@@ -168,7 +168,7 @@ func (c *PrereviewController) DismissFinding(state PrereviewState, ctx *livetemp
 // DismissAllFindings ignores every failure check id's row counts, or with no
 // id every listed check's (bulkTargets): a checker's findings, or a judge's
 // failing verdicts.
-func (c *PrereviewController) DismissAllFindings(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) DismissAllFindings(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	at := time.Now().UTC().Format(time.RFC3339)
 	verdicts := c.verdicts()
 	files := map[string][]string{}
@@ -220,7 +220,7 @@ func (c *PrereviewController) DismissAllFindings(state PrereviewState, ctx *live
 // RestoreAllDismissed is the pressed Ignored N: it brings back what check id
 // ignored, or with no id what every listed check ignored, in the files the
 // page covers (its file filter).
-func (c *PrereviewController) RestoreAllDismissed(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RestoreAllDismissed(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	ids := []string{ctx.GetString("id")}
 	if ids[0] == "" {
 		p := state.CheckPage()
@@ -234,7 +234,7 @@ func (c *PrereviewController) RestoreAllDismissed(state PrereviewState, ctx *liv
 
 // ToggleIgnoreVerdict ignores a judge's failing verdict on path ("" = the open
 // file), or brings an ignored one back.
-func (c *PrereviewController) ToggleIgnoreVerdict(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ToggleIgnoreVerdict(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	path, id := ctx.GetString("path"), ctx.GetString("id")
 	if path == "" {
 		path = state.SelectedFile
@@ -255,7 +255,7 @@ func (c *PrereviewController) ToggleIgnoreVerdict(state PrereviewState, ctx *liv
 
 // RestoreDismissed brings back every finding (or judge verdict) you ignored for
 // one check in one file, or in every file when path is "".
-func (c *PrereviewController) RestoreDismissed(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) RestoreDismissed(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	id := ctx.GetString("id")
 	if id == "" {
 		return state, nil
@@ -265,7 +265,7 @@ func (c *PrereviewController) RestoreDismissed(state PrereviewState, ctx *livete
 
 // restore brings back what checks ids ignored in path, or in every file when
 // path is "", in one write.
-func (c *PrereviewController) restore(state PrereviewState, ids []string, path string) (PrereviewState, error) {
+func (c *HandcarController) restore(state HandcarState, ids []string, path string) (HandcarState, error) {
 	at := time.Now().UTC().Format(time.RFC3339)
 	var undo []any
 	for _, d := range c.dismissals() {
@@ -287,7 +287,7 @@ func (c *PrereviewController) restore(state PrereviewState, ids []string, path s
 
 // HideFinding folds one finding's card for this session: the mark and the
 // bar's count stay; nothing is decided about the finding.
-func (c *PrereviewController) HideFinding(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) HideFinding(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	r, f, ok := state.finding(ctx.GetString("id"), ctx.GetInt("index"))
 	if ok {
 		state.HiddenFindings = append(state.HiddenFindings, findingKey(state.SelectedFile, f, r.ID))
@@ -296,7 +296,7 @@ func (c *PrereviewController) HideFinding(state PrereviewState, ctx *livetemplat
 }
 
 // ShowHiddenFindings unfolds the hidden cards of the picked check.
-func (c *PrereviewController) ShowHiddenFindings(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ShowHiddenFindings(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	r, ok := state.selectedFindings()
 	if !ok {
 		return state, nil

@@ -1,6 +1,6 @@
 .PHONY: all build test tmpl-check sync-client build-handlers test-handlers install clean screenshots gifs
 
-BIN := prereview
+BIN := handcar
 # The client is vendored from the @livetemplate/client version pinned in
 # handlers/package.json, the same pin the handlers compile against. To vendor
 # an unreleased local build instead: make sync-client CLIENT_DIR=../client
@@ -16,8 +16,8 @@ all: build
 $(HANDLERS)/node_modules: $(HANDLERS)/package-lock.json
 	cd $(HANDLERS) && npm ci
 
-# prereview's attribute handlers (handlers/src), built into
-# internal/assets/handlers/prereview-handlers.js and committed like the client.
+# handcar's attribute handlers (handlers/src), built into
+# internal/assets/handlers/handcar-handlers.js and committed like the client.
 build-handlers: $(HANDLERS)/node_modules
 	cd $(HANDLERS) && npm run build
 

@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // viewMid is the source line at the middle of the viewport of one file.
@@ -47,7 +47,7 @@ type EditLine struct {
 // that is a moment behind the file gives plain text for the lines that moved,
 // never another line's text. An empty line renders an empty text element, with
 // no <br>: see setText in handlers/src/editor.ts.
-func (s PrereviewState) EditLines() []EditLine {
+func (s HandcarState) EditLines() []EditLine {
 	if !s.Editing || s.CurrentDiff == nil || len(s.EditTexts) != len(s.EditIDs) {
 		return nil
 	}
@@ -101,7 +101,7 @@ func (s PrereviewState) EditLines() []EditLine {
 
 // ShowEdit reports whether the edit view replaces the file's other views. The
 // agent's turn does not take it off screen: the editor is then read-only.
-func (s PrereviewState) ShowEdit() bool {
+func (s HandcarState) ShowEdit() bool {
 	return s.Editing && len(s.EditIDs) > 0 && s.editOffByFile() == ""
 }
 
@@ -109,7 +109,7 @@ func (s PrereviewState) ShowEdit() bool {
 // line the reviewer is on: the keyboard cursor's line, else the middle of the
 // view, else line 1. Empty when no editor is chosen in the Library, or for a
 // file that is not on disk here (a live site, a past version).
-func (s PrereviewState) FileEditorURL() template.URL {
+func (s HandcarState) FileEditorURL() template.URL {
 	if s.CurrentDiff == nil || s.ExternalMode || s.ViewingVersion || s.SelectedFile == "" || s.RepoPath == "" {
 		return ""
 	}
@@ -126,7 +126,7 @@ func (s PrereviewState) FileEditorURL() template.URL {
 }
 
 // EditorLabel is the chosen editor's name for the More menu, or "".
-func (s PrereviewState) EditorLabel() string {
+func (s HandcarState) EditorLabel() string {
 	for _, o := range s.EditorOptions() {
 		if o.Selected && o.ID != "" {
 			return o.Label
@@ -136,9 +136,9 @@ func (s PrereviewState) EditorLabel() string {
 }
 
 // AcceptOff names the suggestions whose Accept is off in the editor: their lines
-// no longer hold the original text, so prereview cannot write them, and the
+// no longer hold the original text, so handcar cannot write them, and the
 // agent does not edit while the reviewer writes.
-func (s PrereviewState) AcceptOff() map[string]bool {
+func (s HandcarState) AcceptOff() map[string]bool {
 	if !s.ShowEdit() {
 		return nil
 	}
@@ -161,35 +161,35 @@ func (s PrereviewState) AcceptOff() map[string]bool {
 // EditToolbar reports whether the editor's toolbar shows: a file open in the
 // editor, and the reviewer may type. Every file gets Undo and Redo there, which
 // a phone has no keys for.
-func (s PrereviewState) EditToolbar() bool {
+func (s HandcarState) EditToolbar() bool {
 	return s.ShowEdit() && !s.EditLocked()
 }
 
 // EditMarkdownTools reports whether the toolbar also has the Markdown buttons.
-func (s PrereviewState) EditMarkdownTools() bool {
+func (s HandcarState) EditMarkdownTools() bool {
 	return gitdiff.IsMarkdownPath(s.SelectedFile)
 }
 
 // EditMenuShortcuts is the shortcuts the editor's right-click menu lists under
 // Comment: the same first few a new comment box shows.
-func (s PrereviewState) EditMenuShortcuts() []Shortcut {
+func (s HandcarState) EditMenuShortcuts() []Shortcut {
 	all := s.shortcutsIn(ScopeLine)
 	return all[:min(len(all), chipsShown)]
 }
 
 // EditCommentKey is how the help and the menu show the comment chord.
-func (s PrereviewState) EditCommentKey() string { return editCommentKey }
+func (s HandcarState) EditCommentKey() string { return editCommentKey }
 
 // EditLocked reports that the editor is on screen but read-only: the agent has
 // the turn. It opens again by itself.
-func (s PrereviewState) EditLocked() bool { return s.ShowEdit() && s.AgentWorks }
+func (s HandcarState) EditLocked() bool { return s.ShowEdit() && s.AgentWorks }
 
 // agentWorksNote is what the Edit button and the editor say while locked.
 const agentWorksNote = "The agent is working. Editing is locked until it is done."
 
 // EditOff is what the Edit button says when it cannot open the editor, or
 // "": a reason that lies in the file, or that the agent has the turn.
-func (s PrereviewState) EditOff() string {
+func (s HandcarState) EditOff() string {
 	if why := s.editOffByFile(); why != "" {
 		return why
 	}
@@ -200,10 +200,10 @@ func (s PrereviewState) EditOff() string {
 }
 
 // EditOffByFile is editOffByFile for the templates.
-func (s PrereviewState) EditOffByFile() string { return s.editOffByFile() }
+func (s HandcarState) EditOffByFile() string { return s.editOffByFile() }
 
 // editOffByFile says why this file cannot be edited at all, or "".
-func (s PrereviewState) editOffByFile() string {
+func (s HandcarState) editOffByFile() string {
 	if why := s.editOffByKind(); why != "" {
 		return why
 	}
@@ -213,7 +213,7 @@ func (s PrereviewState) editOffByFile() string {
 // TurnNote is the line under the file header that says who has the turn, in
 // Reviewing and in Editing mode, or "". A phone shows no tooltip, so this line
 // is where the reviewer learns why the editor will not take a key.
-func (s PrereviewState) TurnNote() string {
+func (s HandcarState) TurnNote() string {
 	switch {
 	case s.CurrentDiff == nil || s.ExternalMode:
 		return ""
@@ -230,7 +230,7 @@ func (s PrereviewState) TurnNote() string {
 // editOffByKind is the reason that follows from what is on screen, with no
 // look at the file's content. It is the one list of such reasons: the button,
 // the id sync and the edit action all go through it.
-func (s PrereviewState) editOffByKind() string {
+func (s HandcarState) editOffByKind() string {
 	switch {
 	case s.ExternalMode:
 		return "Editing is off for a live site"
@@ -252,7 +252,7 @@ func (s PrereviewState) editOffByKind() string {
 // mode: a card that arrives while the reviewer writes shows as one line, so it
 // does not push the text under the caret. The map is made anew: the state is
 // a value, and one tab's map must not be another's.
-func (s *PrereviewState) closeInEdit(keys []string) {
+func (s *HandcarState) closeInEdit(keys []string) {
 	if !s.ShowEdit() || len(keys) == 0 {
 		return
 	}
@@ -269,7 +269,7 @@ func (s *PrereviewState) closeInEdit(keys []string) {
 // closeNewSuggestions closes each suggestion that is not in before. A clash
 // card stays open: the reviewer has to choose between two texts for a line
 // they are in.
-func (s *PrereviewState) closeNewSuggestions(before map[string]bool) {
+func (s *HandcarState) closeNewSuggestions(before map[string]bool) {
 	var keys []string
 	for _, sg := range s.Suggestions {
 		if !before[sg.ID] && sg.Origin != suggestionOriginClash {
@@ -284,7 +284,7 @@ func (s *PrereviewState) closeNewSuggestions(before map[string]bool) {
 func closedQuestionKey(setID string) string { return navAnchorPrefix[navQuestion] + setID }
 
 // closeNewQuestions closes each question set that is not in before.
-func (s *PrereviewState) closeNewQuestions(before map[string]bool) {
+func (s *HandcarState) closeNewQuestions(before map[string]bool) {
 	var keys []string
 	for _, set := range s.QuestionSets {
 		if !before[set.ID] {
@@ -296,7 +296,7 @@ func (s *PrereviewState) closeNewQuestions(before map[string]bool) {
 
 // editQuestions is the open file's question cards for the edit view, by the
 // line they end on, each with whether it is closed.
-func (s PrereviewState) editQuestions() map[int][]EditQuestion {
+func (s HandcarState) editQuestions() map[int][]EditQuestion {
 	byLine := s.QuestionsByEndLine()
 	if len(byLine) == 0 {
 		return nil
@@ -325,9 +325,9 @@ type EditQuestion struct {
 
 // EditClosedSet gives the edit view EditClosed. A method, because the field
 // is kept out of the state's JSON, which is what a template reads fields from.
-func (s PrereviewState) EditClosedSet() map[string]bool { return s.EditClosed }
+func (s HandcarState) EditClosedSet() map[string]bool { return s.EditClosed }
 
 // SuggestToggle reports whether the editing toolbar shows the "Suggest as I
 // write" button: only with an agent attached to the review, which is the one
 // who suggests.
-func (s PrereviewState) SuggestToggle() bool { return s.ShowEdit() && s.AgentMode }
+func (s HandcarState) SuggestToggle() bool { return s.ShowEdit() && s.AgentMode }

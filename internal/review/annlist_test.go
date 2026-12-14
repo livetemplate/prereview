@@ -6,7 +6,7 @@ import (
 )
 
 // listFixture is navFixture opened on the Annotations page, plus a question set.
-func listFixture() PrereviewState {
+func listFixture() HandcarState {
 	s := navFixture()
 	s.ShowAllComments = true
 	s.QuestionSets = []QuestionSet{{ID: "qs-a6", File: "a.go", FromLine: 6, ToLine: 6,

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // After each approval the next task is learning from that review, and once it
@@ -21,7 +21,7 @@ func TestLearn_EveryApprovalQueuesAndHandsOut(t *testing.T) {
 	if !errors.Is(err, ErrHandedOff) || r.Stage != StagePlanDraft || len(r.ToLearn) != 1 || r.ToLearn[0].Job == "" || !r.ToLearn[0].Handed {
 		t.Fatalf("after the approval: stage %q to-learn %+v err %v\n%s", r.Stage, r.ToLearn, err, out)
 	}
-	if !strings.Contains(out, "DO     learn from the review you approved") || !strings.Contains(out, "prereview learn propose --job "+r.ToLearn[0].Job) || strings.Contains(out, "DO     plan-draft") {
+	if !strings.Contains(out, "DO     learn from the review you approved") || !strings.Contains(out, "handcar learn propose --job "+r.ToLearn[0].Job) || strings.Contains(out, "DO     plan-draft") {
 		t.Errorf("the learning task is not what was handed out:\n%s", out)
 	}
 	if j, ok := library.JobByID(s.lib, r.ToLearn[0].Job); !ok || j.Op != library.JobClaimed || !slices.Contains(j.Stores, r.ToLearn[0].Store) {
@@ -110,12 +110,12 @@ func TestLearn_SavedRunIsAskedNothingNew(t *testing.T) {
 func TestLearn_HeadlessIsReadOnly(t *testing.T) {
 	args := strings.Join(Claude{}.Args(Task{Kind: TaskLearn, Library: "/lib", Store: "/store", Text: "x"}, "task.md"), " ")
 	for _, want := range []string{"--permission-mode dontAsk", "--tools Bash,Read,Grep,Glob", "--add-dir /lib", "--add-dir /store",
-		"Read(//store/**)", "Read(//lib/**)", "Grep(//lib/**)", "Bash(prereview learn propose:*)", "Bash(prereview learn finish:*)"} {
+		"Read(//store/**)", "Read(//lib/**)", "Grep(//lib/**)", "Bash(handcar learn propose:*)", "Bash(handcar learn finish:*)"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("no %q in %s", want, args)
 		}
 	}
-	for _, bad := range []string{"auto", "Edit", "Write", "bypassPermissions", "Bash(prereview:*)"} {
+	for _, bad := range []string{"auto", "Edit", "Write", "bypassPermissions", "Bash(handcar:*)"} {
 		if strings.Contains(args, bad) {
 			t.Errorf("%q in %s", bad, args)
 		}
@@ -171,7 +171,7 @@ func TestDraft_ChecksSendBack(t *testing.T) {
 	s.call(false)
 	s.write(goalFile, strings.Replace(sampleGoal, "## Done when\n", "## Done when\n\n- It simply works.\n", 1))
 	out, r, _ := s.call(true)
-	if r.Stage != StageGoalDraft || !strings.Contains(out, "prereview found this in goal.md") || !strings.Contains(out, "Cut 'simply'.") {
+	if r.Stage != StageGoalDraft || !strings.Contains(out, "handcar found this in goal.md") || !strings.Contains(out, "Cut 'simply'.") {
 		t.Fatalf("first draft: stage %q\n%s", r.Stage, out)
 	}
 	out, r, err := s.call(true) // the same draft again

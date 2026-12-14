@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // repeated is a flag that may be given several times (each value kept).
@@ -25,18 +25,18 @@ func (r *repeated) Set(v string) error {
 	return nil
 }
 
-// runLearn implements `prereview learn propose|list|wait|finish` (checks M3).
+// runLearn implements `handcar learn propose|list|wait|finish` (checks M3).
 // A background learner the coding agent starts waits for a learning job
 // (`wait`), proposes learnings grounded in real review records (`propose --job`)
-// and finishes the job (`finish`). prereview never calls an LLM — the agent does
-// the judging, prereview stores and checks.
+// and finishes the job (`finish`). handcar never calls an LLM — the agent does
+// the judging, handcar stores and checks.
 func runLearn(args []string, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("usage: prereview learn propose|ask|list|wait|finish [flags] (see `prereview learn <verb> -h`)")
+		return errors.New("usage: handcar learn propose|ask|list|wait|finish [flags] (see `handcar learn <verb> -h`)")
 	}
 	dir := library.Dir()
 	if dir == "" {
-		return errors.New("no user config directory for the library (set PREREVIEW_LIBRARY_DIR)")
+		return errors.New("no user config directory for the library (set HANDCAR_LIBRARY_DIR)")
 	}
 	switch args[0] {
 	case "propose":
@@ -68,10 +68,10 @@ func runLearnPropose(dir string, args []string, stdout io.Writer) error {
 	shortcutLabel := fs.String("shortcut-label", "", "optional, with --shortcut-body: a comment-box chip this lesson adds, in the reviewer's own words (\"Why is this here?\")")
 	shortcutBody := fs.String("shortcut-body", "", "optional, with --shortcut-label: the comment text the chip fills in")
 	shortcutScope := fs.String("shortcut-scope", "", "optional, with --shortcut-label: where the chip shows: line (a line, text or block comment; the default) or file (the whole-file comment box)")
-	job := fs.String("job", "", "the `id` of the learning job this answers (printed by prereview learn wait); its evidence must come from the job's stores")
+	job := fs.String("job", "", "the `id` of the learning job this answers (printed by handcar learn wait); its evidence must come from the job's stores")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview learn propose --job <id> --text \"…\" --evidence <store>:<id> [--evidence …]\n"+
+			"Usage: handcar learn propose --job <id> --text \"…\" --evidence <store>:<id> [--evidence …]\n"+
 				"                               [--scope \"…\"] [--glob <pattern>]… [--replaces <id>] [--produces instruction,checker,judge]\n"+
 				"                               [--checker <rule.yml|->] [--judge <rubric.md|->]\n"+
 				"                               [--shortcut-label \"…\" --shortcut-body \"…\" [--shortcut-scope line|file]]\n\n"+
@@ -124,20 +124,20 @@ func runLearnPropose(dir string, args []string, stdout io.Writer) error {
 	return nil
 }
 
-// runLearnAsk is `prereview learn ask`: the learner asks the reviewer why they
+// runLearnAsk is `handcar learn ask`: the learner asks the reviewer why they
 // made one edit, with a question card on the edited line (#304 M4).
 func runLearnAsk(dir string, args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("learn ask", flag.ContinueOnError)
-	job := fs.String("job", "", "the `id` of the learning job that asks (printed by prereview learn wait)")
+	job := fs.String("job", "", "the `id` of the learning job that asks (printed by handcar learn wait)")
 	edit := fs.String("edit", "", "the `id` of the edit record to ask about, from reviewer-edits.jsonl in one of the job's stores")
 	var options repeated
 	fs.Var(&options, "option", "repeatable, two or three: a reason the reviewer may have had, each a lesson the edit could mean (\"Shorter is better\")")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview learn ask --job <id> --edit <record id> --option \"…\" --option \"…\" [--option \"…\"]\n\n"+
+			"Usage: handcar learn ask --job <id> --edit <record id> --option \"…\" --option \"…\" [--option \"…\"]\n\n"+
 				"  Ask the reviewer why they made one edit, when you cannot tell which lesson\n"+
 				"  it means. A card shows on the edited line with your reasons to tap, and a\n"+
-				"  last one that prereview adds: \"A one-time fix, no rule\". The answer is\n"+
+				"  last one that handcar adds: \"A one-time fix, no rule\". The answer is\n"+
 				"  evidence: a later learning job names it. At most two questions per job, and\n"+
 				"  one per edit record.\n\n")
 		fs.PrintDefaults()
@@ -208,7 +208,7 @@ func runLearnWait(dir string, args []string, stdout io.Writer) error {
 	timeout := fs.Duration("timeout", 9*time.Minute, "print \"idle\" after this long with no job (keep it under your shell's command timeout); 0 checks once")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview learn wait [--out <STORE>] [--timeout 9m]\n\n"+
+			"Usage: handcar learn wait [--out <STORE>] [--timeout 9m]\n\n"+
 				"  Wait for a learning job and claim it. Prints one of:\n"+
 				"    job <id>   then a blank line and the job: what to read and how to answer\n"+
 				"    idle       no job before --timeout: run it again\n"+
@@ -233,7 +233,7 @@ func runLearnWait(dir string, args []string, stdout io.Writer) error {
 	var lastTry time.Time
 	for {
 		if err := library.TouchLearner(dir); err != nil && !warned {
-			fmt.Fprintln(os.Stderr, "prereview learn wait: can't mark the learner running:", err)
+			fmt.Fprintln(os.Stderr, "handcar learn wait: can't mark the learner running:", err)
 			warned = true
 		}
 		if events != "" && streamEnded(events) {
@@ -302,7 +302,7 @@ func streamEnded(path string) bool {
 // runLearnFinish marks a learning job done.
 func runLearnFinish(dir string, args []string, stdout io.Writer) error {
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		return errors.New("usage: prereview learn finish <job id>")
+		return errors.New("usage: handcar learn finish <job id>")
 	}
 	if err := library.FinishJob(dir, args[0]); err != nil {
 		return err
@@ -311,11 +311,11 @@ func runLearnFinish(dir string, args []string, stdout io.Writer) error {
 	return nil
 }
 
-// learnMain is the `prereview learn` entry (from main).
+// learnMain is the `handcar learn` entry (from main).
 func learnMain(args []string) {
 	if err := runLearn(args, os.Stdout); err != nil {
 		if !errors.Is(err, flag.ErrHelp) {
-			fmt.Fprintln(os.Stderr, "prereview learn:", err)
+			fmt.Fprintln(os.Stderr, "handcar learn:", err)
 		}
 		os.Exit(1)
 	}

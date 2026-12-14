@@ -6,18 +6,18 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/livetemplate/handcar/csv"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/csv"
 )
 
-// #171. A single-file review's .prereview/ store lives in the file's PARENT directory,
+// #171. A single-file review's .handcar/ store lives in the file's PARENT directory,
 // so it is shared with every other file ever reviewed from there. SingleFile is the
 // session's scope; these tests pin that only the file under review ever surfaces.
 
 // twoFileState is a review scoped to b.md whose store also holds a.md's work from an
 // earlier session — the exact situation that produced the bug.
-func twoFileState() PrereviewState {
-	return PrereviewState{
+func twoFileState() HandcarState {
+	return HandcarState{
 		SingleFile:   "b.md",
 		SelectedFile: "b.md",
 		// Show all on both files, so nothing is dropped by the resolved rule instead of by scope.
@@ -179,7 +179,7 @@ func TestQueueScope_SwitchWidensTheViewNotTheAgentsWork(t *testing.T) {
 	}
 
 	// The agent's snapshot is IDENTICAL either way: the switch is a view filter.
-	agentWork := func(st PrereviewState) int {
+	agentWork := func(st HandcarState) int {
 		return len(actionableComments(st.scopedComments(), st.Threads()))
 	}
 	s.QueueGlobal = false
@@ -218,11 +218,11 @@ func TestScope_PersistKeepsOutOfScopeRowsOnDisk(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	csvPath := filepath.Join(dir, ".prereview", "comments.csv")
+	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	c := &PrereviewController{
+	c := &HandcarController{
 		RepoPath:   dir,
 		SingleFile: "b.md", // reviewing b.md; the store also holds a.md's earlier review
 		NoGit:      true,
@@ -238,7 +238,7 @@ func TestScope_PersistKeepsOutOfScopeRowsOnDisk(t *testing.T) {
 	}
 
 	// The real connect path.
-	state, err := c.Mount(PrereviewState{}, nil)
+	state, err := c.Mount(HandcarState{}, nil)
 	if err != nil {
 		t.Fatalf("Mount: %v", err)
 	}
@@ -295,17 +295,17 @@ func TestScope_StaleSelectedFileIsResetToTheReviewedFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	csvPath := filepath.Join(dir, ".prereview", "comments.csv")
+	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	c := &PrereviewController{
+	c := &HandcarController{
 		RepoPath: dir, SingleFile: "b.md", NoGit: true,
 		CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath),
 	}
 
 	// A session store left over from reviewing a.md carries SelectedFile=a.md in.
-	state, err := c.Mount(PrereviewState{SelectedFile: "a.md"}, nil)
+	state, err := c.Mount(HandcarState{SelectedFile: "a.md"}, nil)
 	if err != nil {
 		t.Fatalf("Mount: %v", err)
 	}
@@ -317,7 +317,7 @@ func TestScope_StaleSelectedFileIsResetToTheReviewedFile(t *testing.T) {
 }
 
 // (d) The agent's snapshot must carry only the reviewed file's work. This is the surface
-// the reported bug was actually seen through (`prereview watch` / the Queue), and it is
+// the reported bug was actually seen through (`handcar watch` / the Queue), and it is
 // emitted from a state built OUTSIDE Mount — so the scope has to be carried there too.
 func TestScope_EmittedSnapshotIsScoped(t *testing.T) {
 	s := twoFileState()
@@ -369,11 +369,11 @@ func TestScope_CommentOnAGoneFileLeavesTheAgentQueue(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "here.md"), []byte("line one\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	csvPath := filepath.Join(dir, ".prereview", "comments.csv")
+	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	c := &PrereviewController{
+	c := &HandcarController{
 		RepoPath: dir, NoGit: true, // a DIRECTORY review — scope narrows nothing
 		CSVPath: csvPath, CSVWriter: csv.NewWriter(csvPath),
 	}
@@ -384,7 +384,7 @@ func TestScope_CommentOnAGoneFileLeavesTheAgentQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	state, err := c.Mount(PrereviewState{}, nil)
+	state, err := c.Mount(HandcarState{}, nil)
 	if err != nil {
 		t.Fatalf("Mount: %v", err)
 	}
@@ -422,7 +422,7 @@ func TestScope_CommentOnAGoneFileLeavesTheAgentQueue(t *testing.T) {
 	}
 }
 
-// (e) The CLI's read path honours the session scope — `prereview comments` / `done` are
+// (e) The CLI's read path honours the session scope — `handcar comments` / `done` are
 // handed only `--out <dir>`, so the store is where they learn what's under review. An
 // absent scope stays unscoped, so pre-#171 stores and directory reviews behave as before.
 func TestScope_LoadCommentsHonoursSessionScope(t *testing.T) {

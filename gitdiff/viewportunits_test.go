@@ -6,7 +6,7 @@ import (
 )
 
 func TestRewriteViewportUnits(t *testing.T) {
-	pin := func(n string) string { return "calc(" + n + " * var(--prereview-vh, 9px))" }
+	pin := func(n string) string { return "calc(" + n + " * var(--handcar-vh, 9px))" }
 	for _, tc := range []struct{ in, want string }{
 		{"min-height:100vh", "min-height:" + pin("100")},
 		{"height: 70vh;", "height: " + pin("70") + ";"},
@@ -42,8 +42,8 @@ func TestRenderHTMLPreview_PinsViewportUnits(t *testing.T) {
 		"<p>b</p>\n</body></html>"
 	doc, blocks := RenderHTMLPreview([]byte(src), "x.html")
 	for _, want := range []string{
-		".hero{min-height:calc(100 * var(--prereview-vh, 9px))}",
-		`style="height:calc(70 * var(--prereview-vh, 9px))"`,
+		".hero{min-height:calc(100 * var(--handcar-vh, 9px))}",
+		`style="height:calc(70 * var(--handcar-vh, 9px))"`,
 		`class="h-[50vh]"`,
 		"el.style.minHeight = '100vh'",
 	} {

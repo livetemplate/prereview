@@ -18,7 +18,7 @@ git config user.email demo@example.com
 git config user.name "Demo"
 git config commit.gpgsign false
 
-# Keep prereview's own working dir out of the reviewed file list — via a local
+# Keep handcar's own working dir out of the reviewed file list — via a local
 # exclude (not a committed .gitignore), so the file list stays exactly the demo
 # content with nothing extra.
 printf '.prereview/\n' >> .git/info/exclude

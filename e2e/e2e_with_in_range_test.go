@@ -80,7 +80,7 @@ func TestE2E_WithInRangeRegionTooltips(t *testing.T) {
 	}
 	// Act on the second only: the first item's tooltip has no label, the second's does.
 	if _, stderr, code := runCLI(t, 10*time.Second, p.binary, "done", "--out", p.store, ids[1]); code != 0 {
-		t.Fatalf("prereview done: exit %d\n%s", code, stderr)
+		t.Fatalf("handcar done: exit %d\n%s", code, stderr)
 	}
 	second := `.pin-layer .area-overlay[data-id="` + ids[1] + `"]`
 	var t1, t2 string

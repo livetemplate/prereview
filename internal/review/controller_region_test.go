@@ -4,15 +4,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // newRegionController returns a controller wired to a temp CSV store, in
 // external mode, for exercising the --external region-annotation flow.
-func newRegionController(t *testing.T) *PrereviewController {
+func newRegionController(t *testing.T) *HandcarController {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "comments.csv")
-	return &PrereviewController{
+	return &HandcarController{
 		ExternalMode: true,
 		ProxyBaseURL: "http://127.0.0.1:9999/",
 		TargetURL:    "http://localhost:8080",
@@ -24,8 +24,8 @@ func newRegionController(t *testing.T) *PrereviewController {
 // TestToggleAnnotations_Flips pins the collapsed-by-default annotations
 // sidebar toggle: a pure on/off flip of AnnoDrawerOpen.
 func TestToggleAnnotations_Flips(t *testing.T) {
-	c := &PrereviewController{}
-	st := PrereviewState{}
+	c := &HandcarController{}
+	st := HandcarState{}
 	if st.AnnoDrawerOpen {
 		t.Fatal("annotations drawer must be collapsed by default")
 	}
@@ -42,8 +42,8 @@ func TestToggleAnnotations_Flips(t *testing.T) {
 // TestToggleFocusMode_Flips pins the desktop focus-mode reading toggle:
 // off by default, then a pure on/off flip of FocusMode.
 func TestToggleFocusMode_Flips(t *testing.T) {
-	c := &PrereviewController{}
-	st := PrereviewState{}
+	c := &HandcarController{}
+	st := HandcarState{}
 	if st.FocusMode {
 		t.Fatal("focus mode must be off by default")
 	}
@@ -61,8 +61,8 @@ func TestToggleFocusMode_Flips(t *testing.T) {
 // annotation to highlight and bumps FocusSeq so re-tapping the same id still
 // re-triggers the client, plus the FocusedComment lookup.
 func TestFocusComment_SetsIDAndBumpsSeq(t *testing.T) {
-	c := &PrereviewController{}
-	st := PrereviewState{Comments: []Comment{
+	c := &HandcarController{}
+	st := HandcarState{Comments: []Comment{
 		{ID: "x", Kind: commentKindRegion, URL: "/pricing", Area: Area{X: 0.1, Y: 0.4, W: 0.2, H: 0.1}},
 	}}
 
@@ -93,7 +93,7 @@ func TestFocusComment_SetsIDAndBumpsSeq(t *testing.T) {
 func TestSetProxyURL_TracksPageAndDropsStaleComposer(t *testing.T) {
 	c := newRegionController(t)
 
-	st, err := c.SetProxyURL(PrereviewState{}, regionCtx("setProxyURL",
+	st, err := c.SetProxyURL(HandcarState{}, regionCtx("setProxyURL",
 		map[string]interface{}{"url": "/pricing"}))
 	if err != nil {
 		t.Fatalf("SetProxyURL: %v", err)
@@ -122,13 +122,13 @@ func TestSelectRegion_ValidatesAndArmsComposer(t *testing.T) {
 	c := newRegionController(t)
 
 	// No current page → rejected.
-	if _, err := c.SelectRegion(PrereviewState{}, regionCtx("selectRegion",
+	if _, err := c.SelectRegion(HandcarState{}, regionCtx("selectRegion",
 		map[string]interface{}{"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2})); err == nil {
 		t.Error("expected error when no current page")
 	}
 
 	// Out-of-range rectangle → rejected.
-	base := PrereviewState{CurrentURL: "/pricing"}
+	base := HandcarState{CurrentURL: "/pricing"}
 	if _, err := c.SelectRegion(base, regionCtx("selectRegion",
 		map[string]interface{}{"x": 0.9, "y": 0.1, "w": 0.5, "h": 0.2})); err == nil {
 		t.Error("expected error for x+w > 1")
@@ -136,7 +136,7 @@ func TestSelectRegion_ValidatesAndArmsComposer(t *testing.T) {
 
 	// Valid → composer armed in region mode; capturing disarms the overlay
 	// so the live page is interactive again and the composer is reachable.
-	armed := PrereviewState{CurrentURL: "/pricing", RegionSelectArmed: true}
+	armed := HandcarState{CurrentURL: "/pricing", RegionSelectArmed: true}
 	st, err := c.SelectRegion(armed, regionCtx("selectRegion",
 		map[string]interface{}{"x": 0.4, "y": 0.5, "w": 0.2, "h": 0.1}))
 	if err != nil {
@@ -160,7 +160,7 @@ func TestSelectRegion_ValidatesAndArmsComposer(t *testing.T) {
 func TestAddRegionComment_PersistsAndRoundTrips(t *testing.T) {
 	c := newRegionController(t)
 
-	st := PrereviewState{CurrentURL: "/pricing"}
+	st := HandcarState{CurrentURL: "/pricing"}
 	st, err := c.SelectRegion(st, regionCtx("selectRegion",
 		map[string]interface{}{"x": 0.4, "y": 0.5, "w": 0.2, "h": 0.1}))
 	if err != nil {
@@ -199,7 +199,7 @@ func TestAddRegionComment_PersistsAndRoundTrips(t *testing.T) {
 // (RegionComments) is scoped to the page in the iframe, while the sidebar
 // set (AllRegionComments) spans every page.
 func TestRegionComments_ScopedByCurrentURL(t *testing.T) {
-	st := PrereviewState{
+	st := HandcarState{
 		ExternalMode: true,
 		ProxyBaseURL: "http://127.0.0.1:9999/",
 		CurrentURL:   "/pricing",
@@ -226,7 +226,7 @@ func TestEditRegionComment_UpdatesInPlace(t *testing.T) {
 	c := newRegionController(t)
 
 	// Seed one saved region comment.
-	st := PrereviewState{CurrentURL: "/pricing"}
+	st := HandcarState{CurrentURL: "/pricing"}
 	st, _ = c.SelectRegion(st, regionCtx("selectRegion",
 		map[string]interface{}{"x": 0.4, "y": 0.5, "w": 0.2, "h": 0.1}))
 	st, _ = c.AddComment(st, regionCtx("addComment", map[string]interface{}{"body": "original"}))

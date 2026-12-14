@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
-	"github.com/livetemplate/prereview/internal/flock"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
+	"github.com/livetemplate/handcar/internal/flock"
 )
 
 // fakeActions walks every stage in order and counts how often each one ran.

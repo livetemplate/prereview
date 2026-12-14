@@ -24,7 +24,7 @@ type annEntry struct {
 }
 
 // annotations is every in-scope annotation, unsorted (sortByReview orders them).
-func (s PrereviewState) annotations() []annEntry {
+func (s HandcarState) annotations() []annEntry {
 	var out []annEntry
 	comments := s.scopedComments()
 	for i := range comments {
@@ -66,7 +66,7 @@ func (s PrereviewState) annotations() []annEntry {
 // sortByReview orders items as the stepper walks them: file by file in drawer
 // order, the file head first, then by line. Callers sort only what they keep,
 // since annotations runs several times a render.
-func sortByReview[T any](s PrereviewState, items []T, item func(*T) *NavItem) {
+func sortByReview[T any](s HandcarState, items []T, item func(*T) *NavItem) {
 	rankOf := s.fileRank()
 	for i := range items {
 		it := item(&items[i])
@@ -97,7 +97,7 @@ var annRowPrefix = map[string]string{navComment: "", navSuggestion: "s:", navQue
 // AnnotationList is the Annotations page: every annotation its own filter
 // shows, in review order. This and the page's counts below are nil or zero
 // unless the page is open, since every zero-arg method runs on each render.
-func (s PrereviewState) AnnotationList() []AnnListRow {
+func (s HandcarState) AnnotationList() []AnnListRow {
 	if !s.ShowAllComments {
 		return nil
 	}
@@ -115,7 +115,7 @@ func (s PrereviewState) AnnotationList() []AnnListRow {
 
 // listedEntries is what the page lists under its filter; chip applies the
 // Live site chip too.
-func (s PrereviewState) listedEntries(chip bool) []annEntry {
+func (s HandcarState) listedEntries(chip bool) []annEntry {
 	list := s.annFilter(annListKey)
 	if list.Show == annShowNone {
 		return nil
@@ -133,7 +133,7 @@ func (s PrereviewState) listedEntries(chip bool) []annEntry {
 
 // resolvableIDs is what Resolve all resolves: the open comments the page lists,
 // so it never reaches one the filter hides.
-func (s PrereviewState) resolvableIDs() []string {
+func (s HandcarState) resolvableIDs() []string {
 	var ids []string
 	for _, e := range s.listedEntries(true) {
 		if e.comment != nil && !e.Settled {
@@ -144,7 +144,7 @@ func (s PrereviewState) resolvableIDs() []string {
 }
 
 // UnresolvedListed is the count on Resolve all.
-func (s PrereviewState) UnresolvedListed() int {
+func (s HandcarState) UnresolvedListed() int {
 	if !s.ShowAllComments {
 		return 0
 	}
@@ -153,7 +153,7 @@ func (s PrereviewState) UnresolvedListed() int {
 
 // AnnotationsListed is the count on the Live site chip: the live site's boxes
 // the page lists. Zero hides the chips unless Live site is on (ShowListChips).
-func (s PrereviewState) AnnotationsListed() int {
+func (s HandcarState) AnnotationsListed() int {
 	n := 0
 	if s.ShowAllComments {
 		for _, e := range s.listedEntries(false) {
@@ -168,13 +168,13 @@ func (s PrereviewState) AnnotationsListed() int {
 // ShowListChips shows the Everything / Live site chips: while the live site has
 // boxes listed, and while Live site is on even with none, so resolving the last
 // box never strands the page on an empty list with no way back.
-func (s PrereviewState) ShowListChips() bool {
+func (s HandcarState) ShowListChips() bool {
 	return s.ShowAllComments && (s.AnnotationsListed() > 0 || s.CommentListFilter == CommentFilterAnnotations)
 }
 
 // HasAnyAnnotation tells the page's empty state whether the filter is what
 // hides everything.
-func (s PrereviewState) HasAnyAnnotation() bool {
+func (s HandcarState) HasAnyAnnotation() bool {
 	return s.ShowAllComments && len(s.annotations()) > 0
 }
 

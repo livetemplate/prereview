@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // searchFixture writes files into a no-git temp repo and returns a controller +
 // state whose Files list them all as changed ("A"), so computeSearch can scan
 // real on-disk content via loadDiffCached (no-git → reads the file).
-func searchFixture(t *testing.T, files [][2]string) (*PrereviewController, PrereviewState) {
+func searchFixture(t *testing.T, files [][2]string) (*HandcarController, HandcarState) {
 	t.Helper()
 	dir := t.TempDir()
 	var entries []gitdiff.FileEntry
@@ -23,7 +23,7 @@ func searchFixture(t *testing.T, files [][2]string) (*PrereviewController, Prere
 		}
 		entries = append(entries, gitdiff.FileEntry{Path: name, Status: "A"})
 	}
-	return &PrereviewController{RepoPath: dir, NoGit: true}, PrereviewState{Files: entries}
+	return &HandcarController{RepoPath: dir, NoGit: true}, HandcarState{Files: entries}
 }
 
 func TestComputeSearch_ContentAndFilename(t *testing.T) {
@@ -137,7 +137,7 @@ func TestRevealingForcesRawView(t *testing.T) {
 			{NewNum: 2, Content: "body"},
 		},
 	}
-	st := PrereviewState{CurrentDiff: md}
+	st := HandcarState{CurrentDiff: md}
 	if !st.ShowRenderedMarkdown() {
 		t.Fatal("baseline: a Markdown file should render as blocks")
 	}

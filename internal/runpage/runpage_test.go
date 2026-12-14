@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/execrun"
-	"github.com/livetemplate/prereview/internal/execrun/execruntest"
-	rq "github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/execrun"
+	"github.com/livetemplate/handcar/internal/execrun/execruntest"
+	rq "github.com/livetemplate/handcar/internal/review"
 )
 
 // stop is a stand-in review: it answers with its name and records what posts.
@@ -280,11 +280,11 @@ func TestRunPage_StylesheetsFollowTheReview(t *testing.T) {
 	t.Cleanup(srv.Close)
 	p.url = srv.URL
 	p.do("GET", "/?token=secret", "")
-	if _, _, body := p.do("GET", "/prereview.css", ""); body != "own /prereview.css" {
+	if _, _, body := p.do("GET", "/handcar.css", ""); body != "own /handcar.css" {
 		t.Errorf("with no review: %q", body)
 	}
 	p.stopsAt(execrun.StageCodeReview, newStop(t, "review"), "t1")
-	for _, css := range []string{"/prereview.css", "/pico.min.css"} {
+	for _, css := range []string{"/handcar.css", "/pico.min.css"} {
 		if _, _, body := p.do("GET", css, ""); body != "review "+css {
 			t.Errorf("with a live review, %s = %q", css, body)
 		}

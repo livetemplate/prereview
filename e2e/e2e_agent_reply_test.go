@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end for #149 Phase 3 (agent→reviewer): the coding agent posts a thread
-// reply on a comment via `prereview reply`, and it appears LIVE under the comment
+// reply on a comment via `handcar reply`, and it appears LIVE under the comment
 // card (watcher fan-out, no reload) so the reviewer sees what the agent did.
 //
 // Run: go test -tags=browser -run TestE2E_AgentReply ./e2e/...
@@ -41,7 +41,7 @@ func TestE2E_AgentReply(t *testing.T) {
 	const note = "Renamed to Greeting and updated the 2 callers."
 	out, err := exec.Command(p.binary, "reply", "--out", p.repo, "--body", note, id).CombinedOutput()
 	if err != nil {
-		t.Fatalf("prereview reply: %v\n%s", err, out)
+		t.Fatalf("handcar reply: %v\n%s", err, out)
 	}
 
 	// It appears LIVE under the card (agent-signal watcher fan-out, no reload).

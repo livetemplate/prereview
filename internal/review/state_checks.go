@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // findingMarkClass is the <mark> class on a selected check's finding span; a
@@ -52,16 +52,16 @@ type FindingView struct {
 }
 
 // ShowChecks gates the file-header button: the file has checks to report.
-func (s PrereviewState) ShowChecks() bool {
+func (s HandcarState) ShowChecks() bool {
 	return s.Checks != nil && (len(s.Checks.Results) > 0 || s.Checks.ValeNotice != "")
 }
 
-func (s PrereviewState) checkDisabled(id string) bool {
+func (s HandcarState) checkDisabled(id string) bool {
 	return slices.Contains(s.DisabledChecks, id)
 }
 
 // checkResult finds a result by check ID on the displayed file.
-func (s PrereviewState) checkResult(id string) (checks.Result, bool) {
+func (s HandcarState) checkResult(id string) (checks.Result, bool) {
 	if s.Checks == nil {
 		return checks.Result{}, false
 	}
@@ -79,7 +79,7 @@ func resultFor(results []checks.Result, id string) (checks.Result, bool) {
 }
 
 // CheckSummary counts the enabled checks for the header button.
-func (s PrereviewState) CheckSummary() CheckSummary {
+func (s HandcarState) CheckSummary() CheckSummary {
 	var cs CheckSummary
 	if s.Checks == nil {
 		return cs
@@ -109,7 +109,7 @@ func findingLabel(f checks.Finding) string {
 }
 
 // finding looks up one finding of a check on the displayed file.
-func (s PrereviewState) finding(id string, idx int) (checks.Result, checks.Finding, bool) {
+func (s HandcarState) finding(id string, idx int) (checks.Result, checks.Finding, bool) {
 	r, ok := s.checkResult(id)
 	return findingAt(r, ok, idx)
 }
@@ -117,7 +117,7 @@ func (s PrereviewState) finding(id string, idx int) (checks.Result, checks.Findi
 // findingIn looks up one finding of a check in any checked file, from the same
 // results the Checks page lists (pageFiles: the open file's displayed text, the
 // others from disk), so an index always means the finding on screen.
-func (s PrereviewState) findingIn(path, id string, idx int) (checks.Result, checks.Finding, bool) {
+func (s HandcarState) findingIn(path, id string, idx int) (checks.Result, checks.Finding, bool) {
 	for _, pc := range s.pageFiles() {
 		if pc.Path == path {
 			r, ok := resultFor(pc.Results, id)
@@ -137,14 +137,14 @@ func findingAt(r checks.Result, ok bool, idx int) (checks.Result, checks.Finding
 // checkShowsSource reports that a rendered Markdown/HTML file should show its
 // source lines: a selected, enabled check has findings to draw there. Derived,
 // not stored, so it follows the selection and the file with nothing to clear.
-func (s PrereviewState) checkShowsSource() bool {
+func (s HandcarState) checkShowsSource() bool {
 	_, ok := s.selectedFindings()
 	return ok
 }
 
 // selectedFindings is the selected, enabled check's findings, or nil. Only these
 // draw inline: one check at a time keeps a noisy rule from unfolding the file.
-func (s PrereviewState) selectedFindings() (checks.Result, bool) {
+func (s HandcarState) selectedFindings() (checks.Result, bool) {
 	if s.SelectedCheck == "" || s.checkDisabled(s.SelectedCheck) {
 		return checks.Result{}, false
 	}
@@ -154,7 +154,7 @@ func (s PrereviewState) selectedFindings() (checks.Result, bool) {
 
 // FindingsByRow keys the selected check's finding cards by the row they render
 // under ("<end line>-new", the diff view's $rowkey). Findings are on the new side.
-func (s PrereviewState) FindingsByRow() map[string][]FindingView {
+func (s HandcarState) FindingsByRow() map[string][]FindingView {
 	r, ok := s.selectedFindings()
 	if !ok || r.Type == checks.TypeJudge {
 		return nil // a judge's critique is on its card above the file; its quote is only marked
@@ -176,7 +176,7 @@ func (s PrereviewState) FindingsByRow() map[string][]FindingView {
 // queuedFindings is every finding already queued as a comment that is still
 // open: the comment Queue made carries the finding's file, its exact span and
 // the check's ID (Comment.Check), whatever its body now says.
-func (s PrereviewState) queuedFindings() map[string]bool {
+func (s HandcarState) queuedFindings() map[string]bool {
 	out := map[string]bool{}
 	for _, c := range s.Comments {
 		if c.queuedFromCheck() {
@@ -197,7 +197,7 @@ func findingKey(path string, f checks.Finding, check string) string {
 
 // findingLines reports the new-side lines a selected finding covers, so
 // VisibleLines keeps them out of folds.
-func (s PrereviewState) findingLines() map[int]bool {
+func (s HandcarState) findingLines() map[int]bool {
 	r, ok := s.selectedFindings()
 	if !ok {
 		return nil
@@ -214,7 +214,7 @@ func (s PrereviewState) findingLines() map[int]bool {
 // findingMarksByLine indexes the selected check's spans by new-side line, in the
 // coordinates textMarksForLine uses (multi-line spans run to the line's end).
 // Built once per render by LineDisplay, not re-scanned per line.
-func (s PrereviewState) findingMarksByLine() map[int][]gitdiff.ColRange {
+func (s HandcarState) findingMarksByLine() map[int][]gitdiff.ColRange {
 	r, ok := s.selectedFindings()
 	if !ok {
 		return nil

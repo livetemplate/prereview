@@ -16,15 +16,15 @@ import (
 	cdpruntime "github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
-// seedReviewStore writes another review's store (a .prereview with comments)
+// seedReviewStore writes another review's store (a .handcar with comments)
 // under root, as a past review would have left it: the evidence a learning cites.
 func seedReviewStore(t *testing.T, root string, rows ...csv.Row) string {
 	t.Helper()
-	store := filepath.Join(root, ".prereview")
+	store := filepath.Join(root, ".handcar")
 	if err := os.MkdirAll(store, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -34,9 +34,9 @@ func seedReviewStore(t *testing.T, root string, rows ...csv.Row) string {
 	return store
 }
 
-// learnPropose runs `prereview learn propose` the way the agent does, against the
+// learnPropose runs `handcar learn propose` the way the agent does, against the
 // same library the server reads, and returns the new learning's id.
-// learnProposeErr runs `prereview learn propose` and returns its output and error.
+// learnProposeErr runs `handcar learn propose` and returns its output and error.
 func learnProposeErr(p *runningPrereview, args ...string) (string, error) {
 	cmd := exec.Command(p.binary, append([]string{"learn", "propose"}, args...)...)
 	cmd.Env = prefsIsolatedEnv(p.repo) // the same library as the server
@@ -50,7 +50,7 @@ func learnPropose(t *testing.T, p *runningPrereview, args ...string) string {
 	cmd.Env = prefsIsolatedEnv(p.repo) // the same library (and checks, scan home) as the server
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		t.Fatalf("prereview learn propose: %v: %s", err, out)
+		t.Fatalf("handcar learn propose: %v: %s", err, out)
 	}
 	m := regexp.MustCompile(`(?:proposed|accepted) (l[0-9a-f]+)`).FindSubmatch(out)
 	if m == nil {
@@ -301,7 +301,7 @@ func TestE2E_FirstLaunch(t *testing.T) {
 	if !strings.Contains(req, "`"+notes+"`") || !strings.Contains(req, "`"+app+"`") || strings.Contains(req, private) {
 		t.Fatalf("the job must name exactly the ticked stores:\n%s", req)
 	}
-	if !strings.Contains(req, "<target_id>@<at>") || !strings.Contains(req, "prereview learn propose --job "+job) {
+	if !strings.Contains(req, "<target_id>@<at>") || !strings.Contains(req, "handcar learn propose --job "+job) {
 		t.Fatalf("the job doesn't say how to cite a reply or what to run:\n%s", req)
 	}
 

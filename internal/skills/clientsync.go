@@ -1,6 +1,6 @@
 package skills
 
-// ClientSync is what a launch did to one agent's installed prereview
+// ClientSync is what a launch did to one agent's installed handcar
 // integration (#208): refreshed to match the binary, or left alone and why. A
 // target that was current or never installed has none.
 type ClientSync struct {
@@ -37,7 +37,7 @@ func (s ClientSync) Fix() string {
 	if s.State == Refreshed {
 		return ""
 	}
-	return "prereview --install-skill --client=" + s.Client
+	return "handcar --install-skill --client=" + s.Client
 }
 
 // Status is the row's state as the notice shows it.

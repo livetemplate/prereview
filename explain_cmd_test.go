@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/review"
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
 // explainPayload is a minimal well-formed explanation for the CLI tests.
@@ -32,7 +32,7 @@ func runExplainWith(t *testing.T, out, payload string) error {
 
 func explainLines(t *testing.T, out string) []review.Explanation {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(out, ".prereview", review.ExplainFileName))
+	b, err := os.ReadFile(filepath.Join(out, ".handcar", review.ExplainFileName))
 	if err != nil {
 		return nil
 	}
@@ -112,8 +112,8 @@ func TestRunExplain_RejectsNamingTheStep(t *testing.T) {
 // but never fail the command.
 func TestRunExplain_Check(t *testing.T) {
 	lib := t.TempDir()
-	t.Setenv("PREREVIEW_LIBRARY_DIR", lib)
-	t.Setenv("PREREVIEW_UI_PREFS_PATH", filepath.Join(t.TempDir(), "prefs.json"))
+	t.Setenv("HANDCAR_LIBRARY_DIR", lib)
+	t.Setenv("HANDCAR_UI_PREFS_PATH", filepath.Join(t.TempDir(), "prefs.json"))
 	learned := skills.LearnedChecksDir(lib)
 	if err := os.MkdirAll(learned, 0o755); err != nil {
 		t.Fatal(err)

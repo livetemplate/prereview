@@ -21,10 +21,10 @@ The drag selection is handled by a new `lvt-fx:area-select` directive
 in the livetemplate client (shipped first in the matching client PR).
 The client paints the in-progress overlay locally — no server
 round-trip per pointermove — and dispatches a single action with the
-final coords on pointerup. From the prereview side, the directive is
+final coords on pointerup. From the handcar side, the directive is
 just another `lvt-fx:*` attribute on the `<img>`.
 
-## How to drive prereview against this fixture by hand
+## How to drive handcar against this fixture by hand
 
 ```sh
 mkdir /tmp/ac && cd /tmp/ac && git init -q -b main \
@@ -34,7 +34,7 @@ cp <PREREVIEW>/testdata/areacomments/* .
 git add -A && git commit -q -m seed
 # Make the diff non-empty:
 git mv diagram.png renamed.png
-prereview $(pwd)
+handcar $(pwd)
 ```
 
 Then in the browser:
@@ -48,7 +48,7 @@ Then in the browser:
    Delete.
 4. Drag another rectangle over the **red (top-right)** quadrant and
    save a second comment. Both overlays are visible at once.
-5. Inspect `.prereview/comments.csv`. The header is 12 columns ending
+5. Inspect `.handcar/comments.csv`. The header is 12 columns ending
    in `area`. Your two new rows have `kind=area`, `from_line=0`, and
    the `area` column carries the JSON blob with each value in
    `[0, 1]`.

@@ -9,19 +9,19 @@ import (
 	"sync"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
-// Store-layout filenames under .prereview/ that the CLI subcommands resolve.
+// Store-layout filenames under .handcar/ that the CLI subcommands resolve.
 // Centralised so the server and the read subcommands (events, comments) agree on
 // one location — mirroring ProcessedFileName / SuggestionFileName.
 const (
 	// CommentsFileName is the CSV the review server writes (the on-disk source of
-	// truth) and the `prereview comments` reader parses.
+	// truth) and the `handcar comments` reader parses.
 	CommentsFileName = library.CommentsFile
 	// EventsFileName is the durable, append-only event log written only in
 	// --agent mode and reset per launch (openStore); each line is a seq-stamped
-	// StreamEvent consumed by `prereview events`.
+	// StreamEvent consumed by `handcar events`.
 	EventsFileName = "events.jsonl"
 )
 
@@ -33,7 +33,7 @@ func EventsPath(csvPath string) string {
 
 // EventStream emits the --agent mode JSON event log: one JSON object per
 // line, written to both a live channel (stdout, polled by the consuming LLM)
-// and an append-only durable mirror (.prereview/events.jsonl, for replay after
+// and an append-only durable mirror (.handcar/events.jsonl, for replay after
 // a context reset). It is the single writer of these events — controller
 // actions call it under its mutex, so emitted lines are naturally ordered and
 // carry a monotonic seq. A nil *EventStream is never emitted to; callers gate
@@ -105,7 +105,7 @@ type StreamEvent struct {
 	// without undoing the other. Omitted when Comments holds no finding.
 	Earlier map[string][]StreamComment `json:"earlier,omitempty"` // snapshot
 	// SkillUpdated is set on the `ready` event when this launch refreshed the
-	// installed prereview skill to match the (possibly self-updated) binary — so
+	// installed handcar skill to match the (possibly self-updated) binary — so
 	// the agent's loaded skill is now stale. The agent should re-read the skill
 	// from its install path before continuing and tell the user to reload it.
 	SkillUpdated bool `json:"skill_updated,omitempty"` // ready
@@ -155,14 +155,14 @@ const MaxApprovedFiles = 500
 const (
 	FilesChangedEdit     = "edit"     // a settled on-disk edit the agent's own `done` didn't close
 	FilesChangedRollback = "rollback" // the reviewer restored a version
-	// FilesChangedReviewerEdit: the reviewer edited files in prereview and has
+	// FilesChangedReviewerEdit: the reviewer edited files in handcar and has
 	// now stopped; the agent's turn begins with what they changed.
 	FilesChangedReviewerEdit = "reviewer_edit"
 	// FilesChangedClash: lines another writer put on disk did not stay, because
 	// the reviewer was editing them. Ranges are the lines that now hold the
 	// reviewer's text; the writer's own text is on a card for the reviewer.
 	FilesChangedClash = "clash"
-	// FilesChangedAccept and FilesChangedRevert: prereview itself wrote an
+	// FilesChangedAccept and FilesChangedRevert: handcar itself wrote an
 	// accepted suggestion into the file, or restored its original text. The
 	// suggestion is applied (or back to undecided); the agent has nothing to
 	// apply, and its copy of the file is stale. Ranges are the written lines.
@@ -237,7 +237,7 @@ func actionableDecisions(suggestions []Suggestion, decided map[string]Suggestion
 		}
 		verdict := d.Verdict
 		if revertPending {
-			verdict = verdictRevert // restore Original over the applied Proposed, then `prereview reverted`
+			verdict = verdictRevert // restore Original over the applied Proposed, then `handcar reverted`
 		}
 		out = append(out, StreamDecision{
 			ID:           sg.ID,
@@ -286,7 +286,7 @@ type StreamComment struct {
 	// agent has the full exchange — and can tell a fresh comment (no thread) from a
 	// reviewer reply it must respond to (the last entry's author is "reviewer").
 	Thread []StreamReply `json:"thread,omitempty"`
-	// Request is set when prereview, not the reviewer, queued this comment: a
+	// Request is set when handcar, not the reviewer, queued this comment: a
 	// request to the agent ("extraction" | "judge" | "benchmark" | "quiz") whose
 	// body says exactly what to do. Absent on reviewer comments.
 	Request string `json:"request,omitempty"`
@@ -313,7 +313,7 @@ type StreamQuiz struct {
 	// right, so the agent can see what the reviewer misread.
 	Answers []StreamQuizAnswer `json:"answers,omitempty"`
 	// Threads carries each question whose thread ends with the reviewer: a reply
-	// for the agent to answer (`prereview reply "<quizID>:<questionID>"`).
+	// for the agent to answer (`handcar reply "<quizID>:<questionID>"`).
 	Threads []StreamQuizThread `json:"threads,omitempty"`
 }
 
@@ -452,11 +452,11 @@ func commentActionable(c Comment, thread []ThreadEntry) bool {
 	// (→ outdated) or already marked done reaches the agent instead of being stranded
 	// on disk, while an agent-last (or untouched-settled) comment drops.
 	//
-	// Processed is part of "settled" (#203). Without it, `prereview done` was not a
+	// Processed is part of "settled" (#203). Without it, `handcar done` was not a
 	// terminator: a done comment with no thread reads as fresh-and-unsettled, so every
 	// later snapshot re-handed the agent work it had already finished. On a growing
 	// queue the agent re-chewed the front of the backlog and never reached the tail —
-	// which is what "prereview stops making progress" looked like from the outside.
+	// which is what "handcar stops making progress" looked like from the outside.
 	// SKILL.md has always documented the opposite ("the snapshot only carries items
 	// that need you"); the term was simply missing from the expression.
 	return threadActionable(c.Resolved || c.AnchorOutdated() || c.Processed, c.Resolved, thread)
@@ -465,7 +465,7 @@ func commentActionable(c Comment, thread []ThreadEntry) bool {
 // emit stamps ev with the next seq + the given timestamp and writes it as one
 // JSON line to both sinks. ts is passed in (not read from the clock) so tests
 // are deterministic. The durable mirror is appended FIRST (#215): it is what
-// `prereview watch` reads, so it must never depend on the live channel — a live
+// `handcar watch` reads, so it must never depend on the live channel — a live
 // write that blocks or fails used to stop events.jsonl growing for good. In
 // production the live writer is a LossyWriter, which never blocks or errors; an
 // error from any other writer is returned, but only after the durable append.
@@ -553,7 +553,7 @@ func (e *EventStream) EmitClash(file string, ranges [][2]int, ts time.Time) erro
 	return e.emit(StreamEvent{Event: "files_changed", Files: []string{file}, Cause: FilesChangedClash, Ranges: map[string][][2]int{file: ranges}}, ts)
 }
 
-// EmitDirectWrite tells the agent that prereview wrote lines itself for an
+// EmitDirectWrite tells the agent that handcar wrote lines itself for an
 // accepted or reverted suggestion (#304).
 func (e *EventStream) EmitDirectWrite(files []string, ranges map[string][][2]int, cause string, ts time.Time) error {
 	return e.emit(StreamEvent{Event: "files_changed", Files: files, Cause: cause, Ranges: ranges}, ts)

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // agentChecksFrom loads the checks a command runs on the agent's own text from
@@ -122,8 +122,8 @@ func TestSuggestionPieces(t *testing.T) {
 // built-ins stay out.
 func TestDraftFindings(t *testing.T) {
 	user, lib := t.TempDir(), t.TempDir()
-	t.Setenv("PREREVIEW_CHECKS_DIR", user)
-	t.Setenv("PREREVIEW_LIBRARY_DIR", lib)
+	t.Setenv("HANDCAR_CHECKS_DIR", user)
+	t.Setenv("HANDCAR_LIBRARY_DIR", lib)
 	rule := "extends: existence\nname: Goal filler\nmessage: Cut 'simply'.\nfiles: [goal.md]\ntokens: [simply]\n"
 	if err := os.WriteFile(filepath.Join(user, "goal-filler.yml"), []byte(rule), 0o644); err != nil {
 		t.Fatal(err)

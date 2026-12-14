@@ -10,7 +10,7 @@ import (
 // itself. A page whose vh heights add up to 100% or more (one min-height:100vh
 // hero is enough) then grows by at least as much as the frame does, on every
 // resize, until the browser's height limit. rewriteViewportUnits pins those
-// units to a fixed basis instead: N vh becomes N × --prereview-vh, which the
+// units to a fixed basis instead: N vh becomes N × --handcar-vh, which the
 // preview bridge sets from the screen height before the page lays out. The px
 // fallback keeps the height finite if the beacon never runs.
 //
@@ -20,7 +20,7 @@ import (
 
 // viewportHeightVar is the custom property the preview bridge sets to 1% of
 // the screen height.
-const viewportHeightVar = "--prereview-vh"
+const viewportHeightVar = "--handcar-vh"
 
 // viewportUnitRe matches a CSS number with a height-coupled viewport unit. The
 // character before it must not be part of a name, so a class like

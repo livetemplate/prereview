@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // TreeNode is one node in the file-browser tree: a directory (IsDir, with
@@ -33,8 +33,8 @@ type TreeNode struct {
 	IsSelected bool // leaf path == SelectedFile
 	// Reveal: the selected file, opened other than by a tap in the list (Prev
 	// or Next, a jump, a link): its row scrolls into view.
-	Reveal bool
-	IsViewed   bool // leaf path is in ViewedFiles
+	Reveal   bool
+	IsViewed bool // leaf path is in ViewedFiles
 	// ChangedSinceViewed: the leaf was marked viewed and changed since (#115 B3).
 	ChangedSinceViewed bool
 	// rank is the node's place in walkthrough order (#115): a file's first citing
@@ -89,7 +89,7 @@ func (n *TreeNode) DepthStyle() template.CSS {
 //
 // Zero-arg so the framework pre-computes it once per render and the template can
 // range `$.FileTree`. Returns the top-level nodes (depth 0).
-func (s PrereviewState) FileTree() []*TreeNode {
+func (s HandcarState) FileTree() []*TreeNode {
 	if s.FileFilter != "" {
 		return nil
 	}
@@ -160,7 +160,7 @@ func (s PrereviewState) FileTree() []*TreeNode {
 //
 // Zero-arg so the template can range `$.FilteredFileNodes`; nil without a
 // filter, when the tree shows instead (see FileTree).
-func (s PrereviewState) FilteredFileNodes() []*TreeNode {
+func (s HandcarState) FilteredFileNodes() []*TreeNode {
 	if s.FileFilter == "" {
 		return nil
 	}

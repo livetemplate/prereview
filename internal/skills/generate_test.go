@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 func acc(id, text, scope, created string) library.Learning {
@@ -102,7 +102,7 @@ func TestGenerate_ScopeSkillsChecksAndProposals(t *testing.T) {
 	if len(tech.Lines) != 0 || len(tech.Checks) != 1 || tech.Checks[0].File() != "learned-t1.yml" || tech.Checks[0].Name != "Filler" {
 		t.Fatalf("technical skill = %+v", tech)
 	}
-	if md := tech.SkillMD(); !strings.Contains(md, "extend the `learned-writing` skill") || !strings.Contains(md, "prereview check") {
+	if md := tech.SkillMD(); !strings.Contains(md, "extend the `learned-writing` skill") || !strings.Contains(md, "handcar check") {
 		t.Errorf("narrow skill:\n%s", md)
 	}
 	if r := tech.CursorRule(); strings.Contains(r, "globs:") || !strings.Contains(r, "alwaysApply: false") {
@@ -151,13 +151,13 @@ func TestGenerate_AgentTextSkills(t *testing.T) {
 		t.Errorf("learned-writing carries %+v, want only l1", gen[0].Lines)
 	}
 	replies := gen[1]
-	if replies.Extends != WritingID || len(replies.Lines) != 1 || !strings.Contains(replies.Description(), "prereview reply") {
+	if replies.Extends != WritingID || len(replies.Lines) != 1 || !strings.Contains(replies.Description(), "handcar reply") {
 		t.Errorf("learned-agent-replies = %+v, description %q", replies, replies.Description())
 	}
 	if !strings.Contains(gen[0].Description(), "replies, suggestions, quiz questions and walkthroughs") {
 		t.Errorf("Writing's description doesn't name the agent's text: %q", gen[0].Description())
 	}
-	if !strings.Contains(MemoryBlock(gen), "`learned-agent-replies`: the thread replies you post with `prereview reply`") {
+	if !strings.Contains(MemoryBlock(gen), "`learned-agent-replies`: the thread replies you post with `handcar reply`") {
 		t.Errorf("memory block:\n%s", MemoryBlock(gen))
 	}
 	ww := WriteWith(gen)

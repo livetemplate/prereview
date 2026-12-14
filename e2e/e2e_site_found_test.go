@@ -52,7 +52,7 @@ func serveFromRepo(t *testing.T, dir string) int {
 	return 0
 }
 
-// TestE2E_SiteRunningFound: #299. With no .prereview.yml, a site already
+// TestE2E_SiteRunningFound: #299. With no .handcar.yml, a site already
 // running from inside the repo joins the review without --external.
 func TestE2E_SiteRunningFound(t *testing.T) {
 	repo := setupFixtureRepo(t)

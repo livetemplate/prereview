@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end coverage for issue #60: the Light/Dark/System color-mode toggle.
-// Boots prereview, drives the toolbar theme toggle through its System → Light
+// Boots handcar, drives the toolbar theme toggle through its System → Light
 // → Dark cycle, and asserts the <html data-mode> attribute plus the resulting
 // chrome surface color so the whole cascade is exercised end-to-end:
 //
@@ -11,7 +11,7 @@
 //     (the :not([data-mode="light"]) guard in the dark block).
 //
 // Per project convention the failure path dumps browser console + server
-// stderr. Set PREREVIEW_THEME_SHOTS=<dir> to also dump PNGs for visual review.
+// stderr. Set HANDCAR_THEME_SHOTS=<dir> to also dump PNGs for visual review.
 //
 // Run with: go test -tags=browser -run Theme ./e2e/...
 
@@ -110,7 +110,7 @@ func TestE2E_ThemeModeToggle(t *testing.T) {
 		}
 	}
 	shot := func(name string) {
-		dir := os.Getenv("PREREVIEW_THEME_SHOTS")
+		dir := os.Getenv("HANDCAR_THEME_SHOTS")
 		if dir == "" {
 			return
 		}

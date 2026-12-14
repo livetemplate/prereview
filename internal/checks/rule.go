@@ -1,7 +1,7 @@
 // Package checks runs deterministic prose checks over a file's text: a subset of
 // Vale's rule format (existence, substitution, occurrence, plus a vocab list),
 // user-supplied commands that print JSON findings, and the vale binary itself when
-// a repo carries a .vale.ini. It is pure of prereview's review package: callers
+// a repo carries a .vale.ini. It is pure of handcar's review package: callers
 // pass a path and the file's lines and get Results back.
 package checks
 
@@ -18,7 +18,7 @@ import (
 )
 
 // Rule types (the `extends:` field). The first three and the vocab list follow
-// Vale's semantics; command is prereview's own.
+// Vale's semantics; command is handcar's own.
 const (
 	TypeExistence    = "existence"
 	TypeSubstitution = "substitution"
@@ -42,8 +42,8 @@ const (
 	SourceRepo    = "repo"
 	SourceVale    = "vale"
 	// SourceLearned is the checkers and judges your accepted learnings produce
-	// (checks M4), in a folder prereview owns. Like a repo's rules they can never
-	// run a command: whatever wrote the learning, it can't make prereview execute.
+	// (checks M4), in a folder handcar owns. Like a repo's rules they can never
+	// run a command: whatever wrote the learning, it can't make handcar execute.
 	SourceLearned = "learned"
 )
 
@@ -54,7 +54,7 @@ var DefaultFiles = []string{"*.md", "*.markdown", "*.txt", "*.rst", "*.adoc"}
 // DefaultTimeout bounds a command check.
 const DefaultTimeout = 5 * time.Second
 
-// ruleFile is the YAML shape: Vale's fields plus prereview's extensions
+// ruleFile is the YAML shape: Vale's fields plus handcar's extensions
 // (name, description, files, command, timeout, accept/reject for vocab).
 type ruleFile struct {
 	Extends     string            `yaml:"extends"`

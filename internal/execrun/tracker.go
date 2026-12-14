@@ -12,8 +12,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // A run keeps the ticket its task came from up to date: at three steps it
@@ -76,11 +77,11 @@ var stepNames = map[string]string{stepStarted: "started", stepReview: "in review
 func ticketNote(step string, links []string) string {
 	switch step {
 	case stepStarted:
-		return "prereview: work on this has started. The goal and the plan are approved."
+		return "handcar: work on this has started. The goal and the plan are approved."
 	case stepReview:
-		return "prereview: the pull request is open: " + strings.Join(links, ", ") + "."
+		return "handcar: the pull request is open: " + strings.Join(links, ", ") + "."
 	}
-	return "prereview: merged: " + strings.Join(links, ", ") + "."
+	return "handcar: merged: " + strings.Join(links, ", ") + "."
 }
 
 // tracker is the tracker that owns the run's ticket, if any.
@@ -401,8 +402,8 @@ func (c CommandTracker) commands(u string) (TrackerCommands, bool) {
 // the shell expands without reading them as code: {url} and {state} in the
 // command stand for them.
 const (
-	ticketURLVar   = "PREREVIEW_TICKET_URL"
-	ticketStateVar = "PREREVIEW_TICKET_STATE"
+	ticketURLVar   = names.EnvPrefix + "TICKET_URL"
+	ticketStateVar = names.EnvPrefix + "TICKET_STATE"
 )
 
 // withVars puts the variables in place of {url} and {state}, quoted for the
@@ -420,7 +421,8 @@ func (c CommandTracker) run(ctx context.Context, stdin, command, u, state string
 		return nil, errors.New("no command is set for this")
 	}
 	full := withVars(command)
-	env := []string{ticketURLVar + "=" + u, ticketStateVar + "=" + state}
+	// Both prefixes: a command written for handcar reads $HANDCAR_TICKET_URL.
+	env := append(names.EnvPairs("TICKET_URL", u), names.EnvPairs("TICKET_STATE", state)...)
 	if c.Run != nil {
 		return c.Run(ctx, stdin, full+" ["+strings.Join(env, " ")+"]")
 	}
@@ -477,7 +479,13 @@ func (c CommandTracker) Restore(u string, before Ticket, _ string) string {
 	if !ok || before.State == "" || cmds.Move == "" {
 		return ""
 	}
-	return ticketURLVar + "=" + ShellQuote(u) + " " + ticketStateVar + "=" + ShellQuote(before.State) + " " + withVars(cmds.Move)
+	var vars []string
+	for _, kv := range [][2]string{{"TICKET_URL", u}, {"TICKET_STATE", before.State}} {
+		for _, k := range names.EnvNames(kv[0]) {
+			vars = append(vars, k+"="+ShellQuote(kv[1]))
+		}
+	}
+	return strings.Join(vars, " ") + " " + withVars(cmds.Move)
 }
 
 // nonEmptyLines is out's lines, blank ones left out. A state name can hold

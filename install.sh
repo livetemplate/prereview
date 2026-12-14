@@ -1,22 +1,28 @@
 #!/bin/sh
-# prereview installer — downloads the latest release binary for your
+# handcar installer — downloads the latest release binary for your
 # platform, verifies its checksum, and drops it on your PATH.
 #
-#   curl -fsSL https://raw.githubusercontent.com/livetemplate/prereview/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
 #
-# Knobs (environment variables):
-#   PREREVIEW_VERSION      install a specific tag (e.g. v0.3.6) instead of latest
-#   PREREVIEW_INSTALL_DIR  install into this dir instead of the auto-picked one
+# Knobs (environment variables; the PREREVIEW_ names from before the rename
+# also work):
+#   HANDCAR_VERSION      install a specific tag (e.g. v0.3.6) instead of latest
+#   HANDCAR_INSTALL_DIR  install into this dir instead of the auto-picked one
 #
 # Requires: curl or wget, tar, uname, and sha256sum or shasum.
-# Runtime prerequisite: git must be on your PATH for prereview to work.
-# Uninstall later with `prereview --uninstall` (removes only the binary;
-# your review comments in each repo's .prereview/ are left untouched).
+# Runtime prerequisite: git must be on your PATH for handcar to work.
+# Uninstall later with `handcar --uninstall` (removes only the binary;
+# your review comments in each repo's .handcar/ are left untouched).
 set -eu
 
 OWNER="livetemplate"
-REPO="prereview"
-BIN="prereview"
+REPO="handcar"
+BIN="handcar"
+# OLD_BIN is the name releases from before the rename used for the archive
+# and the binary inside it, so an older tag still installs (as handcar).
+OLD_BIN="prereview"
+VERSION="${HANDCAR_VERSION:-${PREREVIEW_VERSION:-}}"
+INSTALL_DIR="${HANDCAR_INSTALL_DIR:-${PREREVIEW_INSTALL_DIR:-}}"
 
 err() { printf 'install: %s\n' "$1" >&2; exit 1; }
 info() { printf '%s\n' "$1" >&2; }
@@ -49,7 +55,7 @@ case "$arch" in
 esac
 
 # --- resolve version -------------------------------------------------------
-tag="${PREREVIEW_VERSION:-}"
+tag="$VERSION"
 if [ -z "$tag" ]; then
 	info "Resolving latest release…"
 	# Parse "tag_name": "v0.3.6" from the GitHub API without jq. Buffer the
@@ -64,19 +70,25 @@ if [ -z "$tag" ]; then
 fi
 
 # goreleaser strips the leading v from the archive name (tag v0.3.6 ->
-# prereview_0.3.6_...), but the release URL still uses the v-prefixed tag.
+# handcar_0.3.6_...), but the release URL still uses the v-prefixed tag.
 version=${tag#v}
-archive="${BIN}_${version}_${os}_${arch}.tar.gz"
 base_url="https://github.com/$OWNER/$REPO/releases/download/$tag"
 
 info "Installing $BIN $tag ($os/$arch)…"
 
 # --- download into a temp dir ----------------------------------------------
-tmp=$(mktemp -d 2>/dev/null || mktemp -d -t prereview)
+tmp=$(mktemp -d 2>/dev/null || mktemp -d -t handcar)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-dl "$base_url/$archive" >"$tmp/$archive" ||
-	err "download failed: $base_url/$archive (is $archive a real asset for $tag?)"
+# A release from before the rename has only the old archive name.
+entry="$BIN"
+archive="${BIN}_${version}_${os}_${arch}.tar.gz"
+if ! dl "$base_url/$archive" >"$tmp/$archive" 2>/dev/null; then
+	entry="$OLD_BIN"
+	archive="${OLD_BIN}_${version}_${os}_${arch}.tar.gz"
+	dl "$base_url/$archive" >"$tmp/$archive" ||
+		err "download failed: $base_url/$archive (is $tag a real release?)"
+fi
 dl "$base_url/checksums.txt" >"$tmp/checksums.txt" ||
 	err "could not download checksums.txt for $tag"
 
@@ -96,14 +108,15 @@ fi
 [ "$want" = "$got" ] || err "checksum mismatch for $archive (expected $want, got $got)"
 
 # --- extract ---------------------------------------------------------------
-tar -xzf "$tmp/$archive" -C "$tmp" "$BIN" ||
-	err "could not extract $BIN from $archive"
+tar -xzf "$tmp/$archive" -C "$tmp" "$entry" ||
+	err "could not extract $entry from $archive"
+[ "$entry" = "$BIN" ] || mv "$tmp/$entry" "$tmp/$BIN"
 
 # --- choose an install dir -------------------------------------------------
 # Honour an explicit override; otherwise prefer a system dir if we can write
 # it, falling back to a per-user dir that needs no sudo.
-if [ -n "${PREREVIEW_INSTALL_DIR:-}" ]; then
-	dir="$PREREVIEW_INSTALL_DIR"
+if [ -n "$INSTALL_DIR" ]; then
+	dir="$INSTALL_DIR"
 elif [ -w /usr/local/bin ] 2>/dev/null; then
 	dir="/usr/local/bin"
 else
@@ -113,7 +126,7 @@ mkdir -p "$dir" || err "cannot create $dir"
 
 install -m 0755 "$tmp/$BIN" "$dir/$BIN" 2>/dev/null ||
 	{ cp "$tmp/$BIN" "$dir/$BIN" && chmod 0755 "$dir/$BIN"; } ||
-	err "could not install to $dir (set PREREVIEW_INSTALL_DIR to a writable dir)"
+	err "could not install to $dir (set HANDCAR_INSTALL_DIR to a writable dir)"
 
 info "Installed $BIN $tag → $dir/$BIN"
 
@@ -125,6 +138,6 @@ case ":$PATH:" in
 esac
 
 command -v git >/dev/null 2>&1 ||
-	info "Note: prereview needs git on your PATH at runtime; install git to use it."
+	info "Note: handcar needs git on your PATH at runtime; install git to use it."
 
 info "Run '$BIN --version' to confirm, then '$BIN' inside a git repo."

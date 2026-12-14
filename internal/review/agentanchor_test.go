@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // quizOn opens b.go of the explain fixture (lines x y z w v u) in Editing
 // mode, with one quiz question on line 5 ("v").
-func quizOn(t *testing.T) (*PrereviewController, PrereviewState) {
+func quizOn(t *testing.T) (*HandcarController, HandcarState) {
 	t.Helper()
 	c, state := explainFixture(t)
 	if err := os.MkdirAll(filepath.Dir(c.CSVPath), 0o755); err != nil {
@@ -33,7 +33,7 @@ func quizOn(t *testing.T) (*PrereviewController, PrereviewState) {
 }
 
 // questionAt is where the quiz question is, and its grounding.
-func questionAt(t *testing.T, state PrereviewState) (from, to int, status string) {
+func questionAt(t *testing.T, state HandcarState) (from, to int, status string) {
 	t.Helper()
 	if len(state.Quizzes) != 1 || len(state.Quizzes[0].Questions) != 1 {
 		t.Fatalf("quizzes: %+v", state.Quizzes)
@@ -65,8 +65,8 @@ func TestAgentAnchor_QuizFollowsEdit(t *testing.T) {
 
 	// A new server on the same store: the question is still on line 8, though
 	// the agent's file says 5.
-	again := &PrereviewController{RepoPath: c.RepoPath, Base: c.Base, CSVPath: c.CSVPath, CSVWriter: csv.NewWriter(c.CSVPath)}
-	fresh := PrereviewState{Files: state.Files, Base: "HEAD", SelectedFile: "b.go", ShowAllFiles: true}
+	again := &HandcarController{RepoPath: c.RepoPath, Base: c.Base, CSVPath: c.CSVPath, CSVWriter: csv.NewWriter(c.CSVPath)}
+	fresh := HandcarState{Files: state.Files, Base: "HEAD", SelectedFile: "b.go", ShowAllFiles: true}
 	again.reloadLiveDiff(&fresh)
 	again.applyQuiz(&fresh)
 	if from, _, status := questionAt(t, fresh); from != 8 || status != quizAnchorOK {

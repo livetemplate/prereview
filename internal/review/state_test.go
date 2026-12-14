@@ -3,7 +3,7 @@ package review
 import (
 	"testing"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 func TestIsHTML(t *testing.T) {
@@ -20,7 +20,7 @@ func TestIsHTML(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			s := PrereviewState{CurrentDiff: c.diff}
+			s := HandcarState{CurrentDiff: c.diff}
 			if got := s.IsHTML(); got != c.want {
 				t.Errorf("IsHTML() = %v, want %v", got, c.want)
 			}
@@ -44,7 +44,7 @@ func TestShowRenderedHTML(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			s := PrereviewState{CurrentDiff: c.diff, RawHTML: c.rawHTML}
+			s := HandcarState{CurrentDiff: c.diff, RawHTML: c.rawHTML}
 			if got := s.ShowRenderedHTML(); got != c.want {
 				t.Errorf("ShowRenderedHTML() = %v, want %v", got, c.want)
 			}
@@ -65,7 +65,7 @@ func TestScopeViewedCounts(t *testing.T) {
 	}
 	// Default scope = changed only (2 files). One changed + one unchanged viewed:
 	// the unchanged viewed file must NOT count toward the changed-scope progress.
-	s := PrereviewState{
+	s := HandcarState{
 		Files:       files,
 		ViewedFiles: map[string]bool{"changed.go": true, "unchanged1.go": true},
 	}
@@ -86,7 +86,7 @@ func TestScopeViewedCounts(t *testing.T) {
 	}
 
 	// Clean tree (no changed files) falls back to all-files scope.
-	clean := PrereviewState{
+	clean := HandcarState{
 		Files:       []gitdiff.FileEntry{{Path: "a.go", Status: ""}, {Path: "b.go", Status: ""}},
 		ViewedFiles: map[string]bool{"a.go": true},
 	}

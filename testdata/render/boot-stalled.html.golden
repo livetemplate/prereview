@@ -7,11 +7,12 @@
   name="viewport"
   content="width=device-width, initial-scale=1, viewport-fit=cover"
 >
-<title>prereview · /repo</title>
+<title>handcar · /repo</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/pico.min.css">
 <link rel="stylesheet" href="/livetemplate.css">
 <link rel="stylesheet" href="/syntax.css">
-<link rel="stylesheet" href="/prereview.css">
+<link rel="stylesheet" href="/handcar.css">
 </head>
 <body
   data-lvt-loading-debounce-ms="200"
@@ -295,7 +296,7 @@
       command="show-modal"
       commandfor="confirm-quit"
       class="contrast"
-      title="Stop the prereview server"
+      title="Stop the handcar server"
     >Quit</button>
   </form>
   
@@ -607,7 +608,7 @@
   data-resize-handle=".resize-handle"
   data-resize-min="200"
   data-resize-max="560"
-  data-resize-store="prereview.drawerW"
+  data-resize-store="handcar.drawerW"
 >
   
   <div class="drawer-collapse">
@@ -757,7 +758,7 @@
         <button type="submit" name="setEditor" class="outline">Save</button>
       </form>
     </details>
-    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review?k=" target="_blank" rel="noopener" title="Open the library folder in prereview's editor: every rule, skill and benchmark. Comments there go to your agent.">Edit library</a>
+    <span class="lib-head-actions"><a role="button" class="outline lib-review" href="/_library-review?k=" target="_blank" rel="noopener" title="Open the library folder in handcar's editor: every rule, skill and benchmark. Comments there go to your agent.">Edit library</a>
     <form method="POST" class="lib-back"><button type="submit" name="toggleLibrary" class="outline contrast">Back</button></form></span>
   </header>
   <div class="lib-tabs" role="tablist">
@@ -772,7 +773,7 @@
     
     <h2>Learning from your reviews…</h2>
     <div class="boot-progress" aria-hidden="true"><span></span></div>
-    <p>Waiting for your agent's learner. It starts one in the background when it launches the review; if it didn't, ask it to start it (<code>prereview learn wait</code>).</p>
+    <p>Waiting for your agent's learner. It starts one in the background when it launches the review; if it didn't, ask it to start it (<code>handcar learn wait</code>).</p>
     
     
   </section>
@@ -899,7 +900,7 @@
 </div>
 
 <footer class="app-footer" role="contentinfo">
-  prereview v · built with <a
+  handcar v · built with <a
     href="https://github.com/livetemplate/livetemplate"
     target="_blank"
     rel="noopener noreferrer"
@@ -909,7 +910,7 @@
 
 
 
-<dialog id="confirm-quit"><article><header><strong>Quit prereview?</strong></header><p><small>Stops the prereview server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p><footer>
+<dialog id="confirm-quit"><article><header><strong>Quit handcar?</strong></header><p><small>Stops the handcar server and closes the review. Saved comments are already written to the CSV; this can't be undone from the browser.</small></p><footer>
     <form method="POST">
       <fieldset role="group">
         <button
@@ -929,7 +930,7 @@
 
 </div>
 </div><script defer src="/livetemplate-client.js"></script>
-<script defer src="/prereview-handlers.js"></script>
+<script defer src="/handcar-handlers.js"></script>
 </body>
 </html>
 

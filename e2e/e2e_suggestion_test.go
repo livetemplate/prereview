@@ -1,8 +1,8 @@
 //go:build browser
 
 // End-to-end coverage for issue #98 Phase 1: LLM-submitted suggested edits. The
-// coding agent runs `prereview suggest` to append a proposed edit to
-// .prereview/suggestions.jsonl; the running review server (skill mode) watches the
+// coding agent runs `handcar suggest` to append a proposed edit to
+// .handcar/suggestions.jsonl; the running review server (skill mode) watches the
 // file and pushes an inline suggestion box to every open tab — no reload. The box
 // is visually distinct from a comment (sparkle label + before/after mini-diff),
 // renders in both the code view and the rendered-Markdown block view, is
@@ -59,7 +59,7 @@ func submitSuggestions(t *testing.T, binary, repo, payload string) {
 		t.Fatalf("write payload: %v", err)
 	}
 	if out, err := exec.Command(binary, "suggest", "--out", repo, "--file", f).CombinedOutput(); err != nil {
-		t.Fatalf("prereview suggest: %v\n%s", err, out)
+		t.Fatalf("handcar suggest: %v\n%s", err, out)
 	}
 }
 

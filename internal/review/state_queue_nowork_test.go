@@ -9,7 +9,7 @@ func TestQuestionQueueState_NoWorkIsNeverQueued(t *testing.T) {
 	asked := QuestionSet{ID: "q1", File: "goal.md", Steps: []QuestionStep{step}}
 	own := asked
 	own.ID, own.NoWork = "q2", true
-	s := PrereviewState{QuestionAnswers: map[string]QuestionAnswer{
+	s := HandcarState{QuestionAnswers: map[string]QuestionAnswer{
 		questionAnswerKey("q1", "run"): {SetID: "q1", StepID: "run", Picked: []int{0}, Sent: true},
 		questionAnswerKey("q2", "run"): {SetID: "q2", StepID: "run", Picked: []int{0}, Sent: true},
 	}}

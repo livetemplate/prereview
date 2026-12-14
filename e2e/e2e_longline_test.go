@@ -64,7 +64,7 @@ const measureLongLine = `(() => {
   };
 })()`
 
-// openWideDiff boots prereview at the given viewport, opens wide.go, and
+// openWideDiff boots handcar at the given viewport, opens wide.go, and
 // returns the measured geometry plus the captured console/WS/stderr context.
 func openWideDiff(t *testing.T, w, h int) (lineMetrics, string) {
 	t.Helper()

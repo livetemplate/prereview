@@ -52,8 +52,8 @@ func TestInstallClientCodexWritesBothDirs(t *testing.T) {
 		t.Fatalf("installClient(codex): %v", err)
 	}
 	for _, rel := range []string{
-		".codex/skills/prereview/SKILL.md",
-		".agents/skills/prereview/SKILL.md",
+		".codex/skills/handcar/SKILL.md",
+		".agents/skills/handcar/SKILL.md",
 	} {
 		if _, err := os.Stat(filepath.Join(home, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("expected codex to write %s: %v", rel, err)
@@ -165,9 +165,9 @@ func TestYAMLFrontmatterDescriptionQuoted(t *testing.T) {
 	home := t.TempDir()
 	// id → relative path of the file whose frontmatter carries the description.
 	yamlClients := map[string]string{
-		"codex":    ".codex/skills/prereview/SKILL.md",
-		"opencode": ".config/opencode/commands/prereview.md",
-		"cursor":   ".cursor/rules/prereview.mdc",
+		"codex":    ".codex/skills/handcar/SKILL.md",
+		"opencode": ".config/opencode/commands/handcar.md",
+		"cursor":   ".cursor/rules/handcar.mdc",
 	}
 	for id, rel := range yamlClients {
 		if _, err := installClient(home, libFor(home), id); err != nil {
@@ -208,8 +208,8 @@ func TestAiderWrapper(t *testing.T) {
 		t.Fatalf("installClient(aider): %v", err)
 	}
 	p := paths[0]
-	if filepath.Base(p) != "prereview-aider.sh" {
-		t.Errorf("aider artifact should be prereview-aider.sh, got %s", p)
+	if filepath.Base(p) != "handcar-aider.sh" {
+		t.Errorf("aider artifact should be handcar-aider.sh, got %s", p)
 	}
 	info, err := os.Stat(p)
 	if err != nil {
@@ -252,15 +252,15 @@ func TestClientContentShape(t *testing.T) {
 	if _, err := installClient(home, libFor(home), "gemini"); err != nil {
 		t.Fatal(err)
 	}
-	toml, _ := os.ReadFile(filepath.Join(home, ".gemini/commands/prereview.toml"))
+	toml, _ := os.ReadFile(filepath.Join(home, ".gemini/commands/handcar.toml"))
 	if !strings.Contains(string(toml), "description = ") || !strings.Contains(string(toml), `prompt = """`) {
 		t.Errorf("gemini TOML missing required keys:\n%s", toml)
 	}
 
 	for _, tc := range []struct{ id, rel, prefix string }{
-		{"codex", ".codex/skills/prereview/SKILL.md", "---\nname: prereview"},
-		{"opencode", ".config/opencode/commands/prereview.md", "---\ndescription:"},
-		{"cursor", ".cursor/rules/prereview.mdc", "---\ndescription:"},
+		{"codex", ".codex/skills/handcar/SKILL.md", "---\nname: handcar"},
+		{"opencode", ".config/opencode/commands/handcar.md", "---\ndescription:"},
+		{"cursor", ".cursor/rules/handcar.mdc", "---\ndescription:"},
 	} {
 		if _, err := installClient(home, libFor(home), tc.id); err != nil {
 			t.Fatal(err)
@@ -298,7 +298,7 @@ func skillText(s string) string { return strings.ToLower(strings.Join(strings.Fi
 
 // TestSkillBodiesCarryForkGuidance (#206) pins the fork rules, not their wording.
 // SKILL.md offers alternatives on a taste call; body.md asks instead, because
-// `prereview comments --json` carries no suggestion decisions, so a fork offered from
+// `handcar comments --json` carries no suggestion decisions, so a fork offered from
 // body.md would never see the reviewer's pick.
 func TestSkillBodiesCarryForkGuidance(t *testing.T) {
 	skill, body := skillText(skillMD), skillText(clientBody)
@@ -310,13 +310,13 @@ func TestSkillBodiesCarryForkGuidance(t *testing.T) {
 	if !strings.Contains(body, "taste call") || !strings.Contains(body, "reply --answered") {
 		t.Error("skill/clients/body.md must tell agents to ask on a taste call (#206)")
 	}
-	if strings.Contains(body, "prereview suggest") {
-		t.Error("skill/clients/body.md must not offer `prereview suggest`: `comments --json` never returns the reviewer's pick")
+	if strings.Contains(body, "handcar suggest") {
+		t.Error("skill/clients/body.md must not offer `handcar suggest`: `comments --json` never returns the reviewer's pick")
 	}
 }
 
 // TestSkill_ExecSection: every agent that reads a skill is taught the
-// `prereview exec` loop, so a run in a session works whichever agent it is.
+// `handcar exec` loop, so a run in a session works whichever agent it is.
 // Aider is the exception: its integration is a wrapper script that runs one
 // review, not instructions an agent follows.
 func TestSkill_ExecSection(t *testing.T) {
@@ -328,7 +328,7 @@ func TestSkill_ExecSection(t *testing.T) {
 			if !strings.HasSuffix(f.rel, "SKILL.md") && len(target.files) > 1 {
 				continue // a reference file beside the skill
 			}
-			for _, want := range []string{"prereview exec --agent", "prereview exec next", "`STOP`", "never in the user's checkout"} {
+			for _, want := range []string{"handcar exec --agent", "handcar exec next", "`STOP`", "never in the user's checkout"} {
 				if !strings.Contains(f.body, want) {
 					t.Errorf("%s: %s has no %q", target.id, f.rel, want)
 				}

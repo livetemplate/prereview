@@ -6,11 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // AgentCursorFileName is the sidecar the event-stream READER writes under the
-// store (#194): `prereview watch` while it blocks and when it hands a batch
-// over, and `prereview comments --json` when a one-shot client polls. It is
+// store (#194): `handcar watch` while it blocks and when it hands a batch
+// over, and `handcar comments --json` when a one-shot client polls. It is
 // INBOUND like llm-status.json — the server only reads it — and it is the one
 // signal the agent does not have to volunteer: reading the queue writes it.
 // Reset on each launch by openStore.
@@ -56,30 +58,30 @@ var (
 
 // editSettle is how long edits must stay quiet, with the agent in state,
 // before they count as one finished change.
-func (c *PrereviewController) editSettle(state string) time.Duration {
+func (c *HandcarController) editSettle(state string) time.Duration {
 	if c.CopyOf != "" && state == LLMStateDone {
 		return CopySettle
 	}
 	return EditSettle
 }
 
-// ApplyAgentTimingEnv overrides the timing knobs from PREREVIEW_AGENT_HEARTBEAT,
-// PREREVIEW_AGENT_STALE, PREREVIEW_AGENT_STALL_AFTER and PREREVIEW_EDIT_SETTLE
-// (Go durations). A test hook, like PREREVIEW_PROMPTS_DIR: the browser e2e cannot
+// ApplyAgentTimingEnv overrides the timing knobs from HANDCAR_AGENT_HEARTBEAT,
+// HANDCAR_AGENT_STALE, HANDCAR_AGENT_STALL_AFTER and HANDCAR_EDIT_SETTLE
+// (Go durations). A test hook, like HANDCAR_PROMPTS_DIR: the browser e2e cannot
 // otherwise reach the stale or stalled phases, or settle edits in seconds.
 // Malformed values are ignored.
 func ApplyAgentTimingEnv() {
 	for env, knob := range map[string]*time.Duration{
-		"PREREVIEW_AGENT_HEARTBEAT":     &AgentCursorHeartbeat,
-		"PREREVIEW_AGENT_STALE":         &AgentCursorStale,
-		"PREREVIEW_AGENT_STALL_AFTER":   &AgentStallAfter,
-		"PREREVIEW_EDIT_SETTLE":         &EditSettle,
-		"PREREVIEW_EDIT_HOLD":           &EditHold,
-		"PREREVIEW_AGENT_IDLE":          &AgentIdle,
-		"PREREVIEW_EDIT_CHECKS_QUIET":   &EditChecksQuiet,
-		"PREREVIEW_REVIEWER_EDIT_QUIET": &ReviewerEditQuiet,
+		"AGENT_HEARTBEAT":     &AgentCursorHeartbeat,
+		"AGENT_STALE":         &AgentCursorStale,
+		"AGENT_STALL_AFTER":   &AgentStallAfter,
+		"EDIT_SETTLE":         &EditSettle,
+		"EDIT_HOLD":           &EditHold,
+		"AGENT_IDLE":          &AgentIdle,
+		"EDIT_CHECKS_QUIET":   &EditChecksQuiet,
+		"REVIEWER_EDIT_QUIET": &ReviewerEditQuiet,
 	} {
-		if d, err := time.ParseDuration(os.Getenv(env)); err == nil && d > 0 {
+		if d, err := time.ParseDuration(names.Env(env)); err == nil && d > 0 {
 			*knob = d
 		}
 	}

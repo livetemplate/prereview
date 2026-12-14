@@ -10,17 +10,18 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/names"
 )
 
-// Imported skills (checks M4b) are yours: prereview reads them by reference —
+// Imported skills (checks M4b) are yours: handcar reads them by reference —
 // path and content hash, re-read on every look — and never writes into their
 // folders. Learnings whose scope is an imported skill's name form its overlay:
 // they stay out of the generated skills, and Export patch turns them into a diff
 // for you to apply to the skill yourself.
 
-// Found is a skill on this machine that prereview could import: one per
+// Found is a skill on this machine that handcar could import: one per
 // distinct SKILL.md content (the same skill installed in several agents' folders
 // is one skill).
 type Found struct {
@@ -31,8 +32,8 @@ type Found struct {
 }
 
 // Discover lists the skills under every agent's skills root, deduped by content.
-// prereview's own skill and the ones it generated are skipped by name
-// (prereview, learned-*): every file it installs lives in a learned-* folder.
+// handcar's own skill and the ones it generated are skipped by name
+// (handcar, learned-*): every file it installs lives in a learned-* folder.
 func Discover(env Env) []Found {
 	byHash := map[string]*Found{}
 	for _, t := range Targets {
@@ -41,7 +42,7 @@ func Discover(env Env) []Found {
 		}
 		dirs, _ := os.ReadDir(filepath.Join(env.Home, t.Root))
 		for _, d := range dirs {
-			if !d.IsDir() || d.Name() == "prereview" || strings.HasPrefix(d.Name(), IDPrefix) {
+			if !d.IsDir() || d.Name() == names.UserDirName || d.Name() == names.OldUserDirName || strings.HasPrefix(d.Name(), IDPrefix) {
 				continue
 			}
 			p := filepath.Join(env.Home, t.Root, d.Name(), "SKILL.md")
@@ -164,7 +165,7 @@ func OverlayPatch(imp Import, lines []Line) (string, error) {
 	text := string(b)
 	noEOL := text != "" && !strings.HasSuffix(text, "\n")
 	old := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-	add := []string{"", "## Learned preferences", "", "Learned from your own review comments in prereview:", ""}
+	add := []string{"", "## Learned preferences", "", "Learned from your own review comments in handcar:", ""}
 	for _, l := range lines {
 		add = append(add, "- "+l.Text)
 	}

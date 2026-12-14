@@ -5,22 +5,22 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // newCombinedController is a #114 combined session: a repo review that also
 // fronts a live site, so the proxy fields are set and ExternalMode is not.
-func newCombinedController(t *testing.T) *PrereviewController {
+func newCombinedController(t *testing.T) *HandcarController {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "a.md"), []byte("hello\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	csvPath := filepath.Join(dir, ".prereview", "comments.csv")
+	csvPath := filepath.Join(dir, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	return &PrereviewController{
+	return &HandcarController{
 		RepoPath:     dir,
 		NoGit:        true,
 		ProxyBaseURL: "http://127.0.0.1:9999/",
@@ -35,7 +35,7 @@ func newCombinedController(t *testing.T) *PrereviewController {
 // load), and clears a persisted ExternalMode from an earlier live-only launch.
 func TestMount_CombinedSetsLiveSurface(t *testing.T) {
 	c := newCombinedController(t)
-	st, err := c.Mount(PrereviewState{ExternalMode: true, ProxyBaseURL: "http://127.0.0.1:1/", LiveView: true}, nil)
+	st, err := c.Mount(HandcarState{ExternalMode: true, ProxyBaseURL: "http://127.0.0.1:1/", LiveView: true}, nil)
 	if err != nil {
 		t.Fatalf("Mount: %v", err)
 	}
@@ -62,7 +62,7 @@ func TestMount_CombinedSetsLiveSurface(t *testing.T) {
 func TestMount_RepoClearsStaleLive(t *testing.T) {
 	c := newCombinedController(t)
 	c.ProxyBaseURL, c.TargetURL = "", ""
-	st, err := c.Mount(PrereviewState{ExternalMode: true, ProxyBaseURL: "http://127.0.0.1:1/", LiveView: true}, nil)
+	st, err := c.Mount(HandcarState{ExternalMode: true, ProxyBaseURL: "http://127.0.0.1:1/", LiveView: true}, nil)
 	if err != nil {
 		t.Fatalf("Mount: %v", err)
 	}
@@ -76,8 +76,8 @@ func TestMount_RepoClearsStaleLive(t *testing.T) {
 // view and disarms the region overlay (the HTML preview and the live stage share
 // RegionSelectArmed); a session with nothing to switch to ignores it.
 func TestShowLive(t *testing.T) {
-	c := &PrereviewController{}
-	st := PrereviewState{ProxyBaseURL: "http://127.0.0.1:9999/", ShowAllComments: true, RegionSelectArmed: true}
+	c := &HandcarController{}
+	st := HandcarState{ProxyBaseURL: "http://127.0.0.1:9999/", ShowAllComments: true, RegionSelectArmed: true}
 	st, _ = c.ToggleLiveView(st, regionCtx("toggleLiveView", nil))
 	if !st.LiveView || st.ShowAllComments || st.RegionSelectArmed || !st.LiveShowing() {
 		t.Errorf("to Live: view=%v allComments=%v armed=%v showing=%v", st.LiveView, st.ShowAllComments, st.RegionSelectArmed, st.LiveShowing())
@@ -89,12 +89,12 @@ func TestShowLive(t *testing.T) {
 	}
 	// All comments open over the live site: the toggle reads off (LiveShowing is
 	// false), so a tap brings the site back rather than switching to Files.
-	st = PrereviewState{ProxyBaseURL: "http://127.0.0.1:9999/", LiveView: true, ShowAllComments: true}
+	st = HandcarState{ProxyBaseURL: "http://127.0.0.1:9999/", LiveView: true, ShowAllComments: true}
 	if st, _ = c.ToggleLiveView(st, regionCtx("toggleLiveView", nil)); !st.LiveShowing() {
 		t.Errorf("toggle from All comments over Live: view=%v allComments=%v", st.LiveView, st.ShowAllComments)
 	}
 
-	for name, s := range map[string]PrereviewState{
+	for name, s := range map[string]HandcarState{
 		"repo":      {},
 		"live-only": {ExternalMode: true, ProxyBaseURL: "http://127.0.0.1:9999/"},
 	} {
@@ -107,7 +107,7 @@ func TestShowLive(t *testing.T) {
 
 // TestKeyBindings_LiveOnly pins that "l" exists only where there is a live site.
 func TestKeyBindings_LiveOnly(t *testing.T) {
-	has := func(s PrereviewState) bool {
+	has := func(s HandcarState) bool {
 		for _, b := range s.KeyBindings() {
 			if b.Action == "toggleLiveView" {
 				return true
@@ -115,10 +115,10 @@ func TestKeyBindings_LiveOnly(t *testing.T) {
 		}
 		return false
 	}
-	if has(PrereviewState{}) || has(PrereviewState{AgentMode: true}) {
+	if has(HandcarState{}) || has(HandcarState{AgentMode: true}) {
 		t.Error("a repo review lists the live-site shortcut")
 	}
-	if !has(PrereviewState{ProxyBaseURL: "http://127.0.0.1:9999/"}) {
+	if !has(HandcarState{ProxyBaseURL: "http://127.0.0.1:9999/"}) {
 		t.Error("a combined review lacks the live-site shortcut")
 	}
 }
@@ -133,7 +133,7 @@ func liveComment(id, url string) Comment {
 // TestQueue_RegionBypassesThisFile pins decision 7: the Queue's "This file" view
 // still shows a live-site annotation, located by its page URL.
 func TestQueue_RegionBypassesThisFile(t *testing.T) {
-	st := PrereviewState{
+	st := HandcarState{
 		ProxyBaseURL: "http://127.0.0.1:9999/",
 		SelectedFile: "a.md",
 		Comments: []Comment{
@@ -156,7 +156,7 @@ func TestQueue_RegionBypassesThisFile(t *testing.T) {
 // way back; the n/p stepper does so only while that page is showing.
 func TestJump_RegionShowsLive(t *testing.T) {
 	c := newCombinedController(t)
-	base := PrereviewState{ProxyBaseURL: "http://127.0.0.1:9999/", SelectedFile: "a.md", ShowAllComments: true,
+	base := HandcarState{ProxyBaseURL: "http://127.0.0.1:9999/", SelectedFile: "a.md", ShowAllComments: true,
 		Comments: []Comment{liveComment("r1", "/pricing")}}
 
 	st, err := c.JumpToComment(base, regionCtx("jumpToComment", map[string]any{"id": "r1"}))
@@ -188,7 +188,7 @@ func TestJump_RegionShowsLive(t *testing.T) {
 // live site.
 func TestOpenFile_LeavesLive(t *testing.T) {
 	c := newCombinedController(t)
-	st, err := c.Mount(PrereviewState{}, nil)
+	st, err := c.Mount(HandcarState{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,8 +205,8 @@ func TestOpenFile_LeavesLive(t *testing.T) {
 // TestOpenFileComment_FromLive pins that "c" on the live site shows the file its
 // composer belongs to, instead of opening it out of sight.
 func TestOpenFileComment_FromLive(t *testing.T) {
-	c := &PrereviewController{}
-	st := PrereviewState{ProxyBaseURL: "http://127.0.0.1:9999/", LiveView: true, SelectedFile: "a.md"}
+	c := &HandcarController{}
+	st := HandcarState{ProxyBaseURL: "http://127.0.0.1:9999/", LiveView: true, SelectedFile: "a.md"}
 	st, err := c.OpenFileComment(st, regionCtx("openFileComment", nil))
 	if err != nil || st.LiveView || st.CommentMode != commentKindFile {
 		t.Errorf("c from Live: err=%v liveView=%v mode=%q", err, st.LiveView, st.CommentMode)
@@ -221,7 +221,7 @@ func TestCommentList_LiveChipNeverStrands(t *testing.T) {
 	c := newCombinedController(t)
 	done := liveComment("r1", "/pricing")
 	done.Resolved = true
-	base := PrereviewState{ProxyBaseURL: "http://127.0.0.1:9999/", SelectedFile: "a.md", LiveView: true, CurrentURL: "/pricing",
+	base := HandcarState{ProxyBaseURL: "http://127.0.0.1:9999/", SelectedFile: "a.md", LiveView: true, CurrentURL: "/pricing",
 		Comments: []Comment{done, {ID: "c1", File: "a.md", ToLine: 1, Body: "open"}}}
 
 	st, err := c.ToggleCommentList(base, regionCtx("toggleCommentList", nil))

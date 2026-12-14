@@ -7,7 +7,7 @@
      Annotations anchor to URL + region (kind=region); the pin layer re-pins
      them on the live page, the sidebar lists them across pages. */}}
 <header class="bar bar-external">
-  <span class="ext-target">prereview · annotating <code>{{.TargetURL}}</code>
+  <span class="ext-target">handcar · annotating <code>{{.TargetURL}}</code>
     {{- if .CurrentURL}} <span class="ext-page">{{.CurrentURL}}</span>{{end -}}
   </span>
   <span class="bar-actions">
@@ -52,7 +52,7 @@
         command="show-modal"
         commandfor="confirm-quit"
         class="contrast"
-        title="Stop the prereview server"
+        title="Stop the handcar server"
       >Quit</button>
     </form>
     {{- end -}}
@@ -144,6 +144,6 @@
     </div>
   </aside>
 </div>
-<footer class="app-footer" role="contentinfo"><small>prereview
+<footer class="app-footer" role="contentinfo"><small>handcar
   {{- if ne .Version "dev"}} v{{.Version}}{{end}} · external mode · <code>{{.TargetURL}}</code></small></footer>
 {{- end -}}

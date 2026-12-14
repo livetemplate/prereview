@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // TestLearner_SkipsImported: a comment imported from a remote copy (#209) was

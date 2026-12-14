@@ -65,7 +65,7 @@ func setupFixtureCSSRepo(t *testing.T) string {
 // the bridge (the in-iframe beacon posted its height → parent set style.height).
 // A positive style.height proves the postMessage round-trip completed, so the
 // document has laid out and the screenshot will be meaningful.
-// bootHTMLPreview boots prereview on repo at w×h with --agent, bounds the
+// bootHTMLPreview boots handcar on repo at w×h with --agent, bounds the
 // browser work to 90s so a stuck step fails with the diag dump, opens
 // region.html and waits for the preview bridge to size it.
 func bootHTMLPreview(t *testing.T, repo string, w, h int) (*runningPrereview, func() string) {

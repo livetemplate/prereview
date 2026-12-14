@@ -1,7 +1,7 @@
 // Package gitdiff shells out to the git CLI to enumerate changed files and
-// load per-file unified diffs for prereview. Shelling out (vs. a Go git
+// load per-file unified diffs for handcar. Shelling out (vs. a Go git
 // library) is deliberate — it respects the user's local git config (rename
-// detection thresholds, autocrlf, etc.) so what prereview shows matches
+// detection thresholds, autocrlf, etc.) so what handcar shows matches
 // what `git diff` shows in their terminal.
 package gitdiff
 
@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/livetemplate/handcar/internal/names"
 )
 
 // FileEntry is one row in the changed-files list.
@@ -31,7 +33,7 @@ type FileEntry struct {
 // base where applicable.
 //
 // This is the foundation of "show all files; diff is an overlay":
-// prereview now always lets the reviewer browse the whole repo, with
+// handcar now always lets the reviewer browse the whole repo, with
 // diff metadata layered on top of the files that happen to differ from
 // base. Files unchanged vs base appear in the list with Status="",
 // Added=0, Deleted=0 — the template renders them without a diff badge.
@@ -301,20 +303,20 @@ func isWorkingTreeBase(repo, base string) bool {
 
 // listUntracked returns files that exist in the working tree but are not yet
 // tracked by git. Respects .gitignore via --exclude-standard.
-// isControlPath reports whether a repo-relative path lives inside prereview's own
-// store (".prereview/") or git's (".git/") — machinery, never review material.
+// isControlPath reports whether a repo-relative path lives inside handcar's own
+// store (".handcar/") or git's (".git/") — machinery, never review material.
 //
 // The store is UNTRACKED, so `ls-files --others` hands it straight back unless the repo
-// happens to .gitignore it: launch prereview in a repo that hasn't, and the drawer lists
+// happens to .gitignore it: launch handcar in a repo that hasn't, and the drawer lists
 // comments.csv / server.pid, and — because a leading dot sorts first — auto-select opens
-// prereview's own CSV as the file under review. ListFilesNoGit has always skipped the
+// handcar's own CSV as the file under review. ListFilesNoGit has always skipped the
 // control dirs (nogit.go); the git path simply never did.
 //
 // Matched by PATH SEGMENT, not prefix: `--out` can put the store under a subdirectory
-// (<out>/.prereview/…), and a file legitimately named ".prereviewrc" must still show up.
+// (<out>/.handcar/…), and a file legitimately named ".prereviewrc" must still show up.
 func isControlPath(p string) bool {
 	for _, seg := range strings.Split(filepath.ToSlash(p), "/") {
-		if seg == ".prereview" || seg == ".git" {
+		if names.IsStoreDir(seg) || seg == ".git" {
 			return true
 		}
 	}
@@ -397,7 +399,7 @@ func EmptyTreeHash(repo string) (string, error) {
 // runGit executes `git <args...>` in repo and returns stdout. Stderr is
 // folded into the error so callers see the underlying git complaint.
 func runGit(repo string, args ...string) ([]byte, error) {
-	// --literal-pathspecs: every path prereview passes is a file name, never a
+	// --literal-pathspecs: every path handcar passes is a file name, never a
 	// pathspec, so ":(top)…" or "*" mean those characters and nothing more.
 	cmd := exec.Command("git", append([]string{"--literal-pathspecs"}, args...)...)
 	cmd.Dir = repo

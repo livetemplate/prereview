@@ -4,7 +4,7 @@
 // "undo" on an applied suggestion cleared the decision but left the agent's file edit
 // in place. Now undo becomes a REVERT the agent performs: reviewer clicks Revert →
 // the snapshot carries verdict=revert → the agent restores the original text and acks
-// `prereview reverted` → the file is back to original AND the suggestion is no longer
+// `handcar reverted` → the file is back to original AND the suggestion is no longer
 // applied. This test plays the agent (it owns the file writes) and asserts both ends.
 //
 // Run: go test -tags=browser -run TestE2E_RevertRestoresFile ./e2e/...
@@ -41,7 +41,7 @@ func TestE2E_RevertRestoresFile(t *testing.T) {
 	}
 	agent := func(verb, id string) {
 		if out, err := exec.Command(p.binary, verb, "--out", p.repo, id).CombinedOutput(); err != nil {
-			t.Fatalf("prereview %s %s: %v\n%s", verb, id, err, out)
+			t.Fatalf("handcar %s %s: %v\n%s", verb, id, err, out)
 		}
 	}
 	p.waitReady()

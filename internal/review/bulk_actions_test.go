@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // veryLines is n lines that each trip filler-intensifiers once ("very").
@@ -163,7 +163,7 @@ func TestQueueAllFindings_JudgeSkipsUnquoted(t *testing.T) {
 // one write; Undo reopens exactly those, and closing the screen drops the Undo.
 func TestResolveAll(t *testing.T) {
 	c := checksController(t)
-	s := PrereviewState{ShowAllComments: true, Comments: []Comment{
+	s := HandcarState{ShowAllComments: true, Comments: []Comment{
 		{ID: "a", File: "x.md", Body: "one", Kind: "line", FromLine: 1, ToLine: 1, Side: "new"},
 		{ID: "b", File: "x.md", Body: "two", Kind: "line", FromLine: 2, ToLine: 2, Side: "new"},
 		{ID: "r", File: "x.md", Body: "done", Kind: "line", FromLine: 3, ToLine: 3, Side: "new", Resolved: true},
@@ -250,9 +250,9 @@ func TestIgnoreToggles(t *testing.T) {
 	s := judgedState(t, c, "fail", "very good", nil)                                     // the judge and filler-intensifiers both fail doc.md
 	writeRepoFile(t, c, "doc.md", strings.Join(sideContent(mdDiff(), "new"), "\n")+"\n") // a checker's Ignore reads the line
 	s.ShowLibrary, s.LibraryTab, s.ExpandedCheck = true, libTabChecks, "reader-first"
-	status := func(s PrereviewState, id string) string { r, _ := s.checkResult(id); return r.Status }
+	status := func(s HandcarState, id string) string { r, _ := s.checkResult(id); return r.Status }
 
-	toggle := func(s PrereviewState) PrereviewState {
+	toggle := func(s HandcarState) HandcarState {
 		t.Helper()
 		s, err := c.ToggleIgnoreVerdict(s, checksCtx("toggleIgnoreVerdict", map[string]interface{}{"id": "reader-first"}))
 		if err != nil {

@@ -1,16 +1,16 @@
-# Using prereview
+# Using handcar
 
-**prereview** is a local review tool. You read a diff, or any files, Markdown,
+**handcar** is a local review tool. You read a diff, or any files, Markdown,
 images or a live local site, in the browser and leave comments, and your coding
 agent acts on them. Everything is local — comments live in a plain
-`.prereview/comments.csv` next to what you're reviewing. No account, no cloud.
+`.handcar/comments.csv` next to what you're reviewing. No account, no cloud.
 
 This page is a quick tour of the app. Press <kbd>?</kbd> anytime for the full
 list of keyboard shortcuts.
 
 Your own prompts, checks, shortcuts and learnings live in one library folder:
-`~/.config/prereview` on Linux and `~/Library/Application Support/prereview` on
-macOS (`PREREVIEW_LIBRARY_DIR` moves it). The paths below use the Linux form.
+`~/.config/handcar` on Linux and `~/Library/Application Support/handcar` on
+macOS (`HANDCAR_LIBRARY_DIR` moves it). The paths below use the Linux form.
 
 ## Reviewing
 
@@ -72,12 +72,12 @@ and comment on it. The box is stored as fractions of the image, so it survives
 re-encoding and resizing.
 
 **Annotate a live local site.** Started with `--external <url>` (see below),
-prereview proxies a running dev server, so you can drag a box on any part of the
+handcar proxies a running dev server, so you can drag a box on any part of the
 live page and comment. Add a directory (`--external <url> .`) to review its files in
 the same session. A directory review also adds the site on its own when the repo
-declares it in `.prereview.yml`, or when one site is already running from the
+declares it in `.handcar.yml`, or when one site is already running from the
 repo. A site the repo asks to start waits for you to tap **Run** (see
-[docs/cli.md](https://github.com/livetemplate/prereview/blob/main/docs/cli.md#external-mode---external)).
+[docs/cli.md](https://github.com/livetemplate/handcar/blob/main/docs/cli.md#external-mode---external)).
 In a combined session, the **Live** toggle in the header (or <kbd>l</kbd>) switches
 between them, and both kinds of comment share one queue. Switching back to the
 files opens the file that serves the page you were on, such as `about.html` or
@@ -128,7 +128,7 @@ its two ends, each a link to the other.
 
 **Comments from a remote copy.** A reviewed file may be published somewhere people
 comment: a GitHub pull request, Google Docs, Notion, a wiki. Your agent then offers
-to bring those comments into the review with `prereview import`, and does when you
+to bring those comments into the review with `handcar import`, and does when you
 ask. Each shows where it came from and who wrote it, linked to
 the original, on the text it was left on (or on the whole file when that text has
 changed). Replies there show in its thread under their authors' names, and resolving
@@ -144,9 +144,9 @@ on file**) has its own chips: whole-file prompts such as *Fix grammar & spelling
 
 Each box shows the four chips you tap most, and **More…** shows the rest. **Add your
 own** opens the Library's Shortcuts tab, which lists both kinds. Your own line chips
-are Markdown files in `~/.config/prereview/shortcuts/`, and whole-file ones go in
-`~/.config/prereview/prompts/` (the format is under `PREREVIEW_SHORTCUTS_DIR` in
-[`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.md#environment)).
+are Markdown files in `~/.config/handcar/shortcuts/`, and whole-file ones go in
+`~/.config/handcar/prompts/` (the format is under `HANDCAR_SHORTCUTS_DIR` in
+[`docs/cli.md`](https://github.com/livetemplate/handcar/blob/main/docs/cli.md#environment)).
 
 **Step through what's open.** While anything in the open file is waiting on you
 (an unresolved comment, an undecided suggestion, an unanswered quiz question), a
@@ -264,7 +264,7 @@ lines when you add or delete lines above them.
 
 ### Your edits teach the agent
 
-When you rewrite text that was already in the file, prereview keeps the text
+When you rewrite text that was already in the file, handcar keeps the text
 before and after. Your agent reads these pairs with your comments and proposes
 learnings from them, such as:
 
@@ -315,7 +315,7 @@ A line under the file header says who has the turn.
   line you were typing in, your text stays and the other text shows on a card
   under the line. **Use the text from disk** takes it; **Dismiss** keeps yours.
 
-To change the two delays, set them in the repo's `.prereview.yml`:
+To change the two delays, set them in the repo's `.handcar.yml`:
 
 ```yaml
 edit_hold: 90s    # how long the agent waits after your last edit
@@ -336,8 +336,8 @@ the SSH host there too if the browser is on a different device than the files.
 
 ## Sending work to your agent
 
-prereview is built to feed an agent. In **agent mode** (`--agent`, which
-an agent's `/prereview` command sets for you) the toolbar shows a **Queue**
+handcar is built to feed an agent. In **agent mode** (`--agent`, which
+an agent's `/handcar` command sets for you) the toolbar shows a **Queue**
 button (with an **End session** button) instead of **Quit**:
 
 1. You leave comments as you read.
@@ -352,14 +352,14 @@ button (with an **End session** button) instead of **Quit**:
    comes next.
 
 `comments.csv` is always the source of truth (RFC-4180, one row per comment), and
-in agent mode prereview also emits a continuous JSON event stream the agent
+in agent mode handcar also emits a continuous JSON event stream the agent
 consumes across many rounds — see the CLI reference below.
 
 **Is the agent there?** The dot on the **Queue** button answers it. A solid dot
 means an agent is watching your queue; a hollow one means nothing has picked it
 up yet. Open the dropdown for the detail, such as "Agent connected — watching
 your queue" or, when an agent has gone quiet, a hint to ask it to run
-`prereview watch` again. While it works, its status (working / done) shows there
+`handcar watch` again. While it works, its status (working / done) shows there
 too.
 
 **Where each comment stands.** The Queue dropdown and each card show it:
@@ -373,7 +373,7 @@ too.
 - **blocked**: the comment's text is gone from the file, so it needs re-anchoring.
 
 **Reply** on any comment for a two-way thread; a reply you send goes back to the
-agent. When the reviewed files change on disk, prereview says so at the top of the
+agent. When the reviewed files change on disk, handcar says so at the top of the
 file and offers **Refresh diff** once the edits settle. The agent is told which of
 your files changed under it.
 
@@ -389,18 +389,18 @@ committed.
 
 The loop also runs the other way: your agent can *propose* edits and you decide
 on them. Ask it to review something and suggest edits, for example "review the doc
-for ambiguity and suggest edits in prereview", or open **Comment on file** and tap
-one of its ready-made prompts. It submits them with `prereview suggest`, and each
+for ambiguity and suggest edits in handcar", or open **Comment on file** and tap
+one of its ready-made prompts. It submits them with `handcar suggest`, and each
 appears inline as a **before → after** box, visually distinct from a comment.
 
 To add your own prompts to those chips, put one Markdown file per prompt in
-`~/.config/prereview/prompts/`. The file format is under `PREREVIEW_PROMPTS_DIR`
-in [`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.md#environment).
+`~/.config/handcar/prompts/`. The file format is under `HANDCAR_PROMPTS_DIR`
+in [`docs/cli.md`](https://github.com/livetemplate/handcar/blob/main/docs/cli.md#environment).
 
 On each box:
 
 - **Accept** takes the edit, and the box shows *applied*. When the lines still
-  hold the text the suggestion was made for, prereview writes the edit into the
+  hold the text the suggestion was made for, handcar writes the edit into the
   file itself, at once. Otherwise the agent applies it. **Revert** undoes an
   applied edit the same way.
 - **Reject** — drop it.
@@ -424,7 +424,7 @@ the comment and it works from your reply instead. The Queue panel and the End-se
 awaiting your pick.
 
 Your decisions reach the agent the same way comments do — continuously, no
-hand-off step. prereview never edits your files itself; the agent does, so an
+hand-off step. handcar never edits your files itself; the agent does, so an
 accepted edit shows up as a normal diff you can commit. Turn **Suggestions** off
 in the file's Annotations filter (or press <kbd>s</kbd>) to hide the boxes while
 you read.
@@ -475,7 +475,7 @@ its flow diagrams when the agent drew any, and a quiz on the change.
 **Walkthrough.** **Explain this change** asks your agent to walk you through the
 change in the order it makes sense to read: usually the data first, then the logic,
 its callers and the tests. Each step says what changed and why, and links to the
-lines it cites. prereview checks every cited line against the diff, in every file,
+lines it cites. handcar checks every cited line against the diff, in every file,
 and marks one it can't find with ⚠. When the files change after the walkthrough was
 written, the page says so, and **Explain again** asks for a fresh one.
 
@@ -485,7 +485,7 @@ the cited line. The step bar on top shows the step and why it matters; **‹** a
 step's title also marks its first line in the diff. **A–Z · sort in walkthrough
 order** in the file drawer lists the files in the order the walkthrough reads them.
 
-**Not explained.** prereview lists every changed hunk no step cites as the last
+**Not explained.** handcar lists every changed hunk no step cites as the last
 step, so walking to the end shows you what the walkthrough left out. The page says
 how many there are.
 
@@ -495,7 +495,7 @@ rename, folds in the diff behind **Show N mechanical lines**: tap to read them, 
 turn **Fold** off on the file's header. A change any other step
 cites, or no step cites, never folds. Steps can carry risk chips (concurrency,
 security, …) and an **Affects** list of code outside the diff the step touches,
-such as a caller or a test; prereview checks those lines exist.
+such as a caller or a test; handcar checks those lines exist.
 
 **Diagrams.** When the walkthrough includes flow diagrams, a Diagrams tab draws
 them, each with links to the lines it cites.
@@ -503,13 +503,13 @@ them, each with links to the lines it cites.
 **Quiz.** The Quiz tab asks your agent for a short multiple-choice quiz on the
 whole change, listed by file. Each question also appears on the lines it asks about
 (a question about a whole file sits at its top), and the open-items bar steps
-through them file by file. Choosing an answer shows whether it's right and why. Every question cites a line range that prereview checks, so a question about
+through them file by file. Choosing an answer shows whether it's right and why. Every question cites a line range that handcar checks, so a question about
 code that isn't there is marked instead of shown as fact.
 
 To add your own walkthrough or quiz prompts, put Markdown files in
-`~/.config/prereview/explain/` or `~/.config/prereview/quizzes/` (see
-`PREREVIEW_EXPLAIN_DIR` and `PREREVIEW_QUIZZES_DIR` in
-[`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.md#environment)).
+`~/.config/handcar/explain/` or `~/.config/handcar/quizzes/` (see
+`HANDCAR_EXPLAIN_DIR` and `HANDCAR_QUIZZES_DIR` in
+[`docs/cli.md`](https://github.com/livetemplate/handcar/blob/main/docs/cli.md#environment)).
 
 ## Checks
 
@@ -559,9 +559,9 @@ that flag wording, run every time the file loads. The file header shows
 - A rule's category is its `category:` key; without one it groups as Built-in,
   Yours, or its Vale style (`Microsoft.Passive` → Vale · Microsoft).
 
-prereview ships three built-in rules: weasel words, filler intensifiers, and
-sentence length. Your own rules live in `~/.config/prereview/checks/` as YAML
-files in [Vale's](https://vale.sh/docs/topics/styles/) rule format. prereview runs
+handcar ships three built-in rules: weasel words, filler intensifiers, and
+sentence length. Your own rules live in `~/.config/handcar/checks/` as YAML
+files in [Vale's](https://vale.sh/docs/topics/styles/) rule format. handcar runs
 the `existence`, `substitution` and `occurrence` types itself, plus a `vocab` list
 (`accept:` terms flag the wrong case, `reject:` terms flag any use). A file named
 like a built-in (`weasel-words.yml`) replaces it; **Edit a copy** on a built-in's
@@ -569,7 +569,7 @@ row puts one there for you. Edits to these files show up on the open page withou
 a reload, and a rule that doesn't parse shows its error on its row.
 
 ```yaml
-# ~/.config/prereview/checks/house-terms.yml
+# ~/.config/handcar/checks/house-terms.yml
 extends: substitution
 name: House terms
 message: "Use '%s' instead of '%s'."
@@ -597,7 +597,7 @@ the repo (remembered per repo, for you), its rules run through
 config isn't applied.
 
 A rule you own has two ways to change it. **Edit** opens the rule file in a
-new tab, in prereview's own editor: a review of that file in Editing mode, with
+new tab, in handcar's own editor: a review of that file in Editing mode, with
 Checks, comments and your agent. It works on a phone, with no other program.
 **Edit in IDE** opens the file in VS Code, Cursor, Zed, or a custom URL
 (`{path}`, `{line}`, `{host}`); pick one under **Edit in IDE uses** at the top
@@ -610,22 +610,22 @@ shows **Edit** and the file's path to copy.
 
 A skill's `SKILL.md` and a benchmark's definition have the same two buttons on
 the **Skills** and **Benchmarks** tabs. A file over 1 MB, or one that is not
-text, shows **Edit in IDE** only. After you edit a skill that prereview
-generated, prereview stops regenerating it; **Regenerate from learnings** on
+text, shows **Edit in IDE** only. After you edit a skill that handcar
+generated, handcar stops regenerating it; **Regenerate from learnings** on
 its card undoes that.
 
-`prereview check <file>…` runs the same checks from the terminal and exits 1 when
+`handcar check <file>…` runs the same checks from the terminal and exits 1 when
 any fails.
 
 ### Judges
 
 A **judge** is a rubric your agent answers: one yes/no question about a
 whole document plus what passing looks like ("Does it lead with what the reader
-must do?"). prereview never calls a model itself; judges need a review started with
+must do?"). handcar never calls a model itself; judges need a review started with
 `--agent`. Put one in your checks folder as a Markdown file:
 
 ```markdown
-<!-- ~/.config/prereview/checks/reader-first.md -->
+<!-- ~/.config/handcar/checks/reader-first.md -->
 ---
 kind: judge
 name: Written for the reader
@@ -666,7 +666,7 @@ rubric or your agent's model made things better or worse:
   applies to the file; change its checks and weights in its `benchmark.yml` (Open in
   editor). **Add the open file as a case** adds another snapshot.
 - **Run benchmark** runs the checkers at once and asks your agent for the judges in
-  one request (it needs `prereview --agent`). The score is the weighted pass rate;
+  one request (it needs `handcar --agent`). The score is the weighted pass rate;
   an errored check counts as missing, not as a fail, and is shown with **!**.
 - The score shows the mean ± spread of the last three comparable runs. Every run
   pins each check's version, each case's text and the judging model; runs that
@@ -680,7 +680,7 @@ restore is itself a new version, so you can undo it the same way.
 ## Learnings
 
 The **Library** opens on **Learnings**: lessons your agent drew from your
-reviews. prereview never calls a model; the agent proposes them. With **Accept
+reviews. handcar never calls a model; the agent proposes them. With **Accept
 automatically** on (below) they're in your skills as they arrive, and Learnings
 opens on **Accepted**, where they are ("added for you"). When something waits for
 your Accept (an import, or everything with the switch off), it opens on
@@ -705,7 +705,7 @@ your Accept (an import, or everything with the switch off), it opens on
   shows how often you've used each, and **Hide** takes one out of the comment box
   without deleting it.
 - **Learn after each review** (on by default): when your agent goes idle with five
-  or more new comments, replies or decisions in the review, prereview hands them
+  or more new comments, replies or decisions in the review, handcar hands them
   to your agent's **background learner**. That's a helper agent it starts with the
   review. The request never lands on a file and doesn't
   interrupt the agent doing your edits. While it reads, the Learnings tab says
@@ -717,12 +717,12 @@ your Accept (an import, or everything with the switch off), it opens on
   **Undo** rejects them, so they leave your skills and the learner won't propose
   them again. Turn it off on the Learnings tab and each waits for your Accept.
   Learnings you import always wait.
-- **Read past reviews**: the first time you run this version, prereview looks for
+- **Read past reviews**: the first time you run this version, handcar looks for
   past reviews under your home folder (skipping dependency, VCS and cache folders)
   and lists the ones with comments, ticked. **Read with my agent** has the
   background learner read exactly the ticked ones; untick any you'd rather keep out. **Not now**
   hides the offer on this machine; the Learnings tab's **Read past reviews** brings
-  it back. Reading needs an agent (`prereview --agent`).
+  it back. Reading needs an agent (`handcar --agent`).
 - **Several reviews at once** share one library: accept a lesson in one and every
   other open review shows it within a second.
 - **Another machine**: **Export learnings** downloads them as a file; **Import** on
@@ -732,7 +732,7 @@ your Accept (an import, or everything with the switch off), it opens on
   checked, it can draft the checker (banned words, a preferred spelling) or judge
   (a yes/no rubric) with it. The card shows it before you accept.
 - **Edit library** (the Library header) opens the library folder itself
-  (`~/.config/prereview`) in a new tab, with its first file in Editing mode. It
+  (`~/.config/handcar`) in a new tab, with its first file in Editing mode. It
   is a review like any other: you can type in a rule file, or comment on it and
   have your agent change it, with the same version history.
 
@@ -741,7 +741,7 @@ your Accept (an import, or everything with the switch off), it opens on
 Accepted learnings become **skills your agents load**. The Library's **Skills** tab
 shows them:
 
-- Every accepted learning becomes one line of a skill prereview writes for you:
+- Every accepted learning becomes one line of a skill handcar writes for you:
   `learned-writing`, or a skill of its own for a scope (when five accepted learnings
   share one, the tab offers **Create skill**). The checkers and judges learnings
   carry go into your checks folder as `learned-…` checks. Each runs only where its
@@ -750,27 +750,27 @@ shows them:
 - The skill is **installed for every agent set up on this machine**:
   `~/.claude/skills` (Claude Code), `~/.agents/skills` (Codex, Gemini CLI, opencode),
   `~/.codex/skills`, and `~/.cursor/rules` (as a Cursor rule). An agent whose folder
-  doesn't exist is skipped — prereview never creates it. Each card says where the
+  doesn't exist is skipped — handcar never creates it. Each card says where the
   skill is installed, or why not.
 - **Agents are told to use them.** An agent loads a skill only when it decides the
   task matches the skill's description, so it could write a doc without yours. While
-  you have a learned skill, prereview adds a short block to each agent's memory file,
+  you have a learned skill, handcar adds a short block to each agent's memory file,
   the one it reads at the start of every session: `~/.claude/CLAUDE.md`,
   `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, and `~/.config/opencode/AGENTS.md` if
   you already have one. The block names your skills and says to load the matching one
-  before writing prose, then run `prereview check`. It sits between
-  `<!-- prereview:learned-skills -->` markers; your text around it is never touched,
-  and if you edit inside it, prereview leaves it alone.
-- **Claude Code also checks each edit.** prereview adds one hook to
-  `~/.claude/settings.json` that runs `prereview check --hook` after every Write or Edit.
+  before writing prose, then run `handcar check`. It sits between
+  `<!-- handcar:learned-skills -->` markers; your text around it is never touched,
+  and if you edit inside it, handcar leaves it alone.
+- **Claude Code also checks each edit.** handcar adds one hook to
+  `~/.claude/settings.json` that runs `handcar check --hook` after every Write or Edit.
   For a prose file, it runs your checks and shows Claude the findings on the lines it
   just wrote. Your other settings and hooks keep their values and order, and the
-  previous file is kept as `settings.json.prereview-bak`.
+  previous file is kept as `settings.json.handcar-bak`.
 - **The agent's own text learns too.** A lesson from your reply on an agent's reply,
   suggestion or quiz question gets its own skill from the first one. The skills are
   `learned-agent-replies`, `learned-suggestions` and `learned-quiz-questions`, each
   extending `learned-writing`, so they never apply to your docs. Each snapshot tells
-  your agent which skills to load before writing each kind. `prereview reply`,
+  your agent which skills to load before writing each kind. `handcar reply`,
   `suggest` and `quiz` check what the agent sent and show it any findings, after
   posting. The built-in checks (filler words, sentence length, weasel words) don't
   run on this text, because they're tuned for documents, and a suggestion's proposed
@@ -779,11 +779,11 @@ shows them:
   (and puts them back), and its pills say where each went. Both also go away when you
   have no learned skills left.
 - **Edit the learnings, not the skill.** If you do edit a skill's `SKILL.md`,
-  prereview stops regenerating it (its installs follow your edit) until you choose
+  handcar stops regenerating it (its installs follow your edit) until you choose
   **Regenerate from learnings**. Every regeneration is a version: the card's history
   shows what each learning changed, with **Restore**.
 - **Your own skills** found in those folders can be **imported by reference**:
-  prereview reads them and never writes into their folders. Graders in a skill's
+  handcar reads them and never writes into their folders. Graders in a skill's
   `evals/` that can check a document become checks (an `llm` grader becomes a
   judge, a `regex` with `match: not_contains` a checker); the rest, which grade an
   agent's run, are listed as not used. Learnings whose scope is the skill's name
@@ -807,16 +807,16 @@ shortcuts.
 ## CLI reference
 
 The review target is the trailing **positional path** (default: current
-directory), so a bare `prereview` just works. Flags can go before or after it.
+directory), so a bare `handcar` just works. Flags can go before or after it.
 
 ```bash
-prereview                                # current dir (git repo or not)
-prereview ./PLAN.md                      # a single file
-prereview ./design-docs                  # a non-git directory — every file shown whole
-prereview --base origin/main ../service  # a different repo, diffed against a ref
-prereview --agent                        # agent mode: stream the queue for an LLM
-prereview --agent --replace              # take over an already-running session
-prereview --external http://localhost:5173 --out ./review   # annotate a live local site
+handcar                                # current dir (git repo or not)
+handcar ./PLAN.md                      # a single file
+handcar ./design-docs                  # a non-git directory — every file shown whole
+handcar --base origin/main ../service  # a different repo, diffed against a ref
+handcar --agent                        # agent mode: stream the queue for an LLM
+handcar --agent --replace              # take over an already-running session
+handcar --external http://localhost:5173 --out ./review   # annotate a live local site
 ```
 
 The mode is auto-detected from the path: a git repo shows real `git diff` hunks
@@ -829,7 +829,7 @@ store, so reviews of two files in one directory run independently.
 | `--base <ref>` | `HEAD` | Git ref to diff against (`HEAD~1`, `main`, a tag, a SHA). Git mode only. |
 | `--port <n>` | `0` | TCP port; `0` = a random free port. |
 | `--host <ip>` | `127.0.0.1` | Bind address. On a remote box, binds the VPN address your SSH session came in on, so a phone can reach it. Never a LAN or a public address unless you pass one. Avoid `0.0.0.0`. |
-| `--out <dir>` | the review path | Directory to create the store under (its `.prereview/`). Required with `--external` and no path. The resolved store is printed as the `STORE` line. |
+| `--out <dir>` | the review path | Directory to create the store under (its `.handcar/`). Required with `--external` and no path. The resolved store is printed as the `STORE` line. |
 | `--agent` | off | Run under an agent: stream the review queue as JSON events and show the **Queue** (Pause/Resume) + **End session** UI instead of **Quit**. (`--skill`/`--stream` are deprecated aliases.) |
 | `--replace` | off | Stop an already-running server for this store and take over. |
 | `--external <url>` | — | Annotate a live local site. With a directory path, also review it in the same session; without one, requires `--out`. |
@@ -837,15 +837,15 @@ store, so reviews of two files in one directory run independently.
 Run-and-exit actions (they don't start the server): `--version`,
 `--install-skill` / `--client`, `--update`, `--uninstall`, `--no-update`.
 
-The agent side uses subcommands you rarely run by hand: `prereview watch` (read
-the event stream), `prereview comments --json` (list actionable comments),
-`prereview done` (mark comments done), `prereview status`, `prereview suggest`
-(propose edits), `prereview reply` (thread reply), and `prereview applied` /
+The agent side uses subcommands you rarely run by hand: `handcar watch` (read
+the event stream), `handcar comments --json` (list actionable comments),
+`handcar done` (mark comments done), `handcar status`, `handcar suggest`
+(propose edits), `handcar reply` (thread reply), and `handcar applied` /
 `reverted`. See
-[`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.md).
+[`docs/cli.md`](https://github.com/livetemplate/handcar/blob/main/docs/cli.md).
 
 > [!TIP]
 > The full reference — every flag, mode, and combination — lives in
-> [`docs/cli.md`](https://github.com/livetemplate/prereview/blob/main/docs/cli.md).
-> Driving prereview from a specific agent is covered in
-> [`docs/integrations.md`](https://github.com/livetemplate/prereview/blob/main/docs/integrations.md).
+> [`docs/cli.md`](https://github.com/livetemplate/handcar/blob/main/docs/cli.md).
+> Driving handcar from a specific agent is covered in
+> [`docs/integrations.md`](https://github.com/livetemplate/handcar/blob/main/docs/integrations.md).

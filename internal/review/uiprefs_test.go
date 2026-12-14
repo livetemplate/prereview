@@ -64,8 +64,8 @@ func TestUIPrefsRoundTrip(t *testing.T) {
 // carry one; this asserts the on-disk JSON key set stays exactly the view fields.
 func TestSavePrefsWritesOnlyViewFields(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ui-prefs.json")
-	c := &PrereviewController{UIPrefsPath: path}
-	c.savePrefs(PrereviewState{
+	c := &HandcarController{UIPrefsPath: path}
+	c.savePrefs(HandcarState{
 		SchemeName:   "catppuccin",
 		Base:         "HEAD~3", // per-repo — must not leak into the file
 		SelectedFile: "a.go",   // session continuity — must not leak either
@@ -109,8 +109,8 @@ func TestApplyUIPrefsOverlays(t *testing.T) {
 	if err := saveUIPrefs(path, UIPrefs{SchemeName: "gruvbox", ThemeMode: "light"}); err != nil {
 		t.Fatal(err)
 	}
-	c := &PrereviewController{UIPrefsPath: path}
-	st := PrereviewState{Base: "HEAD~5", SchemeName: "solarized"}
+	c := &HandcarController{UIPrefsPath: path}
+	st := HandcarState{Base: "HEAD~5", SchemeName: "solarized"}
 	c.applyUIPrefs(&st)
 
 	if st.SchemeName != "gruvbox" || st.ThemeMode != "light" {

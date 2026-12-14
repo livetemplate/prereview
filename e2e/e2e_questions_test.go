@@ -15,17 +15,17 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
-// The agent's questions (`prereview ask`): a card with clickable options,
+// The agent's questions (`handcar ask`): a card with clickable options,
 // answered by a tap and delivered to the agent in a snapshot.
 
 // lastQuestions is the questions field of the newest snapshot in the store's
 // event log: what the agent reads.
 func lastQuestions(t *testing.T, p *runningPrereview) []review.StreamQuestion {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(p.repo, ".prereview", "events.jsonl"))
+	b, err := os.ReadFile(filepath.Join(p.repo, ".handcar", "events.jsonl"))
 	if err != nil {
 		return nil
 	}
@@ -481,7 +481,7 @@ func TestE2E_QuestionWaiting(t *testing.T) {
 // lastQuizzes is the quizzes field of the newest snapshot in the event log.
 func lastQuizzes(t *testing.T, p *runningPrereview) []review.StreamQuiz {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(p.repo, ".prereview", "events.jsonl"))
+	b, err := os.ReadFile(filepath.Join(p.repo, ".handcar", "events.jsonl"))
 	if err != nil {
 		return nil
 	}
@@ -635,7 +635,7 @@ func TestE2E_QuestionFromTheHook(t *testing.T) {
  "tool_input":{"questions":[{"question":"HOOK-ASK Which way?","header":"Way","multiSelect":false,
   "options":[{"label":"Left","description":"Go left."},{"label":"Right (Recommended)","description":"Go right."}]}]}}`
 	cmd := exec.Command(p.binary, "check", "--ask-hook")
-	cmd.Env = append(prefsIsolatedEnv(p.repo), "PREREVIEW_ASK=")
+	cmd.Env = append(prefsIsolatedEnv(p.repo), "HANDCAR_ASK=")
 	cmd.Stdin = strings.NewReader(in)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr

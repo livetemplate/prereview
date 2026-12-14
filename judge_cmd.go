@@ -10,18 +10,18 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/bench"
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/internal/bench"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
-// runJudge implements `prereview judge --out <store> --file F --judge ID
+// runJudge implements `handcar judge --out <store> --file F --judge ID
 // --content-hash H --rubric-hash R --verdict pass|fail --critique "…"
 // [--quote "…"] [--model M]`: the coding agent's answer to a "Run judges"
 // request (checks M2). One call per judge; each appends one verdict to
-// <store>/judgments.jsonl, which the review UI picks up live. prereview never
+// <store>/judgments.jsonl, which the review UI picks up live. handcar never
 // calls an LLM — the agent is the judge.
 //
 // The request carries the file's content hash and each rubric's hash, and the
@@ -32,7 +32,7 @@ import (
 // written.
 func runJudge(args []string) error {
 	fs := flag.NewFlagSet("judge", flag.ContinueOnError)
-	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .prereview/ holds the review, also work); defaults to the current directory")
+	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .handcar/ holds the review, also work); defaults to the current directory")
 	file := fs.String("file", "", "the judged file, as the request names it (review-relative)")
 	judge := fs.String("judge", "", "the judge's ID, as the request names it")
 	contentHash := fs.String("content-hash", "", "the file's content hash, as the request names it")
@@ -46,7 +46,7 @@ func runJudge(args []string) error {
 	caseID := fs.String("case", "", "the benchmark case's id, as the request names it")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview judge --out <store> --file <f> --judge <id> --content-hash <h> --rubric-hash <h>\n"+
+			"Usage: handcar judge --out <store> --file <f> --judge <id> --content-hash <h> --rubric-hash <h>\n"+
 				"                       --verdict pass|fail --critique \"…\" [--quote \"…\"] [--model <id>]\n\n"+
 				"  Record your verdict for one judge on one file, answering a \"Run judges\"\n"+
 				"  request from the review. The request lists each judge's rubric and the\n"+

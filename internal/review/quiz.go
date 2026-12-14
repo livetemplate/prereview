@@ -9,20 +9,20 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // quiz.go wires the #191 comprehension quiz: the reviewer asks for a quiz about
-// the current diff, the agent authors it, and prereview renders it so answering
+// the current diff, the agent authors it, and handcar renders it so answering
 // becomes retrieval practice instead of a rubber-stamped `accept`.
 //
 // It is the same two-channel shape as suggestions, with the same ownership rule
 // (see thread.go: never one file with two writers):
 //
-//   - .prereview/quiz.jsonl         is AGENT-owned and append-only (written by
-//     `prereview quiz`, never rewritten by the server), so it cannot race
+//   - .handcar/quiz.jsonl         is AGENT-owned and append-only (written by
+//     `handcar quiz`, never rewritten by the server), so it cannot race
 //     comments.csv. Durable across launches — openStore does NOT reset it.
-//   - .prereview/quiz-answers.jsonl is SERVER-owned: the reviewer's answers,
+//   - .handcar/quiz-answers.jsonl is SERVER-owned: the reviewer's answers,
 //     rewritten atomically when they answer or retake.
 //
 // The two are merged at load, exactly like agent-replies.jsonl +
@@ -42,7 +42,7 @@ import (
 // That split is what makes a user-authored prompt safe: a sloppy one yields a
 // boring quiz, never a structurally invalid or hallucinated-anchor one.
 const (
-	// QuizFileName is the agent-written, append-only quiz file under .prereview/.
+	// QuizFileName is the agent-written, append-only quiz file under .handcar/.
 	// Durable across launches, deduped by quiz id (last write wins) so the agent
 	// can revise a quiz by re-appending the same id.
 	QuizFileName = library.QuizFile
@@ -53,7 +53,7 @@ const (
 
 // The probe taxonomy. The first three are adapted from the CodeReviewQA
 // benchmark's reasoning steps (change type recognition / change localisation /
-// solution identification); the last two are prereview's own.
+// solution identification); the last two are handcar's own.
 //
 // ProbeDecision is the one that targets rubber-stamping specifically: the other
 // four ask whether the reviewer understood what IS in the diff, while `decision`
@@ -71,7 +71,7 @@ const (
 
 // Question anchor kinds — the SAME vocabulary comments use (see csv/schema.go),
 // so a quiz question is anchored exactly like every other annotation in
-// prereview rather than inventing a parallel notion of "where this points".
+// handcar rather than inventing a parallel notion of "where this points".
 //
 // v1 renders `line` and `file`; `text`, `area` and `region` are accepted and
 // stored so that adding their UI later is pure rendering work and never a
@@ -112,7 +112,7 @@ const (
 // about the whole change (File "", each question names its file).
 //
 // The JSON tags are the agent-facing schema written to quiz.jsonl by
-// `prereview quiz`. Fingerprint pins the quiz to the diff it was generated from
+// `handcar quiz`. Fingerprint pins the quiz to the diff it was generated from
 // so a later edit can mark it stale rather than silently quizzing the reviewer on
 // code that has since changed.
 type Quiz struct {
@@ -245,7 +245,7 @@ type QuizAnswer struct {
 var builtinQuizzesFS embed.FS
 
 // LoadQuizPrompts returns the embedded built-in quiz prompts overlaid with the
-// user's library at userDir (~/.config/prereview/quizzes/*.md), sharing the
+// user's library at userDir (~/.config/handcar/quizzes/*.md), sharing the
 // suggestions library's loader and its rules: same "# Title" + body format, a
 // user file OVERRIDES a built-in of the same slug, and anything unreadable is
 // skipped rather than failing.
@@ -302,7 +302,7 @@ func loadQuizzes(path string) []Quiz {
 		}
 		// Default Side at the READ boundary too, not just in NormalizeQuiz on the
 		// write path (mirroring loadSuggestions). The file is agent-owned and
-		// append-only, so a line written directly — bypassing `prereview quiz` —
+		// append-only, so a line written directly — bypassing `handcar quiz` —
 		// would otherwise reach consumers with Side == "", and a question with no
 		// side lands its jump link on the wrong row of a modified line.
 		for i := range q.Questions {
@@ -376,7 +376,7 @@ func saveQuizAnswers(path string, answers map[string]QuizAnswer) error {
 // the diff. That half is applyQuiz's job.
 //
 // Errors name the offending question so a failure is actionable rather than a
-// bare "invalid", matching `prereview done`'s fail-loudly-with-the-id convention.
+// bare "invalid", matching `handcar done`'s fail-loudly-with-the-id convention.
 func ValidateQuiz(q Quiz) error {
 	if len(q.Questions) == 0 {
 		return fmt.Errorf("quiz has no questions")

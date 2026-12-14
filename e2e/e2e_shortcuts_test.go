@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // showAllChips taps the comment box's More when it has one, so a chip past the first
@@ -82,7 +82,7 @@ func lastComment(t *testing.T, p *runningPrereview) streamComment {
 	t.Helper()
 	out, err := exec.Command(p.binary, "comments", "--json", "--out", p.store).Output()
 	if err != nil {
-		t.Fatalf("prereview comments: %v", err)
+		t.Fatalf("handcar comments: %v", err)
 	}
 	var cs []streamComment
 	if err := json.Unmarshal(out, &cs); err != nil || len(cs) == 0 {

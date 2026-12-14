@@ -27,7 +27,7 @@ func (h *settleHarness) filesChanged() []StreamEvent {
 	return out
 }
 
-// watching stamps a blocking watch's "waiting" heartbeat, as `prereview watch` does.
+// watching stamps a blocking watch's "waiting" heartbeat, as `handcar watch` does.
 func (h *settleHarness) watching() {
 	h.t.Helper()
 	err := WriteAgentCursor(filepath.Dir(h.c.CSVPath), AgentCursor{Mode: AgentCursorWatch, State: AgentCursorWaiting, DeliveredSeq: -1})

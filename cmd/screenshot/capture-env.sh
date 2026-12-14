@@ -1,33 +1,33 @@
 # Sourced by capture-readme.sh and capture-gifs.sh (after they set $bin).
 #
-# Points every per-user path prereview reads or writes at one fresh temp
+# Points every per-user path handcar reads or writes at one fresh temp
 # folder, so a capture neither shows the developer's own learnings, skills and
-# checks in public README assets nor writes to their real ~/.config/prereview
+# checks in public README assets nor writes to their real ~/.config/handcar
 # or ~/.claude (accepting a learning installs skills and edits the agents'
 # memory files and Claude Code settings). The e2e suite isolates the same paths.
 #
 # Sets $iso; the caller removes it in its cleanup trap, and calls stop_watch.
-iso=$(mktemp -d /tmp/prereview-capture-home.XXXXXX)
+iso=$(mktemp -d /tmp/handcar-capture-home.XXXXXX)
 isolate_under() { # <name>: a fresh set of per-user folders under $iso/<name>
 	# The library sits in the agent home, as it does by default, so pages that
-	# show its paths show ~/.config/prereview/…, not a temp folder.
-	export PREREVIEW_LIBRARY_DIR="$iso/$1/home/.config/prereview" # learnings, jobs, the first-launch answer
-	export PREREVIEW_UI_PREFS_PATH="$iso/$1/ui-prefs.json" # scheme, mode, view: captures start from defaults
-	export PREREVIEW_HOME="$iso/$1/home"                # where agent skills and memory files are written
-	export PREREVIEW_SCAN_HOME="$iso/$1/scan"           # where past reviews are looked for
-	export PREREVIEW_CHECKS_DIR="$iso/$1/checks"        # the user's own checks
+	# show its paths show ~/.config/handcar/…, not a temp folder.
+	export HANDCAR_LIBRARY_DIR="$iso/$1/home/.config/handcar" # learnings, jobs, the first-launch answer
+	export HANDCAR_UI_PREFS_PATH="$iso/$1/ui-prefs.json" # scheme, mode, view: captures start from defaults
+	export HANDCAR_HOME="$iso/$1/home"                # where agent skills and memory files are written
+	export HANDCAR_SCAN_HOME="$iso/$1/scan"           # where past reviews are looked for
+	export HANDCAR_CHECKS_DIR="$iso/$1/checks"        # the user's own checks
 }
 isolate_under base
-export PREREVIEW_NO_UPDATE=1
+export HANDCAR_NO_UPDATE=1
 # Overrides that would reach past the isolated library (prompts, shortcuts,
 # quizzes, walkthrough guidance), change the printed URL, or retime the agent
 # states the frames show.
-unset PREREVIEW_PROMPTS_DIR PREREVIEW_SHORTCUTS_DIR PREREVIEW_QUIZZES_DIR PREREVIEW_EXPLAIN_DIR \
-	PREREVIEW_PUBLIC_URL PREREVIEW_AUTO_UPDATE \
-	PREREVIEW_AGENT_HEARTBEAT PREREVIEW_AGENT_STALE PREREVIEW_AGENT_STALL_AFTER PREREVIEW_EDIT_SETTLE
+unset HANDCAR_PROMPTS_DIR HANDCAR_SHORTCUTS_DIR HANDCAR_QUIZZES_DIR HANDCAR_EXPLAIN_DIR \
+	HANDCAR_PUBLIC_URL HANDCAR_AUTO_UPDATE \
+	HANDCAR_AGENT_HEARTBEAT HANDCAR_AGENT_STALE HANDCAR_AGENT_STALL_AFTER HANDCAR_EDIT_SETTLE
 watcher=""
 
-# A stand-in agent: a real `prereview watch` looping on the queue, so every
+# A stand-in agent: a real `handcar watch` looping on the queue, so every
 # toolbar shows a connected agent (#194: with no consumer the Queue dot is
 # hollow). It re-runs from the highest seq seen, as an agent does.
 start_watch() { # <out>

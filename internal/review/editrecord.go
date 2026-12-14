@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Records of the reviewer's rewrites (#304 M4).
@@ -168,7 +168,7 @@ func cutText(s string) string {
 // recordClock is the time an edit record is stamped with; a test sets it.
 var recordClock = time.Now
 
-func (c *PrereviewController) closeEditWindows() {
+func (c *HandcarController) closeEditWindows() {
 	c.editMu.Lock()
 	var records []library.EditRecord
 	for full, buf := range c.buffers {

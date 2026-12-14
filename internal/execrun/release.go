@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // A run of several repositories merges them in order, and a later one can need
@@ -61,7 +61,7 @@ func (d Deps) releaseQuestions(ctx context.Context, r *Run, plan string) ([]revi
 		out = append(out, review.QuestionSet{ID: id, File: approvalFile, NoWork: true, Kind: review.QuestionKindFile, Steps: []review.QuestionStep{
 			{ID: "release", Header: "Release · " + ref.Name, Prompt: "Another repository is merged after " + ref.Name + ", and may need it released first. How is " + ref.Name + " released? Asked once; the answer is kept, and each release is asked again before it runs.",
 				Options: []review.QuestionOption{{Label: releaseNot}, {Label: releaseTyped, Detail: "Pick Something else below and type the command. It runs in a fresh clone of the default branch and must not wait for input."}}},
-			{ID: "published", Header: "Published", Prompt: "After a release, how does prereview know it is published, before it reruns the later pull requests' checks?",
+			{ID: "published", Header: "Published", Prompt: "After a release, how does handcar know it is published, before it reruns the later pull requests' checks?",
 				Options: []review.QuestionOption{{Label: releaseNoWait}, {Label: releaseWaitCmd, Detail: "Pick Something else below and type a command that succeeds once it is published, for example: npm view @scope/pkg@latest version | grep -q 1.2.3"}}},
 		}})
 	}
@@ -128,7 +128,7 @@ func (d Deps) releaseAsk(ctx context.Context, r *Run, open bool) *review.Questio
 	if r.ReleaseCmd == "" {
 		return nil
 	}
-	prompt := "After the merge, release " + r.Name + " so the next pull request can use it? prereview runs this in a fresh clone of " + r.SendRemote + " at its default branch, once that holds this change: " + r.ReleaseCmd
+	prompt := "After the merge, release " + r.Name + " so the next pull request can use it? handcar runs this in a fresh clone of " + r.SendRemote + " at its default branch, once that holds this change: " + r.ReleaseCmd
 	if r.ReleaseCheck != "" {
 		prompt += ". Then it waits until this succeeds: " + r.ReleaseCheck
 	}

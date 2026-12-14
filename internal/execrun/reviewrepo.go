@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // A run of several repositories has one code review, of a review repository
@@ -31,8 +31,8 @@ const reviewDir = "review"
 
 // reviewEnv makes a commit of the review repository the same whoever runs it.
 var reviewEnv = []string{
-	"GIT_AUTHOR_NAME=prereview", "GIT_AUTHOR_EMAIL=prereview@localhost", "GIT_AUTHOR_DATE=@0 +0000",
-	"GIT_COMMITTER_NAME=prereview", "GIT_COMMITTER_EMAIL=prereview@localhost", "GIT_COMMITTER_DATE=@0 +0000",
+	"GIT_AUTHOR_NAME=handcar", "GIT_AUTHOR_EMAIL=handcar@localhost", "GIT_AUTHOR_DATE=@0 +0000",
+	"GIT_COMMITTER_NAME=handcar", "GIT_COMMITTER_EMAIL=handcar@localhost", "GIT_COMMITTER_DATE=@0 +0000",
 }
 
 // oneReview says whether r's code review is one review of all its

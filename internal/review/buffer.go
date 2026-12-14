@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // MaxEditBytes is the largest file Editing mode opens (#304).
@@ -42,7 +42,7 @@ type BufferLine struct {
 const (
 	byReviewer = "reviewer" // typed in the editor, or saved from the reviewer's own editor
 	byAgent    = "agent"    // written to disk while the agent had the turn
-	byAccept   = "accept"   // prereview wrote an accepted or reverted suggestion
+	byAccept   = "accept"   // handcar wrote an accepted or reverted suggestion
 	byOther    = "other"    // written to disk by a writer nobody can name
 )
 

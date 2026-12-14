@@ -9,22 +9,22 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
-// runReply implements `prereview reply [--out <dir>] [--answered] (--body "…" |
+// runReply implements `handcar reply [--out <dir>] [--answered] (--body "…" |
 // --file <f>|-) <id>`: the coding agent posts a thread entry — its brief "what I
 // did" note, or a follow-up reply — on a comment or suggestion, so the reviewer
-// sees it under the card (issue #149). It APPENDS one JSON line to <store>/.prereview/
+// sees it under the card (issue #149). It APPENDS one JSON line to <store>/.handcar/
 // agent-replies.jsonl — an append-only, agent-owned log the server reads every
 // Mount. Kept a pure append (never rewrites) so it never races the server's writes,
 // exactly like the done and suggest subcommands.
 //
 // The id is VALIDATED against comments.csv AND suggestions — a reply targets a
 // comment OR a suggestion — so a typo'd id fails loudly with a non-zero exit instead
-// of recording a reply that renders nowhere. --out is the directory whose .prereview/
-// holds the review (the STORE path prereview prints at launch); defaults to cwd.
+// of recording a reply that renders nowhere. --out is the directory whose .handcar/
+// holds the review (the STORE path handcar prints at launch); defaults to cwd.
 //
 // --answered (#205) also settles a COMMENT with no edit: after the reply is written
 // it appends the id to answered.jsonl, so the card and queue read "answered" instead
@@ -32,20 +32,20 @@ import (
 // first, so a failed mark leaves an ordinary reply — exactly what plain reply does.
 func runReply(args []string) error {
 	fs := flag.NewFlagSet("reply", flag.ContinueOnError)
-	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .prereview/ holds the review, also work); defaults to the current directory")
+	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .handcar/ holds the review, also work); defaults to the current directory")
 	body := fs.String("body", "", "the reply text — a brief note on what you did")
 	file := fs.String("file", "", "read the reply body from this file, or \"-\" for stdin (instead of --body)")
 	answered := fs.Bool("answered", false, "this reply settles the comment with no edit (an answer, or a question back) — the reviewer sees it as \"answered\"; comments only")
 	checkOnly := fs.Bool("check", false, "check the reply against the reviewer's checks and print what they find, without posting it")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview reply [--out <dir>] [--answered] (--body \"…\" | --file <f>|-) <comment-or-suggestion-id>\n\n"+
+			"Usage: handcar reply [--out <dir>] [--answered] (--body \"…\" | --file <f>|-) <comment-or-suggestion-id>\n\n"+
 				"  Post a thread reply on a comment or suggestion so the reviewer sees what\n"+
 				"  you did (or your follow-up). Run by the coding agent after addressing a\n"+
 				"  comment; --out must match the review's store (the STORE line). The id is\n"+
 				"  validated against comments.csv and suggestions — list ids with\n"+
-				"  `prereview comments --json`.\n\n"+
-				"  --answered settles a comment with no edit (instead of `prereview done`).\n"+
+				"  `handcar comments --json`.\n\n"+
+				"  --answered settles a comment with no edit (instead of `handcar done`).\n"+
 				"  --check prints what the reviewer's checks find in the reply and posts nothing.\n"+
 				"  A posted reply is checked too; findings go to stderr and never fail it.\n")
 	}
@@ -139,5 +139,5 @@ func validateReplyTarget(csvPath, id string) (isComment bool, err error) {
 		return false, fmt.Errorf("no comments, suggestions, quizzes or questions found at %s — is --out the review's directory?", filepath.Dir(csvPath))
 	}
 	return false, fmt.Errorf("unknown id %q — not a comment, suggestion, quiz question or question set "+
-		"(a quiz question is addressed as \"<quizID>:<questionID>\"; use `prereview comments --json` to list comment ids)", id)
+		"(a quiz question is addressed as \"<quizID>:<questionID>\"; use `handcar comments --json` to list comment ids)", id)
 }

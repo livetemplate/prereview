@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // gitRepoWith writes files into a fresh git repo (committed) and returns its dir.
@@ -54,21 +54,21 @@ func TestSuggestionDrift_121_DropsFromSnapshotWhenTargetEditedAway(t *testing.T)
 	repo := gitRepoWith(t, map[string]string{
 		"app.go": "package app\n\nfunc Greet() string {\n" + orig + "\n}\n",
 	})
-	csvPath := filepath.Join(repo, ".prereview", "comments.csv")
+	csvPath := filepath.Join(repo, ".handcar", "comments.csv")
 	if err := os.MkdirAll(filepath.Dir(csvPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// syncBuffer, not bytes.Buffer: flushSnapshot also arms the debounced emit,
 	// whose timer goroutine writes here while the test reads.
 	buf := &syncBuffer{}
-	c := &PrereviewController{
+	c := &HandcarController{
 		RepoPath: repo, Base: "HEAD", CSVPath: csvPath,
 		CSVWriter: csv.NewWriter(csvPath), AgentMode: true,
 		Emitter: NewEventStream(buf, ""),
 	}
 
 	sg := seededSuggestion("s1", "app.go", 4, orig)
-	st := PrereviewState{
+	st := HandcarState{
 		Suggestions: []Suggestion{sg},
 		Decisions:   []SuggestionDecision{{SuggestionID: "s1", Verdict: verdictAccept, Fingerprint: suggestionFingerprint(sg)}},
 	}

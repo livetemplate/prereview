@@ -96,7 +96,7 @@ func TestClaimServerLock_ReleaseLeavesForeignPID(t *testing.T) {
 	}
 }
 
-// sleeper starts a long-lived child that is alive but is not a prereview server,
+// sleeper starts a long-lived child that is alive but is not a handcar server,
 // the shape of a recycled pid. The cleanup kills it if the test didn't.
 func sleeper(t *testing.T) *exec.Cmd {
 	t.Helper()
@@ -120,7 +120,7 @@ func startChild(t *testing.T, cmd *exec.Cmd) *exec.Cmd {
 	return cmd
 }
 
-// pidServer answers /_server-pid the way a running prereview does, with pid.
+// pidServer answers /_server-pid the way a running handcar does, with pid.
 func pidServer(t *testing.T, pid int) string {
 	t.Helper()
 	mux := http.NewServeMux()

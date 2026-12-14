@@ -20,7 +20,7 @@ import (
 // re-anchoring here gives the consumer accurate line numbers (and an explicit
 // anchor_status=outdated where it cannot be trusted); the stream snapshot is
 // filtered to actionable rows and the consumer dedupes by id.
-func (c *PrereviewController) flushSnapshot(state *PrereviewState) error {
+func (c *HandcarController) flushSnapshot(state *HandcarState) error {
 	c.relocateAll(state)
 	if err := c.persist(state.Comments); err != nil {
 		return fmt.Errorf("final csv write: %w", err)
@@ -51,7 +51,7 @@ func (c *PrereviewController) flushSnapshot(state *PrereviewState) error {
 // shuts the server down on the same delay as Quit, so the framework renders the
 // "session ended" banner before the WebSocket is torn down. The LLM's
 // background job completing is the second, redundant terminator.
-func (c *PrereviewController) EndSession(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) EndSession(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	return c.endSession(state, false)
 }
 
@@ -59,7 +59,7 @@ func (c *PrereviewController) EndSession(state PrereviewState, ctx *livetemplate
 // EndSession does, telling the agent to go on with its next step, or to go on
 // as approved when it named none (#278): the `end` event carries
 // approved:true. A review no agent waits on has nothing to approve.
-func (c *PrereviewController) ApproveAndEnd(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) ApproveAndEnd(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	if state.ApproveLabel() == "" {
 		state.Flash = "No agent waits on this review, so there is nothing to approve."
 		return state, nil
@@ -88,13 +88,13 @@ const runTimeline = "/_run/"
 
 // CancelNextStep closes the dialog ApproveAndEnd opened, so the reviewer can
 // answer what still waits.
-func (c *PrereviewController) CancelNextStep(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) CancelNextStep(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	state.ConfirmNextStep = false
 	return state, nil
 }
 
 // endSession is EndSession and ApproveAndEnd: final snapshot, then the one `end`.
-func (c *PrereviewController) endSession(state PrereviewState, approved bool) (PrereviewState, error) {
+func (c *HandcarController) endSession(state HandcarState, approved bool) (HandcarState, error) {
 	c.closeEditWindows() // the reviewer's rewrites of this session, for the learner
 	// Stop the debounced emitter and block new emits BEFORE the final flush, so a
 	// queued snapshot can't fire AFTER end — the skill's only stop signal.
@@ -135,7 +135,7 @@ func (c *PrereviewController) endSession(state PrereviewState, approved bool) (P
 // An edit is noticed once it settles (#198), so one made in the last moments
 // before the tap can still be hashed unseen. The check narrows that window; it
 // does not close it.
-func (c *PrereviewController) sawCurrentFiles(state PrereviewState) bool {
+func (c *HandcarController) sawCurrentFiles(state HandcarState) bool {
 	return !state.PendingRefresh && state.LLMState != LLMStateWorking && c.reviewedGen.Load() == state.SeenReviewedGen
 }
 
@@ -144,7 +144,7 @@ func (c *PrereviewController) sawCurrentFiles(state PrereviewState) bool {
 // recorded as ApprovedDeleted, so its removal is part of what was approved. One
 // that cannot be read for another reason is left out, and so not vouched for.
 // Nil when the scope is larger than MaxApprovedFiles.
-func (c *PrereviewController) approvedFiles(state PrereviewState) map[string]string {
+func (c *HandcarController) approvedFiles(state HandcarState) map[string]string {
 	var paths []string
 	if state.SingleFile != "" {
 		paths = []string{state.SingleFile}
@@ -176,7 +176,7 @@ func (c *PrereviewController) approvedFiles(state PrereviewState) map[string]str
 // dispatched on a delay so the framework gets to render `Quitting=true`
 // back to the client before the WebSocket is torn down — otherwise the
 // browser sees a sudden disconnect with no UI feedback.
-func (c *PrereviewController) Quit(state PrereviewState, ctx *livetemplate.Context) (PrereviewState, error) {
+func (c *HandcarController) Quit(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	// Stop emitting on the way out (same terminal reasoning as EndSession).
 	c.emitDisabled.Store(true)
 	c.stopPendingEmit()
@@ -188,7 +188,7 @@ func (c *PrereviewController) Quit(state PrereviewState, ctx *livetemplate.Conte
 // requestShutdown dispatches the graceful shutdown on a delay so the framework
 // can render the final state (Quitting / SessionEnded) back to the client
 // before the WebSocket is torn down. No-op when ShutdownReq is unset (tests).
-func (c *PrereviewController) requestShutdown() {
+func (c *HandcarController) requestShutdown() {
 	if c.ShutdownReq == nil {
 		return
 	}

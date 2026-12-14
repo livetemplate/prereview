@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
+	"github.com/livetemplate/handcar/gitdiff"
 )
 
 // filemarks.go keeps what the reviewer has seen of each file (#115 B3, B4), keyed
@@ -32,11 +32,11 @@ type FileMark struct {
 	At  time.Time `json:"at,omitempty"`
 }
 
-func (c *PrereviewController) viewedPath() string {
+func (c *HandcarController) viewedPath() string {
 	return filepath.Join(filepath.Dir(c.CSVPath), ViewedFileName)
 }
 
-func (c *PrereviewController) lastLookPath() string {
+func (c *HandcarController) lastLookPath() string {
 	return filepath.Join(filepath.Dir(c.CSVPath), LastLookFileName)
 }
 
@@ -63,7 +63,7 @@ func saveFileMarks(path string, m map[string]FileMark) error {
 
 // fileSHA is the hex SHA-256 of path's working-tree content, "" when it can't be
 // read (deleted, outside the repo).
-func (c *PrereviewController) fileSHA(path string) string {
+func (c *HandcarController) fileSHA(path string) string {
 	full, err := gitdiff.ResolveWithin(c.RepoPath, path)
 	if err != nil {
 		return ""
@@ -78,7 +78,7 @@ func (c *PrereviewController) fileSHA(path string) string {
 // applyViewed derives which marked files are still viewed and which changed
 // since: each marked file is hashed now and compared. Called on Mount (which
 // Refresh reuses), so the drawer agrees with the diff on screen.
-func (c *PrereviewController) applyViewed(state *PrereviewState) {
+func (c *HandcarController) applyViewed(state *HandcarState) {
 	state.ViewedFiles, state.ChangedSinceViewed = map[string]bool{}, map[string]bool{}
 	for path, m := range LoadFileMarks(c.viewedPath()) {
 		if c.fileSHA(path) == m.SHA {
@@ -94,7 +94,7 @@ func (c *PrereviewController) applyViewed(state *PrereviewState) {
 // it in last-look.json. When the file held something else at the previous look,
 // that look becomes this session's baseline (SinceLook), kept across reconnects
 // until the reviewer dismisses it, so the changes since stay marked.
-func (c *PrereviewController) recordLook(state *PrereviewState) {
+func (c *HandcarController) recordLook(state *HandcarState) {
 	file := state.SelectedFile
 	if file == "" || c.Versions == nil || state.ViewingVersion {
 		return
@@ -130,7 +130,7 @@ func (c *PrereviewController) recordLook(state *PrereviewState) {
 // applySinceLook works out which of the open file's lines are new since its
 // baseline look: the added lines of a diff from that look's blob to the file now,
 // and how many lines were removed. Once per show, never per render.
-func (c *PrereviewController) applySinceLook(state *PrereviewState) {
+func (c *HandcarController) applySinceLook(state *HandcarState) {
 	state.SinceLookAdded, state.SinceLookRemoved = nil, 0
 	base, held := state.SinceLook[state.SelectedFile]
 	if !held || c.Versions == nil {

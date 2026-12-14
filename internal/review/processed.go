@@ -13,7 +13,7 @@ import (
 // where llm-status.json is a single GLOBAL "what am I doing" echo, processed.jsonl
 // is an append-only log of the specific comment IDs the agent has addressed.
 //
-// The agent appends one line per comment via `prereview processed <id>` (see the
+// The agent appends one line per comment via `handcar processed <id>` (see the
 // main package's processed subcommand + the skill helper). The server reads the
 // ID set on every Mount and whenever the file changes (the llm-status watcher
 // covers it too), and marks Comment.Processed so the card shows a "worked on"
@@ -23,7 +23,7 @@ import (
 // the server stays the sole writer of comments.csv.
 
 // ProcessedFileName is the fixed name of the agent-written, append-only markers
-// file under .prereview/. Durable across launches (openStore does NOT reset it).
+// file under .handcar/. Durable across launches (openStore does NOT reset it).
 const ProcessedFileName = "processed.jsonl"
 
 // ReenqueuedFileName holds the server-owned "un-processed" tombstones (#119): a
@@ -35,7 +35,7 @@ const ProcessedFileName = "processed.jsonl"
 const ReenqueuedFileName = "reenqueued.jsonl"
 
 // AnsweredFileName is the agent-written, append-only log of comments the agent
-// settled by replying with no edit (#205, `prereview reply --answered`). It is a
+// settled by replying with no edit (#205, `handcar reply --answered`). It is a
 // PLAIN SET — any mark means answered — and deliberately has no tombstone file:
 // reenqueued.jsonl's count is netted against processed.jsonl alone, and a second
 // counter netted against the same tombstones would leave the next `done` a no-op
@@ -100,13 +100,13 @@ func loadMarkCounts(path string) map[string]int {
 // is safe to call from both Mount (freshly-loaded comments) and the watcher's
 // LLMStatusChanged fan-out (existing comments). Markers are append-only, so this
 // only ever turns the badge ON.
-func (c *PrereviewController) applyProcessed(state *PrereviewState) {
+func (c *HandcarController) applyProcessed(state *HandcarState) {
 	applyProcessedMarks(state.Comments, c.CSVPath)
 }
 
 // applyProcessedMarks is the shared implementation, keyed off a CSV path rather than a
 // controller so the CLI read path can use it too (#203). Before that, LoadComments never
-// read the sidecar, so `prereview comments --json` and `done --all-open` saw Processed
+// read the sidecar, so `handcar comments --json` and `done --all-open` saw Processed
 // == false for every comment — which is why --all-open kept re-marking work already done.
 func applyProcessedMarks(comments []Comment, csvPath string) {
 	applyImportSources(comments, csvPath) // the other id-keyed sidecar every read path needs
@@ -121,7 +121,7 @@ func applyProcessedMarks(comments []Comment, csvPath string) {
 	}
 }
 
-// doneMarks is every id the agent marked done (`prereview done`) that is still
+// doneMarks is every id the agent marked done (`handcar done`) that is still
 // done: its processed marks outnumber its re-enqueue tombstones (#119). The
 // one rule for comments and question sets alike.
 func doneMarks(csvPath string) map[string]bool {
@@ -142,7 +142,7 @@ func doneMarks(csvPath string) map[string]bool {
 // reenqueueComment records a re-enqueue tombstone (#119) so a done comment moves
 // back to "queued", then refreshes the derived Processed flags and re-arms the
 // snapshot emit so the agent sees the fresh set.
-func (c *PrereviewController) reenqueueComment(state *PrereviewState, id string) error {
+func (c *HandcarController) reenqueueComment(state *HandcarState, id string) error {
 	if id == "" {
 		return fmt.Errorf("reenqueue: missing id")
 	}
@@ -171,12 +171,12 @@ func appendMark(path, id string) error {
 	return nil
 }
 
-// processedPath is the .prereview/processed.jsonl path for this session's store.
-func (c *PrereviewController) processedPath() string {
+// processedPath is the .handcar/processed.jsonl path for this session's store.
+func (c *HandcarController) processedPath() string {
 	return ProcessedPath(c.CSVPath)
 }
 
-// reenqueuedPath is the .prereview/reenqueued.jsonl tombstone path.
-func (c *PrereviewController) reenqueuedPath() string {
+// reenqueuedPath is the .handcar/reenqueued.jsonl tombstone path.
+func (c *HandcarController) reenqueuedPath() string {
 	return ReenqueuePath(c.CSVPath)
 }

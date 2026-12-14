@@ -1,7 +1,7 @@
 //go:build browser
 
 // End-to-end coverage for the P6 Theme axis: the curated color-scheme picker
-// (Solarized → Gruvbox → Catppuccin). Boots prereview, drives the toolbar
+// (Solarized → Gruvbox → Catppuccin). Boots handcar, drives the toolbar
 // palette button through its cycle, and asserts the .theme-root data-scheme
 // attribute plus the resulting chrome surface color so the whole cascade is
 // exercised end-to-end — the scheme swap recolors chrome with no JS and no CSS
@@ -11,7 +11,7 @@
 // emulated OS preference) with alerts.md selected, so the file drawer (status
 // badges + diff-stats) and the Markdown alert callouts are both in frame —
 // those component colors are guarded by human screenshot review, not by
-// assertions. Set PREREVIEW_THEME_SHOTS=<dir> to dump the PNGs.
+// assertions. Set HANDCAR_THEME_SHOTS=<dir> to dump the PNGs.
 //
 // Run with: go test -tags=browser -run Scheme ./e2e/...
 
@@ -31,7 +31,7 @@ import (
 )
 
 // Per-scheme chrome surface (var(--surface) → header.bar background), light and
-// dark. KEEP IN SYNC with the [data-scheme] token blocks in prereview.css.
+// dark. KEEP IN SYNC with the [data-scheme] token blocks in handcar.css.
 type schemeSurfaces struct {
 	name        string
 	lightHeader string
@@ -197,7 +197,7 @@ func TestE2E_SchemePicker(t *testing.T) {
 		}
 	}
 	shot := func(name string) {
-		dir := os.Getenv("PREREVIEW_THEME_SHOTS")
+		dir := os.Getenv("HANDCAR_THEME_SHOTS")
 		if dir == "" {
 			return
 		}

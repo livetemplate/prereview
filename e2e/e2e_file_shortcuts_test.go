@@ -15,7 +15,7 @@ import (
 // button, no Ask for suggestions. Its box shows the four built-in whole-file
 // prompts as chips, then More, which shows the fifth; a chip fills the box, and
 // Save queues an ordinary whole-file comment carrying the prompt (the agent
-// answers it with `prereview suggest`). On a phone the chips stay in one row
+// answers it with `handcar suggest`). On a phone the chips stay in one row
 // without widening the page, and "Add your own" opens the Library's Shortcuts tab.
 func TestE2E_FileCommentShortcuts(t *testing.T) {
 	p := bootChromeAgainstRepo(t, setupSuggestionRepo(t), 1200, 800)
@@ -49,7 +49,7 @@ func TestE2E_FileCommentShortcuts(t *testing.T) {
 	}
 	waitJSTrueDiag(t, p.ctx, `(document.querySelector('.composer textarea') || {value: ''}).value.includes('Review this file for bugs')`, 5*time.Second,
 		"the chip fills the box with the code-review prompt", diag)
-	if body := evalStr(t, p, `document.querySelector('.composer textarea').value`); !strings.Contains(body, "prereview suggest") {
+	if body := evalStr(t, p, `document.querySelector('.composer textarea').value`); !strings.Contains(body, "handcar suggest") {
 		t.Errorf("the prompt must keep its propose-via-suggest instruction, got %q%s", body, diag())
 	}
 

@@ -8,15 +8,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/review"
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/review"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
-// agentReplies reads the agent-replies.jsonl thread entries under <root>/.prereview.
+// agentReplies reads the agent-replies.jsonl thread entries under <root>/.handcar.
 func agentReplies(t *testing.T, root string) []review.ThreadEntry {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, ".prereview", review.AgentRepliesFileName))
+	b, err := os.ReadFile(filepath.Join(root, ".handcar", review.AgentRepliesFileName))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil
@@ -41,7 +41,7 @@ func agentReplies(t *testing.T, root string) []review.ThreadEntry {
 // can target it (a reply targets a comment OR a suggestion).
 func seedSuggestion(t *testing.T, root, id string) {
 	t.Helper()
-	dir := filepath.Join(root, ".prereview")
+	dir := filepath.Join(root, ".handcar")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -151,10 +151,10 @@ func TestReply_BodyFromStdin(t *testing.T) {
 	}
 }
 
-// answeredIDs reads the answered.jsonl marks under <root>/.prereview (#205).
+// answeredIDs reads the answered.jsonl marks under <root>/.handcar (#205).
 func answeredIDs(t *testing.T, root string) []string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, ".prereview", review.AnsweredFileName))
+	b, err := os.ReadFile(filepath.Join(root, ".handcar", review.AnsweredFileName))
 	if os.IsNotExist(err) {
 		return nil
 	}
@@ -275,8 +275,8 @@ func TestRunReply_Check(t *testing.T) {
 	dir := t.TempDir()
 	seedStore(t, dir, []csv.Row{row("c1")})
 	lib, prefs := t.TempDir(), filepath.Join(t.TempDir(), "prefs.json")
-	t.Setenv("PREREVIEW_LIBRARY_DIR", lib)
-	t.Setenv("PREREVIEW_UI_PREFS_PATH", prefs)
+	t.Setenv("HANDCAR_LIBRARY_DIR", lib)
+	t.Setenv("HANDCAR_UI_PREFS_PATH", prefs)
 	learned := skills.LearnedChecksDir(lib)
 	if err := os.MkdirAll(learned, 0o755); err != nil {
 		t.Fatal(err)

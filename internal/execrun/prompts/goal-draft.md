@@ -14,7 +14,7 @@ command with the repository it belongs to, as in `cd client && npm test`.
 With several, a later repository is checked against the earlier ones as they are in this
 run, before any of them is released: Go modules there share the folder's
 `go.work`. So write commands that pass before a release, and never turn that
-off (no `GOWORK=off`). prereview asks the reviewer about each release at its
+off (no `GOWORK=off`). handcar asks the reviewer about each release at its
 merge review, after the pull requests are open. A release is never a line in
 "Stop and ask when".
 {{end}}
@@ -25,7 +25,7 @@ these parts:
 Two to five lines, each one true or false when the work is finished. Say what
 the person who uses the code can then do or rely on. Open a line with a
 command in backticks when a command can check it, for example
-`go test ./auth/...` exits 0. prereview runs those commands itself. Use the
+`go test ./auth/...` exits 0. handcar runs those commands itself. Use the
 repository's own commands for its tests and its build, with the timeouts and
 flags its CI or hooks give them.
 
@@ -39,7 +39,7 @@ which module or function holds the fix, which approach to take. You have not
 done the work yet. What you learn while doing it must not be stopped by a
 guess you make now, and every such stop costs the reviewer a decision.
 
-prereview locks each file this part names in backticks, and pauses the run
+handcar locks each file this part names in backticks, and pauses the run
 when one changes. So name a file here only when the task itself says it must
 not change.
 

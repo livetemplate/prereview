@@ -6,17 +6,17 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/checks"
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/checks"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
-// PrereviewState is the per-session state cloned by livetemplate. Fields
+// HandcarState is the per-session state cloned by livetemplate. Fields
 // tagged `lvt:"persist"` survive WebSocket reconnects (browser refresh, etc.)
 // so the user doesn't lose their selected file or comment draft if the page
 // reloads.
-type PrereviewState struct {
+type HandcarState struct {
 	// Session identity — set once by main.go, never mutated.
 	RepoPath  string `json:"repo_path"  lvt:"persist"`
 	Base      string `json:"base"       lvt:"persist"`
@@ -24,7 +24,7 @@ type PrereviewState struct {
 	CSVPath   string `json:"csv_path"   lvt:"persist"`
 	Version   string `json:"version"    lvt:"persist"`
 
-	// External (proxy) mode — `prereview --external <url>`. When true the
+	// External (proxy) mode — `handcar --external <url>`. When true the
 	// session reviews a live local website framed through the reverse proxy
 	// instead of files in a repo: there is no git diff and no file list, and
 	// comments anchor to URL + region rather than file + line.
@@ -101,8 +101,8 @@ type PrereviewState struct {
 	EditorSSHHost  string                         `json:"editor_ssh_host"`
 	TrustedVale    []string                       `json:"trusted_vale"`
 	TrustedSiteRun map[string]string              `json:"trusted_site_run"`
-	// SiteRunAsk is the .prereview.yml `run:` commands waiting for your trust:
-	// the page asks before prereview starts them (#299). Empty once answered.
+	// SiteRunAsk is the .handcar.yml `run:` commands waiting for your trust:
+	// the page asks before handcar starts them (#299). Empty once answered.
 	SiteRunAsk []string `json:"site_run_ask"`
 
 	// The Library's Learnings tab (checks M3). LibraryTab is "" (Learnings, the
@@ -160,7 +160,7 @@ type PrereviewState struct {
 	// file ("Diff vs current"). Only meaningful while ViewingVersion.
 	VersionViewDiff bool `json:"version_view_diff"`
 
-	// AgentPaused mirrors the .prereview/paused marker: a rollback force-pauses
+	// AgentPaused mirrors the .handcar/paused marker: a rollback force-pauses
 	// the agent so it stops applying while the reviewer re-steers (#90). Read
 	// from disk each Mount; M2's continuous drain gates emission on it.
 	AgentPaused bool `json:"agent_paused"`
@@ -215,25 +215,25 @@ type PrereviewState struct {
 	Comments []Comment `json:"comments"`
 
 	// Suggestions are the LLM's proposed edits (issue #98), loaded from the
-	// agent-owned .prereview/suggestions.jsonl on every Mount (like Comments from
+	// agent-owned .handcar/suggestions.jsonl on every Mount (like Comments from
 	// the CSV — not lvt:"persist"; the file is the source of truth). Rendered
 	// inline as suggestion boxes on the selected file.
 	Suggestions []Suggestion `json:"suggestions"`
 
 	// Decisions are the reviewer's recorded verdicts on suggestions (issue #98
-	// Phase 2), loaded from the server-owned .prereview/suggestion-decisions.jsonl
+	// Phase 2), loaded from the server-owned .handcar/suggestion-decisions.jsonl
 	// every Mount (the file is the source of truth — not lvt:"persist"). Overlaid
 	// onto suggestions by ID + content fingerprint in DecisionsBySuggestion.
 	Decisions []SuggestionDecision `json:"decisions"`
 
 	// Applied is the set of accepted-suggestion ids the agent has WRITTEN to disk
-	// (#159), loaded from the agent-owned .prereview/applied.jsonl every Mount (not
+	// (#159), loaded from the agent-owned .handcar/applied.jsonl every Mount (not
 	// lvt:"persist"). Flips an accepted suggestion's card from "accepted (pending
 	// apply)" to "applied", and drops it from the agent's actionable snapshot.
 	Applied map[string]bool `json:"applied"`
 
 	// Hidden is the reviewer's hidden-from-view suggestion set, loaded from the
-	// server-owned .prereview/hidden-suggestions.jsonl every Mount (the file is
+	// server-owned .handcar/hidden-suggestions.jsonl every Mount (the file is
 	// the source of truth — not lvt:"persist"). A pure view filter applied in
 	// visibleSuggestions, fingerprint-gated so a revised suggestion reappears.
 	Hidden []HiddenSuggestion `json:"hidden_suggestions"`
@@ -249,7 +249,7 @@ type PrereviewState struct {
 	ShowMoreShortcuts bool `json:"show_more_shortcuts"`
 
 	// QuizPrompts is the #191 quiz-prompt library — built-ins plus the user's
-	// ~/.config/prereview/quizzes/ overlay — loaded every Mount like Prompts.
+	// ~/.config/handcar/quizzes/ overlay — loaded every Mount like Prompts.
 	// The Understand page's Quiz tab shows one button per prompt.
 	QuizPrompts []Prompt `json:"quiz_prompts"`
 	// ExplainPrompts is the #115 walkthrough-prompt library, loaded like
@@ -283,7 +283,7 @@ type PrereviewState struct {
 	EnqueueTick int `json:"enqueue_tick" lvt:"persist"`
 
 	// LLMState mirrors the agent's inbound status signal
-	// (.prereview/llm-status.json): "working" while the agent applies a snapshot
+	// (.handcar/llm-status.json): "working" while the agent applies a snapshot
 	// batch, "done" once finished, "" idle. LLMMessage is the optional detail
 	// shown in the pill. Written by the agent (skill), watched by the server, and
 	// pushed to every open tab via the llm-status watcher → LLMStatusChanged
@@ -376,7 +376,7 @@ type PrereviewState struct {
 	// LearnEditsOff mirrors the "Learn from my edits" preference (ui-prefs),
 	// stored as off so that on is the zero value.
 	LearnEditsOff bool `json:"learn_edits_off"`
-	// EditWrites counts the writes prereview made into the open file for an
+	// EditWrites counts the writes handcar made into the open file for an
 	// accepted or reverted suggestion. The editor drops its undo steps when it
 	// changes: undo must not take back such a write (Revert on the card does).
 	EditWrites int `json:"-"`
@@ -427,7 +427,7 @@ type PrereviewState struct {
 	// SessionName tells this review apart from the reviewer's others: the
 	// toolbar's first item on a desktop, and the tab's title. Set at launch.
 	SessionName string `json:"session_name,omitempty" lvt:"persist"`
-	// RunStep and RunTitle head a review `prereview exec` opened; both empty
+	// RunStep and RunTitle head a review `handcar exec` opened; both empty
 	// otherwise. Set once at launch.
 	RunStep  string `json:"run_step,omitempty" lvt:"persist"`
 	RunTitle string `json:"run_title,omitempty" lvt:"persist"`
@@ -440,12 +440,12 @@ type PrereviewState struct {
 	// something on the page still waits on the reviewer (NextStepWaits).
 	ConfirmNextStep bool `json:"confirm_next_step,omitempty"`
 	// CopyOf is the folder the reviewed files are a copy of, kept in step by
-	// `prereview exec` (--copy-of); empty otherwise. The files are edited
+	// `handcar exec` (--copy-of); empty otherwise. The files are edited
 	// there, never here.
 	CopyOf string `json:"copy_of,omitempty" lvt:"persist"`
 
 	// SkillNotice is the launch's skill sync results (#208), mirrored from the
-	// controller at Mount: the banner that says which agents' prereview skill was
+	// controller at Mount: the banner that says which agents' handcar skill was
 	// refreshed (reload it there) or left alone. Mount refreshes it every connect.
 	SkillNotice []skills.ClientSync `json:"skill_notice,omitempty"`
 
@@ -500,7 +500,7 @@ type PrereviewState struct {
 
 	// ViewedFiles are the files marked viewed whose content still matches what
 	// was viewed; ChangedSinceViewed the marked ones that changed since (#115
-	// B3, GitHub's convention). Derived from .prereview/viewed.json on Mount
+	// B3, GitHub's convention). Derived from .handcar/viewed.json on Mount
 	// (applyViewed), so a mark survives a relaunch.
 	ViewedFiles        map[string]bool `json:"viewed_files"`
 	ChangedSinceViewed map[string]bool `json:"changed_since_viewed"`
@@ -570,14 +570,14 @@ type PrereviewState struct {
 	ShowUnderstand bool   `json:"show_understand"`
 	UnderstandTab  string `json:"understand_tab"`
 
-	// Quizzes are the agent-written comprehension quizzes (.prereview/quiz.jsonl),
+	// Quizzes are the agent-written comprehension quizzes (.handcar/quiz.jsonl),
 	// and QuizAnswers the reviewer's responses keyed "<quizID>\x00<questionID>".
 	// Neither is persisted — the files are the source of truth, re-read every
 	// Mount and on each watcher tick, exactly like Comments and Suggestions.
 	Quizzes     []Quiz                `json:"quizzes"`
 	QuizAnswers map[string]QuizAnswer `json:"quiz_answers"`
 
-	// QuestionSets are the agent's questions (.prereview/questions.jsonl) and
+	// QuestionSets are the agent's questions (.handcar/questions.jsonl) and
 	// QuestionAnswers the reviewer's picks keyed questionAnswerKey; QuestionsDone
 	// holds the sets the agent marked done (processed.jsonl). Re-read like
 	// Quizzes, never persisted. QuestionsSeen is questions.jsonl's fingerprint
@@ -595,7 +595,7 @@ type PrereviewState struct {
 	QuestionOther map[string]string `json:"question_other"`
 
 	// Explanations are the agent's walkthroughs of the change (#115,
-	// .prereview/explain.jsonl), newest last, grounded by applyExplain. Re-read
+	// .handcar/explain.jsonl), newest last, grounded by applyExplain. Re-read
 	// like Quizzes, never persisted. ExplainSeen is explain.jsonl's fingerprint at
 	// that load, so the watcher reloads only when the file moved.
 	Explanations []Explanation `json:"explanations"`
@@ -862,7 +862,7 @@ type PrereviewState struct {
 
 // inScope reports whether an annotation on file f belongs to THIS session's review.
 //
-// The .prereview/ store lives in RepoPath — which, for a single-file review, is the
+// The .handcar/ store lives in RepoPath — which, for a single-file review, is the
 // file's PARENT DIRECTORY (resolveTarget) — so the store is SHARED with every other
 // file ever reviewed from that directory. SingleFile is the session's true scope:
 // when set, only that file's annotations belong to this review. A directory / git
@@ -870,7 +870,7 @@ type PrereviewState struct {
 //
 // Gate on SingleFile, never SelectedFile: SelectedFile is a cursor that moves as the
 // reviewer clicks, and a directory review's all-comments view must span every file.
-func (s PrereviewState) inScope(file string) bool {
+func (s HandcarState) inScope(file string) bool {
 	return s.SingleFile == "" || file == s.SingleFile
 }
 
@@ -884,7 +884,7 @@ func (s PrereviewState) inScope(file string) bool {
 // persist: s.Comments is the tab's copy of every row, which persist saves. persist
 // merges with the file (#209), so a filtered slice no longer deletes rows on disk,
 // but the tab would lose sight of them. Read and emit are filtered; load is not.
-func (s PrereviewState) scopedComments() []Comment {
+func (s HandcarState) scopedComments() []Comment {
 	if s.SingleFile == "" {
 		return s.Comments
 	}
@@ -900,7 +900,7 @@ func (s PrereviewState) scopedComments() []Comment {
 // commentHiddenFromView is the visibility rule for a comment drawn on its own
 // surface (the file, or the live-site page): that surface's Annotations filter
 // decides, through commentHiddenOn.
-func (s PrereviewState) commentHiddenFromView(c Comment) bool {
+func (s HandcarState) commentHiddenFromView(c Comment) bool {
 	return commentHiddenOn(s.annFilter(commentSurface(c)), c)
 }
 
@@ -911,12 +911,12 @@ const CommentFilterAnnotations = "annotations"
 // CommentCount is the number of in-scope comments — the all-comments view's header
 // total. Zero-arg because livetemplate only pre-computes zero-arg methods; the
 // template can't do `len` over a scoped slice itself without one.
-func (s PrereviewState) CommentCount() int { return len(s.scopedComments()) }
+func (s HandcarState) CommentCount() int { return len(s.scopedComments()) }
 
 // ResolvedCount returns how many of the in-scope comments are resolved —
 // useful for "(N resolved hidden)" status copy. Counts every resolved comment,
 // individually-hidden or not (it gates the "Show resolved" toggle's visibility).
-func (s PrereviewState) ResolvedCount() int {
+func (s HandcarState) ResolvedCount() int {
 	n := 0
 	for _, c := range s.scopedComments() {
 		if c.Resolved {
@@ -935,7 +935,7 @@ func (s PrereviewState) ResolvedCount() int {
 // HiddenResolvedCount returns how many in-scope resolved comments have been
 // individually re-hidden — drives the "Unhide N" affordance next to the
 // Show-resolved toggle.
-func (s PrereviewState) HiddenResolvedCount() int {
+func (s HandcarState) HiddenResolvedCount() int {
 	n := 0
 	for _, c := range s.scopedComments() {
 		if c.Resolved && c.Hidden {
@@ -949,7 +949,7 @@ func (s PrereviewState) HiddenResolvedCount() int {
 // confidently re-anchored (their line numbers no longer point at the
 // intended content) — drives the header "N need re-anchoring" hint so
 // drift is discoverable without opening every file.
-func (s PrereviewState) OutdatedCount() int {
+func (s HandcarState) OutdatedCount() int {
 	n := 0
 	for _, c := range s.scopedComments() {
 		if !c.Resolved && c.AnchorOutdated() {
@@ -965,7 +965,7 @@ func (s PrereviewState) OutdatedCount() int {
 // pointlessly empty. ShowAllFiles forces the full list. Used by the
 // drawer (via FilteredFiles), Mount auto-select, and Next/PrevFile so
 // navigation stays consistent with what the drawer shows.
-func (s PrereviewState) scopedFiles() []gitdiff.FileEntry {
+func (s HandcarState) scopedFiles() []gitdiff.FileEntry {
 	return scopeFiles(s.Files, s.ShowAllFiles)
 }
 
@@ -986,7 +986,7 @@ func scopeFiles(files []gitdiff.FileEntry, all bool) []gitdiff.FileEntry {
 
 // ChangedFilesCount is how many files differ from the base. Zero-arg
 // so the template can label the scope toggle without computing.
-func (s PrereviewState) ChangedFilesCount() int {
+func (s HandcarState) ChangedFilesCount() int {
 	return gitdiff.ChangedCount(s.Files)
 }
 
@@ -994,7 +994,7 @@ func (s PrereviewState) ChangedFilesCount() int {
 // "dark" when the mode is forced, "" for System (in which case the template
 // omits the attribute and prefers-color-scheme drives the theme). Zero-arg so
 // the page template can emit `{{with .DataMode}} data-mode="{{.}}"{{end}}`.
-func (s PrereviewState) DataMode() string {
+func (s HandcarState) DataMode() string {
 	switch s.ThemeMode {
 	case "light", "dark":
 		return s.ThemeMode
@@ -1006,7 +1006,7 @@ func (s PrereviewState) DataMode() string {
 // NextThemeMode is the mode the toolbar toggle advances to from the current
 // one, cycling System → Light → Dark → System. Drives both the CycleTheme
 // action and the toggle's label/icon ("show what a click switches TO").
-func (s PrereviewState) NextThemeMode() string {
+func (s HandcarState) NextThemeMode() string {
 	switch s.ThemeMode {
 	case "light":
 		return "dark"
@@ -1021,8 +1021,8 @@ func (s PrereviewState) NextThemeMode() string {
 // next modes, for the toggle's tooltip ("Theme: System — switch to Light") and
 // the overflow-menu item. (The button's icon is chosen by an explicit ladder
 // in the template, since Go templates can't take a dynamic {{template}} name.)
-func (s PrereviewState) ThemeModeLabel() string     { return themeModeLabel(s.ThemeMode) }
-func (s PrereviewState) NextThemeModeLabel() string { return themeModeLabel(s.NextThemeMode()) }
+func (s HandcarState) ThemeModeLabel() string     { return themeModeLabel(s.ThemeMode) }
+func (s HandcarState) NextThemeModeLabel() string { return themeModeLabel(s.NextThemeMode()) }
 
 // themeModeLabel names a mode string; "" (and anything unrecognised) is System.
 func themeModeLabel(mode string) string {
@@ -1041,7 +1041,7 @@ func themeModeLabel(mode string) string {
 // (gitdiff.Schemes[0]). Always non-empty so the wrapper always carries a
 // scheme — mirrors DataMode's fall-through-to-default contract. Zero-arg so
 // the page template can emit `data-scheme="{{.DataScheme}}"`.
-func (s PrereviewState) DataScheme() string {
+func (s HandcarState) DataScheme() string {
 	for _, sc := range gitdiff.Schemes {
 		if sc.Name == s.SchemeName {
 			return sc.Name
@@ -1053,7 +1053,7 @@ func (s PrereviewState) DataScheme() string {
 // NextScheme is the scheme the picker advances to from the current one,
 // cycling gitdiff.Schemes in registry order and wrapping back to the first.
 // Drives both the CycleScheme action and the picker's "switch to" label.
-func (s PrereviewState) NextScheme() string {
+func (s HandcarState) NextScheme() string {
 	cur := s.DataScheme()
 	for i, sc := range gitdiff.Schemes {
 		if sc.Name == cur {
@@ -1066,8 +1066,8 @@ func (s PrereviewState) NextScheme() string {
 // SchemeLabel / NextSchemeLabel are the human names (gitdiff.Scheme.Label) of
 // the current and next schemes, for the picker's tooltip ("Theme: Solarized —
 // switch to Gruvbox") and the overflow-menu item.
-func (s PrereviewState) SchemeLabel() string     { return schemeLabel(s.DataScheme()) }
-func (s PrereviewState) NextSchemeLabel() string { return schemeLabel(s.NextScheme()) }
+func (s HandcarState) SchemeLabel() string     { return schemeLabel(s.DataScheme()) }
+func (s HandcarState) NextSchemeLabel() string { return schemeLabel(s.NextScheme()) }
 
 // schemeLabel maps a scheme name to its registry Label; an unknown name
 // echoes back unchanged (defensive — DataScheme/NextScheme never produce one).
@@ -1096,7 +1096,7 @@ func schemeLabel(name string) string {
 // Zero-arg so the framework pre-computes it once per render and the
 // template ranges `$.VisibleLines`. Line numbers are identical across
 // modes, so comments anchored in one mode resolve in the other.
-func (s PrereviewState) VisibleLines() []gitdiff.DiffLine {
+func (s HandcarState) VisibleLines() []gitdiff.DiffLine {
 	if s.CurrentDiff == nil {
 		return nil
 	}
@@ -1139,7 +1139,7 @@ func (s PrereviewState) VisibleLines() []gitdiff.DiffLine {
 // selected check's findings (only that one check, so a rule with hundreds of hits
 // can't unfold the file until you pick it), and a walkthrough step's marker
 // (#115). Every fold reads this one set.
-func (s PrereviewState) pinnedRows() func(gitdiff.DiffLine) bool {
+func (s HandcarState) pinnedRows() func(gitdiff.DiffLine) bool {
 	cards := s.AnnotationCountLines()
 	hidden := s.HiddenSuggestionLines()
 	found := s.findingLines()
@@ -1166,21 +1166,21 @@ func rowKey(l gitdiff.DiffLine) string {
 const diffContextLines = 3
 
 // IsMarkdown reports whether the selected file is Markdown.
-func (s PrereviewState) IsMarkdown() bool {
+func (s HandcarState) IsMarkdown() bool {
 	return s.CurrentDiff != nil && gitdiff.IsMarkdownPath(s.CurrentDiff.Path)
 }
 
 // WrapLines reports whether the selected file's lines wrap on every screen size:
 // prose, where a line is a sentence or a paragraph. Code still scrolls sideways
 // on desktop.
-func (s PrereviewState) WrapLines() bool {
+func (s HandcarState) WrapLines() bool {
 	return s.CurrentDiff != nil && checks.IsProse(s.CurrentDiff.Path)
 }
 
 // IsHTML reports whether the selected file is an HTML file (.html/.htm).
 // Drives the Preview/Raw toolbar toggle and the iframe branch in the
 // viewer template, parallel to IsMarkdown.
-func (s PrereviewState) IsHTML() bool {
+func (s HandcarState) IsHTML() bool {
 	return s.CurrentDiff != nil && gitdiff.IsHTMLPath(s.CurrentDiff.Path)
 }
 
@@ -1192,7 +1192,7 @@ func (s PrereviewState) IsHTML() bool {
 // be a subset of staticAllowedExt in main.go — the static fallback
 // only serves what's on that allowlist, and an <img>/<iframe> pointing
 // at a 404 would just show a broken icon.
-func (s PrereviewState) BinaryKind() string {
+func (s HandcarState) BinaryKind() string {
 	if s.CurrentDiff == nil || !s.CurrentDiff.IsBinary {
 		return ""
 	}
@@ -1214,7 +1214,7 @@ func (s PrereviewState) BinaryKind() string {
 // rendered-Markdown blocks instead of the line view: a Markdown file,
 // not toggled to raw, with at least one rendered block. Zero-arg so
 // the template can branch on `$.ShowRenderedMarkdown`.
-func (s PrereviewState) ShowRenderedMarkdown() bool {
+func (s HandcarState) ShowRenderedMarkdown() bool {
 	// Revealing() forces the raw line view so a search-jump lands on the exact
 	// source line (rendered blocks carry no L<old>-<new> rows to scroll to).
 	// A version DIFF also forces the line view — a diff must show add/del rows,
@@ -1228,7 +1228,7 @@ func (s PrereviewState) ShowRenderedMarkdown() bool {
 
 // diffingVersion reports whether the pane is showing a version-vs-current diff
 // (as opposed to a plain read-only version view or the live diff).
-func (s PrereviewState) diffingVersion() bool {
+func (s HandcarState) diffingVersion() bool {
 	return s.ViewingVersion && s.VersionViewDiff
 }
 
@@ -1237,7 +1237,7 @@ func (s PrereviewState) diffingVersion() bool {
 // least one rendered block. Mirrors ShowRenderedMarkdown — a deleted /
 // empty file falls through to the line view (showing the diff)
 // instead of an empty preview pane.
-func (s PrereviewState) ShowRenderedHTML() bool {
+func (s HandcarState) ShowRenderedHTML() bool {
 	// Revealing() forces the raw line view so a search-jump lands on the exact
 	// source line (the preview iframe has no L<old>-<new> rows to scroll to).
 	return s.IsHTML() && !s.RawHTML && !s.Revealing() && !s.diffingVersion() &&
@@ -1247,14 +1247,14 @@ func (s PrereviewState) ShowRenderedHTML() bool {
 // Revealing reports whether the currently-selected file is being shown as its
 // full RAW source because a search-jump set RevealFile to it — see RevealFile.
 // Zero-arg so VisibleLines / ShowRendered* can gate on it.
-func (s PrereviewState) Revealing() bool {
+func (s HandcarState) Revealing() bool {
 	return s.RevealFile != "" && s.CurrentDiff != nil && s.CurrentDiff.Path == s.RevealFile
 }
 
 // SearchScopeCount is the number of files the current search scope covers —
 // changed files by default, or every file when SearchScopeAll. Drives the scope
 // toggle's count. Zero-arg for the template.
-func (s PrereviewState) SearchScopeCount() int {
+func (s HandcarState) SearchScopeCount() int {
 	if s.SearchScopeAll {
 		return len(s.Files)
 	}
@@ -1262,7 +1262,7 @@ func (s PrereviewState) SearchScopeCount() int {
 }
 
 // SearchScopeLabel is the human label for the current search scope toggle.
-func (s PrereviewState) SearchScopeLabel() string {
+func (s HandcarState) SearchScopeLabel() string {
 	if s.SearchScopeAll {
 		return "All files"
 	}
@@ -1274,7 +1274,7 @@ func (s PrereviewState) SearchScopeLabel() string {
 // comments stay line-accurate across rendered and raw views — same
 // contract as RenderedMarkdown. The preview itself renders in a single
 // iframe (RenderedHTMLDoc); these ranges drive the comments list below it.
-func (s PrereviewState) RenderedHTML() []gitdiff.HTMLBlock {
+func (s HandcarState) RenderedHTML() []gitdiff.HTMLBlock {
 	if !s.ShowRenderedHTML() {
 		return nil
 	}
@@ -1285,7 +1285,7 @@ func (s PrereviewState) RenderedHTML() []gitdiff.HTMLBlock {
 // unless ShowRenderedHTML). The whole file rendered with real-document
 // fidelity; the client wires clicks inside it back to a block via the
 // data-from/data-to ranges.
-func (s PrereviewState) RenderedHTMLDoc() string {
+func (s HandcarState) RenderedHTMLDoc() string {
 	if !s.ShowRenderedHTML() {
 		return ""
 	}
@@ -1295,7 +1295,7 @@ func (s PrereviewState) RenderedHTMLDoc() string {
 // RenderedMarkdown is the block list for the rendered view (nil unless
 // ShowRenderedMarkdown). Each block carries its real source line range
 // so comments stay line-accurate across rendered and raw views.
-func (s PrereviewState) RenderedMarkdown() []gitdiff.MarkdownBlock {
+func (s HandcarState) RenderedMarkdown() []gitdiff.MarkdownBlock {
 	if !s.ShowRenderedMarkdown() {
 		return nil
 	}
@@ -1337,7 +1337,7 @@ func markdownBlockKey(start, end int) string {
 // live diff — matching them is meaningless), or for a wholly-added /
 // wholly-deleted file (Note "file added" / "file deleted"): the code view drops
 // its green wall there too (`.code.pure-add`), so the preview stays consistent.
-func (s PrereviewState) BlockDiffStatus() map[string]string {
+func (s HandcarState) BlockDiffStatus() map[string]string {
 	if !s.ShowRenderedMarkdown() || s.FileView || s.ViewingVersion {
 		return nil
 	}
@@ -1393,7 +1393,7 @@ func (s PrereviewState) BlockDiffStatus() map[string]string {
 // taking the block's range as arguments isn't reachable from the
 // template. Precomputing the matching key here and comparing with the
 // builtin `eq`/`printf` keeps the hot path in Go.
-func (s PrereviewState) ScrollHeadingBlockKey() string {
+func (s HandcarState) ScrollHeadingBlockKey() string {
 	if s.ScrollToHeadingID == "" {
 		return ""
 	}
@@ -1423,7 +1423,7 @@ func (s PrereviewState) ScrollHeadingBlockKey() string {
 // URLHashScrollAnchor > SelectedFile alone. The line-range form
 // matches the gutter `<a>` permalinks; the anchor form survives a
 // markdown TOC click or an HTML deep link until the user moves.
-func (s PrereviewState) URLHash() string {
+func (s HandcarState) URLHash() string {
 	if s.SelectedFile == "" {
 		return ""
 	}
@@ -1441,7 +1441,7 @@ func (s PrereviewState) URLHash() string {
 // headings — a TOC with one entry is pointless and just steals
 // horizontal real estate from the prose. Nil while the live site shows (#114),
 // which keeps the file loaded behind it.
-func (s PrereviewState) RenderedHeadings() []gitdiff.Heading {
+func (s HandcarState) RenderedHeadings() []gitdiff.Heading {
 	if !s.ShowRenderedMarkdown() || !s.FileShowing() {
 		return nil
 	}
@@ -1465,7 +1465,7 @@ func (s PrereviewState) RenderedHeadings() []gitdiff.Heading {
 // narrowed by FileFilter (case-insensitive substring match against
 // path). Zero-arg so the framework pre-computes it once per render and
 // the template can iterate `$.FilteredFiles`.
-func (s PrereviewState) FilteredFiles() []gitdiff.FileEntry {
+func (s HandcarState) FilteredFiles() []gitdiff.FileEntry {
 	files := s.scopedFiles()
 	if strings.TrimSpace(s.FileFilter) == "" {
 		return files
@@ -1482,7 +1482,7 @@ func (s PrereviewState) FilteredFiles() []gitdiff.FileEntry {
 
 // ViewedCount returns the number of files in state.Files marked as viewed.
 // Zero-arg so the template can show "N of M reviewed" without computing.
-func (s PrereviewState) ViewedCount() int {
+func (s HandcarState) ViewedCount() int {
 	if len(s.ViewedFiles) == 0 {
 		return 0
 	}
@@ -1501,9 +1501,9 @@ func (s PrereviewState) ViewedCount() int {
 // changed reads "0/1 viewed", not "0/144". Falls back to all files when the
 // scope is all (clean tree or ShowAllFiles), consistent with scopedFiles.
 // Zero-arg so the template can read them directly.
-func (s PrereviewState) ScopeFileCount() int { return len(s.scopedFiles()) }
+func (s HandcarState) ScopeFileCount() int { return len(s.scopedFiles()) }
 
-func (s PrereviewState) ScopeViewedCount() int {
+func (s HandcarState) ScopeViewedCount() int {
 	if len(s.ViewedFiles) == 0 {
 		return 0
 	}

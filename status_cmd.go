@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
-// runStatus implements `prereview status <working|done> [message] [--out <dir>]`:
+// runStatus implements `handcar status <working|done> [message] [--out <dir>]`:
 // the coding agent echoes what it's doing so the live review UI shows a status
 // pill across every open tab — `working` while applying a batch, `done` when
 // finished. It writes <STORE>/llm-status.json ATOMICALLY (temp file +
@@ -20,10 +20,10 @@ import (
 // CLI owning the write the agent used to hand-roll as a shell helper.
 func runStatus(args []string) error {
 	fs := flag.NewFlagSet("status", flag.ContinueOnError)
-	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .prereview/ holds the review, also work); defaults to the current directory")
+	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .handcar/ holds the review, also work); defaults to the current directory")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview status <working|done> [message] [--out <dir>]\n\n"+
+			"Usage: handcar status <working|done> [message] [--out <dir>]\n\n"+
 				"  Echo the agent's status to the live review UI (a pill shown across every\n"+
 				"  open tab): `working` while applying a batch, `done` when finished. The\n"+
 				"  optional message is short human detail (keep it plain). Written atomically\n"+

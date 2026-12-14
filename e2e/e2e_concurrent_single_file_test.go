@@ -42,7 +42,7 @@ func planDir(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	pdir := filepath.Join(dir, ".prereview")
+	pdir := filepath.Join(dir, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -78,8 +78,8 @@ func TestE2E_ConcurrentSingleFileReviews(t *testing.T) {
 		t.Fatalf("both reviews resolved to one store (%s) — this IS the bug", storeTwo)
 	}
 	for _, s := range []string{one.store, storeTwo} {
-		if !strings.HasPrefix(s, filepath.Join(dir, ".prereview")+string(filepath.Separator)) {
-			t.Errorf("store %q is not under the directory's .prereview/", s)
+		if !strings.HasPrefix(s, filepath.Join(dir, ".handcar")+string(filepath.Separator)) {
+			t.Errorf("store %q is not under the directory's .handcar/", s)
 		}
 	}
 
@@ -127,7 +127,7 @@ func TestE2E_ConcurrentSingleFileReviews(t *testing.T) {
 	} {
 		out, err := exec.Command(one.binary, "comments", "--out", tc.store, "--json").Output()
 		if err != nil {
-			t.Fatalf("prereview comments --out %s: %v", tc.store, err)
+			t.Fatalf("handcar comments --out %s: %v", tc.store, err)
 		}
 		var listed []struct {
 			ID   string `json:"id"`
@@ -137,14 +137,14 @@ func TestE2E_ConcurrentSingleFileReviews(t *testing.T) {
 			t.Fatalf("parse comments json: %v\n%s", err, out)
 		}
 		if len(listed) != 1 || listed[0].ID != tc.wantID || listed[0].File != tc.wantFile {
-			t.Errorf("`prereview comments --out %s` = %s, want only %s on %s",
+			t.Errorf("`handcar comments --out %s` = %s, want only %s on %s",
 				tc.store, out, tc.wantID, tc.wantFile)
 		}
 	}
 
 	// Carrying rows into the per-target stores is a COPY: the shared store may still be
 	// a directory review's live store, so nothing may be removed from it.
-	shared, err := os.ReadFile(filepath.Join(dir, ".prereview", "comments.csv"))
+	shared, err := os.ReadFile(filepath.Join(dir, ".handcar", "comments.csv"))
 	if err != nil {
 		t.Fatal(err)
 	}

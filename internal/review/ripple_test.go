@@ -10,8 +10,8 @@ import (
 )
 
 // rippleState: comment c1 with three follow-ons, r2/r3 alternatives for one text.
-func rippleState() PrereviewState {
-	return PrereviewState{SelectedFile: "a.md", Suggestions: []Suggestion{
+func rippleState() HandcarState {
+	return HandcarState{SelectedFile: "a.md", Suggestions: []Suggestion{
 		{ID: "r1", For: "c1", File: "a.md", FromLine: 2, ToLine: 2, Side: "new", OriginalText: "two"},
 		{ID: "r2", For: "c1", File: "a.md", FromLine: 3, ToLine: 3, Side: "new", OriginalText: "three", ProposedText: "3a"},
 		{ID: "r3", For: "c1", File: "a.md", FromLine: 3, ToLine: 3, Side: "new", OriginalText: "three", ProposedText: "3b"},
@@ -75,7 +75,7 @@ func TestRippleFor_SurvivesRevisionAndReachesTheAgent(t *testing.T) {
 // An alternative for a member's text that isn't linked to the comment still counts:
 // Accept all would otherwise decide that pick for the reviewer (the auto-reject).
 func TestRipple_AlternativeOutsideTheGroupHoldsTheMemberBack(t *testing.T) {
-	st := PrereviewState{SelectedFile: "a.md", Suggestions: []Suggestion{
+	st := HandcarState{SelectedFile: "a.md", Suggestions: []Suggestion{
 		{ID: "r1", For: "c1", File: "a.md", FromLine: 2, ToLine: 2, Side: "new", OriginalText: "two", ProposedText: "2a"},
 		{ID: "alt", File: "a.md", FromLine: 2, ToLine: 2, Side: "new", OriginalText: "two", ProposedText: "2b"},
 	}}

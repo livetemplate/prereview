@@ -7,17 +7,17 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
-// runSuggest implements `prereview suggest [--out <dir>] [--file <f>]`: the coding
+// runSuggest implements `handcar suggest [--out <dir>] [--file <f>]`: the coding
 // agent (via the skill) submits proposed edits so the live review UI renders them
 // as inline suggestion boxes the reviewer can accept / reject (issue #98).
 //
 // It reads a JSON payload from --file (or stdin) — a single object, a JSON array,
 // or newline-delimited objects (JSONL) — and APPENDS one normalized JSON line per
-// suggestion to <store>/.prereview/suggestions.jsonl. Like the processed
+// suggestion to <store>/.handcar/suggestions.jsonl. Like the processed
 // subcommand it is a pure append (never rewrites), so it never races the server's
 // comments.csv writes and the file is durable across relaunches. Each suggestion
 // carries a stable `id`; re-submitting the same id revises that suggestion (the
@@ -25,14 +25,14 @@ import (
 // without piling up duplicates.
 //
 // --out is this review's store — the STORE path
-// prereview prints at launch — mirroring the processed subcommand.
+// handcar prints at launch — mirroring the processed subcommand.
 func runSuggest(args []string) error {
 	fs := flag.NewFlagSet("suggest", flag.ContinueOnError)
-	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .prereview/ holds the review, also work); defaults to the current directory")
+	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .handcar/ holds the review, also work); defaults to the current directory")
 	file := fs.String("file", "", "read the JSON payload from this file instead of stdin")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview suggest [--out <dir>] [--file <payload.json>]\n\n"+
+			"Usage: handcar suggest [--out <dir>] [--file <payload.json>]\n\n"+
 				"  Submit LLM-proposed edits so the live review UI renders them as inline\n"+
 				"  suggestion boxes. Reads a JSON payload from --file or stdin: a single\n"+
 				"  object, a JSON array, or newline-delimited objects (JSONL). Each object:\n\n"+
@@ -64,7 +64,7 @@ func runSuggest(args []string) error {
 		return fmt.Errorf("no suggestions in payload")
 	}
 	for _, w := range misgroupWarnings(sugs) {
-		fmt.Fprintln(os.Stderr, "prereview suggest: warning:", w)
+		fmt.Fprintln(os.Stderr, "handcar suggest: warning:", w)
 	}
 
 	dir, err := storeDir(*out)

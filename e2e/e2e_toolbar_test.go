@@ -23,7 +23,7 @@ import (
 func TestE2E_ToolbarButtons(t *testing.T) {
 	repo := setupFixtureRepo(t)
 	// Seed one file-level comment so the Annotations button has a count.
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +224,7 @@ func TestE2E_ToolbarUnderstandDisabled(t *testing.T) {
 // the Queue wrapping to a second row at 1280px.
 func TestE2E_ToolbarOneRowWithCounts(t *testing.T) {
 	repo := setupFixtureRepo(t)
-	pdir := filepath.Join(repo, ".prereview")
+	pdir := filepath.Join(repo, ".handcar")
 	if err := os.MkdirAll(pdir, 0o755); err != nil {
 		t.Fatal(err)
 	}

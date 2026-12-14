@@ -5,14 +5,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/review"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/review"
 )
 
 // #167: a comment card must receive its LIVE update — the agent's thread reply
 // and the "worked on" badge have to reach an already-rendered card, not just a
-// fresh page load. The reviewer never reloads: `prereview reply` fans out over
+// fresh page load. The reviewer never reloads: `handcar reply` fans out over
 // the WebSocket, and the card is patched in place.
 //
 // This exercises the same two livetemplate calls the server makes — Execute (the
@@ -34,7 +34,7 @@ func TestTemplateUpdate_CommentThreadReachesCard(t *testing.T) {
 				t.Fatalf("stage templates: %v", err)
 			}
 			defer cleanup()
-			tmpl, err := livetemplate.New("prereview", livetemplate.WithParseFiles(paths...))
+			tmpl, err := livetemplate.New("handcar", livetemplate.WithParseFiles(paths...))
 			if err != nil {
 				t.Fatalf("livetemplate.New: %v", err)
 			}
@@ -45,7 +45,7 @@ func TestTemplateUpdate_CommentThreadReachesCard(t *testing.T) {
 			}
 
 			// The agent replies and marks the comment worked-on — exactly what
-			// `prereview reply` + `prereview done` produce in the live session.
+			// `handcar reply` + `handcar done` produce in the live session.
 			const note = "Renamed the greeting and updated its callers."
 			after := stateWithComment(tc.kind)
 			after.Comments[0].Processed = true
@@ -72,7 +72,7 @@ func TestTemplateUpdate_CommentThreadReachesCard(t *testing.T) {
 // stateWithComment builds a rendered-file state holding one unresolved comment of
 // the given kind — a file comment (rendered by commentCardSimple) or a line comment
 // (commentCardFull) — on the selected file.
-func stateWithComment(kind string) review.PrereviewState {
+func stateWithComment(kind string) review.HandcarState {
 	c := review.Comment{
 		ID:   "c1",
 		File: "app.go",
@@ -82,12 +82,12 @@ func stateWithComment(kind string) review.PrereviewState {
 	if kind == "line" {
 		c.FromLine, c.ToLine, c.Side = 1, 1, "new"
 	}
-	return review.PrereviewState{
+	return review.HandcarState{
 		SelectedFile: "app.go",
 		Comments:     []review.Comment{c},
 		AgentMode:    true,
 		CurrentDiff: &gitdiff.FileDiff{
-			Path:   "app.go",
+			Path: "app.go",
 			Lines: []gitdiff.DiffLine{
 				{Kind: "context", OldNum: 1, NewNum: 1, Content: "package main"},
 			},

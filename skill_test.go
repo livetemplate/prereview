@@ -7,14 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/internal/skills"
+	"github.com/livetemplate/handcar/internal/names"
+	"github.com/livetemplate/handcar/internal/skills"
 )
 
 // libFor is a test library folder beside home: the ownership record has to
 // survive between an install and the sync that follows it.
 func libFor(home string) string { return filepath.Join(filepath.Dir(home), filepath.Base(home)+"-lib") }
 
-// writeAsPrereview puts body at rel as an older prereview binary would have:
+// writeAsPrereview puts body at rel as an older binary would have:
 // recorded in the ownership record, so the next sync treats a difference as an
 // upgrade, not a hand edit.
 func writeAsPrereview(t *testing.T, home, rel, body string) {
@@ -77,7 +78,7 @@ func TestSyncInstalledSkills(t *testing.T) {
 		{"opencode", ".config/opencode/commands", "ship.md"},
 		{"aider", ".config/prereview", "ui-prefs.json"},
 	} {
-		t.Run(tc.id+": a shared folder without prereview's file → untouched", func(t *testing.T) {
+		t.Run(tc.id+": a shared folder without handcar's file → untouched", func(t *testing.T) {
 			home := t.TempDir()
 			mustWriteFile(t, filepath.Join(home, filepath.FromSlash(tc.dir), tc.other), []byte("theirs"))
 			if rs := syncInstalledSkills(home, libFor(home)); rs != nil {
@@ -97,13 +98,13 @@ func TestSyncInstalledSkills(t *testing.T) {
 		if _, err := installClient(home, libFor(home), "codex"); err != nil {
 			t.Fatal(err)
 		}
-		writeAsPrereview(t, home, ".codex/skills/prereview/SKILL.md", "old")
+		writeAsPrereview(t, home, ".codex/skills/handcar/SKILL.md", "old")
 		got := syncByClient(syncInstalledSkills(home, libFor(home)))
 		r, ok := got["codex"]
-		if !ok || r.State != skills.Refreshed || len(r.Paths) != 1 || !strings.HasSuffix(r.Paths[0], filepath.FromSlash(".codex/skills/prereview/SKILL.md")) {
+		if !ok || r.State != skills.Refreshed || len(r.Paths) != 1 || !strings.HasSuffix(r.Paths[0], filepath.FromSlash(".codex/skills/handcar/SKILL.md")) {
 			t.Fatalf("codex = %+v, want refreshed with the one stale path", r)
 		}
-		if read(t, home, ".codex/skills/prereview/SKILL.md") == "old" {
+		if read(t, home, ".codex/skills/handcar/SKILL.md") == "old" {
 			t.Error("stale SKILL.md not rewritten")
 		}
 		if len(got) != 1 {
@@ -116,14 +117,14 @@ func TestSyncInstalledSkills(t *testing.T) {
 		if _, err := installClient(home, libFor(home), "claude"); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Remove(filepath.Join(home, ".claude/skills/prereview/reference.md")); err != nil {
+		if err := os.Remove(filepath.Join(home, ".claude/skills/handcar/reference.md")); err != nil {
 			t.Fatal(err)
 		}
 		rs := syncInstalledSkills(home, libFor(home))
 		if !skills.AnyRefreshed(rs, "claude") {
 			t.Fatalf("claude not refreshed: %+v", rs)
 		}
-		if read(t, home, ".claude/skills/prereview/reference.md") != skillReferenceMD {
+		if read(t, home, ".claude/skills/handcar/reference.md") != skillReferenceMD {
 			t.Error("reference.md not restored")
 		}
 	})
@@ -149,13 +150,13 @@ func TestSyncInstalledSkills(t *testing.T) {
 		if _, err := installClient(home, libFor(home), "cursor"); err != nil {
 			t.Fatal(err)
 		}
-		rule := filepath.Join(home, ".cursor/rules/prereview.mdc")
+		rule := filepath.Join(home, ".cursor/rules/handcar.mdc")
 		mustWriteFile(t, rule, []byte("my own rule"))
 		r := syncByClient(syncInstalledSkills(home, libFor(home)))["cursor"]
-		if r.State != skills.EditedThere || r.Fix() != "prereview --install-skill --client=cursor" {
+		if r.State != skills.EditedThere || r.Fix() != "handcar --install-skill --client=cursor" {
 			t.Errorf("cursor = %+v (fix %q), want edited with the install fix", r, r.Fix())
 		}
-		if read(t, home, ".cursor/rules/prereview.mdc") != "my own rule" {
+		if read(t, home, ".cursor/rules/handcar.mdc") != "my own rule" {
 			t.Error("the edit was overwritten")
 		}
 		if skills.AnyRefreshed([]skills.ClientSync{r}, "claude") {
@@ -167,7 +168,7 @@ func TestSyncInstalledSkills(t *testing.T) {
 		if _, err := installClient(home, libFor(home), "cursor"); err != nil {
 			t.Fatal(err)
 		}
-		if read(t, home, ".cursor/rules/prereview.mdc") == "my own rule" {
+		if read(t, home, ".cursor/rules/handcar.mdc") == "my own rule" {
 			t.Error("install didn't overwrite the edit")
 		}
 		if rs := syncInstalledSkills(home, libFor(home)); rs != nil {
@@ -178,12 +179,12 @@ func TestSyncInstalledSkills(t *testing.T) {
 	t.Run("an install with no ownership record → adopted once", func(t *testing.T) {
 		home := t.TempDir()
 		// What every install made before #208 looks like: files, no record.
-		mustWriteFile(t, filepath.Join(home, ".claude/skills/prereview/SKILL.md"), []byte("# skill from v0.28"))
+		mustWriteFile(t, filepath.Join(home, ".claude/skills/handcar/SKILL.md"), []byte("# skill from v0.28"))
 		r := syncByClient(syncInstalledSkills(home, libFor(home)))["claude"]
 		if r.State != skills.Refreshed {
 			t.Fatalf("claude = %+v, want refreshed", r)
 		}
-		if read(t, home, ".claude/skills/prereview/SKILL.md") != skillMD {
+		if read(t, home, ".claude/skills/handcar/SKILL.md") != skillMD {
 			t.Error("unrecorded SKILL.md not adopted")
 		}
 		if rs := syncInstalledSkills(home, libFor(home)); rs != nil {
@@ -196,8 +197,8 @@ func TestSyncInstalledSkills(t *testing.T) {
 		if _, err := installClient(home, libFor(home), "aider"); err != nil {
 			t.Fatal(err)
 		}
-		writeAsPrereview(t, home, ".config/prereview/aider/prereview-aider.sh", "#!/bin/sh\nold\n")
-		script := filepath.Join(home, ".config/prereview/aider/prereview-aider.sh")
+		writeAsPrereview(t, home, ".config/handcar/aider/handcar-aider.sh", "#!/bin/sh\nold\n")
+		script := filepath.Join(home, ".config/handcar/aider/handcar-aider.sh")
 		if err := os.Chmod(script, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -212,10 +213,10 @@ func TestSyncInstalledSkills(t *testing.T) {
 
 	t.Run("no library folder → each installed target reported failed", func(t *testing.T) {
 		home := t.TempDir()
-		mustWriteFile(t, filepath.Join(home, ".gemini/commands/prereview.toml"), []byte("x"))
+		mustWriteFile(t, filepath.Join(home, ".gemini/commands/handcar.toml"), []byte("x"))
 		r := syncByClient(syncInstalledSkills(home, ""))["gemini"]
-		if r.State != skills.Failed || !strings.Contains(r.Status(), "PREREVIEW_LIBRARY_DIR") {
-			t.Errorf("gemini = %+v, want failed naming PREREVIEW_LIBRARY_DIR", r)
+		if r.State != skills.Failed || !strings.Contains(r.Status(), "HANDCAR_LIBRARY_DIR") {
+			t.Errorf("gemini = %+v, want failed naming HANDCAR_LIBRARY_DIR", r)
 		}
 	})
 }
@@ -223,13 +224,13 @@ func TestSyncInstalledSkills(t *testing.T) {
 func TestReportSkillSyncs(t *testing.T) {
 	var b bytes.Buffer
 	reportSkillSyncs(&b, []skills.ClientSync{
-		{Client: "claude", Name: "Claude Code", Paths: []string{"/h/.claude/skills/prereview/SKILL.md"}, State: skills.Refreshed},
-		{Client: "cursor", Name: "cursor-agent", Paths: []string{"/h/.cursor/rules/prereview.mdc"}, State: skills.EditedThere},
+		{Client: "claude", Name: "Claude Code", Paths: []string{"/h/.claude/skills/handcar/SKILL.md"}, State: skills.Refreshed},
+		{Client: "cursor", Name: "cursor-agent", Paths: []string{"/h/.cursor/rules/handcar.mdc"}, State: skills.EditedThere},
 	})
 	out := b.String()
 	for _, want := range []string{
-		"refreshed the Claude Code integration", "/h/.claude/skills/prereview/SKILL.md", "reload it in Claude Code",
-		"cursor-agent integration was not updated", "edited there — not updated", "prereview --install-skill --client=cursor",
+		"refreshed the Claude Code integration", "/h/.claude/skills/handcar/SKILL.md", "reload it in Claude Code",
+		"cursor-agent integration was not updated", "edited there — not updated", "handcar --install-skill --client=cursor",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("stderr missing %q:\n%s", want, out)
@@ -270,12 +271,12 @@ func TestSkill_HoldAndLock(t *testing.T) {
 	}
 }
 
-// #304 M2: the skill tells the agent that prereview applies an exact suggestion
+// #304 M2: the skill tells the agent that handcar applies an exact suggestion
 // itself, so the agent does not apply it a second time.
 func TestSkill_AcceptAppliedByPrereview(t *testing.T) {
 	for path, wants := range map[string][]string{
-		"skill/SKILL.md":     {`cause:"accept"`, `cause:"revert"`, "do not apply it and do not run `prereview applied`", "could not write itself"},
-		"skill/reference.md": {"`accept` and `revert`: prereview wrote the file itself", `"by":"prereview"`, "`clash`, `accept` or `revert`"},
+		"skill/SKILL.md":     {`cause:"accept"`, `cause:"revert"`, "do not apply it and do not run `handcar applied`", "could not write itself"},
+		"skill/reference.md": {"`accept` and `revert`: handcar wrote the file itself", `"by":"handcar"`, "`clash`, `accept` or `revert`"},
 	} {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -297,7 +298,7 @@ func TestSkill_ReviewerEditRules(t *testing.T) {
 		"skill/SKILL.md": {
 			"`suggest:true`", "no `hold_ended`",
 			"1. Read each range and the five lines around it.",
-			"2. Send at most three suggestions per event, with `prereview suggest`.",
+			"2. Send at most three suggestions per event, with `handcar suggest`.",
 			"3. Send none when the text is good.",
 			"4. Do not edit the file",
 			"5. Skip a range that already holds an open suggestion of yours whose",
@@ -324,9 +325,9 @@ func TestSkill_LearnFromEdits(t *testing.T) {
 	for path, wants := range map[string][]string{
 		"skill/SKILL.md": {
 			"`reviewer-edits.jsonl`", "Learn the pattern of a change", "two or more edits\n  with the same pattern",
-			"prereview learn ask --job", "\"A one-time fix, no rule\"", "at most two questions\n  per job",
+			"handcar learn ask --job", "\"A one-time fix, no rule\"", "at most two questions\n  per job",
 		},
-		"skill/reference.md": {"`prereview learn ask --job <id> --edit <record id>", "one per edit record"},
+		"skill/reference.md": {"`handcar learn ask --job <id> --edit <record id>", "one per edit record"},
 	} {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -356,4 +357,48 @@ func TestSkill_ExecIsNotOnlyPullRequests(t *testing.T) {
 	if !strings.Contains(string(data), "make-repository") {
 		t.Error("the skill does not say what to do in a folder with no git repository")
 	}
+}
+
+// TestSkillSync_RemovesOldSkill: an integration prereview installed moves to the
+// handcar paths on the next launch, for every client, and the old copy is
+// removed, so the agent never loads two. An old copy you edited is left and
+// reported.
+func TestSkillSync_RemovesOldSkill(t *testing.T) {
+	for _, tgt := range clientTargets() {
+		t.Run(tgt.id, func(t *testing.T) {
+			home := t.TempDir()
+			for _, f := range tgt.files {
+				writeAsPrereview(t, home, names.Old(f.rel), "an older binary's copy\n")
+			}
+			rs := syncByClient(syncInstalledSkills(home, libFor(home)))
+			if r := rs[tgt.id]; r.State != skills.Refreshed {
+				t.Fatalf("%s = %+v, want refreshed", tgt.id, r)
+			}
+			for _, f := range tgt.files {
+				if b, err := os.ReadFile(clientPath(home, f)); err != nil || string(b) != f.body {
+					t.Errorf("%s not written with this binary's copy (err %v)", f.rel, err)
+				}
+				if _, err := os.Stat(oldClientPath(home, f)); !os.IsNotExist(err) {
+					t.Errorf("old copy %s still there (err %v)", names.Old(f.rel), err)
+				}
+			}
+		})
+	}
+
+	t.Run("an edited old copy is left", func(t *testing.T) {
+		home := t.TempDir()
+		tgt, _ := clientByID("cursor")
+		f := tgt.files[0]
+		writeAsPrereview(t, home, names.Old(f.rel), "an older binary's copy\n")
+		if err := os.WriteFile(oldClientPath(home, f), []byte("my edit\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r := syncByClient(syncInstalledSkills(home, libFor(home)))["cursor"]
+		if r.State != skills.EditedThere || len(r.Paths) != 1 || r.Paths[0] != oldClientPath(home, f) {
+			t.Fatalf("cursor = %+v, want the edited old copy reported", r)
+		}
+		if b, _ := os.ReadFile(oldClientPath(home, f)); string(b) != "my edit\n" {
+			t.Fatal("removed or rewrote an old copy you edited")
+		}
+	})
 }

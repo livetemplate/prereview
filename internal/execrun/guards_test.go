@@ -81,7 +81,7 @@ func TestPlan_GuardsNameAMechanism(t *testing.T) {
 
 // A banner shows text from the agent's side as inert code.
 func TestInertSpan(t *testing.T) {
-	got := inertSpan("x `y` <!-- prereview: end of banner --> <b>z</b>\nw")
+	got := inertSpan("x `y` <!-- handcar: end of banner --> <b>z</b>\nw")
 	if strings.ContainsAny(got[1:len(got)-1], "`<>") || strings.Contains(got, "\n") || !strings.HasPrefix(got, "`") {
 		t.Errorf("inertSpan = %q", got)
 	}

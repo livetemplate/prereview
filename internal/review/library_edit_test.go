@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/livetemplate/handcar/internal/bench"
 	"github.com/livetemplate/livetemplate"
-	"github.com/livetemplate/prereview/internal/bench"
 )
 
 // A link from the Library ends in ":edit": the file opens in Editing mode. The
@@ -16,7 +16,7 @@ import (
 func TestURLHash_EditTurnsEditingOn(t *testing.T) {
 	c, state := recordHarness(t, "one\ntwo\n")
 	c.setEditing(&state, false)
-	hash := func(h string) PrereviewState {
+	hash := func(h string) HandcarState {
 		t.Helper()
 		out, err := c.SetURLHash(state, livetemplate.NewContext(context.TODO(), "setURLHash", map[string]interface{}{"hash": h}))
 		if err != nil {
@@ -53,7 +53,7 @@ func TestURLHash_EditTurnsEditingOn(t *testing.T) {
 // Library does not list, or for one the editor cannot hold.
 func TestLibraryEditTarget(t *testing.T) {
 	lib := t.TempDir()
-	c := &PrereviewController{LibraryDir: lib}
+	c := &HandcarController{LibraryDir: lib}
 	write := func(id string, data []byte) string {
 		t.Helper()
 		p := bench.DefPath(lib, id)

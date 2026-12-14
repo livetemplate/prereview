@@ -1,7 +1,7 @@
 //go:build browser
 
-// End-to-end test for `prereview --agent`: the real binary emits a
-// continuous JSON event stream (stdout + .prereview/events.jsonl) across
+// End-to-end test for `handcar --agent`: the real binary emits a
+// continuous JSON event stream (stdout + .handcar/events.jsonl) across
 // multiple handoff rounds, with monotonic seq, a resolve-pruned snapshot, and
 // a terminating end that shuts the server down.
 // Run with: go test -tags=browser -run TestE2E_Stream ./...
@@ -22,7 +22,7 @@ import (
 	cdpruntime "github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 // startPrereviewStream launches the binary with --agent and captures
@@ -49,7 +49,7 @@ func startPrereviewStream(t *testing.T, binary, repo string) (url string, cmd *e
 		sc := bufio.NewScanner(stdoutPipe)
 		for sc.Scan() {
 			line := sc.Text()
-			t.Logf("prereview stdout: %s", line)
+			t.Logf("handcar stdout: %s", line)
 			_, _ = stdoutBuf.Write([]byte(line + "\n")) // capture everything (preamble + JSON events)
 			if strings.HasPrefix(line, "READY ") {
 				select {
@@ -64,7 +64,7 @@ func startPrereviewStream(t *testing.T, binary, repo string) (url string, cmd *e
 		return url, cmd, stderr, stdoutBuf
 	case <-time.After(10 * time.Second):
 		_ = cmd.Process.Kill()
-		t.Fatalf("prereview never printed READY\nstderr: %s", stderr.String())
+		t.Fatalf("handcar never printed READY\nstderr: %s", stderr.String())
 	}
 	return "", nil, nil, nil
 }
@@ -79,7 +79,7 @@ func bootChromeStream(t *testing.T) (*runningPrereview, *bytesBuf, <-chan error)
 
 // bootChromeStreamRepo is bootChromeStream against a caller-supplied repo (e.g.
 // setupSuggestionRepo for the suggestion round-trip). Sets runningPrereview.binary
-// so the test can invoke `prereview suggest`.
+// so the test can invoke `handcar suggest`.
 func bootChromeStreamRepo(t *testing.T, repo string) (*runningPrereview, *bytesBuf, <-chan error) {
 	t.Helper()
 	chromium := findChromium(t)
@@ -296,7 +296,7 @@ func TestE2E_StreamHandoff(t *testing.T) {
 
 	// events.jsonl mirror: the real binary wired the file and the same handoff
 	// events landed there (byte-parity itself is unit-tested).
-	eventsPath := filepath.Join(p.repo, ".prereview", "events.jsonl")
+	eventsPath := filepath.Join(p.repo, ".handcar", "events.jsonl")
 	fileBytes, err := os.ReadFile(eventsPath)
 	if err != nil {
 		t.Fatalf("read events.jsonl: %v%s", err, diag())

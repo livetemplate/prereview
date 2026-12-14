@@ -70,7 +70,7 @@ func TestTracker_StepOnlyAfterApproval(t *testing.T) {
 		case strings.HasPrefix(q.ID, mapQuestion):
 			mapQ = len(q.Steps) == 3 && q.Steps[0].Options[0].Label == "in progress" && q.Steps[1].Options[0].Label == "needs review" && q.Steps[2].Options[0].Label == "closed"
 		case strings.HasPrefix(q.ID, besideQuestion+"ticket-started-"):
-			sendQ = strings.Contains(q.Steps[0].Prompt, "«prereview: work on this has started.")
+			sendQ = strings.Contains(q.Steps[0].Prompt, "«handcar: work on this has started.")
 		}
 	}
 	if !mapQ || !sendQ {
@@ -82,7 +82,7 @@ func TestTracker_StepOnlyAfterApproval(t *testing.T) {
 	s.reviews.steps = map[string][]string{stepStarted: {"in progress"}, stepReview: {"needs review"}, stepDone: {"closed"}, "send": {ticketSend}}
 	s.approvePage(approvalFile)
 	out, r, _ := s.call(true)
-	if r.Stage != StageBuild || !slices.Equal(tr.sent, []string{"move  → in progress", "note prereview: work on this has started. The goal and the plan are approved."}) {
+	if r.Stage != StageBuild || !slices.Equal(tr.sent, []string{"move  → in progress", "note handcar: work on this has started. The goal and the plan are approved."}) {
 		t.Fatalf("sent %q stage %q\n%s", tr.sent, r.Stage, out)
 	}
 	if r.TicketBefore == nil || r.TicketBefore.State != "open" || r.TicketMoved != "in progress" || r.TicketMe != "me" {
@@ -121,7 +121,7 @@ func TestTracker_ChangesExecDidNotMakeAreShown(t *testing.T) {
 	if !strings.Contains(r.TicketNote, "1 comment on the ticket from your account that exec did not post") {
 		t.Errorf("note %q", r.TicketNote)
 	}
-	if !slices.Contains(tr.sent, "note prereview: the pull request is open: https://github.com/acme/app/pull/431.") {
+	if !slices.Contains(tr.sent, "note handcar: the pull request is open: https://github.com/acme/app/pull/431.") {
 		t.Errorf("sent %q", tr.sent)
 	}
 }
@@ -179,7 +179,10 @@ func TestTracker_GitHubAndCommand(t *testing.T) {
 	}
 	_ = c.Move(ctx, ju, "", "In Review")
 	_ = c.Note(ctx, ju, "a note")
-	if !slices.Equal(cmds, []string{`jira move "$PREREVIEW_TICKET_URL" "$PREREVIEW_TICKET_STATE" [PREREVIEW_TICKET_URL=` + ju + ` PREREVIEW_TICKET_STATE=In Review]|`, `jira comment "$PREREVIEW_TICKET_URL" [PREREVIEW_TICKET_URL=` + ju + ` PREREVIEW_TICKET_STATE=]|a note`}) {
+	if !slices.Equal(cmds, []string{
+		`jira move "$HANDCAR_TICKET_URL" "$HANDCAR_TICKET_STATE" [HANDCAR_TICKET_URL=` + ju + ` PREREVIEW_TICKET_URL=` + ju + ` HANDCAR_TICKET_STATE=In Review PREREVIEW_TICKET_STATE=In Review]|`,
+		`jira comment "$HANDCAR_TICKET_URL" [HANDCAR_TICKET_URL=` + ju + ` PREREVIEW_TICKET_URL=` + ju + ` HANDCAR_TICKET_STATE= PREREVIEW_TICKET_STATE=]|a note`,
+	}) {
 		t.Errorf("commands %q", cmds)
 	}
 	if _, ok := c.Match("https://other.example.com/x/1"); ok {

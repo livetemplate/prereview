@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestOwner: prereview creates a skill only inside an agent's existing skills
+// TestOwner: handcar creates a skill only inside an agent's existing skills
 // root, refreshes and removes its own files, and never touches a file it didn't
 // write or one edited since.
 func TestOwner(t *testing.T) {
@@ -60,7 +60,7 @@ func TestOwner(t *testing.T) {
 		t.Fatalf("removed a hand-edited file: %v", err)
 	}
 	if err := Own(lib, func(o *Owner) error { return o.Reclaim(foreign, []byte("x")) }); !errors.Is(err, ErrForeign) {
-		t.Fatalf("reclaimed a file prereview never wrote: %v", err)
+		t.Fatalf("reclaimed a file handcar never wrote: %v", err)
 	}
 	if err := Own(lib, func(o *Owner) error { return o.Reclaim(path, []byte("v3")) }); err != nil || read(t, path) != "v3" {
 		t.Fatalf("reclaim after you chose to regenerate: %v", err)
@@ -69,7 +69,7 @@ func TestOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
-		t.Fatal("left prereview's empty skill folder behind")
+		t.Fatal("left handcar's empty skill folder behind")
 	}
 	if _, err := os.Stat(foreign); err != nil {
 		t.Fatal("removing ours touched theirs")

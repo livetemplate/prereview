@@ -21,7 +21,7 @@ func TestVersionSummary(t *testing.T) {
 		t.Fatalf("edit: %v", err)
 	}
 
-	c := &PrereviewController{Versions: s}
+	c := &HandcarController{Versions: s}
 	sha0, sha1 := cp0.Files[0].SHA, cp1.Files[0].SHA
 
 	// No predecessor → Initial.

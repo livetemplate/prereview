@@ -7,13 +7,13 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/livetemplate/prereview/internal/checks"
+	"github.com/livetemplate/handcar/internal/checks"
 )
 
 // Produces values a learning may ask for (they act in M4).
 var ProducesKinds = []string{"instruction", "checker", "judge", "shortcut"}
 
-// Proposal is what `prereview learn propose` (the agent) submits.
+// Proposal is what `handcar learn propose` (the agent) submits.
 type Proposal struct {
 	Text     string
 	Scope    string
@@ -285,7 +285,7 @@ func ScopeCheck(id, scope string, globs []string, body string, judge bool) (stri
 		r.Files = globs
 		return checks.WithFiles(body, judge, globs), r, nil
 	case agentText && !slices.Contains(r.Files, a.File):
-		return "", nil, fmt.Errorf("a %q lesson's checker or judge must apply to `%s`: drop its `files:` (prereview scopes it) or include %s", scope, a.File, a.File)
+		return "", nil, fmt.Errorf("a %q lesson's checker or judge must apply to `%s`: drop its `files:` (handcar scopes it) or include %s", scope, a.File, a.File)
 	}
 	return body, r, nil
 }

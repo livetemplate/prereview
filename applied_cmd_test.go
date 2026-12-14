@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/livetemplate/prereview/csv"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/csv"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
 func appliedMarks(t *testing.T, root string) []string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, ".prereview", review.AppliedFileName))
+	b, err := os.ReadFile(filepath.Join(root, ".handcar", review.AppliedFileName))
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil

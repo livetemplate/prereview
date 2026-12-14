@@ -222,7 +222,7 @@ func TestE2E_QueueDoneReachesTotalAfterDrift(t *testing.T) {
 	// The agent marks the whole batch. --all-open must cover all eight.
 	out, err := exec.Command(p.binary, "done", "--out", p.repo, "--all-open").CombinedOutput()
 	if err != nil {
-		t.Fatalf("prereview done --all-open: %v\n%s", err, out)
+		t.Fatalf("handcar done --all-open: %v\n%s", err, out)
 	}
 	if !strings.Contains(string(out), "marked 8 comment(s)") {
 		t.Fatalf("--all-open should have marked all 8; got: %s", out)

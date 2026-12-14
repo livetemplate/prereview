@@ -7,19 +7,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/livetemplate/prereview/csv"
+	"github.com/livetemplate/handcar/csv"
 )
 
 // newStreamController returns an agent-mode controller whose emitter writes to
 // an in-memory buffer (no file mirror), wired to a temp CSV store. External
 // mode keeps region comments diff-free so flushSnapshot's relocateAll is a no-op.
-func newStreamController(t *testing.T) (*PrereviewController, *syncBuffer, chan struct{}) {
+func newStreamController(t *testing.T) (*HandcarController, *syncBuffer, chan struct{}) {
 	t.Helper()
 	dir := t.TempDir()
 	csvPath := filepath.Join(dir, "comments.csv")
 	buf := &syncBuffer{} // the debounced emit writes it from a timer goroutine
 	shutdown := make(chan struct{}, 1)
-	c := &PrereviewController{
+	c := &HandcarController{
 		ExternalMode: true,
 		CSVPath:      csvPath,
 		CSVWriter:    csv.NewWriter(csvPath),
@@ -39,7 +39,7 @@ func regionComment(id, body string) Comment {
 // resolved and anchor-outdated rows are pruned.
 func TestFlushHandoff_EmitsActionableSnapshot(t *testing.T) {
 	c, buf, _ := newStreamController(t)
-	st := PrereviewState{Comments: []Comment{
+	st := HandcarState{Comments: []Comment{
 		regionComment("keep", "fix this"),
 		func() Comment { c := regionComment("resolved", "done"); c.Resolved = true; return c }(),
 		func() Comment { c := regionComment("outdated", "gone"); c.AnchorStatus = anchorOutdated; return c }(),
@@ -66,7 +66,7 @@ func TestFlushHandoff_EmitsActionableSnapshot(t *testing.T) {
 // prunes the snapshot.
 func TestFlushHandoff_SeqIncrements(t *testing.T) {
 	c, buf, _ := newStreamController(t)
-	st := PrereviewState{Comments: []Comment{regionComment("a", "one"), regionComment("b", "two")}}
+	st := HandcarState{Comments: []Comment{regionComment("a", "one"), regionComment("b", "two")}}
 
 	if err := c.flushSnapshot(&st); err != nil {
 		t.Fatalf("first flushSnapshot: %v", err)
@@ -101,7 +101,7 @@ func TestEndSession_FlushesThenTerminatesAndShutsDown(t *testing.T) {
 	c, buf, shutdown := newStreamController(t)
 
 	// A comment exists that was never explicitly handed off.
-	st, err := c.EndSession(PrereviewState{Comments: []Comment{regionComment("late", "left at the end")}}, regionCtx("endSession", nil))
+	st, err := c.EndSession(HandcarState{Comments: []Comment{regionComment("late", "left at the end")}}, regionCtx("endSession", nil))
 	if err != nil {
 		t.Fatalf("EndSession: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestEndSession_FlushesThenTerminatesAndShutsDown(t *testing.T) {
 // End session's end has no approved field and leaves SessionApproved false.
 func TestApproveAndEnd(t *testing.T) {
 	c, buf, shutdown := newStreamController(t)
-	st, err := c.ApproveAndEnd(PrereviewState{NextStep: "Commit", Comments: []Comment{regionComment("late", "left at the end")}}, regionCtx("approveAndEnd", nil))
+	st, err := c.ApproveAndEnd(HandcarState{NextStep: "Commit", Comments: []Comment{regionComment("late", "left at the end")}}, regionCtx("approveAndEnd", nil))
 	if err != nil {
 		t.Fatalf("ApproveAndEnd: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestApproveAndEnd(t *testing.T) {
 	}
 
 	c2, buf2, _ := newStreamController(t)
-	st2, err := c2.EndSession(PrereviewState{}, regionCtx("endSession", nil))
+	st2, err := c2.EndSession(HandcarState{}, regionCtx("endSession", nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,13 +168,13 @@ func TestApproveAndEnd(t *testing.T) {
 func TestFlushHandoff_NilEmitterSafe(t *testing.T) {
 	dir := t.TempDir()
 	csvPath := filepath.Join(dir, "comments.csv")
-	c := &PrereviewController{
+	c := &HandcarController{
 		ExternalMode: true,
 		CSVPath:      csvPath,
 		CSVWriter:    csv.NewWriter(csvPath),
 		// Emitter nil, AgentMode false.
 	}
-	st := PrereviewState{Comments: []Comment{regionComment("a", "x")}}
+	st := HandcarState{Comments: []Comment{regionComment("a", "x")}}
 	if err := c.flushSnapshot(&st); err != nil {
 		t.Fatalf("flushSnapshot with nil emitter: %v", err)
 	}
@@ -201,7 +201,7 @@ func TestEmitSnapshot_PreservesQueueOrderAcrossEdit(t *testing.T) {
 		return ids(evs[0].CommentList())
 	}
 
-	st := PrereviewState{Comments: []Comment{regionComment("c", "first"), regionComment("a", "second"), regionComment("b", "third")}}
+	st := HandcarState{Comments: []Comment{regionComment("c", "first"), regionComment("a", "second"), regionComment("b", "third")}}
 	if err := c.persist(st.Comments); err != nil {
 		t.Fatal(err)
 	}
@@ -232,16 +232,16 @@ func TestEmitSnapshot_PreservesQueueOrderAcrossEdit(t *testing.T) {
 // and the dialog's "anyway" goes on.
 func TestApproveAndEnd_NeedsAnAgent(t *testing.T) {
 	c, buf, _ := newStreamController(t)
-	got, err := c.ApproveAndEnd(PrereviewState{}, regionCtx("approveAndEnd", nil))
+	got, err := c.ApproveAndEnd(HandcarState{}, regionCtx("approveAndEnd", nil))
 	if err != nil || got.SessionEnded || got.Flash == "" || strings.Contains(buf.String(), `"end"`) {
 		t.Errorf("no agent: ended %v flash %q err %v", got.SessionEnded, got.Flash, err)
 	}
 	ca, buf2, _ := newStreamController(t)
-	got, err = ca.ApproveAndEnd(PrereviewState{AgentMode: true}, regionCtx("approveAndEnd", nil))
+	got, err = ca.ApproveAndEnd(HandcarState{AgentMode: true}, regionCtx("approveAndEnd", nil))
 	if err != nil || !got.SessionEnded || !strings.Contains(buf2.String(), `"approved":true`) {
 		t.Errorf("an agent with no next step: ended %v err %v, events %s", got.SessionEnded, err, buf2.String())
 	}
-	waiting := PrereviewState{NextStep: "Commit", QuestionSets: []QuestionSet{{ID: "q", Steps: []QuestionStep{{ID: "s", Prompt: "Which?", Options: []QuestionOption{{Label: "a"}, {Label: "b"}}}}}}}
+	waiting := HandcarState{NextStep: "Commit", QuestionSets: []QuestionSet{{ID: "q", Steps: []QuestionStep{{ID: "s", Prompt: "Which?", Options: []QuestionOption{{Label: "a"}, {Label: "b"}}}}}}}
 	if !waiting.NextStepWaits() {
 		t.Error("an unanswered question does not show")
 	}

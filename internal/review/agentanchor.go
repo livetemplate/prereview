@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/livetemplate/prereview/gitdiff"
-	"github.com/livetemplate/prereview/internal/library"
+	"github.com/livetemplate/handcar/gitdiff"
+	"github.com/livetemplate/handcar/internal/library"
 )
 
 // Anchors for the agent's line-bound items (#304 M3): quiz questions, the
@@ -63,12 +63,12 @@ func walkAnchorKey(explainID, part string, i, k int) string {
 	return "walk\x00" + explainID + "\x00" + part + "\x00" + strconv.Itoa(i) + "\x00" + strconv.Itoa(k)
 }
 
-func (c *PrereviewController) agentAnchorsPath() string {
+func (c *HandcarController) agentAnchorsPath() string {
 	return filepath.Join(filepath.Dir(c.CSVPath), agentAnchorsFile)
 }
 
 // lockAgentAnchors returns the record, locked and loaded.
-func (c *PrereviewController) lockAgentAnchors() *agentAnchorStore {
+func (c *HandcarController) lockAgentAnchors() *agentAnchorStore {
 	st := &c.agentAnchors
 	st.mu.Lock()
 	if !st.loaded {
@@ -82,7 +82,7 @@ func (c *PrereviewController) lockAgentAnchors() *agentAnchorStore {
 
 // saveAgentAnchorsLocked writes the record. A failure is logged: the items
 // then fall back to the agent's numbers after a restart.
-func (c *PrereviewController) saveAgentAnchorsLocked(st *agentAnchorStore) {
+func (c *HandcarController) saveAgentAnchorsLocked(st *agentAnchorStore) {
 	if st.flush != nil {
 		st.flush.Stop()
 		st.flush = nil
@@ -101,7 +101,7 @@ func (c *PrereviewController) saveAgentAnchorsLocked(st *agentAnchorStore) {
 
 // saveAgentAnchorsSoonLocked writes the record after agentAnchorFlush, once
 // for however many changes land before then.
-func (c *PrereviewController) saveAgentAnchorsSoonLocked(st *agentAnchorStore) {
+func (c *HandcarController) saveAgentAnchorsSoonLocked(st *agentAnchorStore) {
 	if st.flush != nil {
 		return
 	}
@@ -118,14 +118,14 @@ func (c *PrereviewController) saveAgentAnchorsSoonLocked(st *agentAnchorStore) {
 // making to done, and writes the record once if anything moved. The diffs it
 // needs are loaded once per file.
 type placer struct {
-	c       *PrereviewController
-	state   *PrereviewState
+	c       *HandcarController
+	state   *HandcarState
 	st      *agentAnchorStore
 	lines   map[string][]string // by file and side
 	changed bool
 }
 
-func (c *PrereviewController) placer(state *PrereviewState) *placer {
+func (c *HandcarController) placer(state *HandcarState) *placer {
 	return &placer{c: c, state: state, st: c.lockAgentAnchors(), lines: map[string][]string{}}
 }
 
@@ -189,7 +189,7 @@ func (p *placer) done() {
 // text is captured again, since the reviewer may have changed it. An item
 // whose lines are gone is lost. It reports whether any item of file moved or
 // was lost, which is when the cards on screen must be placed again.
-func (c *PrereviewController) retrackAgentAnchors(file string, pre, post []BufferLine, diff *gitdiff.FileDiff) bool {
+func (c *HandcarController) retrackAgentAnchors(file string, pre, post []BufferLine, diff *gitdiff.FileDiff) bool {
 	st := c.lockAgentAnchors()
 	defer st.mu.Unlock()
 	var now func(int) int
@@ -222,7 +222,7 @@ func (c *PrereviewController) retrackAgentAnchors(file string, pre, post []Buffe
 
 // placeQuizzes puts each line-anchored question of the quizzes just loaded
 // from disk on the lines its text is on now.
-func (c *PrereviewController) placeQuizzes(state *PrereviewState) {
+func (c *HandcarController) placeQuizzes(state *HandcarState) {
 	p := c.placer(state)
 	defer p.done()
 	for qi := range state.Quizzes {
@@ -237,7 +237,7 @@ func (c *PrereviewController) placeQuizzes(state *PrereviewState) {
 }
 
 // placeQuestions does the same for the question sets just loaded.
-func (c *PrereviewController) placeQuestions(state *PrereviewState) {
+func (c *HandcarController) placeQuestions(state *HandcarState) {
 	p := c.placer(state)
 	defer p.done()
 	for i := range state.QuestionSets {
@@ -267,7 +267,7 @@ func eachLineAnchor(e *Explanation, fn func(key string, a *Anchor)) {
 }
 
 // placeExplanation does the same for the anchors of the walkthrough on show.
-func (c *PrereviewController) placeExplanation(state *PrereviewState) {
+func (c *HandcarController) placeExplanation(state *HandcarState) {
 	e := state.CurrentExplanation()
 	if e == nil {
 		return
@@ -283,7 +283,7 @@ func (c *PrereviewController) placeExplanation(state *PrereviewState) {
 // holds for them, after retrackAgentAnchors moved some. Nothing is read from
 // disk and nothing is grounded again: an item that was grounded stays so on
 // its new lines, and a lost one gets the warning mark.
-func (c *PrereviewController) restampAgentItems(state *PrereviewState) {
+func (c *HandcarController) restampAgentItems(state *HandcarState) {
 	st := c.lockAgentAnchors()
 	defer st.mu.Unlock()
 	stamp := func(key string, from, to *int, lost *bool, status *string) {

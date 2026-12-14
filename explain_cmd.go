@@ -7,26 +7,26 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/livetemplate/prereview/internal/library"
-	"github.com/livetemplate/prereview/internal/review"
+	"github.com/livetemplate/handcar/internal/library"
+	"github.com/livetemplate/handcar/internal/review"
 )
 
-// runExplain implements `prereview explain [--out <dir>] [--file <f>]`: the agent
+// runExplain implements `handcar explain [--out <dir>] [--file <f>]`: the agent
 // submits a walkthrough of the whole change (#115), which the review UI's
 // Understand page shows step by step.
 //
-// Same contract as `prereview quiz`: a JSON payload from --file or stdin (one
+// Same contract as `handcar quiz`: a JSON payload from --file or stdin (one
 // object, an array, or JSONL), each explanation normalized and validated BEFORE
-// anything is written, then appended as one line to <store>/.prereview/explain.jsonl.
+// anything is written, then appended as one line to <store>/.handcar/explain.jsonl.
 // Re-submitting an id revises it. Whether each cited line exists is the server's
 // half: it holds the diff.
 func runExplain(args []string) error {
 	fs := flag.NewFlagSet("explain", flag.ContinueOnError)
-	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .prereview/ holds the review, also work); defaults to the current directory")
+	out := fs.String("out", "", "this review's store: the STORE path printed at launch (the reviewed file, or a directory whose .handcar/ holds the review, also work); defaults to the current directory")
 	file := fs.String("file", "", "read the JSON payload from this file, or \"-\" for stdin (the default when omitted)")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(),
-			"Usage: prereview explain [--out <dir>] [--file <explain.json>]\n\n"+
+			"Usage: handcar explain [--out <dir>] [--file <explain.json>]\n\n"+
 				"  Submit a walkthrough of the whole change: steps in the order to read them,\n"+
 				"  each citing the lines it explains. The review UI walks the reviewer through\n"+
 				"  them and flags the changed lines no step explains. Reads a JSON payload from\n"+
