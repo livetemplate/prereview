@@ -1,42 +1,118 @@
 # handcar
 
-Your agent builds. You review. You take turns until the change ships.
+**Your agent builds. You review. Take turns until it ships.**
 
 ```bash
-handcar exec "Retry a failed token refresh once"   # or an issue link
+handcar exec "Retry a failed token refresh once"
 ```
 
-handcar drives your coding agent from a prompt or an issue to a pull request.
-It stops only where your judgment is needed: the goal, the plan, the code and
-the pull request text. Each stop is a review page. You comment right on the
-artifact (a diff, a plan, a rendered doc, an image or a running dev site), and
-the agent picks up each comment and makes the fix.
+handcar takes a prompt or an issue and drives your coding agent to a pull
+request. It stops only where your judgment is needed, and each stop is a review
+page: you comment on the goal, the plan or the diff, and the agent makes the fix.
 
-Nothing is pushed until you approve the last review. handcar runs on your
-machine, works with the agent you already use, needs no API key and makes no
-model calls of its own. You can review from your desk or your phone.
+Nothing is pushed until you approve the last review. It runs on your machine,
+needs no API key and makes no model calls of its own.
 
 <p align="center">
-  <img src="docs/hero.gif" alt="A reviewer comments on a Go diff and the agent fixes it; then the reviewer accepts an edit the agent proposes" width="820">
+  <img src="docs/hero.gif" alt="A reviewer comments on a Go diff, the agent fixes it, and the reviewer accepts an edit the agent proposes" width="820">
 </p>
 
-<p align="center"><sub><em>You comment on the diff, the agent edits the file, the fix appears in the diff, and you resolve it. Then the agent proposes an edit and you accept it.</em></sub></p>
+## How it works
 
-The review page also works on its own. Run `handcar` in a repo, or point it at
-any file or folder:
+A run is one change, on its own branch in a git worktree of its own. Your
+checkout is left alone. The run moves through these stops:
+
+| Stop | Who | What happens |
+|---|---|---|
+| Prompt | You | A sentence, or a link to an issue. |
+| Goal | Agent | What done means, and the commands that check it. You approve it on a review page. |
+| Plan | Agent | The steps and the house rules it will follow. You approve it, or comment and it revises. |
+| Build | Agent | The agent works until the goal's commands pass. handcar runs them itself to decide. |
+| Review | You | You comment on the diff, and the agent answers each comment. You approve the code and the pull request text. |
+| Send | You | The change goes out the way your team sends changes: a pull request, or your own commands. |
+
+## The review page
+
+Every stop is the same page. It also works on its own: run `handcar` in a repo,
+or point it at a file or folder. Each comment is saved to
+`.handcar/comments.csv` and sent to your agent as soon as you save it.
+
+**Comment on a line or a phrase.** Your agent replies in the thread and marks
+what it fixed.
+
+<p align="center"><img src="docs/thread.gif" alt="A comment thread between the reviewer and the agent" width="820"></p>
+
+**Accept or reject edits.** The agent proposes a change and you take it with
+one tap.
+
+<p align="center"><img src="docs/suggestion.gif" alt="An edit the agent proposes, shown inline before and after" width="820"></p>
+
+**Answer questions with options.** When the agent needs a decision, it asks on
+the page.
+
+<p align="center"><img src="docs/questions.gif" alt="The agent asks a question with options" width="820"></p>
+
+**See each round.** Every round of fixes is a version you can compare or
+restore.
+
+<p align="center"><img src="docs/versions.gif" alt="A file's versions, one per round of fixes" width="820"></p>
+
+## When you are called in
+
+A run waits for you at the goal, the plan, the code and the last review before
+anything is pushed. It also stops when a build fails or reaches its turn limit,
+so you rule on the work so far. Each stop prints a link. With `--notify`, a
+webhook such as an ntfy topic gets a message, so you can answer from your phone.
 
 ```bash
-handcar            # review the working tree
-handcar plan.md    # review one file
+handcar exec --notify https://ntfy.sh/my-topic "sign the user out when a token refresh fails"
 ```
 
-Each comment is saved to `.handcar/comments.csv` and sent to your agent as soon
-as you save it. Over time, handcar turns your comments into skills your agents
-load, plus checks and judges that test what they write
-([the learning loop](#the-learning-loop)).
+## Works with your agent
 
-handcar was called prereview up to v0.44. The `prereview` command, the
-`.prereview/` folders and the `PREREVIEW_` variables keep working.
+| Agent | Install | Review page | Whole run (`exec`) |
+|---|---|---|---|
+| Claude Code | `handcar --install-skill --client=claude` | Tested end to end | Tested, headless or from a session |
+| opencode | `handcar --install-skill --client=opencode` | Tested end to end | From a session (`exec --agent`), not tested |
+| aider | `handcar --install-skill --client=aider` | Tested end to end | No |
+| Codex CLI | `handcar --install-skill --client=codex` | Skill loads; fixes not tested | From a session, not tested |
+| Gemini CLI | `handcar --install-skill --client=gemini` | Command loads; fixes not tested | From a session, not tested |
+| cursor-agent | `handcar --install-skill --client=cursor` | Installs; not run | Not tested |
+
+Details for each agent are in [docs/integrations.md](docs/integrations.md).
+
+## What it is not
+
+- **Not a hosted service.** It runs on your machine and is reached on this
+  machine or your private network.
+- **Not a model client.** It needs no API key and makes no model calls. Your
+  agent does the work, on the account it already uses.
+- **Not a chat bot.** You talk to the agent through comments on what it made.
+- **Not tied to GitHub.** It needs git. A run sends the change the way your team
+  does.
+
+## Install
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
+handcar --install-skill --client=claude
+```
+
+```bash
+brew tap livetemplate/handcar https://github.com/livetemplate/handcar
+brew trust --formula livetemplate/handcar/handcar
+brew install livetemplate/handcar/handcar
+```
+
+```powershell
+scoop bucket add handcar https://github.com/livetemplate/handcar
+scoop install handcar/handcar
+```
+
+Or tell your agent: "Read
+https://raw.githubusercontent.com/livetemplate/handcar/main/docs/agent-setup.md
+and set up handcar." handcar was called prereview up to v0.44;
+[how an install moves across](docs/install.md#from-prereview).
 
 ## Use cases
 
@@ -44,9 +120,10 @@ handcar was called prereview up to v0.44. The `prereview` command, the
   issue, and your agent writes a goal and a plan for you to approve. It builds
   the change in a worktree of its own. Once you approve the code and the pull
   request text, it sends the change the way your team does.
-- **Review a change before you commit.** Comment on the diff your agent wrote, and
-  it fixes the lines you flagged. Review the working tree, a branch against `main`,
-  or the last few commits.
+- **Review a change before you commit.** Say `/handcar` in Claude Code, or
+  "review my changes", and comment on the diff your agent wrote. It fixes the
+  lines you flagged. Review the working tree, a branch against `main`, or the
+  last few commits.
 - **Review a plan before the agent builds it.** Open the agent's plan file, comment
   on the steps you disagree with, and the agent revises the plan before it writes
   any code. Tap **Start building** when it reads right, and the agent starts.
@@ -60,22 +137,6 @@ handcar was called prereview up to v0.44. The `prereview` command, the
 - **Teach the agent your preferences.** Your comments become lessons, then skills,
   checks and judges, so you don't have to make the same comment twice (see
   [The learning loop](#the-learning-loop)).
-
-## Get started
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
-handcar --install-skill --client=claude   # once: the Claude Code integration
-```
-
-Then say `/handcar` in Claude Code, or "review my changes". The agent starts a
-review and prints a link; you comment, and it applies the fixes. Run `handcar` on
-its own to review without an agent. Homebrew, Scoop and `go install`, plus upgrading
-and uninstalling, are in [docs/install.md](docs/install.md).
-
-Or have your agent set it up. Tell it:
-
-> Read https://raw.githubusercontent.com/livetemplate/handcar/main/docs/agent-setup.md and set up handcar.
 
 ## A tour
 
@@ -107,20 +168,14 @@ whether an agent is connected and where each comment stands. When a file is also
 published somewhere people comment, such as a GitHub pull request or a Google Doc,
 the agent can import those comments into the review.
 
-<p align="center"><img src="docs/thread.gif" alt="A reviewer comments on a retry loop; the agent replies asking a question; the reviewer answers in the thread" width="820"></p>
-
 **Answer the agent's questions with a tap.** When the agent can't go on without a
 choice from you, it asks with options instead of a paragraph, and marks the one it
 would pick. You tap an answer or type your own, and the agent builds what you chose.
 
-<p align="center"><img src="docs/questions.gif" alt="The agent asks how to handle a failed refresh and offers two options. The reviewer taps one, and the agent replies with what it built." width="820"></p>
-
 **Take the agent's edits.** Ask for suggestions, in your own words or with a
 ready-made prompt in the file comment box, and each one appears as a before →
-after box you accept or reject. handcar never edits your files: the agent applies
-what you accept.
-
-<p align="center"><img src="docs/suggestion.gif" alt="An edit the agent proposes, shown as a before-after box; the reviewer accepts it" width="820"></p>
+after box you accept or reject. When the lines still read as the edit expects,
+handcar writes what you accept into the file; otherwise the agent applies it.
 
 **Pick between alternatives.** A row of one-tap comments sits under every comment
 box. When the choice is yours to make, the agent offers two versions and you pick one.
@@ -129,8 +184,6 @@ box. When the choice is yours to make, the agent offers two versions and you pic
 
 **Roll back any agent edit.** Each batch the agent finishes is saved as a version
 of the file with the agent's changelog. View it, diff it or restore it.
-
-<p align="center"><img src="docs/versions.gif" alt="The Versions panel with the agent's version and its changelog, then a diff against the original" width="820"></p>
 
 **See every annotation in one list.** **Annotations** lists the comments,
 suggestions and questions of every file. Filter it to what is open or to one kind,
@@ -159,7 +212,8 @@ Moved code is labelled at both ends, and whitespace-only changes can be hidden.
 
 **Search, themes and your phone.** <kbd>⌘K</kbd> searches file names and contents.
 Three colour schemes come in light and dark. On a remote box handcar binds the
-VPN address you reached it on, so the same review works from your phone.
+private-network address you reached it on, so the same review works from your
+phone.
 
 <p align="center"><img src="docs/search.gif" alt="The search palette matching text across files and jumping to a hit" width="760"></p>
 
@@ -199,25 +253,6 @@ comment in the next review.
 Every lesson is in the Library, where you can edit, undo or export it, and you can
 turn the loop off there. The details are in [docs/usage.md](docs/usage.md#learnings).
 
-## Works with any LLM CLI
-
-Comments are written to `.handcar/comments.csv` and streamed as JSON events. Any
-agent that can read the queue (`handcar watch`, or `handcar comments --json`)
-and edit files can work through your review.
-
-| Agent | Install | Then |
-|---|---|---|
-| **Claude Code** | `handcar --install-skill --client=claude` | `/handcar` (live `watch` loop, multi-round) |
-| **OpenAI Codex CLI** | `handcar --install-skill --client=codex` | `$handcar` / `/skills` |
-| **Gemini CLI** | `handcar --install-skill --client=gemini` | `/handcar` |
-| **opencode** | `handcar --install-skill --client=opencode` | `/handcar` or `opencode run --command handcar` |
-| **aider** | `handcar --install-skill --client=aider` | `~/.config/handcar/aider/handcar-aider.sh <files>` |
-| **cursor-agent** | `handcar --install-skill --client=cursor` | `cursor-agent -p --force "use handcar"` |
-
-Only Claude Code runs the live `watch` loop. The other agents read
-`handcar comments --json` once per turn. Per-agent details, what has been tested,
-and how to wire up your own agent are in [docs/integrations.md](docs/integrations.md).
-
 ## How it's different
 
 Most AI review tools have the model find the problems for you to read. handcar
@@ -244,6 +279,8 @@ Other tools in the same space, worth a look:
 
 ## Docs
 
+- [livetemplate.github.io/handcar](https://livetemplate.github.io/handcar/): the
+  landing page.
 - [docs/usage.md](docs/usage.md): everything the UI does.
 - [docs/cli.md](docs/cli.md): every flag, subcommand and environment variable, and
   the files a review writes.

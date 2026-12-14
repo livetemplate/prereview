@@ -48,7 +48,7 @@
 
 <section id="review">
   <h2>The review page</h2>
-  <p>Every stop is the same page. It also works on its own: run <code>handcar</code> in a repo, or point it at a file or folder.</p>
+  <p>Every stop is the same page. It also works on its own: run <code>handcar</code> in a repo, or point it at a file or folder. Each comment is saved to <code>.handcar/comments.csv</code> and sent to your agent as soon as you save it.</p>
   <div class="features">
     <figure><img src="img/thread.gif" alt="A comment thread between the reviewer and the agent" loading="lazy"><figcaption><strong>Comment on a line or a phrase.</strong> Your agent replies in the thread and marks what it fixed.</figcaption></figure>
     <figure><img src="img/suggestion.gif" alt="An edit the agent proposes, shown inline before and after" loading="lazy"><figcaption><strong>Accept or reject edits.</strong> The agent proposes a change and you take it with one tap.</figcaption></figure>
@@ -67,18 +67,18 @@
   <h2>Works with your agent</h2>
   <div class="table-scroll">
   <table>
-    <thead><tr><th>Agent</th><th>Review page</th><th>Whole run (<code>exec</code>)</th></tr></thead>
+    <thead><tr><th>Agent</th><th>Install</th><th>Review page</th><th>Whole run (<code>exec</code>)</th></tr></thead>
     <tbody>
-      <tr><td>Claude Code</td><td>Tested end to end</td><td>Tested, headless or from a session</td></tr>
-      <tr><td>opencode</td><td>Tested end to end</td><td>From a session (<code>exec --agent</code>), not tested</td></tr>
-      <tr><td>aider</td><td>Tested end to end</td><td>No</td></tr>
-      <tr><td>Codex CLI</td><td>Skill loads; fixes not tested</td><td>From a session, not tested</td></tr>
-      <tr><td>Gemini CLI</td><td>Command loads; fixes not tested</td><td>From a session, not tested</td></tr>
-      <tr><td>cursor-agent</td><td>Installs; not run</td><td>Not tested</td></tr>
+      <tr><td>Claude Code</td><td><code>handcar --install-skill --client=claude</code></td><td>Tested end to end</td><td>Tested, headless or from a session</td></tr>
+      <tr><td>opencode</td><td><code>handcar --install-skill --client=opencode</code></td><td>Tested end to end</td><td>From a session (<code>exec --agent</code>), not tested</td></tr>
+      <tr><td>aider</td><td><code>handcar --install-skill --client=aider</code></td><td>Tested end to end</td><td>No</td></tr>
+      <tr><td>Codex CLI</td><td><code>handcar --install-skill --client=codex</code></td><td>Skill loads; fixes not tested</td><td>From a session, not tested</td></tr>
+      <tr><td>Gemini CLI</td><td><code>handcar --install-skill --client=gemini</code></td><td>Command loads; fixes not tested</td><td>From a session, not tested</td></tr>
+      <tr><td>cursor-agent</td><td><code>handcar --install-skill --client=cursor</code></td><td>Installs; not run</td><td>Not tested</td></tr>
     </tbody>
   </table>
   </div>
-  <p>Details for each agent are in <a href="https://github.com/livetemplate/handcar/blob/main/docs/integrations.md">integrations.md</a>.</p>
+  <p>Details for each agent are in <a href="https://github.com/livetemplate/handcar/blob/main/docs/integrations.md">docs/integrations.md</a>.</p>
 </section>
 
 <section id="not">
@@ -97,6 +97,7 @@
     <pre><code>curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
 handcar --install-skill --client=claude</code></pre>
     <pre><code>brew tap livetemplate/handcar https://github.com/livetemplate/handcar
+brew trust --formula livetemplate/handcar/handcar
 brew install livetemplate/handcar/handcar</code></pre>
     <pre><code>scoop bucket add handcar https://github.com/livetemplate/handcar
 scoop install handcar/handcar</code></pre>
