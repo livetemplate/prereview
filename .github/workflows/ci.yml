@@ -236,6 +236,10 @@ jobs:
           brew trust --formula local/ci/handcar
           brew migrate prereview
           brew list --versions handcar
+          # The migration renames the install; the upgrade that follows it
+          # installs the handcar formula's binary. This CI build has no newer
+          # version to upgrade to, so it reinstalls instead.
+          brew reinstall local/ci/handcar
           "$(brew --prefix)/bin/handcar" --version
           brew uninstall handcar
           echo "formula rename OK"
