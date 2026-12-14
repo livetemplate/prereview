@@ -4673,9 +4673,10 @@ html[data-edit-typing] .ann-nav { display: none; }
 .queue-end-btn.is-run { margin: 0 0 .5rem; padding: .55rem .6rem; font-size: .9rem; font-weight: 600; border-color: var(--accent); background: var(--accent); color: var(--pico-primary-inverse, var(--surface)); }
 .queue-end-btn.is-run:hover { color: var(--pico-primary-inverse, var(--surface)); border-color: var(--accent); filter: brightness(1.08); }
 
-/* ---- The two desktop bars: one control recipe ------------------------------
-   The toolbar (header.bar) and the file header (header.file-head) are built
-   from one button: one height, one text size, one padding, one icon size.
+/* ---- The desktop bars: one control recipe ----------------------------------
+   The toolbar (header.bar), the file header (header.file-head) and the row
+   under it (.ann-nav: the open-items stepper, the walkthrough's step bar) are
+   built from one button: one height, one text size, one padding, one icon size.
    Everything below is desktop only; a phone keeps its own sizes above.
 
    - Size: --ctl-h tall. A button with no word is a square of that side.
@@ -4688,7 +4689,7 @@ html[data-edit-typing] .ann-nav { display: none; }
      Queue is the one filled button.
 
    A new button needs no rule here: it takes the recipe by being a button in
-   one of the bars. Menus opened from a bar (.tb-dropdown-panel) are left out. */
+   one of these rows. Menus opened from a bar (.tb-dropdown-panel) are left out. */
 .theme-root { --ctl-h: 28px; --ctl-font: 0.8125rem; --ctl-pad: 0.5rem; --ctl-gap: 0.35rem; --ctl-icon: 14px; --ctl-in: 0.25rem; --ctl-out: 0.4rem; }
 @media (min-width: 900px) {
   :root { --pr-bar-h: 40px; }
@@ -4696,16 +4697,24 @@ html[data-edit-typing] .ann-nav { display: none; }
   /* It wraps only as a backstop, when even the icons don't fit. */
   main.viewer > article > .file-sticky > header.file-head { gap: var(--ctl-in); padding: 0.3rem 0.6rem; min-height: var(--pr-bar-h); box-sizing: border-box; }
 
-  /* Geometry: every control in the two bars. */
+  /* The row under the file header is as tall as the bars, and its text is the
+     buttons' size. A selected check's strip sticks right below it. */
+  .ann-nav:not(.walk-bar) { --ann-nav-h: var(--pr-bar-h); gap: var(--ctl-in); }
+  .ann-nav ~ .ck-strip:not(.is-idle) { top: var(--pr-bar-h); }
+  .ann-nav .walk-bar-nav, .ann-nav .ann-nav-actions { gap: var(--ctl-in); }
+  .ann-nav :is(.ann-nav-label, .ann-nav-next) { font-size: var(--ctl-font); }
+  .ann-nav .ann-nav-label { margin: 0 var(--ctl-in); }
+
+  /* Geometry: every control in the bars. */
   header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *),
-  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *) {
+  :is(header.file-head, .ann-nav) :is(button, a[role="button"]):not(.tb-dropdown-panel *) {
     display: inline-flex; align-items: center; justify-content: center; gap: var(--ctl-gap);
     box-sizing: border-box; height: var(--ctl-h); min-height: 0; min-width: var(--ctl-h); width: auto; margin: 0;
     padding: 0 var(--ctl-pad) !important; font-size: var(--ctl-font); font-weight: 500; line-height: 1;
     white-space: nowrap; text-decoration: none; border-radius: var(--radius-sm); flex-shrink: 0;
   }
   header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *) svg,
-  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *) svg {
+  :is(header.file-head, .ann-nav) :is(button, a[role="button"]):not(.tb-dropdown-panel *) svg {
     display: block; flex: none; width: var(--ctl-icon); height: var(--ctl-icon);
   }
   header.bar .tb-glyph { width: var(--ctl-icon); font-weight: 700; text-align: center; }
@@ -4713,25 +4722,25 @@ html[data-edit-typing] .ann-nav { display: none; }
   /* Look: normal. The Queue keeps its filled look, and a phone-only button
      (the ⋯ menu) is not shown here. */
   header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *):not(.queue-trigger),
-  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *) {
+  :is(header.file-head, .ann-nav) :is(button, a[role="button"]):not(.tb-dropdown-panel *) {
     background: var(--soft-bg); color: var(--pico-h1-color);
     border: 1px solid var(--pico-muted-border-color); box-shadow: none; outline-offset: 1px;
     transition: background 120ms ease, border-color 120ms ease;
   }
   header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *):not(.queue-trigger):is(:hover, :focus-visible):not([disabled]),
-  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *):is(:hover, :focus-visible):not([disabled]) {
+  :is(header.file-head, .ann-nav) :is(button, a[role="button"]):not(.tb-dropdown-panel *):is(:hover, :focus-visible):not([disabled]) {
     background: var(--soft-bg-hover); color: var(--pico-h1-color); border-color: var(--accent);
   }
   /* On. */
   header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *):not(.queue-trigger)[aria-pressed="true"],
-  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *)[aria-pressed="true"] {
+  :is(header.file-head, .ann-nav) :is(button, a[role="button"]):not(.tb-dropdown-panel *)[aria-pressed="true"] {
     border-color: var(--accent); color: var(--accent);
     background: color-mix(in srgb, var(--accent) 12%, var(--soft-bg));
   }
   header.bar .library-trigger.is-on { outline: none; }
   /* Disabled: in place, dimmed; its form's title says why. */
   header.bar :is(button, a.tb-btn):not(.tb-dropdown-panel *)[disabled],
-  header.file-head :is(button, a[role="button"]):not(.tb-dropdown-panel *)[disabled] { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
+  :is(header.file-head, .ann-nav) :is(button, a[role="button"]):not(.tb-dropdown-panel *)[disabled] { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
   /* The Queue: the one filled button. */
   header.bar .queue-trigger { border-width: 1px; border-style: solid; font-weight: 600; }
 
