@@ -1,6 +1,6 @@
 # Let the agent withdraw what it asked or proposed
 
-State: `Done: nothing. Next: the reviewer's approval of this plan, then Phase 1.`
+State: `Done: plan approved 2026-12-14; milestone 1 built, /simplify applied, unit and targeted browser tests green. Next: the full browser suite, then the reviewer's word on pushing.`
 
 The agent can add suggestions, quizzes, question sets and walkthroughs, but it can't take one back. When the text under an item changes, the item stays on the page with an "outdated" badge or a warning. When the plan changes direction and the text doesn't, the item keeps looking current. Either way the reviewer spends time on work the agent no longer wants. This plan adds one command, `handcar withdraw`, and teaches the skill when to use it, so the agent clears these items on its own.
 
@@ -8,6 +8,17 @@ The agent can add suggestions, quizzes, question sets and walkthroughs, but it c
 handcar withdraw --out "$STORE" --reason "The paragraph it edited was cut." s-3 q-refresh
 handcar items --out "$STORE" --json     # what the agent has out, and what went outdated
 ```
+
+## Progress
+
+| Phase | What | Status |
+|---|---|---|
+| Audit | Check the three assumptions against the code | done 2026-12-14 (one drifted: decision 12) |
+| 1 | Record, stamp on load, skip in counts and snapshot | done 2026-12-14 |
+| 2 | Collapsed line in four templates, CSS, goldens | done 2026-12-14 |
+| 3 | `withdraw` and `items` commands, `files_changed.outdated` | done 2026-12-14 |
+| 4 | Skill, reference, `docs/cli.md` | done 2026-12-14 |
+| 5 | `/simplify`, full browser suite | `/simplify` done; suite next |
 
 ## Decisions
 
@@ -40,8 +51,9 @@ flowchart LR
    - a quiz or question leaves `quizzes`.
 9. The reviewer's answers to a withdrawn quiz question or set stay on disk. They are evidence for the learner; only the card and the snapshot change.
 10. A set asked in a thread (`for`) gets a thread entry, "Withdrew: <reason>". `appendAsk` wrote "Asked: …" there, and without the entry the thread would still wait on a question that is gone.
+10a. Withdrawing a whole quiz or walkthrough withdraws its questions or steps, with its reason. (Added while building.)
 11. Withdrawing one alternative in a suggestion group withdraws only that one. The agent lists the others' ids to withdraw them too.
-12. A new `handcar items [--json]` lists the agent's open items with their state: `outdated` (anchor lost), `stale` (walkthrough), `answered`, `withdrawn`. The snapshot carries only decided suggestions and sent sets, so without the listing the agent can't see what went outdated.
+12. A new `handcar items [--json]` lists the agent's open items with their state: `outdated` (anchor lost), `answered`, `withdrawn`. A walkthrough reports `outdated` per step, from its anchors. (Changed while building: the CLI can't compute the server's whole-tree `stale` fingerprint.) The snapshot carries only decided suggestions and sent sets, so without the listing the agent can't see what went outdated.
 13. The `files_changed` event gains `outdated`: the ids of the agent's items whose text that change removed. The skill acts on it without a poll.
 14. The skill tells the agent:
     - when to withdraw: after `files_changed` lists outdated items, after its own edit makes an item moot, and when the direction changes;
@@ -73,19 +85,19 @@ Rejected alternatives are in the [appendix](#appendix-rejected-alternatives).
 
 ## Acceptance criteria
 
-- [ ] `/simplify` on the diff.
-- [ ] `TestWithdraw_EachKind`: each kind in decision 2 is withdrawn, and a second run is a no-op.
-- [ ] `TestWithdraw_Refuses`: a comment, a learner set and an applied suggestion are refused, with nothing written.
-- [ ] `TestWithdraw_ReasonRequired`: no `--reason` fails.
-- [ ] `TestWithdrawn_RevisionRevives` and `TestWithdraw_Undo`: decision 6.
-- [ ] `TestStream_WithdrawnLeavesSnapshot`: decision 8, for each of the three fields.
-- [ ] `TestWithdraw_ThreadEntryForSet`: decision 10.
-- [ ] `TestItems_JSON`: decision 12, with an outdated suggestion and a stale walkthrough.
-- [ ] `TestStream_FilesChangedOutdated`: decision 13.
-- [ ] `TestE2E_Withdraw`: a suggestion, a quiz question, a set and a walkthrough step each collapse live, with no reload, and Show opens the original.
-- [ ] `make tmpl-check` and `GOWORK=off go test -run 'TestTemplate.*Golden' .` pass after the goldens are regenerated.
-- [ ] `TestUsage*` and the skill tests pass with the new verbs documented.
-- [ ] `handcar check` is clean on `skill/SKILL.md`, `skill/reference.md`, `docs/cli.md`.
+- [x] `/simplify` on the diff.
+- [x] `TestWithdraw_EachKind`: each kind in decision 2 is withdrawn, and a second run is a no-op.
+- [x] `TestWithdraw_Refuses`: a comment, a learner set and an applied suggestion are refused, with nothing written.
+- [x] `TestWithdraw_ReasonRequired`: no `--reason` fails.
+- [x] `TestWithdrawn_RevisionRevives` and `TestWithdraw_Undo`: decision 6.
+- [x] `TestStream_WithdrawnLeavesSnapshot`: decision 8, for each of the three fields.
+- [x] `TestWithdraw_ThreadEntryForSet`: decision 10.
+- [x] `TestItems_JSON`: decision 12, with an outdated suggestion. (A lost walkthrough step: `TestStream_FilesChangedOutdated`.)
+- [x] `TestStream_FilesChangedOutdated`: decision 13.
+- [x] `TestE2E_Withdraw`: a suggestion, a quiz question, a set and a walkthrough step each collapse live, with no reload, and Show opens the original.
+- [x] `make tmpl-check` and `GOWORK=off go test -run 'TestTemplate.*Golden' .` pass after the goldens are regenerated.
+- [x] `TestUsage*` and the skill tests pass with the new verbs documented.
+- [x] `handcar check` is clean on `skill/SKILL.md`, `skill/reference.md`, `docs/cli.md`.
 - [ ] `GOWORK=off go test ./...` and the full browser suite pass once on the branch.
 
 ## Constraints
@@ -105,6 +117,10 @@ Rejected alternatives are in the [appendix](#appendix-rejected-alternatives).
 - `handcar done --undo <id>`: returns a comment the agent marked done by mistake to the queue.
 
 Written as its own plan once milestone 1 lands.
+
+## Learn
+
+- Withdrawn has to be part of each kind's existing "closed" check (`undecidedIn`, `questionResolved`, `QuizItem.Open`), not a check beside it. `/simplify` found four counters (queue state, pick count, line badges) the first pass missed.
 
 ## Risks
 

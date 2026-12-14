@@ -71,10 +71,11 @@ func LoadWithdrawals(csvPath string) map[string]Withdrawal {
 }
 
 // withdrawnReason is the reason id was withdrawn with, when its withdrawal
-// still matches the item's content fp; "" otherwise.
-func withdrawnReason(ws map[string]Withdrawal, id, fp string) string {
+// still matches the item's content (fp, hashed only for a withdrawn id); ""
+// otherwise.
+func withdrawnReason(ws map[string]Withdrawal, id string, fp func() string) string {
 	w, ok := ws[id]
-	if !ok || (w.Fingerprint != "" && w.Fingerprint != fp) {
+	if !ok || (w.Fingerprint != "" && w.Fingerprint != fp()) {
 		return ""
 	}
 	if w.Reason == "" {
@@ -128,8 +129,12 @@ func ExplainStepID(explainID, stepID string) string { return explainID + ":" + s
 // stampSuggestions marks each withdrawn suggestion with its reason.
 func stampSuggestions(dir string, sugs []Suggestion) {
 	ws := loadWithdrawals(dir)
+	if len(ws) == 0 {
+		return
+	}
 	for i := range sugs {
-		sugs[i].Withdrawn = withdrawnReason(ws, sugs[i].ID, suggestionFingerprint(sugs[i]))
+		sg := sugs[i]
+		sugs[i].Withdrawn = withdrawnReason(ws, sg.ID, func() string { return suggestionFingerprint(sg) })
 	}
 }
 
@@ -137,13 +142,16 @@ func stampSuggestions(dir string, sugs []Suggestion) {
 // question of a withdrawn quiz carries the quiz's reason.
 func stampQuizzes(dir string, quizzes []Quiz) {
 	ws := loadWithdrawals(dir)
+	if len(ws) == 0 {
+		return
+	}
 	for i := range quizzes {
 		q := &quizzes[i]
-		q.Withdrawn = withdrawnReason(ws, q.ID, quizFingerprint(*q))
+		q.Withdrawn = withdrawnReason(ws, q.ID, func() string { return quizFingerprint(*q) })
 		for k := range q.Questions {
 			qu := &q.Questions[k]
 			if qu.Withdrawn = q.Withdrawn; qu.Withdrawn == "" {
-				qu.Withdrawn = withdrawnReason(ws, QuizThreadID(q.ID, qu.ID), questionFingerprint(*qu))
+				qu.Withdrawn = withdrawnReason(ws, QuizThreadID(q.ID, qu.ID), func() string { return questionFingerprint(*qu) })
 			}
 		}
 	}
@@ -152,20 +160,30 @@ func stampQuizzes(dir string, quizzes []Quiz) {
 // stampQuestionSets marks each withdrawn question set.
 func stampQuestionSets(dir string, sets []QuestionSet) {
 	ws := loadWithdrawals(dir)
+	if len(ws) == 0 {
+		return
+	}
 	for i := range sets {
-		sets[i].Withdrawn = withdrawnReason(ws, sets[i].ID, questionSetFingerprint(sets[i]))
+		s := &sets[i]
+		s.Withdrawn = withdrawnReason(ws, s.ID, func() string { return questionSetFingerprint(*s) })
 	}
 }
 
-// stampExplanations marks each withdrawn walkthrough and step.
+// stampExplanations marks each withdrawn walkthrough and step; a step of a
+// withdrawn walkthrough carries its reason, as a quiz's questions do.
 func stampExplanations(dir string, es []Explanation) {
 	ws := loadWithdrawals(dir)
+	if len(ws) == 0 {
+		return
+	}
 	for i := range es {
 		e := &es[i]
-		e.Withdrawn = withdrawnReason(ws, e.ID, explanationFingerprint(*e))
+		e.Withdrawn = withdrawnReason(ws, e.ID, func() string { return explanationFingerprint(*e) })
 		for k := range e.Steps {
 			s := &e.Steps[k]
-			s.Withdrawn = withdrawnReason(ws, ExplainStepID(e.ID, s.ID), stepFingerprint(*s))
+			if s.Withdrawn = e.Withdrawn; s.Withdrawn == "" {
+				s.Withdrawn = withdrawnReason(ws, ExplainStepID(e.ID, s.ID), func() string { return stepFingerprint(*s) })
+			}
 		}
 	}
 }
@@ -175,6 +193,8 @@ func stampExplanations(dir string, es []Explanation) {
 type WithdrawTarget struct {
 	Kind        string
 	Fingerprint string
+	// For is the thread a question set was asked in, or "".
+	For string
 	// Refuse is why the item can't be withdrawn; "" when it can.
 	Refuse string
 }
@@ -193,7 +213,7 @@ func ResolveWithdrawTarget(csvPath, id string) (t WithdrawTarget, ok bool) {
 	}
 	for _, s := range LoadQuestionSets(csvPath) {
 		if s.ID == id {
-			t = WithdrawTarget{Kind: TargetQuestionSet, Fingerprint: questionSetFingerprint(s)}
+			t = WithdrawTarget{Kind: TargetQuestionSet, Fingerprint: questionSetFingerprint(s), For: s.For}
 			if s.FromLearner() {
 				t.Refuse = "the background learner asked it, not you"
 			}
@@ -278,12 +298,17 @@ func (s HandcarState) WithdrawnWalkSteps() []WithdrawnView {
 	var out []WithdrawnView
 	for _, st := range e.Steps {
 		if st.Withdrawn != "" {
-			detail := st.Title
-			if st.Body != "" {
-				detail += "\n" + st.Body
-			}
-			out = append(out, WithdrawnView{Key: "step-" + st.ID, Reason: st.Withdrawn, What: "step", Detail: detail})
+			out = append(out, st.WithdrawnView())
 		}
 	}
 	return out
+}
+
+// WithdrawnView is the walkthrough step's collapsed line.
+func (st Step) WithdrawnView() WithdrawnView {
+	detail := st.Title
+	if st.Body != "" {
+		detail += "\n" + st.Body
+	}
+	return WithdrawnView{Key: "step-" + st.ID, Reason: st.Withdrawn, What: "step", Detail: detail}
 }

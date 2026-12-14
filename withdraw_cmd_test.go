@@ -71,7 +71,8 @@ func TestWithdraw_EachKind(t *testing.T) {
 		}
 	}
 	e := review.LoadExplanations(csvPath)[0]
-	if e.Withdrawn != "No longer needed." || e.Steps[1].Withdrawn != "The text moved on." || e.Steps[0].Withdrawn != "" {
+	// A withdrawn walkthrough's steps carry its reason, as a quiz's questions do.
+	if e.Withdrawn != "No longer needed." || e.Steps[0].Withdrawn != "No longer needed." || e.Steps[1].Withdrawn != "No longer needed." {
 		t.Errorf("walkthrough stamps wrong: %q %q %q", e.Withdrawn, e.Steps[0].Withdrawn, e.Steps[1].Withdrawn)
 	}
 

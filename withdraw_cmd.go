@@ -81,8 +81,8 @@ func runWithdraw(args []string) error {
 		// A set asked in a thread left "Asked: …" there; say it is gone, or the
 		// thread still waits on it.
 		if t.Kind == review.TargetQuestionSet {
-			if f := questionSetFor(csvPath, id); f != "" {
-				replies = append(replies, review.ThreadEntry{TargetID: f, Author: review.AuthorAgent,
+			if t.For != "" {
+				replies = append(replies, review.ThreadEntry{TargetID: t.For, Author: review.AuthorAgent,
 					Body: "Withdrew the question: " + *reason, At: time.Now().UnixNano()})
 			}
 		}
@@ -119,16 +119,6 @@ func undoWithdraw(csvPath string, ids []string) error {
 		fmt.Printf("brought back %s (%s)\n", id, current[id].Kind)
 	}
 	return review.AppendJSONL(review.WithdrawnPath(csvPath), lines...)
-}
-
-// questionSetFor is the thread a question set was asked in, or "".
-func questionSetFor(csvPath, id string) string {
-	for _, s := range review.LoadQuestionSets(csvPath) {
-		if s.ID == id {
-			return s.For
-		}
-	}
-	return ""
 }
 
 const withdrawUsage = "Usage: handcar withdraw [--out <dir>] --reason \"…\" <id>...\n" +

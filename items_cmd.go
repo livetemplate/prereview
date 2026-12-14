@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 
 	"github.com/livetemplate/handcar/internal/names"
 	"github.com/livetemplate/handcar/internal/review"
@@ -41,13 +41,7 @@ func runItems(args []string) error {
 	csvPath := filepath.Join(dir, review.CommentsFileName)
 	items := review.AgentItems(csvPath, storeRepo(dir))
 	if !*all {
-		kept := items[:0]
-		for _, it := range items {
-			if it.State != review.ItemWithdrawn {
-				kept = append(kept, it)
-			}
-		}
-		items = kept
+		items = slices.DeleteFunc(items, func(it review.AgentItem) bool { return it.State == review.ItemWithdrawn })
 	}
 	if *asJSON {
 		if items == nil {
@@ -91,9 +85,11 @@ func storeRepo(dir string) string {
 			}
 		}
 	}
-	sep := string(filepath.Separator) + names.StoreDir
-	if i := strings.LastIndex(dir, sep+string(filepath.Separator)); i >= 0 {
-		return dir[:i]
+	// The last store segment, current or legacy name: its parent is the repo.
+	for d := filepath.Clean(dir); d != filepath.Dir(d); d = filepath.Dir(d) {
+		if names.IsStoreDir(filepath.Base(d)) {
+			return filepath.Dir(d)
+		}
 	}
-	return strings.TrimSuffix(dir, sep)
+	return dir
 }

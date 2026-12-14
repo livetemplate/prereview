@@ -206,16 +206,12 @@ func (s HandcarState) walkSteps() []Step {
 		return nil // a withdrawn walkthrough has nothing left to walk
 	}
 	// A withdrawn step leaves the walk; its collapsed line is listed after
-	// (WithdrawnWalkSteps). A new slice, so the explanation's own is untouched.
-	steps := e.Steps
-	if slices.ContainsFunc(steps, func(st Step) bool { return st.Withdrawn != "" }) {
-		steps = slices.DeleteFunc(slices.Clone(steps), func(st Step) bool { return st.Withdrawn != "" })
-	}
+	// (WithdrawnWalkSteps). A clone, so the explanation's own steps are untouched.
+	steps := slices.DeleteFunc(slices.Clone(e.Steps), func(st Step) bool { return st.Withdrawn != "" })
 	if len(s.NotExplained) == 0 {
 		return steps
 	}
-	// Clip, so appending never writes into the explanation's own array.
-	return append(slices.Clip(steps), Step{ID: notExplainedStepID, Derived: true, Title: "Not explained",
+	return append(steps, Step{ID: notExplainedStepID, Derived: true, Title: "Not explained",
 		Body:    "The walkthrough doesn't mention these changes. Read them too.",
 		Anchors: s.NotExplained})
 }
