@@ -31,7 +31,7 @@ const layoutProblemsJS = `((oneRow) => {
   const out = [], vw = window.innerWidth;
   const seen = el => el.checkVisibility() && el.getBoundingClientRect().width > 0;
   const name = el => (el.getAttribute('name') || el.getAttribute('aria-label') || el.className || el.tagName).toString().slice(0, 40);
-  const controls = [...document.querySelectorAll('header.bar button, header.bar a[role=button], header.bar a.tb-btn, header.file-head button, header.file-head a[role=button]')].filter(seen);
+  const controls = [...document.querySelectorAll('header.bar button, header.bar a[role=button], header.bar a.tb-btn, header.file-head button, header.file-head a[role=button], .ann-nav button')].filter(seen);
   for (const c of controls) {
     const r = c.getBoundingClientRect();
     if (r.height > 48) out.push(name(c) + ': ' + Math.round(r.height) + 'px tall');

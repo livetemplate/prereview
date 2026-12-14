@@ -10,6 +10,8 @@
 package e2e
 
 import (
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -55,6 +57,48 @@ func expectInView(t *testing.T, p *runningPrereview, sel, why string, diag func(
 		const r=e.getBoundingClientRect(); return r.bottom>0 && r.top<innerHeight})()`
 	if err := chromedp.Run(ctx, chromedp.Poll(js, nil, chromedp.WithPollingInterval(50*time.Millisecond))); err != nil {
 		t.Fatalf("%s: %s is not on screen%s", why, sel, diag())
+	}
+}
+
+// On a desktop the row under the file header is built from the bars' button:
+// its controls are as tall as the file header's, with the same text size and
+// look, and the row is as tall as the header above it.
+func TestE2E_AnnotationNavMatchesBars(t *testing.T) {
+	repo := setupFixtureRepo(t)
+	pdir := filepath.Join(repo, ".handcar")
+	if err := os.MkdirAll(pdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	seed := "id,file,from_line,to_line,side,body,created_at,resolved,anchor,anchor_status,kind,area,url\n" +
+		"c1,edited.go,3,3,new,open one,2026-06-30T12:00:00Z,false,,,line,,\n"
+	if err := os.WriteFile(filepath.Join(pdir, "comments.csv"), []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p := bootChromeAgainstRepo(t, repo, 1400, 900)
+	diag := captureDiag(t, p)
+	p.waitReadyAt(1400, 900)
+	p.clickFile("edited.go")
+	waitNavLabel(t, p, "1 open", "the seeded comment is open", diag)
+
+	got := evalStr(t, p, `(()=>{
+	  const look = e => { const c = getComputedStyle(e), r = e.getBoundingClientRect();
+	    return [Math.round(r.height), c.fontSize, c.backgroundColor, c.color, c.borderTopColor].join(' ') };
+	  const want = look(document.querySelector('header.file-head button[name="toggleHideWhitespace"]'));
+	  const out = [];
+	  for (const b of document.querySelectorAll('.ann-nav button')) {
+	    if (b.closest('.tb-dropdown-panel') || b.offsetParent === null) continue;
+	    if (look(b) !== want) out.push((b.name || b.className) + ': ' + look(b) + ', want ' + want);
+	  }
+	  const row = Math.round(document.querySelector('.ann-nav').getBoundingClientRect().height);
+	  const head = Math.round(document.querySelector('header.file-head').getBoundingClientRect().height);
+	  if (row !== head) out.push('the row is ' + row + 'px tall, the file header ' + head);
+	  const fs = getComputedStyle(document.querySelector('.ann-nav-label')).fontSize;
+	  if (fs !== getComputedStyle(document.querySelector('.ann-nav button')).fontSize) out.push('the count is ' + fs);
+	  return out.join('; ');
+	})()`)
+
+	if got != "" {
+		t.Errorf("the row under the file header does not match the bars: %s%s", got, diag())
 	}
 }
 
