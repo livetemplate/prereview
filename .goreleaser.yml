@@ -84,7 +84,7 @@ brews:
       name: handcar
     directory: Formula
     homepage: "https://github.com/livetemplate/handcar"
-    description: "Your agent builds, you review, and you take turns until the change ships"
+    description: "An agent loop with human checkpoints"
     license: "MIT"
     # git is a hard runtime prerequisite.
     dependencies:
@@ -110,7 +110,7 @@ scoops:
       name: handcar
     directory: bucket
     homepage: "https://github.com/livetemplate/handcar"
-    description: "Your agent builds, you review, and you take turns until the change ships"
+    description: "An agent loop with human checkpoints"
     license: "MIT"
   - <<: *scoop
     name: prereview
@@ -153,9 +153,9 @@ release:
   header: |
     ## handcar {{ .Tag }}
 
-    Your agent builds, you review, and you take turns until the change
-    ships. Run it in your repo (or on any file or directory), comment on
-    what you want changed, and your coding agent picks the comments up.
+    An agent loop with human checkpoints. Run it in your repo (or on any
+    file or directory), comment on what you want changed, and your coding
+    agent picks the comments up.
 
     ### Installation
 

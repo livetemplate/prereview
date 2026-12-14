@@ -1,6 +1,10 @@
 # handcar
 
-**Your agent builds. You review. Take turns until it ships.**
+**An agent loop with human checkpoints.**
+
+<p align="center">
+  <img src="docs/hero.gif" alt="A reviewer comments on a Go diff, the agent fixes it, and the reviewer accepts an edit the agent proposes" width="820">
+</p>
 
 ```bash
 handcar exec "Retry a failed token refresh once"
@@ -11,15 +15,11 @@ judgment: a diff, a plan, a rendered doc, an image or a running site. You
 comment on a line, a phrase or a region, answer its questions, and accept or
 reject its edits. The agent acts on each one.
 
-`handcar exec` builds on that page. It drives the agent from a prompt or an
+`handcar exec` is the loop. It drives the agent from a prompt or an
 issue to a pull request, and stops only where your judgment is needed.
 
 Nothing is pushed until you approve the last review. It runs on your machine,
 needs no API key and makes no model calls of its own.
-
-<p align="center">
-  <img src="docs/hero.gif" alt="A reviewer comments on a Go diff, the agent fixes it, and the reviewer accepts an edit the agent proposes" width="820">
-</p>
 
 ## How it works
 

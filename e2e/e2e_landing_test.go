@@ -115,7 +115,7 @@ func TestE2E_LandingPage(t *testing.T) {
 			if len(broken) > 0 {
 				t.Errorf("images that did not load: %v%s", broken, diag())
 			}
-			if !strings.Contains(h1, "Your agent builds.") {
+			if !strings.Contains(h1, "An agent loop") {
 				t.Errorf("h1 = %q%s", h1, diag())
 			}
 			var bg string
