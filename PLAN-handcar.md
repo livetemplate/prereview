@@ -1,9 +1,7 @@
 # Plan: rename prereview to handcar
 
-State: approved 2026-12-13. Done: Phases 1–3 on branch `handcar` (local,
-nothing pushed; main merged in after #330 and v0.43.1). Next: the final browser
-suite, then Phase 4, which needs the user's trademark check and the repository
-rename before the PR's CI can pass.
+State: approved 2026-12-13. Done: Phases 1–3; the repository is renamed
+(2026-12-14). Next: Phase 4, the PR, its merge and the first handcar release.
 
 The tool now runs the whole loop with `exec`: the agent builds, the reviewer
 reviews, and they take turns until the change ships. A handcar is the rail
@@ -122,8 +120,8 @@ about 660 files (6,467 mentions). The files below carry a decision.
 
 | # | Assumption | How to check | Severity | Status |
 |---|---|---|---|---|
-| A1 | Go's `http.Client` follows the API's 301 for a renamed repository, so old updaters keep working | `TestCheckForUpdate_FollowsRename`; Phase 4 runs a v0.42.0 `--update` after the rename | high | client side done |
-| A2 | `raw.githubusercontent.com/livetemplate/prereview/main/install.sh` redirects after the rename | Same scratch repository, `curl -sI` | high | open |
+| A1 | Go's `http.Client` follows the API's 301 for a renamed repository, so old updaters keep working | `TestCheckForUpdate_FollowsRename`; Phase 4 runs a v0.42.0 `--update` after the rename | high | done: the old API path answers 301 and resolves to the release (2026-12-14) |
+| A2 | `raw.githubusercontent.com/livetemplate/prereview/main/install.sh` redirects after the rename | Same scratch repository, `curl -sI` | high | done: the old raw URL still serves install.sh after the rename (2026-12-14) |
 | A3 | Homebrew honours `formula_renames.json` in a tap added with an explicit URL | CI step "formula_renames.json moves a prereview install" (`brew migrate`) | high | in CI |
 | A4 | Scoop's `bin` accepts an alias | Dropped: goreleaser cannot write one, so decision 15 changed | medium | closed |
 | A5 | `go install github.com/livetemplate/prereview@latest` still resolves to the last old tag, not an error | Run it after the scratch rename | low | open |
