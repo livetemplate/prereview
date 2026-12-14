@@ -170,6 +170,9 @@ about 660 files (6,467 mentions). The files below carry a decision.
 
 ## Known gaps
 
+- Homebrew users who trusted only the prereview formula must run
+  `brew trust --formula livetemplate/prereview/handcar` once: brew will not
+  load a formula it was not told to trust (found by CI, 2026-12-14).
 - `~/.config/prereview` stays the library when it exists, so on such machines
   the folder keeps the old name for good.
 - Scoop and Homebrew users who pinned `prereview` are moved only if A3 and A4

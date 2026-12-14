@@ -86,7 +86,7 @@ across:
 | You installed with | What happens |
 |---|---|
 | The install script, or a downloaded binary | `prereview --update` installs the new version, and its next run puts a `handcar` beside it |
-| Homebrew | `brew upgrade` replaces the prereview formula with handcar |
+| Homebrew | `brew upgrade` replaces the prereview formula with handcar. If brew refuses to load `handcar` from an untrusted tap, run `brew trust --formula livetemplate/prereview/handcar` once, then `brew upgrade` again |
 | Scoop | `scoop update prereview` keeps working; run `scoop install handcar` to get the new name |
 | `go install` | Run `go install github.com/livetemplate/handcar@latest` |
 

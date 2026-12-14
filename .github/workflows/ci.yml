@@ -231,6 +231,9 @@ jobs:
           end
           EOF
           cp formula_renames.json "$tap/formula_renames.json"
+          # A user who trusted only the prereview formula trusts the new one
+          # once, as docs/install.md says; then the move needs nothing else.
+          brew trust --formula local/ci/handcar
           brew migrate prereview
           brew list --versions handcar
           "$(brew --prefix)/bin/handcar" --version
