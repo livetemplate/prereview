@@ -19,24 +19,20 @@ import (
 	"github.com/chromedp/chromedp"
 )
 
-// TestE2E_LandingPage renders site/ the way the Pages workflow assembles it
-// (fonts from internal/assets/fonts, GIFs from docs) at a phone and a desktop
-// width. Nothing may scroll sideways, every image must load, and the console
+// TestE2E_LandingPage renders site/ as checked in, its img and fonts symlinks
+// included, at a phone and a desktop width. Nothing may scroll sideways, every image must load, and the console
 // must stay free of errors.
 func TestE2E_LandingPage(t *testing.T) {
 	var (
 		mu     sync.Mutex
 		served []string
 	)
-	mux := http.NewServeMux()
-	mux.Handle("/fonts/", http.StripPrefix("/fonts/", http.FileServer(http.Dir("../internal/assets/fonts"))))
-	mux.Handle("/img/", http.StripPrefix("/img/", http.FileServer(http.Dir("../docs"))))
-	mux.Handle("/", http.FileServer(http.Dir("../site")))
+	site := http.FileServer(http.Dir("../site"))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		served = append(served, r.URL.Path)
 		mu.Unlock()
-		mux.ServeHTTP(w, r)
+		site.ServeHTTP(w, r)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -115,7 +111,7 @@ func TestE2E_LandingPage(t *testing.T) {
 			if len(broken) > 0 {
 				t.Errorf("images that did not load: %v%s", broken, diag())
 			}
-			if !strings.Contains(h1, "Your agent builds.") {
+			if !strings.Contains(h1, "An agent loop") {
 				t.Errorf("h1 = %q%s", h1, diag())
 			}
 			var bg string

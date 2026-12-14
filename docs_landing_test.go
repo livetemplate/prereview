@@ -29,7 +29,7 @@ func TestReadmeMatchesLandingPage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var headings, texts []string
+	var headings, texts, images []string
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
@@ -41,6 +41,12 @@ func TestReadmeMatchesLandingPage(t *testing.T) {
 					texts = append(texts, nodeText(n)) // "You" or "Agent": the README's Who column
 					return
 				}
+			case "img":
+				// pages.yml copies docs/*.gif to the page's img/.
+				if src, ok := strings.CutPrefix(attr(n, "src"), "img/"); ok {
+					images = append(images, "docs/"+src)
+				}
+				return
 			case "h2":
 				headings = append(headings, nodeText(n))
 				return
@@ -76,6 +82,12 @@ func TestReadmeMatchesLandingPage(t *testing.T) {
 	}
 	if len(readmeHeadings) < len(headings) || strings.Join(readmeHeadings[:len(headings)], "|") != strings.Join(headings, "|") {
 		t.Errorf("README's first sections = %q, want the landing page's %q", readmeHeadings, headings)
+	}
+
+	for _, src := range images {
+		if !strings.Contains(string(readme), src) {
+			t.Errorf("the landing page shows %s, and README.md does not", src)
+		}
 	}
 
 	body := normalizeMarkdown(string(readme))

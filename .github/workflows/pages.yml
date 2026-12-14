@@ -1,8 +1,9 @@
 name: Pages
 
-# Publishes the landing page in site/ to GitHub Pages. The page uses the
-# bundled fonts and the docs' GIFs; both are copied in here so the repository
-# keeps one copy of each. Pages must be switched on once in the repository's
+# Publishes the landing page in site/ to GitHub Pages. site/img and
+# site/fonts are symlinks to docs/ and the bundled fonts, so the repository
+# keeps one copy of each and a preview of site/index.html shows them. Here
+# they are replaced by copies of only the files the page needs. Pages must be switched on once in the repository's
 # settings, with GitHub Actions as the source.
 on:
   push:
@@ -34,8 +35,10 @@ jobs:
       - name: Assemble the page
         run: |
           set -euo pipefail
-          mkdir -p _site/fonts _site/img
+          mkdir -p _site
           cp -R site/. _site/
+          rm _site/img _site/fonts
+          mkdir _site/img _site/fonts
           cp internal/assets/fonts/*.woff2 _site/fonts/
           cp docs/*.gif _site/img/
       - uses: actions/configure-pages@v5
