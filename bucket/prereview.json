@@ -1,15 +1,15 @@
 {
-    "version": "0.44.0",
+    "version": "0.45.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/livetemplate/prereview/releases/download/v0.44.0/prereview_0.44.0_windows_amd64.zip",
+            "url": "https://github.com/livetemplate/handcar/releases/download/v0.45.0/prereview_0.45.0_windows_amd64.zip",
             "bin": [
                 "prereview.exe"
             ],
-            "hash": "febf558927a23da3da8bbdc6aff6b5ebab8313c303e327ef7d6030eb4bf2ef7d"
+            "hash": "074e4214828b136775724307e68072ac65ef488b169eea49e3d5c7b223dff168"
         }
     },
-    "homepage": "https://github.com/livetemplate/prereview",
+    "homepage": "https://github.com/livetemplate/handcar",
     "license": "MIT",
-    "description": "Local review-and-fix webapp — review any change and hand the fixes to an LLM before you push"
+    "description": "prereview is now handcar: run scoop install handcar"
 }
