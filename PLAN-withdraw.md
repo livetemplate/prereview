@@ -1,6 +1,6 @@
 # Let the agent withdraw what it asked or proposed
 
-State: `Done: plan approved 2026-12-14; milestone 1 built, /simplify applied, unit and targeted browser tests green. Next: the full browser suite, then the reviewer's word on pushing.`
+State: `Done: plan approved 2026-12-14; milestone 1 built, /simplify applied, unit and targeted browser tests green. full browser suite green (2026-12-14, 28 min). Next: the reviewer's word on pushing.`
 
 The agent can add suggestions, quizzes, question sets and walkthroughs, but it can't take one back. When the text under an item changes, the item stays on the page with an "outdated" badge or a warning. When the plan changes direction and the text doesn't, the item keeps looking current. Either way the reviewer spends time on work the agent no longer wants. This plan adds one command, `handcar withdraw`, and teaches the skill when to use it, so the agent clears these items on its own.
 
@@ -18,7 +18,7 @@ handcar items --out "$STORE" --json     # what the agent has out, and what went 
 | 2 | Collapsed line in four templates, CSS, goldens | done 2026-12-14 |
 | 3 | `withdraw` and `items` commands, `files_changed.outdated` | done 2026-12-14 |
 | 4 | Skill, reference, `docs/cli.md` | done 2026-12-14 |
-| 5 | `/simplify`, full browser suite | `/simplify` done; suite next |
+| 5 | `/simplify`, full browser suite | done 2026-12-14 |
 
 ## Decisions
 
@@ -98,7 +98,7 @@ Rejected alternatives are in the [appendix](#appendix-rejected-alternatives).
 - [x] `make tmpl-check` and `GOWORK=off go test -run 'TestTemplate.*Golden' .` pass after the goldens are regenerated.
 - [x] `TestUsage*` and the skill tests pass with the new verbs documented.
 - [x] `handcar check` is clean on `skill/SKILL.md`, `skill/reference.md`, `docs/cli.md`.
-- [ ] `GOWORK=off go test ./...` and the full browser suite pass once on the branch.
+- [x] `GOWORK=off go test ./...` and the full browser suite pass once on the branch.
 
 ## Constraints
 
