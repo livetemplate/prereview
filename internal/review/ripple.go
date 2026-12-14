@@ -39,14 +39,14 @@ func (s HandcarState) rippleSplit(members []Suggestion, decisions map[string]Sug
 	undecidedAlts := map[string]int{}
 	for _, g := range groupByKey(s.scopedSuggestions()) {
 		for _, sg := range g {
-			if s.undecidedIn(decisions, sg.ID) {
+			if s.undecidedIn(decisions, sg) {
 				undecidedAlts[sg.groupKey()]++
 			}
 		}
 	}
 	pick := map[string]bool{}
 	for _, sg := range members {
-		if !s.undecidedIn(decisions, sg.ID) {
+		if !s.undecidedIn(decisions, sg) {
 			continue
 		}
 		open++
@@ -108,7 +108,7 @@ func (c *HandcarController) RejectRipple(state HandcarState, ctx *livetemplate.C
 	next := slices.Clone(state.Decisions)
 	changed := false
 	for _, sg := range state.rippleMembers(ctx.GetString("value")) {
-		if state.undecidedIn(decisions, sg.ID) {
+		if state.undecidedIn(decisions, sg) {
 			next = upsertDecision(next, newDecision(sg, verdictReject, "", false))
 			changed = true
 		}

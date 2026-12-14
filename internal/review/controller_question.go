@@ -17,7 +17,7 @@ import (
 // the sets the agent marked done. Grounding is separate (groundQuestions):
 // Mount grounds once with the quizzes, after the file list is in.
 func (c *HandcarController) loadQuestions(state *HandcarState) {
-	state.QuestionsSeen = statusFingerprint(QuestionsPath(c.CSVPath))
+	state.QuestionsSeen = c.agentFileSeen(QuestionsPath(c.CSVPath))
 	loadQuestionState(c.CSVPath, state)
 	c.placeQuestions(state)
 }

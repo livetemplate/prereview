@@ -120,6 +120,9 @@ type StreamEvent struct {
 	Version       int      `json:"version,omitempty"`        // files_changed
 	Cause         string   `json:"cause,omitempty"`          // files_changed: FilesChangedEdit | FilesChangedRollback
 	AgentWatching bool     `json:"agent_watching,omitempty"` // files_changed
+	// Outdated (files_changed): the agent's items in these files whose text is
+	// gone from them, so the agent can re-anchor, revise or withdraw each.
+	Outdated []string `json:"outdated,omitempty"`
 	// Ranges and HoldEnded come with cause "reviewer_edit" (#304): the lines the
 	// reviewer changed while the agent waited, per file, as [from, to].
 	Ranges    map[string][][2]int `json:"ranges,omitempty"`
@@ -217,6 +220,9 @@ type StreamDecision struct {
 func actionableDecisions(suggestions []Suggestion, decided map[string]SuggestionDecision, threadByID map[string][]ThreadEntry, applied map[string]bool) []StreamDecision {
 	out := make([]StreamDecision, 0, len(decided))
 	for _, sg := range suggestions {
+		if sg.Withdrawn != "" {
+			continue // the agent took it back: nothing left to apply or answer
+		}
 		d, isDecided := decided[sg.ID]
 		// #159 M4.2: a revert-PENDING suggestion (the reviewer asked to undo an applied
 		// accept) must reach the agent EVEN THOUGH it's applied+outdated — that's the
@@ -534,8 +540,8 @@ func (e *EventStream) EmitSnapshot(comments []Comment, suggestions []Suggestion,
 // EmitFilesChanged tells the agent that reviewed files changed under it (#213),
 // so it re-reads them before its next edit. Not queue work: it carries no
 // comments and is emitted even while the queue is paused.
-func (e *EventStream) EmitFilesChanged(files []string, version int, cause string, agentWatching bool, ts time.Time) error {
-	return e.emit(StreamEvent{Event: "files_changed", Files: files, Version: version, Cause: cause, AgentWatching: agentWatching}, ts)
+func (e *EventStream) EmitFilesChanged(files []string, version int, cause string, agentWatching bool, outdated []string, ts time.Time) error {
+	return e.emit(StreamEvent{Event: "files_changed", Files: files, Version: version, Cause: cause, AgentWatching: agentWatching, Outdated: outdated}, ts)
 }
 
 // EmitReviewerEdit tells the agent what the reviewer changed (#304). It goes out

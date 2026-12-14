@@ -202,14 +202,20 @@ func walkAnchor(a Anchor) WalkAnchor {
 // derived step (A4's "Not explained") joins every one of them by joining it.
 func (s HandcarState) walkSteps() []Step {
 	e := s.CurrentExplanation()
-	if e == nil {
-		return nil
+	if e == nil || e.Withdrawn != "" {
+		return nil // a withdrawn walkthrough has nothing left to walk
+	}
+	// A withdrawn step leaves the walk; its collapsed line is listed after
+	// (WithdrawnWalkSteps). A new slice, so the explanation's own is untouched.
+	steps := e.Steps
+	if slices.ContainsFunc(steps, func(st Step) bool { return st.Withdrawn != "" }) {
+		steps = slices.DeleteFunc(slices.Clone(steps), func(st Step) bool { return st.Withdrawn != "" })
 	}
 	if len(s.NotExplained) == 0 {
-		return e.Steps
+		return steps
 	}
 	// Clip, so appending never writes into the explanation's own array.
-	return append(slices.Clip(e.Steps), Step{ID: notExplainedStepID, Derived: true, Title: "Not explained",
+	return append(slices.Clip(steps), Step{ID: notExplainedStepID, Derived: true, Title: "Not explained",
 		Body:    "The walkthrough doesn't mention these changes. Read them too.",
 		Anchors: s.NotExplained})
 }

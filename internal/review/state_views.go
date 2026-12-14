@@ -130,7 +130,7 @@ func (s HandcarState) PastEndHasOpen() bool {
 		}
 	}
 	for _, sg := range sgs {
-		if s.suggestionUndecided(sg.ID) {
+		if s.suggestionUndecided(sg) {
 			return true
 		}
 	}
@@ -142,7 +142,7 @@ func (s HandcarState) PastEndHasOpen() bool {
 func (s HandcarState) PastEndHasAccepted() bool {
 	_, sgs := s.pastEndSet()
 	for _, sg := range sgs {
-		if s.suggestionAcceptedPending(sg.ID) {
+		if s.suggestionAcceptedPending(sg) {
 			return true
 		}
 	}
@@ -419,30 +419,31 @@ func (s HandcarState) PastEndHidden() *HiddenMark {
 // collapse it. Applied is terminal: green, collapsed, out of the queue. It reaches this
 // state without a verdict when the agent applies an edit the reviewer never accepted;
 // Peek / Show-resolved keep the card reachable, so the edit stays discoverable.
-func (s HandcarState) suggestionUndecided(id string) bool {
-	return s.undecidedIn(s.DecisionsBySuggestion(), id)
+func (s HandcarState) suggestionUndecided(sg Suggestion) bool {
+	return s.undecidedIn(s.DecisionsBySuggestion(), sg)
 }
 
 // undecidedIn is suggestionUndecided against an already-built decisions map, for
 // callers that check many suggestions.
-func (s HandcarState) undecidedIn(decisions map[string]SuggestionDecision, id string) bool {
-	if s.Applied[id] {
+// A withdrawn suggestion is settled too: the agent took it back.
+func (s HandcarState) undecidedIn(decisions map[string]SuggestionDecision, sg Suggestion) bool {
+	if s.Applied[sg.ID] || sg.Withdrawn != "" {
 		return false
 	}
-	d, ok := decisions[id]
+	d, ok := decisions[sg.ID]
 	return !ok || (d.Verdict != verdictAccept && d.Verdict != verdictReject)
 }
 
 // suggestionAcceptedPending reports it was accepted but the agent has not applied it yet —
 // the badge is accentuated yellow, signalling "yet to be applied".
-func (s HandcarState) suggestionAcceptedPending(id string) bool {
-	return s.acceptedIn(s.DecisionsBySuggestion(), id)
+func (s HandcarState) suggestionAcceptedPending(sg Suggestion) bool {
+	return s.acceptedIn(s.DecisionsBySuggestion(), sg)
 }
 
 // acceptedIn is suggestionAcceptedPending against an already-built decisions map.
-func (s HandcarState) acceptedIn(decisions map[string]SuggestionDecision, id string) bool {
-	d, ok := decisions[id]
-	return ok && d.Verdict == verdictAccept && !s.Applied[id]
+func (s HandcarState) acceptedIn(decisions map[string]SuggestionDecision, sg Suggestion) bool {
+	d, ok := decisions[sg.ID]
+	return ok && d.Verdict == verdictAccept && !s.Applied[sg.ID] && sg.Withdrawn == ""
 }
 
 // SuggestionsByEndLine renders ALL of the selected file's suggestions inline (#165);
@@ -487,14 +488,14 @@ func (s HandcarState) lineAnnotations() []rowAnnotation {
 		decisions := s.DecisionsBySuggestion()
 		for ln, list := range sgs {
 			for _, sg := range list {
-				open := s.undecidedIn(decisions, sg.ID)
-				out = append(out, rowAnnotation{Line: ln, Side: sg.Side, Open: open, Accepted: s.acceptedIn(decisions, sg.ID), Showing: open})
+				open := s.undecidedIn(decisions, sg)
+				out = append(out, rowAnnotation{Line: ln, Side: sg.Side, Open: open, Accepted: s.acceptedIn(decisions, sg), Showing: open})
 			}
 		}
 	}
 	for end, items := range s.QuizByEndLine() {
 		for _, it := range items {
-			out = append(out, rowAnnotation{Line: end, Side: it.Side, Open: !it.Answered, Showing: !it.Settled})
+			out = append(out, rowAnnotation{Line: end, Side: it.Side, Open: it.Open(), Showing: !it.Settled})
 		}
 	}
 	for end, cards := range s.QuestionsByEndLine() {

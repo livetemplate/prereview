@@ -24,7 +24,10 @@
 {{- end}}
 
 {{define "walkthroughPanel" -}}
-{{with $.CurrentExplanation}}
+{{with $.CurrentExplanation}}{{if .Withdrawn}}
+  {{template "withdrawnLine" .WithdrawnView}}
+  {{if $.CanExplain}}<footer class="quiz-foot">{{template "explainButton" $}}</footer>{{end}}
+{{else}}
   {{if .Summary}}<p class="walk-summary">{{.Summary}}</p>{{end}}
   {{if .Stale}}<p class="walk-stale" role="status">The files changed after this walkthrough was written, so some steps may be out of date.</p>{{end}}
   {{with $.NotExplained}}<p class="walk-stale walk-unexplained" role="status">⚠ The walkthrough skips {{len .}} change{{if ne (len .) 1}}s{{end}}, listed as the last step.</p>{{end}}
@@ -41,9 +44,9 @@
       </ul>{{if .Impact}}<div class="walk-impact"><strong>Affects</strong><ul>{{range .Impact}}<li>{{if .Ungrounded}}<span class="quiz-ungrounded" title="The walkthrough says the change affects {{.Label}}, which doesn't exist. The agent may have it wrong.">⚠ Can't find {{.Label}}</span>{{else if .Linkable}}{{template "anchorJump" .}}{{else}}<span class="walk-impact-label" title="Outside this review">{{.Label}}</span>{{end}}{{if .Note}} <span class="walk-impact-note">— {{.Note}}</span>{{end}}</li>{{end}}</ul></div>{{end}}
     </li>
     {{end}}
-  </ol>
+  </ol>{{range $.WithdrawnWalkSteps}}{{template "withdrawnLine" .}}{{end}}
   {{if $.CanExplain}}<footer class="quiz-foot">{{template "explainButton" $}}</footer>{{end}}
-{{else}}
+{{end}}{{else}}
   <div class="empty quiz-empty">
     <p>No walkthrough yet.</p>
     <p><small>Ask the agent to walk you through the whole change, step by step, in the order it makes sense to read. handcar checks every line it cites.</small></p>

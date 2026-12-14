@@ -41,6 +41,10 @@ type QuizItem struct {
 	Settled bool
 }
 
+// Open reports the question still waits on the reviewer: unanswered, and not
+// withdrawn by the agent.
+func (it QuizItem) Open() bool { return !it.Answered && it.Withdrawn == "" }
+
 // HasQuiz reports the review has quiz questions to show (#115 A′5: the quiz is
 // on the whole change, not the open file) — the gate for offering it at all.
 func (s HandcarState) HasQuiz() bool {
@@ -88,6 +92,9 @@ func (s HandcarState) allQuizItems() []QuizItem {
 				item.Choice = a.Choice
 				item.Correct = a.Choice == qu.Answer
 				item.Settled = !s.QuizJustAnswered[answerKey(q.ID, qu.ID)]
+			}
+			if qu.Withdrawn != "" {
+				item.Settled = true // the agent took it back: folded, like an old answer
 			}
 			out = append(out, item)
 		}
@@ -180,8 +187,8 @@ func (s HandcarState) quizTally() (total, answered, correct int) {
 	}
 	for i, q := range s.Quizzes {
 		for _, qu := range q.Questions {
-			if f := q.fileOf(qu); !s.inScope(f) || owner[f] != i {
-				continue
+			if f := q.fileOf(qu); !s.inScope(f) || owner[f] != i || qu.Withdrawn != "" {
+				continue // a withdrawn question no longer counts toward the score
 			}
 			total++
 			if a, ok := s.QuizAnswers[answerKey(q.ID, qu.ID)]; ok {
@@ -256,7 +263,7 @@ func (s HandcarState) QuizResults() []StreamQuiz {
 		// questions in the review's scope.
 		r := StreamQuiz{File: q.File, QuizID: q.ID}
 		for _, qu := range q.Questions {
-			if !s.inScope(q.fileOf(qu)) {
+			if !s.inScope(q.fileOf(qu)) || qu.Withdrawn != "" {
 				continue
 			}
 			r.Total++
@@ -368,7 +375,7 @@ func (s HandcarState) fileHeadAnnotations() []rowAnnotation {
 		out = append(out, rowAnnotation{Open: !c.Resolved, Showing: !c.Resolved})
 	}
 	for _, it := range s.FileQuizItems() {
-		out = append(out, rowAnnotation{Open: !it.Answered, Showing: !it.Settled})
+		out = append(out, rowAnnotation{Open: it.Open(), Showing: !it.Settled})
 	}
 	for _, c := range s.FileQuestionCards() {
 		out = append(out, rowAnnotation{Open: !c.Resolved, Showing: !c.Resolved})

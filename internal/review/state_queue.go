@@ -390,7 +390,7 @@ func (s HandcarState) AwaitingAnswerCount() int {
 func (s HandcarState) AwaitingApplyCount() int {
 	n := 0
 	for _, sg := range s.scopedSuggestions() {
-		if s.suggestionAcceptedPending(sg.ID) {
+		if s.suggestionAcceptedPending(sg) {
 			n++
 		}
 	}

@@ -79,6 +79,10 @@ type QuestionSet struct {
 	// answer is evidence for a lesson and never reaches the agent's snapshot.
 	Edit string `json:"edit,omitempty"`
 	Job  string `json:"job,omitempty"`
+
+	// Withdrawn is the reason the agent withdrew it (`handcar withdraw`), or "".
+	// Derived at load from withdrawn.jsonl, never written by the agent here.
+	Withdrawn string `json:"-"`
 }
 
 // FromLearner reports that the background learner asked the set, about an edit.
@@ -248,7 +252,9 @@ func LoadQuestionSets(csvPath string) []QuestionSet {
 		// The writer normalizes too; a hand-written line gets the same defaults.
 		all = append(all, NormalizeQuestionSet(s))
 	})
-	return keepLastWrite(all, func(s QuestionSet) string { return s.ID })
+	out := keepLastWrite(all, func(s QuestionSet) string { return s.ID })
+	stampQuestionSets(filepath.Dir(csvPath), out)
+	return out
 }
 
 // questionAnswerKey keys an answer by set and step: step ids are only unique
@@ -329,6 +335,9 @@ type StreamQuestionAnswer struct {
 func actionableQuestions(sets []QuestionSet, answers map[string]QuestionAnswer, resolvedByID map[string]bool, done map[string]bool, threadByID map[string][]ThreadEntry) []StreamQuestion {
 	var out []StreamQuestion
 	for _, s := range sets {
+		if s.Withdrawn != "" {
+			continue // the agent took it back
+		}
 		thread := threadByID[s.ID]
 		sent := questionSetSent(s, answers)
 		resolved := resolvedByID[s.ID]

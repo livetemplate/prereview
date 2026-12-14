@@ -310,7 +310,7 @@ func (s HandcarState) questionResolved(set QuestionSet) bool {
 // submitted, resolved, hidden or replaced. The stepper and the End-session
 // warning share it.
 func (s HandcarState) questionAwaitingAnswer(set QuestionSet) bool {
-	return !questionSetSent(set, s.QuestionAnswers) && !s.questionResolved(set) &&
+	return set.Withdrawn == "" && !questionSetSent(set, s.QuestionAnswers) && !s.questionResolved(set) &&
 		!s.QuestionStatus[set.ID].Hidden && !s.questionReplaced(set)
 }
 

@@ -45,6 +45,8 @@ Subcommands (for the coding agent; each takes --out <STORE>):
   explain    submit a walkthrough of the whole change for the reviewer to follow (--file/stdin)
   status     echo the agent's status to the review UI: status <working|done> [message]
   suggest    submit proposed edits as inline suggestion boxes (--file/stdin)
+  items      list what you have out (suggestions, quizzes, questions, the walkthrough), each marked outdated when its text is gone (--json)
+  withdraw   take back items that no longer fit: withdraw --reason "…" <id>... (--undo brings them back)
   watch      deliver the next batch of queue events after --since <seq> (blocks when caught up), until the terminating end event
   links      print the links of the reviews running on this machine (--json); never opens a browser
   help       show this message
@@ -243,6 +245,23 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "applied" {
 		if err := runApplied(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "handcar applied:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	// `handcar withdraw --reason "…" <id>...` — the agent takes back an item it
+	// added that no longer fits; `handcar items` lists what it has out.
+	if len(os.Args) > 1 && os.Args[1] == "withdraw" {
+		if err := runWithdraw(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "handcar withdraw:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "items" {
+		if err := runItems(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "handcar items:", err)
 			os.Exit(1)
 		}
 		return

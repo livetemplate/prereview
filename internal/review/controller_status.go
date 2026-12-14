@@ -52,7 +52,14 @@ func signalFingerprint(statusFP string, c *HandcarController) string {
 		statusFingerprint(c.quizPath()) + "|" +
 		statusFingerprint(QuestionsPath(c.CSVPath)) + "|" +
 		statusFingerprint(ExplainPath(c.CSVPath)) + "|" +
-		statusFingerprint(JudgmentsPath(c.CSVPath))
+		statusFingerprint(JudgmentsPath(c.CSVPath)) + "|" +
+		statusFingerprint(WithdrawnPath(c.CSVPath))
+}
+
+// agentFileSeen is the fingerprint an agent item file is reloaded on: its own
+// and the withdrawals file's, since a withdrawal re-stamps the items it names.
+func (c *HandcarController) agentFileSeen(path string) string {
+	return statusFingerprint(path) + "|" + statusFingerprint(WithdrawnPath(c.CSVPath))
 }
 
 // AgentPresence is what the server can OBSERVE about the queue's consumer
@@ -284,14 +291,14 @@ func (c *HandcarController) LLMStatusChanged(state HandcarState, ctx *livetempla
 	// freshly generated quiz appears with no reload. Gated like the walkthrough:
 	// grounding builds the change index. Answers reload every time, so one given
 	// in another tab shows here.
-	if statusFingerprint(c.quizPath()) != state.QuizSeen {
+	if c.agentFileSeen(c.quizPath()) != state.QuizSeen {
 		c.applyQuiz(&state)
 	} else {
 		state.QuizAnswers = loadQuizAnswers(c.quizAnswersPath())
 	}
 	// ...and on a questions.jsonl change: reload and ground the agent's question
 	// sets, gated like the quiz. The answers and done marks reload every time.
-	if statusFingerprint(QuestionsPath(c.CSVPath)) != state.QuestionsSeen {
+	if c.agentFileSeen(QuestionsPath(c.CSVPath)) != state.QuestionsSeen {
 		c.applyQuestions(&state)
 	} else {
 		c.applyQuestionAnswers(&state)
@@ -302,7 +309,7 @@ func (c *HandcarController) LLMStatusChanged(state HandcarState, ctx *livetempla
 	// ...and on an explain.jsonl change (#115): reload the walkthrough and ground
 	// it. Gated like judgments below: the fan-out fires for every agent signal.
 	// (Edits to the reviewed files reach it through RefreshDiff → Mount.)
-	if statusFingerprint(ExplainPath(c.CSVPath)) != state.ExplainSeen {
+	if c.agentFileSeen(ExplainPath(c.CSVPath)) != state.ExplainSeen {
 		c.applyExplain(&state)
 	}
 	// ...and on a judgments.jsonl change (M2): re-apply checks so a fresh judge

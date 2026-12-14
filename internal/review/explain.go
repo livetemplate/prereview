@@ -50,6 +50,9 @@ type Explanation struct {
 	// Stale: the reviewed files changed after this explanation was first seen,
 	// so it was written against an older tree. Derived, never written by the agent.
 	Stale bool `json:"-"`
+	// Withdrawn is the reason the agent withdrew it (`handcar withdraw`), or "".
+	// Derived at load from withdrawn.jsonl, never written by the agent here.
+	Withdrawn string `json:"-"`
 }
 
 // Step is one stop on the walkthrough: what to look at and why.
@@ -68,6 +71,9 @@ type Step struct {
 	// Derived marks a step handcar made (the "Not explained" step), never the
 	// agent's: code that treats steps as agent text skips it.
 	Derived bool `json:"-"`
+	// Withdrawn is the reason the agent withdrew it (`handcar withdraw`), or "".
+	// Derived at load from withdrawn.jsonl, never written by the agent here.
+	Withdrawn string `json:"-"`
 }
 
 // Anchor is a place in the change a step cites.
@@ -386,7 +392,9 @@ func loadExplanations(path string) []Explanation {
 		}
 		all = append(all, NormalizeExplanation(e))
 	})
-	return keepLastWrite(all, func(e Explanation) string { return e.ID })
+	out := keepLastWrite(all, func(e Explanation) string { return e.ID })
+	stampExplanations(filepath.Dir(path), out)
+	return out
 }
 
 //go:embed builtin_explain/*.md

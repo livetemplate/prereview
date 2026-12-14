@@ -70,6 +70,9 @@ type Suggestion struct {
 	// the JSON so the append-only file stays the agent's pure input.
 	Anchor       CommentAnchor `json:"-"`
 	AnchorStatus string        `json:"-"`
+	// Withdrawn is the reason the agent withdrew it (`handcar withdraw`), or "".
+	// Derived at load from withdrawn.jsonl, never written by the agent here.
+	Withdrawn string `json:"-"`
 }
 
 // AnchorOutdated reports that the suggestion's OriginalText could no longer be
@@ -163,6 +166,7 @@ func loadSuggestions(path string) []Suggestion {
 	for _, id := range order {
 		out = append(out, byID[id])
 	}
+	stampSuggestions(filepath.Dir(path), out)
 	return out
 }
 

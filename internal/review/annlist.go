@@ -41,7 +41,7 @@ func (s HandcarState) annotations() []annEntry {
 		sg := &suggs[i]
 		out = append(out, annEntry{
 			NavItem: NavItem{File: sg.File, Side: sg.Side, Pos: NavPos{Body: true, Line: sg.ToLine, Kind: navSuggestion, Seq: i, ID: sg.ID}},
-			Surface: sg.File, Settled: !s.undecidedIn(decisions, sg.ID), sugg: sg,
+			Surface: sg.File, Settled: !s.undecidedIn(decisions, *sg), sugg: sg,
 		})
 	}
 	quiz := s.allQuizItems()
@@ -49,7 +49,7 @@ func (s HandcarState) annotations() []annEntry {
 		it := &quiz[i]
 		out = append(out, annEntry{
 			NavItem: NavItem{File: it.File, Side: it.Side, Pos: NavPos{Body: it.LineGrounded(), Line: it.FromLine, Kind: navQuiz, Seq: it.Num, ID: it.ID}},
-			Surface: it.File, Settled: it.Answered, quiz: it,
+			Surface: it.File, Settled: !it.Open(), quiz: it,
 		})
 	}
 	sets := s.shownQuestionSets()
