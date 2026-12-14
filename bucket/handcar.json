@@ -1,15 +1,15 @@
 {
-    "version": "0.45.0",
+    "version": "0.45.1",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/livetemplate/handcar/releases/download/v0.45.0/handcar_0.45.0_windows_amd64.zip",
+            "url": "https://github.com/livetemplate/handcar/releases/download/v0.45.1/handcar_0.45.1_windows_amd64.zip",
             "bin": [
                 "handcar.exe"
             ],
-            "hash": "e2e96fa0a28ea95d48b5d9e50de970736203d6c67330f20d3691bebdf72eb076"
+            "hash": "118728089616dbb0c90a9e94de9cc640511590af06d442641d3c9061334b6206"
         }
     },
     "homepage": "https://github.com/livetemplate/handcar",
     "license": "MIT",
-    "description": "Your agent builds, you review, and you take turns until the change ships"
+    "description": "An agent loop with human checkpoints"
 }
