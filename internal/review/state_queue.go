@@ -294,6 +294,18 @@ func (s HandcarState) countQueue(state string) int {
 	return n
 }
 
+// answersQueued is how many of the agent's question sets, anywhere in the
+// review, the reviewer answered and the agent has not marked done.
+func (s HandcarState) answersQueued() int {
+	n := 0
+	for _, set := range s.scopedQuestionSets() {
+		if s.questionQueueState(set) == queueQueued {
+			n++
+		}
+	}
+	return n
+}
+
 // QueuedCount is the number of enqueued-but-not-yet-done comments + accepted-but-
 // not-yet-applied suggestions — the "remaining" work the agent still has to pick up.
 func (s HandcarState) QueuedCount() int { return s.countQueue(queueQueued) }
@@ -318,6 +330,38 @@ func (s HandcarState) DraftCount() int { return s.countQueue(queueDraft) }
 // applied. The next step's button then asks first, and the reviewer may go
 // on anyway: an unanswered question keeps its default, as ending did (#278).
 func (s HandcarState) NextStepWaits() bool { return s.NextStepWaitText() != "" }
+
+// NextStepHold says why the next step's button is not shown: the agent asked
+// questions the reviewer has not answered, so more changes and questions are
+// likely to follow. "" when nothing holds it.
+//
+// Only the agent's own questions hold it. A question the asking tool reads for
+// itself (NoWork), such as exec's setup questions, can be left unanswered: it
+// keeps its default, so it only asks first (NextStepWaitText).
+func (s HandcarState) NextStepHold() string {
+	switch n := s.awaitingAnswers(false); {
+	case n == 1:
+		return "Answer the open question to go on"
+	case n > 1:
+		return "Answer the " + strconv.Itoa(n) + " open questions to go on"
+	}
+	return ""
+}
+
+// NextStepBlock says why the next step's button is shown but can't be
+// tapped: the agent is working, or the reviewer answered one of its questions
+// and it has not acted on the answer yet, so more change is coming. A comment
+// left at the end does not block: the agent takes it with the next step.
+// "" when the button can be tapped.
+func (s HandcarState) NextStepBlock() string {
+	switch {
+	case s.AgentWorking():
+		return "The agent is working"
+	case s.answersQueued() > 0:
+		return "Waiting on the agent"
+	}
+	return ""
+}
 
 // ApproveLabel is the label of the button that ends the review approved: the
 // next step the agent named (--next), or "Approve" in an agent review that
@@ -345,7 +389,7 @@ func (s HandcarState) NextStepWaitText() string {
 			parts = append(parts, strconv.Itoa(n)+" "+many)
 		}
 	}
-	add(s.AwaitingAnswerCount(), "unanswered question", "unanswered questions")
+	add(s.awaitingAnswers(true), "unanswered question", "unanswered questions")
 	add(s.AwaitingPickCount(), "fork to pick", "forks to pick")
 	add(s.AwaitingApplyCount(), "accepted edit not yet applied", "accepted edits not yet applied")
 	switch len(parts) {
@@ -365,6 +409,18 @@ func (s HandcarState) AwaitingAnswerCount() int {
 	n := 0
 	for _, set := range s.scopedQuestionSets() {
 		if s.questionAwaitingAnswer(set) {
+			n++
+		}
+	}
+	return n
+}
+
+// awaitingAnswers is AwaitingAnswerCount for one kind of set: the ones the
+// asking tool reads for itself (noWork), or the agent's.
+func (s HandcarState) awaitingAnswers(noWork bool) int {
+	n := 0
+	for _, set := range s.scopedQuestionSets() {
+		if set.NoWork == noWork && s.questionAwaitingAnswer(set) {
 			n++
 		}
 	}

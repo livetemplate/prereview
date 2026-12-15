@@ -323,6 +323,8 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 			switch {
 			case run.Stage == execrun.StageAbandoned:
 				sv.Note = "abandoned"
+			case run.Stage == execrun.StageDetached:
+				sv.Note = "detached: going on by hand"
 			case run.Stage == execrun.StagePaused:
 				sv.Note = "paused"
 			case live:

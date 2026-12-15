@@ -410,6 +410,13 @@ handcar check     [--json] <file>...
 
 ## Drive an agent (`handcar exec`)
 
+`handcar exec` is the explicit command for multi-step work. `handcar "<a
+sentence>"` is the same: a sentence or an issue URL that names no file or
+folder starts a run, and a path still opens a review. Your agent usually
+starts it for you: work starts one-off, and the agent upgrades it to a run when
+the work will end in commits, as the skill says. You can also start one
+yourself.
+
 `handcar exec` takes a prompt or an issue link and starts a **run**: work on
 one change, in a git worktree of its own, on its own branch. Your checkout is
 left alone: no branch switch and no file write. The run stops where your
@@ -460,7 +467,29 @@ handcar exec stack <run-id> [--for 30m]
 handcar exec resume [--agent] <run-id>
 handcar exec list [--json]
 handcar exec abandon <run-id>
+handcar exec detach <run-id>
+handcar exec [--agent] --adopt <dir> [--plan <file>] <prompt or issue URL>
 ```
+
+**Upgrade and downgrade.** `--adopt <dir>` starts a run on work already in
+progress. If `<dir>` is a git worktree, the run uses it and its branch. Because that
+branch was there before the run, its first push is not forced, so git refuses it
+if it would drop commits someone else pushed. The merge's clean-up also keeps
+the branch and the worktree. A worktree on the base branch is refused. If it
+is a checkout, the run makes its own worktree from the current commit. It
+copies the uncommitted changes into that worktree, and leaves the checkout as
+it was. A
+worktree an open run works in is refused. In a run of several repositories,
+the adopted work is copied into the run's folder on a new branch, and the plan
+must list its repository. `--plan <file>` starts from that
+plan instead of drafting one, and the agent adds only the parts a run needs. If
+a handcar review approved the file as it is now, the goal and plan page says
+so. The approval is read only from review stores in the plan's repository that
+git doesn't track and only you can write. `exec detach <run-id>` goes back to one-off work: it stops the run and its
+page, and keeps the worktree, the branch and the approvals. Like `abandon`, it
+leaves the ticket as the run last moved it and prints the command that puts it
+back. `resume` and `next` on a detached run say there is nothing to continue,
+and print the command that adopts its worktree to make it a run again.
 
 ### Several repositories
 

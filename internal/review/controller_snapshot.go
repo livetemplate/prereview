@@ -64,6 +64,12 @@ func (c *HandcarController) ApproveAndEnd(state HandcarState, ctx *livetemplate.
 		state.Flash = "No agent waits on this review, so there is nothing to approve."
 		return state, nil
 	}
+	// The agent owes the reviewer an answer or a change, or is asking: the
+	// button is not offered then, and its shortcut does nothing either.
+	if why := state.NextStepHold() + state.NextStepBlock(); why != "" {
+		state.Flash = why + "."
+		return state, nil
+	}
 	// Something still waits on the reviewer: ask first. The dialog's
 	// "anyway" button goes on.
 	if state.NextStepWaits() && ctx.GetString("anyway") == "" {

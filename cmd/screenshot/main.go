@@ -32,6 +32,7 @@ func main() {
 	gifFlow := flag.String("gif", "", "capture a single animated GIF flow (hero); needs a demo-repo server")
 	repo := flag.String("repo", "", "demo repo working tree (the hero flow edits payment.go here to show Claude's fix)")
 	bin := flag.String("bin", "", "handcar binary, for flows that drive agent-side subcommands (status/reply) — versions/thread")
+	timeline := flag.Bool("timeline", false, "write run-timeline.gif in --out from the run captures there (see `make shots`); no browser")
 	dump := flag.String("dump", "", "decode this GIF's frames to PNGs in --out, then exit (no browser)")
 	skipFirstLaunch := flag.Bool("skip-first-launch", false, "answer the first-launch offer (Not now) in $HANDCAR_LIBRARY_DIR, then exit (no browser)")
 	flag.Parse()
@@ -47,6 +48,10 @@ func main() {
 		return
 	}
 
+	if *timeline {
+		runTimeline(*outDir)
+		return
+	}
 	if *dump != "" {
 		if err := dumpGIF(*dump, *outDir); err != nil {
 			log.Fatalf("dump: %v", err)
@@ -81,6 +86,8 @@ func main() {
 		runGif(allocCtx, *url, *gifFlow, *repo, *bin, *outDir)
 		return
 	}
+
+
 
 	ctx, cancel := chromedp.NewContext(allocCtx)
 	defer cancel()

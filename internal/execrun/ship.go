@@ -677,7 +677,7 @@ func (d Deps) pushReview(ctx context.Context, r *Run) (Stage, error) {
 	if approvedText == "" {
 		var err error
 		approvedText, err = d.lastReviewStage(ctx, r, file, "the pull request text and the commits to be pushed",
-			"Their comments can change the pull request text: the part of the file between the line `"+bannerEnd+"` and the line `"+pushMarker+"`. Edit only that part, and keep both lines. Change no file in "+r.Worktree+" and make no commit: the commits are the work they approved.")
+			"Their comments can change the pull request text: the part of the file between the line `"+bannerEnd+"` and the line `"+pushMarker+"`. Edit only that part, and keep both lines. Change no file in "+r.Worktree+" and make no commit: the commits are the work they approved. If the work itself must change, for example to fix what a review found, change it in "+r.Worktree+" without committing and run `"+Command+" exec next "+r.ID+"`: this review ends, and the work goes back to the code review.")
 		if err != nil {
 			return "", err
 		}
@@ -808,8 +808,11 @@ func (d Deps) push(ctx context.Context, r *Run, commit string) (string, error) {
 	}
 	args := []string{"-c", "protocol.ext.allow=never", "-c", "protocol.fd.allow=never", "push"}
 	switch {
-	case r.Pushed == "":
+	case r.Pushed == "" && !r.AdoptedBranch:
 		args = append(args, "--force")
+	case r.Pushed == "":
+		// A branch the run took over may hold someone else's pushed work: the
+		// first push is plain, and git refuses it if it would lose commits.
 	case target != r.PushURL:
 		return "", fmt.Errorf("the push address is now %s, not %s as you approved it", shownAddr(target), shownAddr(r.PushURL))
 	case commit == r.Pushed:

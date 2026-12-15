@@ -241,7 +241,9 @@ func TestApproveAndEnd_NeedsAnAgent(t *testing.T) {
 	if err != nil || !got.SessionEnded || !strings.Contains(buf2.String(), `"approved":true`) {
 		t.Errorf("an agent with no next step: ended %v err %v, events %s", got.SessionEnded, err, buf2.String())
 	}
-	waiting := HandcarState{NextStep: "Commit", QuestionSets: []QuestionSet{{ID: "q", Steps: []QuestionStep{{ID: "s", Prompt: "Which?", Options: []QuestionOption{{Label: "a"}, {Label: "b"}}}}}}}
+	// A setup question the asking tool reads for itself (NoWork) asks first;
+	// the agent's own questions hold the button instead (TestNextStep_HoldAndBlock).
+	waiting := HandcarState{NextStep: "Commit", QuestionSets: []QuestionSet{{ID: "q", NoWork: true, Steps: []QuestionStep{{ID: "s", Prompt: "Which?", Options: []QuestionOption{{Label: "a"}, {Label: "b"}}}}}}}
 	if !waiting.NextStepWaits() {
 		t.Error("an unanswered question does not show")
 	}

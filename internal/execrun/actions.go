@@ -151,7 +151,16 @@ func (d Deps) input(ctx context.Context, r *Run) (Stage, error) {
 	// With a workspace the repositories are not known until the plan names
 	// them, so no worktree yet.
 	if r.Workspace == "" {
-		if err := EnsureWorktree(ctx, r); err != nil {
+		ensure := EnsureWorktree
+		if r.Adopt != "" {
+			ensure = adopt
+		}
+		if err := ensure(ctx, r); err != nil {
+			return "", err
+		}
+	}
+	if r.SeedPlan != "" {
+		if err := d.seedPlan(r); err != nil {
 			return "", err
 		}
 	}
@@ -217,17 +226,36 @@ func again(r *Run, problems ...string) (Stage, error) {
 	return r.Stage, nil
 }
 
+// draftKeys are every input of the draft prompts (goal, plan, commit). The
+// prompts fail on a missing key, so each one starts empty here.
+var draftKeys = []string{
+	"InputPath", "GoalPath", "Dir", "Output", "Repos", "PlanPath", "SeedPlan", "Skills", "Guide",
+	"SendResearch", "HostResearch", "HostContract", "HouseRules", "KnownRules", "SendRules", "Merge",
+}
+
+// draftFill is the inputs of a draft prompt: set, over every key empty.
+func draftFill(set map[string]string) map[string]string {
+	fill := make(map[string]string, len(draftKeys)+len(set))
+	for _, k := range draftKeys {
+		fill[k] = ""
+	}
+	maps.Copy(fill, set)
+	return fill
+}
+
 // draft has the agent write the run's file name from the prompt, and returns
 // its text: empty when the agent left none. kind is TaskDraft when the task
 // only reads, and TaskWork when it also changes the worktree.
 func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind TaskKind) (string, error) {
 	out := d.path(r, name)
-	fill := map[string]string{
+	fill := draftFill(map[string]string{
 		"InputPath": d.path(r, inputFile), "GoalPath": d.path(r, goalFile), "Dir": r.readDir(), "Output": out,
 		// Set while the plan has still to say which repositories it needs.
 		"Repos": "",
 		// PlanPath is set once there is a plan written ahead of the goal.
 		"PlanPath": "",
+		// SeedPlan is the user's plan the run started from, which the draft completes.
+		"SeedPlan": r.SeedPlan,
 		// The reviewer's learned skills for this kind of text.
 		"Skills": d.skillsFor(name),
 		// How this repository's pull requests are written (the commit task).
@@ -242,7 +270,7 @@ func (d Deps) draft(ctx context.Context, r *Run, name, promptName string, kind T
 		"SendRules": r.rulesFor(whenSend),
 		// A base merge in progress, which the commit task finishes.
 		"Merge": r.mergeNote(),
-	}
+	})
 	if r.M4 && promptName == "plan-draft" {
 		fill["HouseRules"], fill["KnownRules"] = "yes", d.knownRules(ctx, r)
 	}
@@ -369,7 +397,7 @@ func (d Deps) acceptGoal(ctx context.Context, r *Run, g Goal, asked *review.Ques
 // approvalBanner opens the page a plan and its goal are approved on.
 func approvalBanner(r *Run, text string) string {
 	return withBanner("Goal and plan",
-		"Run "+r.ID+". Two parts: the **goal** is what must be true at the end, and is locked. The **plan** below it is how the agent means to get there, and may change. Comment on a line to change either."+r.upToAgent()+r.stillFound(), text)
+		"Run "+r.ID+". Two parts: the **goal** is what must be true at the end, and is locked. The **plan** below it is how the agent means to get there, and may change. Comment on a line to change either."+r.seedNote()+r.upToAgent()+r.stillFound(), text)
 }
 
 // approvePlanAndGoal is the one review of a plan-first run: the goal, then the

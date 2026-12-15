@@ -131,3 +131,41 @@ func TestWithdrawn_WalkSkipsWithdrawnSteps(t *testing.T) {
 		t.Errorf("a withdrawn walkthrough has no steps to walk, got %+v", got)
 	}
 }
+
+// TestNextStep_HoldAndBlock: the next step's button is held back while the
+// agent's questions wait on the reviewer, and shown disabled while the agent
+// works or owes the reviewer something they sent.
+func TestNextStep_HoldAndBlock(t *testing.T) {
+	step := QuestionStep{ID: "s", Prompt: "p", Options: []QuestionOption{{Label: "A"}, {Label: "B"}}}
+	st := HandcarState{AgentMode: true, NextStep: "Commit", QuestionSets: []QuestionSet{{ID: "q1", File: "f", Steps: []QuestionStep{step}}}}
+	if got := st.NextStepHold(); got != "Answer the open question to go on" {
+		t.Errorf("hold = %q", got)
+	}
+	// Sent: the agent owes the answer's work, so the button is shown but off.
+	st.QuestionAnswers = map[string]QuestionAnswer{questionAnswerKey("q1", "s"): {SetID: "q1", StepID: "s", Picked: []int{0}, Sent: true}}
+	if got, block := st.NextStepHold(), st.NextStepBlock(); got != "" || block != "Waiting on the agent" {
+		t.Errorf("after sending: hold %q block %q", got, block)
+	}
+	st.QuestionsDone = map[string]bool{"q1": true}
+	if block := st.NextStepBlock(); block != "" {
+		t.Errorf("after the agent's done: block %q", block)
+	}
+	st.LLMState = LLMStateWorking
+	if block := st.NextStepBlock(); block != "The agent is working" {
+		t.Errorf("while working: block %q", block)
+	}
+}
+
+// TestNextStep_SetupQuestionsDontHold: a question the asking tool reads for
+// itself (exec's setup questions) can be left unanswered, so it asks first
+// instead of holding the button.
+func TestNextStep_SetupQuestionsDontHold(t *testing.T) {
+	step := QuestionStep{ID: "s", Prompt: "p", Options: []QuestionOption{{Label: "A"}, {Label: "B"}}}
+	st := HandcarState{AgentMode: true, NextStep: "Start building", QuestionSets: []QuestionSet{{ID: "exec-checks-1", File: "goal.md", NoWork: true, Steps: []QuestionStep{step}}}}
+	if got := st.NextStepHold(); got != "" {
+		t.Errorf("a setup question holds the button: %q", got)
+	}
+	if got := st.NextStepWaitText(); got != "1 unanswered question" {
+		t.Errorf("wait text = %q, want the setup question asked about first", got)
+	}
+}

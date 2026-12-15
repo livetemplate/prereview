@@ -73,12 +73,11 @@ func TestApprovedFiles_Scope(t *testing.T) {
 }
 
 // The server vouches only for what the tab showed. With an edit the reviewer
-// has not refreshed to see, or the agent mid-batch, the approval ends the
-// review but names no file.
+// has not refreshed to see, the approval ends the review but names no file.
+// With the agent mid-batch it does not end at all (TestApproveAndEnd_RefusedWhileAgentWorks).
 func TestApproveAndEnd_StaleViewNamesNoFile(t *testing.T) {
 	for name, stale := range map[string]func(*HandcarController, *HandcarState){
 		"refresh pending": func(_ *HandcarController, s *HandcarState) { s.PendingRefresh = true },
-		"agent working":   func(_ *HandcarController, s *HandcarState) { s.LLMState = LLMStateWorking },
 		"edit not seen":   func(c *HandcarController, _ *HandcarState) { c.reviewedGen.Add(1) },
 	} {
 		c, buf, _ := newStreamController(t)
@@ -95,5 +94,24 @@ func TestApproveAndEnd_StaleViewNamesNoFile(t *testing.T) {
 		if end := evs[len(evs)-1]; !end.Approved || end.ApprovedFiles != nil {
 			t.Errorf("%s: end = %+v", name, end)
 		}
+	}
+}
+
+// TestApproveAndEnd_RefusedWhileAgentWorks: the next step can't be taken while
+// the agent works, by the button or its shortcut: the review stays open.
+func TestApproveAndEnd_RefusedWhileAgentWorks(t *testing.T) {
+	c, buf, _ := newStreamController(t)
+	state := HandcarState{NextStep: "Start building", LLMState: LLMStateWorking}
+	got, err := c.ApproveAndEnd(state, regionCtx("approveAndEnd", nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range decodeEvents(t, buf.Bytes()) {
+		if ev.Event == "end" {
+			t.Fatalf("the review ended while the agent worked: %+v", ev)
+		}
+	}
+	if got.Flash != "The agent is working." {
+		t.Errorf("flash = %q", got.Flash)
 	}
 }

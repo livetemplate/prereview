@@ -977,17 +977,48 @@ comments. For each one with no `in_reply_to_id`:
 The PR's general comments aren't on a file. Leave them out, unless one is plainly
 about a reviewed file: then give that file and no quote.
 
-## Drive a change from a prompt (`handcar exec`)
+## One-off work, or a run (`handcar exec`)
 
-When the user asks you to take a task or an issue link through to a reviewed
-change with handcar ("exec this", "handcar exec …"), start a run. It ends
-with the change sent for review the way the team sends changes: a GitHub pull
-request, a pushed branch, or commands the user confirms. Start it in any
-folder:
+Work starts one-off: you open review pages as the work needs them, and no run
+starts. When the work turns out to be multi-step, upgrade it to a run. The user
+does not have to say "exec": decide from the work, by these rules.
+
+- **A run** is for work that ends in commits to a git repository, sent for
+  review: fixing an issue, building a feature, building a planning doc that
+  lives in the repository.
+- **One-off** is for work that commits nothing to a repository: reviewing
+  someone else's pull request, answering comments, writing and iterating a doc.
+  One-off work can still end by sending its result somewhere, for example
+  uploading a doc the way the team's skill or MCP server says.
+- **When the rules don't settle it**, ask the user with your options tool: the
+  full run, or one-off. When the user asks for either, switch without asking.
+- **Say which you chose** in one line when you start or switch.
+
+Start a run from nothing, in any folder:
 
 ```bash
 handcar exec --agent "<the task in the user's words, or the issue URL>"
 ```
+
+Upgrade work already in progress. The run keeps it: a worktree is used as the
+run's own, and a checkout's uncommitted changes are copied into the run's
+worktree, with the checkout left as it was. `--plan` starts from a plan you and
+the user worked on; if a handcar review approved it and it is unchanged, the
+goal and plan page says so.
+
+```bash
+handcar exec --agent --adopt <worktree or checkout> [--plan <plan file>] "<the task, or the issue URL>"
+```
+
+Upgrade when a one-off review of a plan in a repository ends with the user's
+**Implement it**: that plan is about to become commits. Downgrade when the user
+says they will finish by hand, or the work stops needing commits:
+
+```bash
+handcar exec detach <run-id>    # the worktree, branch and approvals stay
+```
+
+A detached run does not go on. To make it a run again, adopt its worktree.
 
 When you draft the plan, the task asks for a "House rules" table: the rules and
 skills this team works by, found by reading, each with when it applies. Find
@@ -1059,7 +1090,10 @@ checks what you did and prints the next task. Repeat until it prints `STOP` or
   Change no file while you do: a change sends the work back to the reviewer.
   handcar makes no commit, and pushes nothing yet.
 - **The last review** shows the reviewer your commits and the pull request
-  text on one page. Their comments can change the text above the marker line
+  text on one page. The work itself may need to change while it is open,
+  for example to fix what a security review found. Then change it without
+  committing, and run `exec next`. The last review ends, and the work goes back
+  to the code review. Never ask the reviewer to end a review for you. Their comments can change the text above the marker line
   in that file; edit only that part, and make no commit. When they approve,
   handcar pushes the branch, opens the pull request and prints `DONE` with
   its address: give that to the user. Do not push or open a pull request

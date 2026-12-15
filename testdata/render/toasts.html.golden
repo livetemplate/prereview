@@ -630,7 +630,7 @@
 
 
 <div class="banner-slot" data-key="banners"><div class="next-step-bar">
-  <span class="next-step-bar-text">When it reads right:</span><form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go">Approve</button></form>
+  <span class="next-step-bar-text">When it reads right:</span><form method="POST" class="next-step"><small class="next-step-why" role="status">The agent is working</small> <button type="submit" name="approveAndEnd" class="contrast next-step-go" disabled>Approve</button></form>
 </div>
 
 

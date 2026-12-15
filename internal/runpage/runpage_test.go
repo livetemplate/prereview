@@ -431,3 +431,23 @@ func TestStepTimes_ReadInOrder(t *testing.T) {
 		t.Errorf("step times\n got %q\nwant %q", got, want)
 	}
 }
+
+// A detached run's page says the work goes on by hand, not that it is working.
+func TestRunPage_Detached(t *testing.T) {
+	p := newPage(t)
+	r, err := p.store.Load(p.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Stage = execrun.StageDetached
+	if err := p.store.Save(r); err != nil {
+		t.Fatal(err)
+	}
+	p.do("GET", "/?token=secret", "")
+	_, _, body := p.do("GET", "/_run/", "")
+	_, rest, _ := strings.Cut(body, `<li class="now">`)
+	step, _, _ := strings.Cut(rest, "</li>")
+	if !strings.Contains(step, "detached") || strings.Contains(step, "working") {
+		t.Errorf("a detached run's current step reads:\n%s", step)
+	}
+}

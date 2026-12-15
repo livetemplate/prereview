@@ -80,7 +80,7 @@ func TestHouseRules_KeptForTheNextPlan(t *testing.T) {
 	if got := d.knownRules(ctx, next); !strings.Contains(got, "| /code-checks | ~/.claude/skills/code-checks | before the code review |") {
 		t.Errorf("known = %q", got)
 	}
-	if p := prompt("plan-draft", map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "PlanPath": "", "Repos": "", "Skills": "", "SendResearch": "", "HostResearch": "", "HostContract": "", "HouseRules": "yes", "KnownRules": d.knownRules(ctx, next), "SendRules": ""}); !strings.Contains(p, "## House rules") || !strings.Contains(p, "/code-checks") {
+	if p := prompt("plan-draft", draftFill(map[string]string{"InputPath": "i", "GoalPath": "g", "Dir": "d", "Output": "o", "HouseRules": "yes", "KnownRules": d.knownRules(ctx, next)})); !strings.Contains(p, "## House rules") || !strings.Contains(p, "/code-checks") {
 		t.Errorf("the plan task is not asked for the rules, with the kept ones:\n%s", p)
 	}
 	next.M4 = false

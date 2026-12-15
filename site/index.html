@@ -14,7 +14,8 @@
 <nav>
   <a class="brand" href="#top"><img src="icon.svg" alt="">handcar</a>
   <div class="links">
-    <a href="#how">How it works</a>
+    <a href="#uses">Use cases</a>
+    <a href="#how">How a run works</a>
     <a href="#install">Install</a>
     <a href="https://github.com/livetemplate/handcar/tree/main/docs">Docs</a>
     <a href="https://github.com/livetemplate/handcar">GitHub</a>
@@ -24,9 +25,9 @@
 <header class="hero" id="top">
   <div class="text">
     <h1><span class="agent">An agent loop</span><br>with <span class="you">human checkpoints</span>.</h1>
-    <pre><code>handcar exec "Retry a failed token refresh once"</code></pre>
+    <pre><code>handcar &quot;Fix the crash when a guest checks out with an empty cart&quot;</code></pre>
     <p>handcar gives your coding agent a review page for anything that needs your judgment: a diff, a plan, a rendered doc, an image or a running site. You comment on a line, a phrase or a region, answer its questions, and accept or reject its edits. The agent acts on each one.</p>
-    <p><code>handcar exec</code> is the loop. It drives the agent from a prompt or an issue to a pull request, and stops only where your judgment is needed.</p>
+    <p>When the work ends in commits, handcar runs the loop. It drives the agent from your prompt or an issue to a pull request, and stops only where your judgment is needed.</p>
     <p>Nothing is pushed until you approve the last review. It runs on your machine, needs no API key and makes no model calls of its own.</p>
   </div>
   <div class="shot">
@@ -34,9 +35,25 @@
   </div>
 </header>
 
+<section id="uses">
+  <h2>Use cases</h2>
+  <p>Tell your agent what you want, in your own words. One-off work, such as a review, stays on a review page. Work that ends in commits becomes a run with the stops below, and the agent asks you first when it can't tell which you want.</p>
+  <div class="features">
+    <figure><img src="img/stop-goal-plan.png" alt="The goal and plan page of a run, with the commands that check the goal" loading="lazy"><figcaption><strong>Fix an issue or build a feature.</strong> Say <code>&quot;fix https://github.com/acme/app/issues/88 with handcar&quot;</code>. Your agent writes a goal and a plan for you to approve, and builds the change in a worktree of its own. Once you approve the code, it sends the change the way your team does.</figcaption></figure>
+    <figure><img src="img/annotations.gif" alt="Comments on a diff, each with the agent's answer" loading="lazy"><figcaption><strong>Review a change before you commit.</strong> Say <code>&quot;review my changes with handcar&quot;</code>. Comment on the diff your agent wrote, and it fixes the lines you flagged.</figcaption></figure>
+    <figure><img src="img/pr-review.png" alt="A pull request's GitHub review comments on its diff" loading="lazy"><figcaption><strong>Review someone else's pull request.</strong> Say <code>&quot;use handcar to review https://github.com/acme/app/pull/412&quot;</code>. Its comments come in, and you read the whole change on one page.</figcaption></figure>
+    <figure><img src="img/questions.gif" alt="The agent asks a question with options on its plan" loading="lazy"><figcaption><strong>Write a plan, then build it.</strong> Say <code>&quot;with handcar, write a plan for rate limiting in PLAN-ratelimit.md&quot;</code>. Comment until it reads right, then tap Implement it. The work becomes a run that keeps the plan you approved.</figcaption></figure>
+    <figure><img src="img/markdown-block.gif" alt="A comment on a block of a rendered doc" loading="lazy"><figcaption><strong>Edit docs and other prose.</strong> Say <code>&quot;tighten docs/onboarding.md with handcar&quot;</code>. Comment on a block or a phrase of the rendered doc. When it reads right, the agent can upload it where your team keeps docs.</figcaption></figure>
+    <figure><img src="img/external-region.gif" alt="A box drawn on a running site, with a comment" loading="lazy"><figcaption><strong>Check a UI.</strong> Say <code>&quot;use handcar on my dev site at localhost:3000&quot;</code>. Drag a box on the running page, and say what is wrong in that spot.</figcaption></figure>
+    <figure><img src="img/understand.gif" alt="A walkthrough of a change, step by step" loading="lazy"><figcaption><strong>Understand a change you didn't write.</strong> Say <code>&quot;walk me through this change with handcar&quot;</code>. Follow the walkthrough step by step, or quiz yourself on the diff.</figcaption></figure>
+  </div>
+</section>
+
 <section id="how">
-  <h2>How it works</h2>
-  <p>A run is one change, on its own branch in a git worktree of its own. Your checkout is left alone. The run moves through these stops:</p>
+  <h2>How a run works</h2>
+  <p>Most work is one-off. Your agent opens a review page when it needs your judgment, as in the use cases above, and that is all.</p>
+  <p>Work that ends in commits becomes a run. Your agent starts one when it sees commits coming, and asks you when it can't tell. A run is one change, on its own branch in a git worktree of its own, and your checkout is left alone. It moves through these stops:</p>
+  <div class="timeline"><img src="img/run-timeline.gif" alt="A run, stop by stop: the prompt, the goal and plan page, the build, the code review, the last review, and the pull request" loading="lazy"></div>
   <ol class="stops">
     <li><span class="who you">You</span><h3>Prompt</h3>A sentence, or a link to an issue.</li>
     <li><span class="who agent">Agent</span><h3>Goal</h3>What done means, and the commands that check it. You approve it on a review page.</li>
@@ -59,19 +76,18 @@
 </section>
 
 <section id="called">
-  <h2>When you are called in</h2>
-  <p>A run waits for you at the goal, the plan, the code and the last review before anything is pushed. It also stops when a build fails or reaches its turn limit, so you rule on the work so far. Each stop prints a link. With <code>--notify</code>, a webhook such as an ntfy topic gets a message, so you can answer from your phone.</p>
-  <pre><code>handcar exec --notify https://ntfy.sh/my-topic "sign the user out when a token refresh fails"</code></pre>
+  <h2>Stops and notifications</h2>
+  <p>A run waits for you at the goal, the plan, the code and the last review before anything is pushed. It also stops when a build fails or reaches its turn limit, so you rule on the work so far. Each stop prints a link, and can also post it to a webhook such as an ntfy topic, which reaches your phone. The flag is <code>--notify</code>, in the <a href="https://github.com/livetemplate/handcar/blob/main/docs/cli.md">CLI reference</a>.</p>
 </section>
 
 <section id="agents">
   <h2>Works with your agent</h2>
   <div class="table-scroll">
   <table>
-    <thead><tr><th>Agent</th><th>Install</th><th>Review page</th><th>Whole run (<code>exec</code>)</th></tr></thead>
+    <thead><tr><th>Agent</th><th>Install</th><th>Review page</th><th>Whole run</th></tr></thead>
     <tbody>
       <tr><td>Claude Code</td><td><code>handcar --install-skill --client=claude</code></td><td>Tested end to end</td><td>Tested, headless or from a session</td></tr>
-      <tr><td>opencode</td><td><code>handcar --install-skill --client=opencode</code></td><td>Tested end to end</td><td>From a session (<code>exec --agent</code>), not tested</td></tr>
+      <tr><td>opencode</td><td><code>handcar --install-skill --client=opencode</code></td><td>Tested end to end</td><td>From a session, not tested</td></tr>
       <tr><td>aider</td><td><code>handcar --install-skill --client=aider</code></td><td>Tested end to end</td><td>No</td></tr>
       <tr><td>Codex CLI</td><td><code>handcar --install-skill --client=codex</code></td><td>Skill loads; fixes not tested</td><td>From a session, not tested</td></tr>
       <tr><td>Gemini CLI</td><td><code>handcar --install-skill --client=gemini</code></td><td>Command loads; fixes not tested</td><td>From a session, not tested</td></tr>

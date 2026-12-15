@@ -773,6 +773,10 @@ func allPRs(r *Run) []string {
 // cleanUp removes what a merged run no longer needs. It deletes nothing that
 // is not in a commit: a worktree holding any other file is kept, and said.
 func (d Deps) cleanUp(ctx context.Context, r *Run) {
+	if r.AdoptedBranch {
+		fmt.Fprintf(d.Out, "KEPT   the branch %s and the worktree %s: they were there before the run\n", r.Branch, r.Worktree)
+		return
+	}
 	// A repository the run only tested against has no pull request, and its
 	// branch still ends where it was cut.
 	end := r.Pushed

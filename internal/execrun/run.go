@@ -49,6 +49,9 @@ const (
 	StageGoalChange Stage = "goal-change"
 	StagePaused     Stage = "paused"
 	StageAbandoned  Stage = "abandoned"
+	// StageDetached: the reviewer or the agent went back to one-off work
+	// (`exec detach`). The worktree, the branch and the approvals stay.
+	StageDetached Stage = "detached"
 )
 
 // Stages lists the working stages in order. Paused and abandoned sit outside
@@ -91,10 +94,12 @@ func (r *Run) Dir() string {
 }
 
 // Closed reports whether nothing more will run: the run finished or was abandoned.
-func (s Stage) Closed() bool { return s == StageDone || s == StageAbandoned }
+func (s Stage) Closed() bool {
+	return s == StageDone || s == StageAbandoned || s == StageDetached
+}
 
 func (s Stage) known() bool {
-	return s == StagePaused || s == StageAbandoned || s == StageGoalChange || slices.Contains(Stages, s)
+	return s.Closed() || s == StagePaused || s == StageGoalChange || slices.Contains(Stages, s)
 }
 
 // Run is the content of exec.json.
@@ -187,6 +192,18 @@ type Run struct {
 	Stage     Stage  `json:"stage"`
 	Input     string `json:"input"`
 	NoPlan    bool   `json:"no_plan,omitempty"`
+	// Adopt is the folder whose work in progress the run took over
+	// (`exec --adopt`): a worktree it uses as its own, or a checkout whose
+	// uncommitted changes it copies. Empty for a run started from nothing.
+	Adopt string `json:"adopt,omitempty"`
+	// AdoptedBranch: the run works on a branch it took over with a worktree,
+	// not one it made. Its first push is not forced, and the merge's clean-up
+	// leaves the branch and the worktree, which were there before the run.
+	AdoptedBranch bool `json:"adopted_branch,omitempty"`
+	// SeedPlan is the plan file the run started with (`exec --plan`), and
+	// SeedApproved the day (YYYY-MM-DD) a handcar review approved it as it is now.
+	SeedPlan     string `json:"seed_plan,omitempty"`
+	SeedApproved string `json:"seed_approved,omitempty"`
 	// PlanFirst runs draft the plan, then the goal, and approve both on one
 	// page. A run started before that order existed keeps the old one.
 	PlanFirst bool `json:"plan_first,omitempty"`
@@ -371,12 +388,20 @@ type Options struct {
 	CheckLimit string
 	// MaxRounds is the watch's round limit; see Run.MaxRounds.
 	MaxRounds string
+	// Adopt and Plan take over work in progress; see Run.Adopt, Run.SeedPlan.
+	Adopt string
+	Plan  string
 }
 
 // Create starts a run at the input stage and writes it.
 func (s Store) Create(repo, input string, o Options) (*Run, error) {
 	if s.Root == "" {
 		return nil, errors.New("no folder to keep runs in")
+	}
+	if o.Adopt != "" {
+		if err := s.CheckAdopt(o.Adopt); err != nil {
+			return nil, err
+		}
 	}
 	// The folder holds a webhook address and, later, review links: keep it private.
 	if err := os.MkdirAll(s.Root, 0o700); err != nil {
@@ -394,7 +419,7 @@ func (s Store) Create(repo, input string, o Options) (*Run, error) {
 			return nil, err
 		}
 		now := time.Now().UTC()
-		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, M4: true, M5: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, MaxRounds: o.MaxRounds, CreatedAt: now, UpdatedAt: now}
+		r := &Run{ID: id, Stage: StageInput, RepoState: RepoState{Repo: repo}, Workspace: o.Workspace, Input: input, NoPlan: o.NoPlan, PlanFirst: !o.NoPlan, M3: true, M4: true, M5: true, Notify: o.Notify, Host: o.Host, NoOpen: o.NoOpen, NoWatch: o.NoWatch, CheckLimit: o.CheckLimit, MaxRounds: o.MaxRounds, Adopt: o.Adopt, SeedPlan: o.Plan, CreatedAt: now, UpdatedAt: now}
 		return r, s.Save(r)
 	}
 	return nil, errors.New("could not pick a free run id")
@@ -488,7 +513,14 @@ func (s Store) List() ([]*Run, error) {
 
 // Abandon closes run id. The branch and the worktree are left for the reviewer
 // to inspect; nothing is deleted.
-func (s Store) Abandon(id string) (*Run, error) {
+func (s Store) Abandon(id string) (*Run, error) { return s.closeAs(id, StageAbandoned) }
+
+// Detach closes run id as one-off work: the worktree, the branch and the
+// approvals stay, for the agent to go on with by hand.
+func (s Store) Detach(id string) (*Run, error) { return s.closeAs(id, StageDetached) }
+
+// closeAs closes run id at stage, unless it is closed already.
+func (s Store) closeAs(id string, stage Stage) (*Run, error) {
 	r, unlock, err := s.lockAndLoad(id)
 	if err != nil {
 		return nil, err
@@ -497,7 +529,7 @@ func (s Store) Abandon(id string) (*Run, error) {
 	if r.Stage.Closed() {
 		return r, nil
 	}
-	r.Stage = StageAbandoned
+	r.Stage = stage
 	r.clearPause()
 	return r, s.Save(r)
 }

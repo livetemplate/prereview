@@ -153,22 +153,24 @@ func TestE2E_NextStepShortcut(t *testing.T) {
 		5*time.Second, "the review ended by the shortcut", diag)
 }
 
-// While a question waits, the next step asks first, in a dialog that says
-// what is open: Go back leaves the review as it was, and Commit anyway ends
-// it approved.
+// While a fork waits on the reviewer's pick, the next step asks first, in a
+// dialog that says what is open: Go back leaves the review as it was, and
+// Commit anyway ends it approved.
 func TestE2E_NextStepAsksFirst(t *testing.T) {
 	p := bootChromeAgainstPrereview(t, 390, 844, "--agent", "--next", "Commit")
 	diag := captureDiag(t, p)
 	p.waitReadyAt(390, 844)
 	p.clickFile("edited.go")
-	runAgentVerb(t, p, "ask", oneTapSet)
-	waitJSDiag(t, p, `!!document.querySelector(".question-card[data-key='question-q1']")`, "the question", diag)
+	orig := jsQuote(lineOf(t, p, "edited.go", 3))
+	submitSuggestions(t, p.binary, p.repo, `[{"id":"alt1","file":"edited.go","from_line":3,"to_line":3,"original":`+orig+`,"proposed":"// one"},`+
+		`{"id":"alt2","file":"edited.go","from_line":3,"to_line":3,"original":`+orig+`,"proposed":"// two"}]`)
+	waitJSDiag(t, p, `!!document.querySelector(".inline-suggestion[data-key='sg-alt1']")`, "the fork", diag)
 
 	const dialog = `#confirm-next-step[open]`
 	if !tapNextStep(t, p, false, diag) {
 		t.Fatalf("the next step did not ask first%s", diag())
 	}
-	if text := evalStr(t, p, `document.querySelector("`+dialog+` header").textContent.trim()`); text != "Still open: 1 unanswered question" {
+	if text := evalStr(t, p, `document.querySelector("`+dialog+` header").textContent.trim()`); text != "Still open: 1 fork to pick" {
 		t.Errorf("the dialog reads %q%s", text, diag())
 	}
 	// Its buttons fit the phone's screen.
@@ -183,4 +185,38 @@ func TestE2E_NextStepAsksFirst(t *testing.T) {
 	}
 	waitJSTrueDiag(t, p.ctx, `(document.querySelector('.banner-stopping') || {textContent: ''}).textContent.includes('Commit: the agent goes on.')`,
 		5*time.Second, "the review ended approved", diag)
+}
+
+// While the agent's question waits on the reviewer, the next step is not
+// offered; once it is sent, the button shows but can't be tapped until the
+// agent has done that work, nor while the agent works.
+func TestE2E_NextStepHeldAndWaiting(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 390, 844, "--agent", "--next", "Commit")
+	diag := captureDiag(t, p)
+	p.waitReadyAt(390, 844)
+	p.clickFile("edited.go")
+	runAgentVerb(t, p, "ask", oneTapSet)
+	card := `.question-card[data-key='question-q1']`
+	waitJSDiag(t, p, `!!document.querySelector("`+card+`")`, "the question", diag)
+
+	waitJSDiag(t, p, `(() => { const h = document.querySelector('.next-step-hold'); return !!h && h.textContent.includes('Answer the open question to go on') && !document.querySelector(".next-step button[name='approveAndEnd']"); })()`,
+		"no Commit while the question waits, and a note says why", diag)
+
+	tapIn(t, p, card+` button[name='pickQuestionOption']`, "answer it", diag)
+	waitJSDiag(t, p, `(() => { const b = document.querySelector(".next-step button[name='approveAndEnd']"); const w = document.querySelector('.next-step-why'); return !!b && b.disabled && !!w && w.textContent.includes('Waiting on the agent'); })()`,
+		"Commit shows, off, while the agent owes the answer's work", diag)
+
+	agent := func(args ...string) {
+		t.Helper()
+		if _, errb, code := runCLI(t, 10*time.Second, p.binary, args...); code != 0 {
+			t.Fatalf("handcar %v: %s%s", args, errb, diag())
+		}
+	}
+	agent("status", "--out", p.store, "working", "Acting on your answer")
+	waitJSDiag(t, p, `(() => { const w = document.querySelector('.next-step-why'); return !!w && w.textContent.includes('The agent is working'); })()`,
+		"off while the agent works", diag)
+	agent("done", "--out", p.store, "q1")
+	agent("status", "--out", p.store, "done", "Did what you picked")
+	waitJSDiag(t, p, `(() => { const b = document.querySelector(".next-step button[name='approveAndEnd']"); return !!b && !b.disabled && !document.querySelector('.next-step-why'); })()`,
+		"Commit can be tapped once the agent is done", diag)
 }
