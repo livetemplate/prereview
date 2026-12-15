@@ -73,13 +73,10 @@ func captureTimeline(t *testing.T, ctx context.Context, pageURL, name string) {
 	captureShot(t, tab, name)
 }
 
-// TestCapture_PullRequestReview: someone else's pull request, its GitHub
-// review comments brought in with `handcar import`, read on one page. Only
-// when capturing.
-func TestCapture_PullRequestReview(t *testing.T) {
-	if os.Getenv("HANDCAR_CAPTURE_DIR") == "" {
-		t.Skip("set HANDCAR_CAPTURE_DIR to capture")
-	}
+// TestE2E_PullRequestReview: someone else's pull request, its GitHub review
+// comments brought in with `handcar import`, read on one page, each on its
+// line with a GitHub badge. `make shots` also saves the page as pr-review.png.
+func TestE2E_PullRequestReview(t *testing.T) {
 	dir := t.TempDir()
 	runCmd(t, dir, "git", "init", "-q", "-b", "main")
 	runCmd(t, dir, "git", "config", "user.email", "test@example.com")

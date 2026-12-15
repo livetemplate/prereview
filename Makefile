@@ -65,6 +65,6 @@ gifs:
 # (needs chromium).
 shots:
 	HANDCAR_CAPTURE_DIR=$(CURDIR)/docs GOWORK=off go test -tags=browser -count=1 \
-		-run 'TestE2E_ExecPlanGoalReview|TestE2E_ExecCodeReview|TestCapture_PullRequestReview' ./e2e/
+		-run 'TestE2E_ExecPlanGoalReview|TestE2E_ExecCodeReview|TestE2E_PullRequestReview' ./e2e/
 	GOWORK=off go run ./cmd/screenshot -timeline -out $(CURDIR)/docs
 	rm -f $(CURDIR)/docs/timeline-*.png $(CURDIR)/docs/stop-code-review.png $(CURDIR)/docs/stop-last-review.png
