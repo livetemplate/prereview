@@ -10,7 +10,9 @@ import (
 
 // A question card on a phone holds a few lines. A prompt longer than
 // maxPrompt goes, in full, into questionsFile on the run's page; the card
-// keeps its first line and its question, and links to the page.
+// keeps its first line and its question, and links to the page. The page
+// lists the answers under the prompt, so the reviewer can decide there, and
+// sends them back to the card to pick one.
 const (
 	maxPrompt     = 280
 	questionsFile = "questions.md"
@@ -35,7 +37,7 @@ func (d Deps) fitQuestions(r *Run, sets ...*review.QuestionSet) error {
 				continue
 			}
 			short := shortPrompt(s.Prompt)
-			doc.WriteString("## " + short + "\n\n" + asMarkdown(s.Prompt) + "\n\n")
+			doc.WriteString("## " + short + "\n\n" + asMarkdown(s.Prompt) + "\n\n" + answersMarkdown(*s))
 			s.Prompt, s.Doc = short, questionsDoc
 		}
 	}
@@ -43,6 +45,28 @@ func (d Deps) fitQuestions(r *Run, sets ...*review.QuestionSet) error {
 		return nil
 	}
 	return library.WriteFileAtomic(d.path(r, questionsFile), []byte("# Questions in full\n\n"+doc.String()), 0o600)
+}
+
+// answersMarkdown lists step s's answers as the card shows them: each label,
+// the one the agent recommends, and what picking it does.
+func answersMarkdown(s review.QuestionStep) string {
+	if len(s.Options) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("**Answers**\n\n")
+	for i, o := range s.Options {
+		b.WriteString("- **" + o.Label + "**")
+		if s.Recommended != nil && *s.Recommended == i {
+			b.WriteString(" (recommended)")
+		}
+		if o.Detail != "" {
+			b.WriteString(": " + o.Detail)
+		}
+		b.WriteString("\n")
+	}
+	b.WriteString("\n")
+	return b.String()
 }
 
 // shortPrompt is the prompt's first line, cut at a word to shortLine, and its

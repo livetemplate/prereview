@@ -10,7 +10,8 @@ import (
 )
 
 // A card whose prompt is too long for a phone keeps a short line and its
-// question, links to the run's page, and the page holds the prompt in full.
+// question, links to the run's page, and the page holds the prompt in full
+// with the card's answers under it.
 // Its id and options, which the run reads back, are unchanged.
 func TestFitQuestions_LongPromptMovesToTheRunPage(t *testing.T) {
 	d := Deps{Store: newStore(t)}
@@ -46,7 +47,7 @@ func TestFitQuestions_LongPromptMovesToTheRunPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"## More for you to judge. Fine as is?", "- Plan change: the branch", "- Left: make test fails"} {
+	for _, want := range []string{"## More for you to judge. Fine as is?", "- Plan change: the branch", "- Left: make test fails", "**Answers**", "- **" + briefFine + "**", "- **" + briefChange + "**"} {
 		if !strings.Contains(string(page), want) {
 			t.Errorf("the page lacks %q:\n%s", want, page)
 		}
