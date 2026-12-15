@@ -1,4 +1,4 @@
-.PHONY: all build test tmpl-check sync-client build-handlers test-handlers install clean screenshots gifs
+.PHONY: all build test tmpl-check sync-client build-handlers test-handlers install clean screenshots gifs shots
 
 BIN := handcar
 # The client is vendored from the @livetemplate/client version pinned in
@@ -59,3 +59,12 @@ screenshots:
 # Regenerate the animated README GIFs in docs/ (needs chromium; pure-Go encode).
 gifs:
 	bash cmd/screenshot/capture-gifs.sh
+
+# Regenerate the run's stop screenshots, the pull request review shot and the
+# run timeline GIF in docs/, from the browser tests that drive those pages
+# (needs chromium).
+shots:
+	HANDCAR_CAPTURE_DIR=$(CURDIR)/docs GOWORK=off go test -tags=browser -count=1 \
+		-run 'TestE2E_ExecPlanGoalReview|TestE2E_ExecCodeReview|TestCapture_PullRequestReview' ./e2e/
+	GOWORK=off go run ./cmd/screenshot -timeline -out $(CURDIR)/docs
+	rm -f $(CURDIR)/docs/timeline-*.png $(CURDIR)/docs/stop-code-review.png $(CURDIR)/docs/stop-last-review.png

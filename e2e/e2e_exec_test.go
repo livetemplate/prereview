@@ -315,6 +315,7 @@ func TestE2E_ExecPlanGoalReview(t *testing.T) {
 	// The link opens one page, the goal above the plan, with the commands exec
 	// would run shown on it.
 	e.open(p, checksCard, diag)
+	captureShot(t, p.ctx, "stop-goal-plan", dismissBanners, toGoal)
 	var body, question string
 	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &body, chromedp.ByQuery), chromedp.Text(checksCard, &question, chromedp.ByQuery)); err != nil {
 		t.Fatalf("read the page: %v%s", err, diag())
@@ -484,13 +485,17 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	e.env = append(e.env, "PATH="+tools+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	// Goal approved; the agent builds, and the checks pass.
-	out := e.start("--no-watch", "--no-plan", "--repo", e.repo, "retry the login once")
+	out := e.start("--no-watch", "--no-plan", "--repo", e.repo, "Retry a timed-out login once before showing an error")
 	p, diag := e.review(out, "goal-review.log")
 	e.open(p, checksCard, diag)
+	captureTimeline(t, p.ctx, p.url, "timeline-1-goal")
+	captureShot(t, p.ctx, "timeline-1b-goal-page", dismissBanners)
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
+	runPage := p.url // the run's one address: its page serves every stop
 	if out = e.exec("next", e.id); !strings.Contains(out, "DO     build") || !strings.Contains(out, "a change to these pauses the run: a.txt") {
 		t.Fatalf("build not handed out:\n%s", out)
 	}
+	captureTimeline(t, p.ctx, runPage, "timeline-2-build")
 	r := e.listed()
 	mustWrite(t, r.Worktree, "done.txt", "ok\n")
 	mustWrite(t, r.Worktree, "login.go", "package login\n\nfunc Login() {}\n")
@@ -544,6 +549,8 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	); err != nil {
 		t.Fatalf("refresh to see the agent's change: %v%s", err, diag())
 	}
+	captureShot(t, p.ctx, "stop-code-review", dismissBanners)
+	captureTimeline(t, p.ctx, p.url, "timeline-3-review")
 	// The header is one row: the title and the call, one tap named for what
 	// it allows. No note under it, and no commit question.
 	p.clickFile("done.txt")
@@ -599,6 +606,8 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	notPushed("before the last review")
 	p, diag = e.review(out, "push-review.log")
 	e.open(p, `.md-view`, diag)
+	captureShot(t, p.ctx, "stop-last-review", dismissBanners)
+	captureTimeline(t, p.ctx, p.url, "timeline-4-last-review")
 	var page string
 	if err := chromedp.Run(p.ctx, chromedp.Text(`body`, &page, chromedp.ByQuery)); err != nil {
 		t.Fatalf("read the last review: %v%s", err, diag())
@@ -643,6 +652,7 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	if !strings.Contains(out, "PUSH ") || !strings.Contains(out, "DONE   https://github.com/acme/app/pull/431") {
 		t.Fatalf("no pull request:\n%s", out)
 	}
+	captureTimeline(t, p.ctx, runPage, "timeline-5-done")
 
 	// One pull request, for the pushed branch that holds the approved work.
 	calls, _ := os.ReadFile(filepath.Join(tools, "gh-calls"))

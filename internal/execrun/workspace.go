@@ -101,8 +101,21 @@ func takeRepositories(ctx context.Context, r *Run, plan string) error {
 		return errors.New(problem)
 	}
 	names := planRepositories(plan)
+	adopted, err := adoptedRepo(ctx, r)
+	if err != nil {
+		return err
+	}
+	isAdopted := func(name string) bool {
+		return adopted != "" && realPath(filepath.Join(r.Workspace, name)) == adopted
+	}
+	if adopted != "" && !slices.ContainsFunc(names, isAdopted) {
+		return fmt.Errorf("the plan's Repositories list must name %s: this run took over work there", filepath.Base(adopted))
+	}
 	if len(names) == 1 {
 		r.Repo = filepath.Join(r.Workspace, names[0])
+		if isAdopted(names[0]) {
+			return adopt(ctx, r)
+		}
 		return EnsureWorktree(ctx, r)
 	}
 	root := filepath.Join(r.Workspace, "exec-"+r.ID)
@@ -112,7 +125,13 @@ func takeRepositories(ctx context.Context, r *Run, plan string) error {
 	states := make([]*RepoState, len(names))
 	for i, name := range names {
 		st := &RepoState{Name: name, Repo: filepath.Join(r.Workspace, name)}
-		if err := addWorktree(ctx, st, filepath.Join(root, name), BranchName(r.ID)); err != nil {
+		take := addWorktree
+		if isAdopted(name) {
+			take = func(ctx context.Context, st *RepoState, path, branch string) error {
+				return adoptInto(ctx, st, path, branch, r.Adopt)
+			}
+		}
+		if err := take(ctx, st, filepath.Join(root, name), BranchName(r.ID)); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 		states[i] = st

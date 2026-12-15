@@ -93,6 +93,36 @@ func (d Deps) changed(ctx context.Context, r *Run) (bool, error) {
 	return tree != was, err
 }
 
+// workSinceCommit lists the files changed in any of the run's worktrees and
+// not committed, review stores left out.
+func (d Deps) workSinceCommit(ctx context.Context, r *Run) ([]string, error) {
+	var files []string
+	for i := range r.Repos() {
+		err := r.on(i, func() error {
+			// -z: entries end in NUL, untrimmed and unquoted, so a name is
+			// read as git wrote it.
+			out, err := gitRaw(ctx, r.Worktree, nil, "status", "--porcelain", "-z", "--untracked-files=all", "--", ".", ":(exclude).handcar", ":(exclude).prereview")
+			if err != nil {
+				return err
+			}
+			for _, entry := range strings.Split(string(out), "\x00") {
+				if len(entry) > 3 {
+					name := entry[3:]
+					if r.multi() {
+						name = r.Name + "/" + name
+					}
+					files = append(files, name)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
+	}
+	return files, nil
+}
+
 // codeReviews is the code review of each changed repository, one after
 // another. A run of one is its one code review.
 func (d Deps) codeReviews(ctx context.Context, r *Run) (Stage, error) {
@@ -289,6 +319,22 @@ func shipping(r *Run) []int {
 // lastReviews is the last review. For several repositories it is one page, and
 // one approval pushes them all.
 func (d Deps) lastReviews(ctx context.Context, r *Run) (Stage, error) {
+	// The agent changed the work while the last review was open, for example
+	// to fix what a review found: the page no longer shows what would be
+	// pushed. That review ends, and the work goes back to the code review.
+	if files, err := d.workSinceCommit(ctx, r); err != nil {
+		return "", err
+	} else if len(files) > 0 {
+		if r.ReviewStore != "" && d.StopReview != nil {
+			d.StopReview(r.ReviewStore)
+		}
+		r.PushApproved, r.Handed = "", false
+		why := "The work changed during the last review (" + strings.Join(files, ", ") + "), so it goes back to the code review."
+		d.Store.record(r.ID, Entry{Note: why})
+		fmt.Fprintln(d.Out, "BACK   "+why)
+		r.At = 0
+		return StageCodeReview, nil
+	}
 	if !r.multi() {
 		return d.pushReview(ctx, r)
 	}

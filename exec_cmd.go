@@ -24,6 +24,7 @@ import (
 
 const execUsage = `Usage:
   handcar exec [--agent] [--repo <dir>] [--host <ip>] [--notify <webhook>] [--no-plan] [--no-open] [--no-watch] [--check-timeout <d>] [--max-rounds <n>] <prompt or issue URL>
+  handcar exec [--agent] --adopt <dir> [--plan <file>] <prompt or issue URL>   (take over work in progress)
   handcar exec next <run-id>            (an agent: the task it was given is done)
   handcar exec pause <run-id> --reason "…"   (an agent: it cannot go on; the reviewer decides)
   handcar exec ask <run-id> --file <questions.json>   (an agent: it needs the reviewer's choice)
@@ -32,6 +33,7 @@ const execUsage = `Usage:
   handcar exec resume [--agent] <run-id>   (also: --resume <run-id>)
   handcar exec list [--json]
   handcar exec abandon <run-id>
+  handcar exec detach <run-id>          (go back to one-off work; the worktree, branch and approvals stay)
 
 Takes a task, a prompt or an issue link, to a change sent for review the way
 your team sends changes: a GitHub pull request, a pushed branch, or commands
@@ -99,6 +101,8 @@ func runExec(args []string, stdout io.Writer) error {
 			return execList(store, args[1:], stdout)
 		case "abandon":
 			return execAbandon(store, args[1:], stdout)
+		case "detach":
+			return execDetach(store, args[1:], stdout)
 		case "resume", "next":
 			return execContinue(store, args[0], args[1:], stdout)
 		}
@@ -132,6 +136,8 @@ func runExec(args []string, stdout io.Writer) error {
 	noWatch := fs.Bool("no-watch", false, "end the run at the open pull request")
 	noOpen := fs.Bool("no-open", false, "do not open a review in this machine's browser")
 	host := fs.String("host", "", "address the run's reviews bind on, as for `handcar --host` (default: handcar chooses)")
+	adoptDir := fs.String("adopt", "", "take over the work in progress in this folder: a git worktree is used as the run's own, and a checkout's uncommitted changes are copied into the run's worktree")
+	planFile := fs.String("plan", "", "start from this plan file instead of drafting one; a handcar review's approval of it is shown")
 	if err := parseInterspersedText(fs, args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -160,6 +166,24 @@ func runExec(args []string, stdout io.Writer) error {
 	dir := *repo
 	if dir == "" {
 		dir = "."
+	}
+	var adopted string
+	if *adoptDir != "" {
+		a, aerr := execrun.FindAdoptable(context.Background(), *adoptDir)
+		if aerr != nil {
+			return aerr
+		}
+		adopted, dir = a.Dir, a.Repo
+	}
+	if *planFile != "" {
+		abs, perr := filepath.Abs(*planFile)
+		if perr != nil {
+			return perr
+		}
+		if _, perr := os.Stat(abs); perr != nil {
+			return fmt.Errorf("--plan: %w", perr)
+		}
+		*planFile = abs
 	}
 	// A task can span the repositories beside this one. Which of them it needs
 	// is the plan's to say, so a run without a plan stays in one.
@@ -192,7 +216,7 @@ func runExec(args []string, stdout io.Writer) error {
 		}
 		workspace = ""
 	}
-	r, err := store.Create(root, input, execrun.Options{Workspace: workspace, NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, NoWatch: *noWatch, CheckLimit: *checkLimit, MaxRounds: *maxRounds})
+	r, err := store.Create(root, input, execrun.Options{Workspace: workspace, NoPlan: *noPlan, Notify: *notify, Host: *host, NoOpen: *noOpen, NoWatch: *noWatch, CheckLimit: *checkLimit, MaxRounds: *maxRounds, Adopt: adopted, Plan: *planFile})
 	if err != nil {
 		return err
 	}
@@ -360,6 +384,9 @@ func execDrive(store execrun.Store, id string, stdout io.Writer, mode driveMode)
 	}
 	if saved.Stage.Closed() {
 		fmt.Fprintf(stdout, "RUN    %s   %s; nothing to continue\n", saved.ID, saved.Stage)
+		if saved.Stage == execrun.StageDetached {
+			fmt.Fprintf(stdout, "       To make it a run again: %s\n", saved.ReadoptHint())
+		}
 		return nil
 	}
 	bin, err := os.Executable()
@@ -484,6 +511,36 @@ func execAbandon(store execrun.Store, args []string, stdout io.Writer) error {
 	}
 	// The ticket is left as the run last moved it: abandoning is often the
 	// agent's call, not the reviewer's yes. Say how to put it back.
+	if undo := (execrun.Deps{Trackers: trackers()}).RestoreTicket(r); undo != "" {
+		fmt.Fprintf(stdout, "TICKET left as the run moved it. To put it back:\n         %s\n", undo)
+	}
+	return nil
+}
+
+// execDetach turns a run back into one-off work. Like abandon, it leaves the
+// ticket as the run last moved it, and says how to put it back.
+func execDetach(store execrun.Store, args []string, stdout io.Writer) error {
+	if len(args) != 1 {
+		return errors.New("detach takes exactly one run id (see `handcar exec list`)")
+	}
+	r, err := store.Detach(args[0])
+	if errors.Is(err, execrun.ErrActive) {
+		return fmt.Errorf("%w; stop it there first (Ctrl-C), then detach", err)
+	}
+	if err != nil {
+		return err
+	}
+	if r.Stage != execrun.StageDetached {
+		fmt.Fprintf(stdout, "RUN    %s   already %s; nothing to detach\n", r.ID, r.Stage)
+		return nil
+	}
+	stopReviewServer(r.ReviewStore)
+	stopRunPage(store, r.ID, os.Stderr)
+	fmt.Fprintf(stdout, "RUN    %s   detached: the work goes on one-off\n", r.ID)
+	if r.Worktree != "" {
+		fmt.Fprintf(stdout, "       worktree %s, branch %s\n", r.Worktree, r.Branch)
+		fmt.Fprintf(stdout, "       To make it a run again: %s\n", r.ReadoptHint())
+	}
 	if undo := (execrun.Deps{Trackers: trackers()}).RestoreTicket(r); undo != "" {
 		fmt.Fprintf(stdout, "TICKET left as the run moved it. To put it back:\n         %s\n", undo)
 	}

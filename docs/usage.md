@@ -12,6 +12,24 @@ Your own prompts, checks, shortcuts and learnings live in one library folder:
 `~/.config/handcar` on Linux and `~/Library/Application Support/handcar` on
 macOS (`HANDCAR_LIBRARY_DIR` moves it). The paths below use the Linux form.
 
+## One-off work, or a run
+
+You tell your agent what you want, and it picks one of two ways to work.
+
+- **One-off:** the agent opens review pages as the work needs them. This is
+  how reviewing a pull request, answering comments or writing a doc goes.
+- **A run:** for work that ends in commits, the agent starts `handcar exec`.
+  The run has its own worktree and branch, and stops for you at the goal, the
+  plan, the code and the last review.
+
+The agent upgrades one-off work to a run when it sees commits coming, and keeps
+what was done so far: the worktree, the uncommitted changes and a plan you
+approved. When it can't tell which you want, it asks. Say "I'll finish this
+myself" and it goes back to one-off, keeping the worktree and branch. You can
+also start a run yourself, with `handcar "<the task in a sentence>"` or
+`handcar exec`; the
+[CLI reference](cli.md#drive-an-agent-handcar-exec) has every flag.
+
 ## Reviewing
 
 **Comment on a line.** Tap a line to anchor a comment; tap another line to

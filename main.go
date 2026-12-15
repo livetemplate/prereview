@@ -25,8 +25,10 @@ import (
 // facing subcommands, so `handcar help` (or a bad flag) surfaces every verb
 // instead of only the launch flags — a bare `handcar` launches a review.
 const topUsage = `Usage: handcar [flags] [path]
+       handcar [--agent] "<a task in a sentence, or an issue URL>"
 
   path   git repo, non-git directory, or single file to review (default: current dir).
+  task   a sentence that names no file or folder starts a run, as ` + "`handcar exec`" + ` does.
 
 Drive an agent (run ` + "`handcar exec -h`" + `):
   exec       take a prompt or an issue URL and drive your agent towards a pull request, in its own worktree;
@@ -336,6 +338,16 @@ func main() {
 
 	// `handcar exec <prompt|url>` — drive an agent from a prompt towards a pull
 	// request (#310); also `exec list`, `exec abandon`, `exec --resume`.
+	// `handcar "<a sentence>"` is `handcar exec "<a sentence>"`: a task, not a
+	// path. Anything that names a file or folder still opens a review of it.
+	if bareTask(os.Args[1:]) {
+		execrun.Command = selfCommand()
+		if err := runExec(os.Args[1:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, "handcar:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "exec" {
 		execrun.Command = selfCommand()
 		if err := runExec(os.Args[2:], os.Stdout); err != nil {

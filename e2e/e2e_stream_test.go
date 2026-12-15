@@ -168,6 +168,10 @@ func endSession(t *testing.T, p *runningPrereview, diag func() string) {
 // dialog, and reports whether it opened.
 func tapNextStep(t *testing.T, p *runningPrereview, anyway bool, diag func() string) bool {
 	t.Helper()
+	// The button is held back or off while the agent's questions or work are
+	// open: fail with what the header says, rather than wait for it forever.
+	waitJSTrueDiag(t, p.ctx, `(() => { const b = document.querySelector(".next-step button[name='approveAndEnd']"); return !!b && !b.disabled; })()`,
+		10*time.Second, "the next step's button, shown and on (header: "+headerText(p)+")", diag)
 	tapIn(t, p, `.next-step button[name='approveAndEnd']`, "tap the next step", diag)
 	const dialog = `#confirm-next-step[open]`
 	deadline := time.Now().Add(5 * time.Second)
@@ -319,4 +323,11 @@ func TestE2E_StreamHandoff(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatalf("server did not shut down after End session%s", diag())
 	}
+}
+
+// headerText is what the run header's next step says, for a failure message.
+func headerText(p *runningPrereview) string {
+	var s string
+	_ = chromedp.Run(p.ctx, chromedp.Evaluate(`(document.querySelector('.next-step-hold, .next-step-why') || {textContent: ''}).textContent`, &s))
+	return s
 }

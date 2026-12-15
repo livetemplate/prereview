@@ -11,6 +11,7 @@ on:
     paths:
       - 'site/**'
       - 'docs/*.gif'
+      - 'docs/*.png'
       - 'internal/assets/fonts/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
@@ -40,7 +41,7 @@ jobs:
           rm _site/img _site/fonts
           mkdir _site/img _site/fonts
           cp internal/assets/fonts/*.woff2 _site/fonts/
-          cp docs/*.gif _site/img/
+          cp docs/*.gif docs/*.png _site/img/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

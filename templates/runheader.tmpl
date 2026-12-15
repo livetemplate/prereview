@@ -12,7 +12,7 @@
      End session is in the Queue menu. In a run, the step posts a plain
      form, so the page can move to the run's timeline; while something waits,
      it goes over the socket and opens the dialog, whose "anyway" posts. */}}
-{{define "nextStep"}}{{if and .ApproveLabel (not .SessionEnded)}}<form method="POST" class="next-step"{{if and .RunStep (not .NextStepWaits)}} lvt-form:no-intercept{{end}}><button type="submit" name="approveAndEnd" class="contrast next-step-go">{{.ApproveLabel}}</button></form>{{end}}{{end}}
+{{define "nextStep"}}{{if and .ApproveLabel (not .SessionEnded)}}{{with .NextStepHold}}<span class="next-step-hold" role="status">{{.}}</span>{{else}}<form method="POST" class="next-step"{{if and $.RunStep (not $.NextStepWaits)}} lvt-form:no-intercept{{end}}>{{with $.NextStepBlock}}<small class="next-step-why" role="status">{{.}}</small> {{end}}<button type="submit" name="approveAndEnd" class="contrast next-step-go"{{if $.NextStepBlock}} disabled{{end}}>{{$.ApproveLabel}}</button></form>{{end}}{{end}}{{end}}
 
 {{/* Asked when the next step's button is tapped while something still waits
      on the reviewer. Rendered open by the server, at the page's top level
