@@ -958,7 +958,15 @@ func TestE2E_ExecLongQuestion(t *testing.T) {
 	if !strings.Contains(body, "questions.md") || !strings.Contains(body, "does not serve this branch") || !strings.Contains(body, "Back to the review") {
 		t.Errorf("the run's page = %q%s", body, diag())
 	}
-	if err := chromedp.Run(p.ctx, chromedp.Click(`//a[normalize-space()="Back to the review"]`, chromedp.BySearch),
+	// The page lists the card's answers under the question, and its last
+	// control goes back to the card to pick one.
+	if !strings.Contains(body, "Answers") || !strings.Contains(body, "Fine as is") || !strings.Contains(body, "Change it") {
+		t.Errorf("the run's page does not list the answers: %q%s", body, diag())
+	}
+	if last := evalStr(t, p, `[...document.querySelectorAll('main.rp a')].pop().textContent`); last != "Answer in the review" {
+		t.Errorf("the page ends with %q, want the way back to the card%s", last, diag())
+	}
+	if err := chromedp.Run(p.ctx, chromedp.Click(`//a[normalize-space()="Answer in the review"]`, chromedp.BySearch),
 		chromedp.WaitVisible(link, chromedp.ByQuery)); err != nil {
 		t.Errorf("back to the review: %v%s", err, diag())
 	}

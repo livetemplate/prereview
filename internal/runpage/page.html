@@ -42,7 +42,8 @@ html,body{margin:0;padding:0}
 <p><a href="/_run/">‹ Timeline</a>{{if .Waiting}} · <a href="{{.Open}}">Back to the review</a>{{end}}</p>
 <h1>{{.FileName}}</h1>
 <article class="md-rendered">{{.FileHTML}}</article>
-{{else}}
+{{if and .Waiting (eq .FileName "questions.md")}}<a role="button" href="{{.Open}}">Answer in the review</a>
+{{end}}{{else}}
 <ol>
 {{range .Steps}}<li class="{{.Class}}"><span class="m">{{.Mark}}</span><div class="h"><b>{{.Name}}</b><small>{{.Note}}</small></div></li>
 {{end}}</ol>
