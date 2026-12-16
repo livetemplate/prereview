@@ -11,55 +11,79 @@
 <link rel="stylesheet" href="/syntax.css">
 <style>
 html,body{margin:0;padding:0}
-.theme-root{display:block;min-height:100vh;background:var(--surface);color:var(--pico-color)}
-.rp{padding:1rem;max-width:34rem;margin:0 auto;font-size:15px}
-.rp h1{font-size:1.1rem;margin:0}
-.rp small{opacity:.7}
-.rp>ol{list-style:none;padding:0;margin:1rem 0}
-.rp>ol>li{display:flex;gap:.7rem;list-style:none;padding:.55rem .7rem;margin:0;border-left:3px solid transparent}
+/* The review paints its layout, not the body; this page has no layout, so the
+   themed wrapper is a box that fills the screen. */
+.theme-root{display:block;min-height:100vh;background:var(--surface);color:var(--pico-color);font-family:var(--sans)}
+header.bar.rp-bar{flex-wrap:nowrap}
+.rp-bar .rp-title{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem;font-weight:600;color:var(--text-strong)}
+.rp .rp-run{display:block;margin:0 0 .8rem;font-size:.75rem}
+.rp-bar form{margin:0}
+.rp{padding:1rem;max-width:44rem;margin:0 auto;font-size:.9rem}
+.rp h1{font-size:1.1rem;margin:0 0 .6rem}
+.rp small{color:var(--text-muted)}
+.rp>ol{list-style:none;padding:0;margin:0 0 1rem}
+.rp>ol>li{display:flex;gap:.7rem;list-style:none;padding:.5rem .7rem;margin:0;border:1px solid transparent;border-left-width:3px;border-radius:var(--radius-md)}
 .rp .m{width:1.1rem;text-align:center}
 .rp .h{flex:1;display:flex;justify-content:space-between;gap:.5rem}
 .rp .ok .m{color:var(--pr-add)}
-.rp .now{border:1px solid var(--accent);border-left-width:3px;border-radius:.5rem}
-.rp .now .m,.rp .now small{color:var(--accent);opacity:1}
+.rp .now{border-color:color-mix(in srgb,var(--accent) 30%,var(--pr-comment-bd));border-left-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.rp .now .m,.rp .now small{color:var(--accent)}
 .rp .todo{opacity:.55}
 .rp nav{display:flex;gap:1.2rem;margin:.8rem 0}
 .rp pre{white-space:pre-wrap;padding:.8rem;font-size:13px}
-.rp a[role=button]{display:block;width:100%;text-align:center}
-.rp .ask fieldset{margin:0 0 1rem}
-.rp .ask legend{font-weight:600;margin-bottom:.5rem}
-.rp .ask label{display:block;margin:.4rem 0}
-.rp .ask label small{display:block;margin:.15rem 0 0 1.8rem}
-.rp .ask textarea{min-height:4rem}
+.rp .rp-go{display:block;width:100%;margin:0 0 1rem;text-align:center;font-weight:600}
+.rp .question-card{margin:0 0 1rem;font-size:.9rem}
+.rp .ask{margin:0}
+.rp .ask .question-options{margin-bottom:.8rem}
+/* An option is a label over its radio or checkbox: the box is the card's own
+   tick, and a picked option takes the card's picked look. */
+.rp .ask label.question-option{display:block;width:100%;box-sizing:border-box;margin:0;cursor:pointer}
+.rp .ask label.question-option input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.rp .ask label.question-option:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.rp .ask label.question-option:has(input:checked) .question-box{background:var(--accent);border-color:var(--accent)}
+.rp .ask label.question-option:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:1px}
+.rp .ask .question-box.is-radio{border-radius:50%}
+.rp .ask .question-other{border-color:var(--border-strong)}
+.rp .ask .question-other:focus-within{border-color:var(--accent)}
+.rp .question-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.rp .question-actions button{width:auto;margin:0}
 .rp .problem{color:var(--pr-del)}
 </style>
 </head>
 <body>
-<div class="theme-root" data-scheme="{{.Scheme}}"{{with .Mode}} data-mode="{{.}}"{{end}}>
+<div class="theme-root" data-scheme="{{.Theme.Scheme}}"{{with .Theme.Mode}} data-mode="{{.}}"{{end}}>
+<header class="bar rp-bar"><span class="rp-title" title="{{.Title}}">{{.Title}}</span>
+{{- if .CanTheme}}<div class="tb-group tb-prefs">
+<form method="POST" action="/_run/theme"><input type="hidden" name="back" value="{{.Back}}"><button type="submit" name="cycle" value="scheme" class="tb-btn" title="Color scheme: {{.Theme.SchemeLabel}}. Next: {{.Theme.NextSchemeLabel}}">{{block "iconPalette" .}}{{end}}<span class="tb-word">{{.Theme.SchemeLabel}}</span></button></form>
+<form method="POST" action="/_run/theme"><input type="hidden" name="back" value="{{.Back}}"><button type="submit" name="cycle" value="mode" class="tb-btn" title="Mode: {{.Theme.ModeLabel}}. Next: {{.Theme.NextModeLabel}}">{{if eq .Theme.Mode "light"}}{{block "iconThemeLight" .}}{{end}}{{else if eq .Theme.Mode "dark"}}{{block "iconThemeDark" .}}{{end}}{{else}}{{block "iconThemeSystem" .}}{{end}}{{end}}<span class="tb-word">{{.Theme.ModeLabel}}</span></button></form>
+</div>{{end}}</header>
 <main class="rp">
-<header><h1>{{.Title}}</h1><small>{{.Run.ID}} · branch {{.Run.Branch}}</small></header>
+<small class="rp-run">{{.Run.ID}} · branch {{.Run.Branch}}</small>
 {{if .FileName}}
 <p><a href="/_run/">‹ Timeline</a>{{if .Waiting}} · <a href="{{.Open}}">Back to the review</a>{{end}}</p>
 <h1>{{.FileName}}</h1>
 <article class="md-rendered">{{.FileHTML}}</article>
-{{if and .Waiting (eq .FileName "questions.md")}}<a role="button" href="{{.Open}}">Answer in the review</a>
+{{if and .Waiting (eq .FileName "questions.md")}}<a role="button" class="contrast rp-go" href="{{.Open}}">Answer in the review</a>
 {{end}}{{else}}
 <ol>
 {{range .Steps}}<li class="{{.Class}}"><span class="m">{{.Mark}}</span><div class="h"><b>{{.Name}}</b><small>{{.Note}}</small></div></li>
 {{end}}</ol>
-{{if .Waiting}}<a role="button" href="{{.Open}}">Open what is waiting</a>
+{{if .Waiting}}<a role="button" class="contrast rp-go" href="{{.Open}}">Open what is waiting</a>
 {{else if .Question}}{{with .Note}}<article class="md-rendered">{{.}}</article>
-{{end}}<form class="ask" method="POST" action="/_run/answer">
+{{end}}<div class="question-card">
+<header><span class="sg-label">{{block "iconQuiz" .}}{{end}} question</span>{{if gt (len .Ask) 1}} <small class="sg-group-tag">{{len .Ask}} questions</small>{{end}}</header>
+<form class="ask" method="POST" action="/_run/answer">
 <input type="hidden" name="id" value="{{.Question.ID}}">
-{{range .Question.Steps}}<fieldset><legend>{{.Prompt}}</legend>
-{{$step := .}}{{range .Options}}<label><input type="{{if $step.Multi}}checkbox{{else}}radio{{end}}" name="s:{{$step.ID}}" value="{{.Label}}"> {{.Label}}{{with .Detail}}<small>{{.}}</small>{{end}}</label>
-{{end}}<label>Or type your answer<textarea name="t:{{.ID}}"></textarea></label>
-</fieldset>
+{{range .Ask}}<p class="question-prompt">{{.Prompt}}{{if .Multi}} <small class="question-hint">Pick any.</small>{{end}}</p>
+<div class="question-options">
+{{$step := .}}{{range .Options}}<label class="question-option{{if .Recommended}} is-recommended{{end}}"><input type="{{if $step.Multi}}checkbox{{else}}radio{{end}}" name="s:{{$step.ID}}" value="{{.Label}}"><span class="question-box{{if not $step.Multi}} is-radio{{end}}" aria-hidden="true"></span><span class="question-option-label">{{.Label}}</span>{{if .Recommended}}<span class="question-rec">Recommended</span>{{end}}{{with .Detail}}<span class="question-option-detail">{{.}}</span>{{end}}</label>
+{{end}}<div class="question-other"><label class="question-option-label" for="t-{{.ID}}">Something else</label><textarea id="t-{{.ID}}" name="t:{{.ID}}" placeholder="Your answer"></textarea></div>
+</div>
 {{end}}{{with .Problem}}<p class="problem">{{.}}</p>
-{{end}}<button type="submit">Send</button>
-<button type="submit" name="review" value="1" class="secondary outline">Review the code</button>
-<small>Opens this question beside the branch's code. Comments you leave there are the agent's instructions.</small>
+{{end}}<div class="question-actions"><button type="submit">Send</button><button type="submit" name="review" value="1" class="secondary outline">Review the code</button></div>
+<small>Review the code opens this question beside the branch's code. Comments you leave there are the agent's instructions.</small>
 </form>
+</div>
 {{else if and (eq .Run.Stage "watch") (not .Run.PR)}}<p>No host: the branch is pushed, and the run waits for someone to put the change on {{or .Run.BaseBranch "its base branch"}}. The run never merges it.</p>
 {{else if eq .Run.Stage "done"}}{{with .Run.PR}}<p>The pull request is open: <a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></p>{{else}}<p>The change is sent.</p>{{end}}
 {{else if eq .Run.Stage "abandoned"}}<p>This run was abandoned. Its branch and worktree are kept.</p>

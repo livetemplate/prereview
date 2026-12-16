@@ -453,11 +453,7 @@ func registerAssetRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/syntax.css", serveBytes("text/css", []byte(gitdiff.HighlightCSS)))
 	mux.HandleFunc("/handcar.css", serveBytes("text/css", assets.HandcarCSS()))
 	mux.HandleFunc("/icon.svg", serveBytes("image/svg+xml", assets.Icon()))
-	mux.HandleFunc("/fonts/jetbrains-mono-regular.woff2", serveBytes("font/woff2", assets.FontRegular()))
-	mux.HandleFunc("/fonts/jetbrains-mono-bold.woff2", serveBytes("font/woff2", assets.FontBold()))
-	mux.HandleFunc("/fonts/geist-regular.woff2", serveBytes("font/woff2", assets.GeistRegular()))
-	mux.HandleFunc("/fonts/geist-medium.woff2", serveBytes("font/woff2", assets.GeistMedium()))
-	mux.HandleFunc("/fonts/geist-semibold.woff2", serveBytes("font/woff2", assets.GeistSemiBold()))
+	serveFonts(mux)
 	mux.HandleFunc(serverPIDRoute, serveServerPID)
 }
 
@@ -821,4 +817,14 @@ func newTemplate(files []string, origins []string) (*livetemplate.Template, erro
 		opts = append(opts, livetemplate.WithAllowedOrigins(origins))
 	}
 	return livetemplate.New("handcar", opts...)
+}
+
+// serveFonts adds the fonts handcar.css names to mux, for every page that
+// loads that stylesheet.
+func serveFonts(mux *http.ServeMux) {
+	mux.HandleFunc("/fonts/jetbrains-mono-regular.woff2", serveBytes("font/woff2", assets.FontRegular()))
+	mux.HandleFunc("/fonts/jetbrains-mono-bold.woff2", serveBytes("font/woff2", assets.FontBold()))
+	mux.HandleFunc("/fonts/geist-regular.woff2", serveBytes("font/woff2", assets.GeistRegular()))
+	mux.HandleFunc("/fonts/geist-medium.woff2", serveBytes("font/woff2", assets.GeistMedium()))
+	mux.HandleFunc("/fonts/geist-semibold.woff2", serveBytes("font/woff2", assets.GeistSemiBold()))
 }

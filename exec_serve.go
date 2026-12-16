@@ -17,7 +17,6 @@ import (
 	"github.com/livetemplate/handcar/internal/assets"
 	"github.com/livetemplate/handcar/internal/execrun"
 	"github.com/livetemplate/handcar/internal/netaddr"
-	"github.com/livetemplate/handcar/internal/review"
 	"github.com/livetemplate/handcar/internal/runpage"
 )
 
@@ -65,12 +64,19 @@ func execServe(store execrun.Store, id string) error {
 	files.HandleFunc("/handcar.css", serveBytes("text/css", assets.HandcarCSS()))
 	files.HandleFunc("/icon.svg", serveBytes("image/svg+xml", assets.Icon()))
 	files.HandleFunc("/syntax.css", serveBytes("text/css", []byte(gitdiff.HighlightCSS)))
+	serveFonts(files)
 	// Open to anyone, as on a review: asked before any token is held.
 	mux := http.NewServeMux()
 	mux.HandleFunc(serverPIDRoute, serveServerPID)
 	prefs := uiPrefsPath()
-	mux.Handle("/", runpage.Server{Store: store, ID: r.ID, Token: state.Token, Files: files,
-		Theme: func() (string, string) { return review.Theme(prefs) }})
+	icons, err := templatesFS.ReadFile("templates/icons.tmpl")
+	if err == nil {
+		err = runpage.UseIcons(string(icons))
+	}
+	if err != nil {
+		return err
+	}
+	mux.Handle("/", runpage.Server{Store: store, ID: r.ID, Token: state.Token, Files: files, Prefs: prefs})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	// The one code review of several repositories shows a copy of their
 	// worktrees, where the agent edits: it is brought in step every second.
