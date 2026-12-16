@@ -1,12 +1,12 @@
 {
-    "version": "0.45.1",
+    "version": "0.45.2",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/livetemplate/handcar/releases/download/v0.45.1/prereview_0.45.1_windows_amd64.zip",
+            "url": "https://github.com/livetemplate/handcar/releases/download/v0.45.2/prereview_0.45.2_windows_amd64.zip",
             "bin": [
                 "prereview.exe"
             ],
-            "hash": "9798eff4d317ce2e3278f75af6cc07c6da9a632731b7237bfaa5940cf82c01b1"
+            "hash": "f40563415f72485f48d61dc23524c1010bdaa8e5bfdd17830f1529380ad944b5"
         }
     },
     "homepage": "https://github.com/livetemplate/handcar",
