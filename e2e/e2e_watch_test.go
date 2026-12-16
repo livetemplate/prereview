@@ -232,7 +232,7 @@ func TestE2E_ExecRoundLimit(t *testing.T) {
 	mustWrite(t, tools, "comments.json", `[[{"id":7,"body":"Close the login.","updated_at":"2026-12-07T10:00:00Z","user":{"login":"claude[bot]","type":"Bot"}},{"id":8,"body":"Name the error.","updated_at":"2026-12-07T11:00:00Z","user":{"login":"claude[bot]","type":"Bot"}}]]`)
 	ask, url := e.execAsking("next", e.id)
 	p, diag := e.runPage(url)
-	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844), chromedp.Navigate(url), chromedp.WaitVisible(`form.ask`, chromedp.ByQuery)); err != nil {
+	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 1100), chromedp.Navigate(url), chromedp.WaitVisible(`form.ask`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("no question on the run's page: %v%s", err, diag())
 	}
 	question := evalStr(t, p, `document.querySelector('form.ask').innerText`)
@@ -252,14 +252,43 @@ func TestE2E_ExecRoundLimit(t *testing.T) {
 		t.Errorf("%d part(s) of the form run off a phone's screen%s", n, diag())
 	}
 	// Each option's words sit below its name, not over it.
-	if n := evalInt(t, p, `[...document.querySelectorAll('form.ask label small')].filter(s => s.getBoundingClientRect().top < s.closest('label').querySelector('input').getBoundingClientRect().bottom - 1).length`); n != 0 {
+	if n := evalInt(t, p, `[...document.querySelectorAll('form.ask .question-option-detail')].filter(s => s.getBoundingClientRect().top < s.closest('label').querySelector('.question-option-label').getBoundingClientRect().bottom - 1).length`); n != 0 {
 		t.Errorf("%d option description(s) overlap their option's name%s", n, diag())
+	}
+	// The page is a review's page in every part it shares with one: the
+	// toolbar, the theme buttons, and the question's card, which is drawn
+	// over the page's own surface from edge to edge (no unthemed strip).
+	if got := evalStr(t, p, `(()=>{
+	  const out = [], cs = e => getComputedStyle(e);
+	  const card = document.querySelector('.question-card'), root = document.querySelector('.theme-root');
+	  if (!card || !card.contains(document.querySelector('form.ask'))) return 'the question is not in a question card';
+	  if (!document.querySelector('header.bar button[name=cycle][value=scheme]') || !document.querySelector('header.bar button[name=cycle][value=mode]')) out.push('no theme buttons on the toolbar');
+	  if (cs(document.body).backgroundColor !== cs(root).backgroundColor && root.getBoundingClientRect().bottom < document.documentElement.scrollHeight - 1) out.push('the page shows below its themed surface');
+	  if (root.scrollWidth > innerWidth + 1) out.push('the page is wider than the phone: ' + root.scrollWidth);
+	  if (!cs(root).fontFamily.startsWith('Geist') || !document.fonts.check('14px Geist')) out.push('the page is not in the review\'s font: ' + cs(root).fontFamily);
+	  if (!document.querySelector('header.bar .rp-title').getBoundingClientRect().width) out.push('the run\'s title is not on the toolbar');
+	  const opt = card.querySelector('.question-option');
+	  if (cs(opt).backgroundColor !== cs(root).backgroundColor) out.push('an option is ' + cs(opt).backgroundColor + ', the surface ' + cs(root).backgroundColor);
+	  const ws = [...new Set([...card.querySelectorAll('.question-option')].map(o => Math.round(o.getBoundingClientRect().width)))];
+	  if (ws.length > 1) out.push('the options differ in width: ' + ws.join(', '));
+	  if (Math.round(opt.getBoundingClientRect().height) < 44) out.push('an option is ' + opt.getBoundingClientRect().height + 'px tall');
+	  return out.join('; ');
+	})()`); got != "" {
+		t.Errorf("the run's page does not look like a review: %s%s", got, diag())
+	}
+	// A theme button changes the look, and the question is still there.
+	before := evalStr(t, p, `document.querySelector('.theme-root').dataset.scheme`)
+	if err := chromedp.Run(p.ctx, chromedp.Click(`header.bar button[name=cycle][value=scheme]`, chromedp.ByQuery), chromedp.Sleep(300*time.Millisecond), chromedp.WaitVisible(`form.ask`, chromedp.ByQuery)); err != nil {
+		t.Fatalf("the scheme button: %v%s", err, diag())
+	}
+	if after := evalStr(t, p, `document.querySelector('.theme-root').dataset.scheme`); after == before || after == "" {
+		t.Errorf("the scheme button left the scheme at %q%s", after, diag())
 	}
 	if n := evalInt(t, p, `document.querySelectorAll('meta[http-equiv="refresh"]').length`); n != 0 {
 		t.Errorf("the page reloads itself while it asks%s", diag())
 	}
 	if err := chromedp.Run(p.ctx,
-		chromedp.Click(`form.ask input[value="Carry on, no round limit"]`, chromedp.ByQuery),
+		chromedp.Click(`//form[contains(@class,"ask")]//label[.//input[@value="Carry on, no round limit"]]`, chromedp.BySearch),
 		chromedp.Click(`form.ask button[type=submit]`, chromedp.ByQuery),
 		chromedp.WaitNotPresent(`form.ask`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("send the answer: %v%s", err, diag())

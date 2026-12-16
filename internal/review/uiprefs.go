@@ -2,6 +2,7 @@ package review
 
 import (
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -228,13 +229,42 @@ func CheckPrefs(prefsPath, repo string) (disabled []string, trustVale bool) {
 	return p.DisabledChecks, slices.Contains(p.TrustedVale, repo)
 }
 
-// Theme is the scheme and Light/Dark mode saved at path, as a review's
-// .theme-root carries them: mode is "" for System. Pages outside a review,
-// such as a run's timeline, use it to look the same.
-func Theme(path string) (scheme, mode string) {
+// ThemeChoice is the saved scheme and mode, with the names a switcher shows
+// for each and for what a click moves it to.
+type ThemeChoice struct {
+	Scheme, Mode                 string // as .theme-root carries them
+	SchemeLabel, NextSchemeLabel string
+	ModeLabel, NextModeLabel     string
+}
+
+func themeChoice(s HandcarState) ThemeChoice {
+	return ThemeChoice{Scheme: s.DataScheme(), Mode: s.DataMode(),
+		SchemeLabel: s.SchemeLabel(), NextSchemeLabel: s.NextSchemeLabel(),
+		ModeLabel: s.ThemeModeLabel(), NextModeLabel: s.NextThemeModeLabel()}
+}
+
+// ThemeChoiceAt is the theme saved at path, for a page outside a review that
+// shows the review's two theme buttons.
+func ThemeChoiceAt(path string) ThemeChoice {
+	p := loadUIPrefs(path)
+	return themeChoice(HandcarState{SchemeName: p.SchemeName, ThemeMode: p.ThemeMode})
+}
+
+// CycleSavedTheme moves the theme saved at path one step on, as the review's
+// buttons do: what is "scheme" or "mode". The reviewer's other preferences
+// are kept.
+func CycleSavedTheme(path, what string) error {
 	p := loadUIPrefs(path)
 	s := HandcarState{SchemeName: p.SchemeName, ThemeMode: p.ThemeMode}
-	return s.DataScheme(), s.DataMode()
+	switch what {
+	case "scheme":
+		p.SchemeName = s.NextScheme()
+	case "mode":
+		p.ThemeMode = s.NextThemeMode()
+	default:
+		return fmt.Errorf("unknown theme setting %q", what)
+	}
+	return saveUIPrefs(path, p)
 }
 
 // AutoAccept reports whether learnings from a job are accepted without asking,

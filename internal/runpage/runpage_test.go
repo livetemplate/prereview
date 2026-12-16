@@ -51,7 +51,7 @@ func newPage(t *testing.T) *page {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(Server{Store: store, ID: r.ID, Token: "secret", Files: http.NotFoundHandler()})
+	srv := httptest.NewServer(Server{Store: store, ID: r.ID, Token: "secret", Files: http.NotFoundHandler(), Prefs: filepath.Join(t.TempDir(), "ui-prefs.json")})
 	t.Cleanup(srv.Close)
 	jar, _ := cookiejar.New(nil)
 	return &page{t: t, store: store, id: r.ID, url: srv.URL, c: &http.Client{Jar: jar}}
@@ -293,7 +293,14 @@ func TestRunPage_StylesheetsFollowTheReview(t *testing.T) {
 
 // form posts an answer from the page, with the given Origin ("" for none).
 func (p *page) form(origin string, v url.Values) (int, string) {
-	req, _ := http.NewRequest("POST", p.url+"/_run/answer", strings.NewReader(v.Encode()))
+	code, _, body := p.post("/_run/answer", origin, v)
+	return code, body
+}
+
+// post sends form v to path, and gives the status, the path it ended on
+// after redirects, and the body.
+func (p *page) post(path, origin string, v url.Values) (int, string, string) {
+	req, _ := http.NewRequest("POST", p.url+path, strings.NewReader(v.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if origin != "" {
 		req.Header.Set("Origin", origin)
@@ -304,7 +311,7 @@ func (p *page) form(origin string, v url.Values) (int, string) {
 	}
 	defer res.Body.Close()
 	body, _ := io.ReadAll(res.Body)
-	return res.StatusCode, string(body)
+	return res.StatusCode, res.Request.URL.Path, string(body)
 }
 
 // A question the run asks on its page: the timeline shows it as a form and
@@ -340,7 +347,7 @@ func TestRunPage_Answer(t *testing.T) {
 	if !strings.Contains(body, "<h2") || !strings.Contains(body, "<code>trust</code>") || strings.Index(body, "Left to you") > strings.Index(body, `class="ask"`) {
 		t.Errorf("the agent's note is not shown, rendered, above the question:\n%s", body)
 	}
-	if strings.Contains(body, `http-equiv="refresh"`) || strings.Contains(body, "checked") {
+	if strings.Contains(body, `http-equiv="refresh"`) || strings.Contains(body, " checked") {
 		t.Errorf("a page that asks must not reload itself or pick for the reviewer:\n%s", body)
 	}
 	for name, origin := range map[string]string{"another origin": "http://elsewhere.example", "no origin": ""} {
@@ -368,6 +375,49 @@ func TestRunPage_Answer(t *testing.T) {
 	// Sent once: the same form again is from an earlier step.
 	if code, _ := p.form(p.url, answer); code != http.StatusConflict {
 		t.Errorf("a second send: %d", code)
+	}
+}
+
+// The page is built from the review's parts: the question is the review's
+// question card, and the toolbar's two theme buttons change the saved theme
+// the page and the reviews share.
+func TestRunPage_LooksLikeAReview(t *testing.T) {
+	p := newPage(t)
+	rec := 0
+	q := rq.QuestionSet{ID: "exec-paused-3", Steps: []rq.QuestionStep{{ID: "next", Header: "Paused", Prompt: "What should happen?", Recommended: &rec,
+		Options: []rq.QuestionOption{{Label: "Carry on", Detail: "The run goes on."}, {Label: "Abandon the run"}}}}}
+	data, _ := json.Marshal(q)
+	if err := os.WriteFile(filepath.Join(p.store.Dir(p.id), execrun.QuestionFile), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, _, body := p.do("GET", "/?token=secret", "")
+	for _, want := range []string{`<header class="bar`, `class="question-card"`, `class="question-option is-recommended"`, `class="question-rec">Recommended`,
+		`class="question-option-detail">The run goes on.`, `data-scheme="solarized"`, `title="Color scheme: Solarized. Next: Gruvbox"`, `title="Mode: System. Next: Light"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page lacks %s", want)
+		}
+	}
+	if strings.Contains(body, "data-mode=") {
+		t.Errorf("System mode sets no data-mode:\n%s", body)
+	}
+	// Each button moves its setting one step, and comes back to its page.
+	for _, c := range []struct{ cycle, back, wantBack, want string }{
+		{"scheme", "/_run/plan", "/_run/plan", `data-scheme="gruvbox"`},
+		{"mode", "https://elsewhere.example/", "/_run/", `data-mode="light"`},
+	} {
+		code, at, _ := p.post("/_run/theme", p.url, url.Values{"cycle": {c.cycle}, "back": {c.back}})
+		if code != 200 || at != c.wantBack {
+			t.Errorf("cycle %s: %d at %q, want the page %q", c.cycle, code, at, c.wantBack)
+		}
+		if _, _, body := p.do("GET", "/_run/", ""); !strings.Contains(body, c.want) {
+			t.Errorf("after cycling the %s the page lacks %s", c.cycle, c.want)
+		}
+	}
+	if code, _, _ := p.post("/_run/theme", p.url, url.Values{"cycle": {"font"}}); code != http.StatusBadRequest {
+		t.Errorf("an unknown setting: %d", code)
+	}
+	if code, _, _ := p.post("/_run/theme", "http://elsewhere.example", url.Values{"cycle": {"mode"}}); code != http.StatusForbidden {
+		t.Errorf("a theme change from another origin: %d", code)
 	}
 }
 

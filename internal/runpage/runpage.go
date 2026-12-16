@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/livetemplate/handcar/gitdiff"
@@ -78,10 +79,21 @@ type Server struct {
 	Store execrun.Store
 	ID    string
 	Token string
-	Files http.Handler // the stylesheets: /pico.min.css, /handcar.css and /syntax.css
-	// Theme gives the reviewer's saved scheme and mode ("" = System), read on
-	// each load so the page looks like their reviews; nil means the defaults.
-	Theme func() (scheme, mode string)
+	Files http.Handler // the look: /pico.min.css, /handcar.css, /syntax.css, /icon.svg and /fonts/
+	// Prefs is the reviewer's preferences file. The page reads its theme on
+	// each load, so it looks like their reviews, and its two theme buttons
+	// write it. Empty means the default theme and no buttons.
+	Prefs string
+}
+
+var icons sync.Once
+
+// UseIcons gives the page the review's icons: text holds their templates, by
+// the names the review uses. Call it before the first page is served; without
+// it the page's buttons show their words alone.
+func UseIcons(text string) (err error) {
+	icons.Do(func() { _, err = pageTemplate.Parse(text) })
+	return err
 }
 
 // review is the review that is waiting, if one is.
@@ -158,7 +170,7 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := r.URL.Path
-	stylesheet := (path == "/pico.min.css" || path == "/handcar.css" || path == "/syntax.css" || path == "/icon.svg") && reading
+	stylesheet := (path == "/pico.min.css" || path == "/handcar.css" || path == "/syntax.css" || path == "/icon.svg" || strings.HasPrefix(path, "/fonts/")) && reading
 	run, err := s.Store.Load(s.ID)
 	if err != nil && !stylesheet {
 		http.Error(w, "This run is gone.", http.StatusNotFound)
@@ -179,6 +191,8 @@ func (s Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == answerPath && r.Method == http.MethodPost:
 		s.answer(w, r, run, now, live)
+	case path == themePath && r.Method == http.MethodPost:
+		s.theme(w, r)
 	case strings.HasPrefix(path, "/_run/"):
 		if !reading {
 			http.Error(w, "Not allowed.", http.StatusMethodNotAllowed)
@@ -243,6 +257,18 @@ var pageHTML string
 
 var pageTemplate = template.Must(template.New("run").Parse(pageHTML))
 
+// askStep is one step of a question, with the option the agent recommends
+// marked.
+type askStep struct {
+	rq.QuestionStep
+	Options []askOption
+}
+
+type askOption struct {
+	rq.QuestionOption
+	Recommended bool
+}
+
 type stepView struct {
 	Name, Class, Mark, Note string
 }
@@ -252,8 +278,11 @@ type view struct {
 	// here; Problem is what was wrong with the answer just sent.
 	Question *rq.QuestionSet
 	Problem  string
-	Scheme   string
-	Mode     string
+	// Ask is Question's steps as the card draws them.
+	Ask      []askStep
+	Theme    rq.ThemeChoice
+	CanTheme bool
+	Back     string // this page's path, where a theme button returns
 	Run      *execrun.Run
 	Title    string
 	Steps    []stepView
@@ -280,6 +309,13 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 	if !live && name == "" {
 		if q, ok := s.Store.PendingQuestion(run.ID); ok {
 			v.Question = &q
+			for _, st := range q.Steps {
+				as := askStep{QuestionStep: st}
+				for i, o := range st.Options {
+					as.Options = append(as.Options, askOption{o, st.Recommended != nil && *st.Recommended == i})
+				}
+				v.Ask = append(v.Ask, as)
+			}
 			v.Note = gitdiff.RenderMarkdownDoc([]byte(run.PausedNote))
 		}
 	}
@@ -338,10 +374,7 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 		}
 		v.Steps = append(v.Steps, sv)
 	}
-	v.Scheme = "solarized"
-	if s.Theme != nil {
-		v.Scheme, v.Mode = s.Theme()
-	}
+	v.Theme, v.CanTheme, v.Back = rq.ThemeChoiceAt(s.Prefs), s.Prefs != "", "/_run/"+name
 	// Rendered whole first: a page that fails partway says so, not a blank 200.
 	var page bytes.Buffer
 	if err := pageTemplate.Execute(&page, v); err != nil {
@@ -354,6 +387,27 @@ func (s Server) page(w http.ResponseWriter, run *execrun.Run, name string, now r
 		w.WriteHeader(http.StatusBadRequest)
 	}
 	_, _ = page.WriteTo(w)
+}
+
+// themePath takes a tap on one of the page's two theme buttons.
+const themePath = "/_run/theme"
+
+// theme moves the reviewer's saved scheme or mode one step on, as the same
+// button does in a review, and returns to the page the button was on.
+func (s Server) theme(w http.ResponseWriter, r *http.Request) {
+	if err := r.ParseForm(); err != nil || s.Prefs == "" {
+		http.Error(w, "The theme could not be changed.", http.StatusBadRequest)
+		return
+	}
+	if err := rq.CycleSavedTheme(s.Prefs, r.PostForm.Get("cycle")); err != nil {
+		http.Error(w, "The theme could not be changed: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	back := r.PostForm.Get("back")
+	if name, ok := strings.CutPrefix(back, "/_run/"); !ok || (name != "" && runFiles[name] == "") {
+		back = "/_run/"
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 // answerPath takes the answer to the question the run asks on its page.
