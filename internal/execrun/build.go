@@ -626,7 +626,7 @@ func pausedQuestionFor(id, file, reason string, protected []string, asked []revi
 		review.QuestionOption{Label: changeGoal, Detail: "The goal opens for your comments. Nothing you have approved is repeated."},
 		review.QuestionOption{Label: abandonRun, Detail: "Nothing is merged. The branch and the worktree are kept."})
 	return review.QuestionSet{
-		ID: id, File: file, Kind: review.QuestionKindFile, Side: "new", NoWork: true,
+		ID: id, File: file, Kind: review.QuestionKindFile, Side: "new", NoWork: true, Once: true,
 		Steps: append(slices.Clone(asked), review.QuestionStep{
 			ID: pausedStep, Header: "Paused",
 			Prompt:  "The run is paused. " + reason + " What should happen?",

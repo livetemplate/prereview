@@ -219,6 +219,8 @@ type Run struct {
 	M5 bool `json:"m5,omitempty"`
 	// Brief is the cards the open code review carries.
 	Brief []BriefCard `json:"brief,omitempty"`
+	// BriefBack counts, for each card, the answers that sent the work back.
+	BriefBack map[string]int `json:"brief_back,omitempty"`
 	// BriefFrom names the work and decisions the cards were made from: when
 	// the approved work is the same, the cards need no second look.
 	BriefFrom string `json:"brief_from,omitempty"`

@@ -67,6 +67,10 @@ type QuestionSet struct {
 	// agent has nothing to do with it. Its answer is never queue work: the card
 	// shows the pick, and the queue does not count it.
 	NoWork bool `json:"no_work,omitempty"`
+	// Once marks a NoWork set whose answer is used as soon as it is sent, such as
+	// what to do with a paused run. The others are read at the approval, so their
+	// answers can change until then.
+	Once bool `json:"once,omitempty"`
 
 	// AnchorStatus is derived against the change index, never written.
 	AnchorStatus string `json:"-"`

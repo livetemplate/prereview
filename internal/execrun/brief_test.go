@@ -99,7 +99,7 @@ func TestBrief_Limit(t *testing.T) {
 		found = append(found, BriefCard{Rule: "new dependency", File: "go.mod", Line: i + 1, Side: "new", Text: "x"})
 	}
 	found = append(found, BriefCard{Rule: "lint suppression", High: true, File: "a.go", Line: 9, Side: "new", Text: "y"})
-	cards := briefCards(found, ds)
+	cards := r.briefCards(found, ds)
 	if len(cards) != briefMax || !cards[0].High || cards[len(cards)-1].Rule != "more" || !strings.Contains(cards[len(cards)-1].Text, "Chose a map") {
 		t.Fatalf("cards = %+v", cards)
 	}
@@ -154,6 +154,54 @@ func TestBrief_ChangeItGoesBack(t *testing.T) {
 	out, r, err := s.call(true)
 	if !errors.Is(err, ErrHandedOff) || r.Stage != StageBuild || !strings.Contains(out, "The reviewer asked for a change at login.go:3 (lint suppression") {
 		t.Fatalf("stage %q err %v\n%s", r.Stage, err, out)
+	}
+}
+
+// An answer that sent the work back is used up: the next review asks the card
+// again, so the old answer can't send the work back a second time.
+func TestBrief_ChangeItAsksAgain(t *testing.T) {
+	s, r := toBuild(t, buildGoal)
+	work(t, r, "done.txt", "ok\n")
+	work(t, r, "login.go", "package login\n\nfunc f() { //nolint\n}\n")
+	_, r, _ = s.call(true)
+	ids := []string{r.Brief[0].ID}
+	for range 2 {
+		s.reviews.steps = map[string][]string{"judge": {briefChange}}
+		s.approve()
+		if _, r, _ = s.call(true); r.Stage != StageBuild {
+			t.Fatalf("Change it: stage %q", r.Stage)
+		}
+		if _, r, _ = s.call(true); r.Stage != StageCodeReview || len(r.Brief) != 1 {
+			t.Fatalf("the next review: stage %q brief %+v", r.Stage, r.Brief)
+		}
+		id := r.Brief[0].ID
+		if slices.Contains(ids, id) {
+			t.Fatalf("the card came back as %q, which holds the used answer (%v)", id, ids)
+		}
+		if family := ids[0][:strings.LastIndex(ids[0], "-")+1]; !strings.HasPrefix(id, family) {
+			t.Errorf("card %q is not of the family %q, so the earlier card stays open", id, family)
+		}
+		ids = append(ids, id)
+	}
+	s.reviews.steps = map[string][]string{"judge": {briefFine}}
+	s.approve()
+	if _, r, _ = s.call(true); r.Stage != StageCheck && r.Stage != StageCommit {
+		t.Fatalf("Fine as is: stage %q", r.Stage)
+	}
+}
+
+// fmt.Errorf ends in "t.Errorf", and is no assertion.
+func TestBrief_AssertionPattern(t *testing.T) {
+	for line, want := range map[string]bool{
+		`	t.Errorf("got %d", n)`:            true,
+		`	if err != nil { t.Fatal(err) }`:   true,
+		`	return fmt.Errorf("GET %s", url)`: false,
+		`	result.Error = "no such file"`:    false,
+		`	assert.Equal(t, 1, n)`:            true,
+	} {
+		if got := assertRE.MatchString(line); got != want {
+			t.Errorf("%q: assertion = %v, want %v", line, got, want)
+		}
 	}
 }
 

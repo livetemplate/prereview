@@ -278,14 +278,32 @@ func (c *HandcarController) SendQuestionAnswers(state HandcarState, ctx *livetem
 	return c.markQuestionSent(state, ctx.GetString("set"), true)
 }
 
-// ChangeQuestionAnswers takes a sent set back, until the agent marks it done:
-// the card reopens on its first question, and Submit sends the new answers.
+// ChangeQuestionAnswers takes a sent set back, while it is changeable: the card
+// reopens on its first question, and Submit sends the new answers. A set the
+// agent had marked done is the agent's to read again.
 func (c *HandcarController) ChangeQuestionAnswers(state HandcarState, ctx *livetemplate.Context) (HandcarState, error) {
 	setID := ctx.GetString("set")
+	set, err := findQuestionSet(&state, setID)
+	if err != nil {
+		return state, err
+	}
+	if !state.questionChangeable(*set) {
+		return state, fmt.Errorf("%s is settled, and its answer can't change", setID)
+	}
 	if state.QuestionsDone[setID] {
-		return state, fmt.Errorf("the agent has already handled %s", setID)
+		if err := appendMark(c.reenqueuedPath(), setID); err != nil {
+			return state, err
+		}
+		state.QuestionsDone = withoutEntry(state.QuestionsDone, setID)
 	}
 	return c.markQuestionSent(state, setID, false)
+}
+
+// questionChangeable reports whether the reviewer can still change a sent set's
+// answer: until it is resolved or marked done. A mark does not settle a set whose
+// answer the asking tool still has to read (NoWork, and not Once).
+func (s HandcarState) questionChangeable(set QuestionSet) bool {
+	return !s.questionResolved(set) && (!s.QuestionsDone[set.ID] || (set.NoWork && !set.Once))
 }
 
 // markQuestionSent sets or clears Sent on every step of a set, saves, and

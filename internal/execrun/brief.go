@@ -44,7 +44,7 @@ const (
 var (
 	testFileRE   = regexp.MustCompile(`(_test\.go|\.test\.[a-z]+|\.spec\.[a-z]+)$|(^|/)test_[^/]*\.py$`)
 	skipRE       = regexp.MustCompile(`t\.Skip\(|\.skip\(|\bxit\(|@pytest\.mark\.skip`)
-	assertRE     = regexp.MustCompile(`\bassert|\bexpect\(|\brequire\.|t\.(Error|Fatal)|\.should\b`)
+	assertRE     = regexp.MustCompile(`\bassert|\bexpect\(|\brequire\.|\bt\.(Error|Fatal)|\.should\b`)
 	suppressRE   = regexp.MustCompile(`//\s*nolint|eslint-disable|#\s*noqa|@ts-ignore|#\[allow\(`)
 	ciFileRE     = regexp.MustCompile(`^(\.github/|\.githooks/)|^lefthook\.ya?ml$`)
 	depFileRE    = regexp.MustCompile(`(^|/)(go\.mod|package\.json|Cargo\.toml)$|(^|/)requirements[^/]*\.txt$`)
@@ -157,8 +157,9 @@ func briefDecisions(r *Run, decisions string) []BriefCard {
 
 // briefCards is the code review's cards: high ones first, then low, at most
 // briefMax; the rest go into one card that lists them. Each has an id named
-// for what it says, so a card asked again keeps its answer.
-func briefCards(found, decisions []BriefCard) []BriefCard {
+// for what it says, so a card asked again keeps its answer, unless that answer
+// sent the work back.
+func (r *Run) briefCards(found, decisions []BriefCard) []BriefCard {
 	all := append(slices.Clone(found), decisions...)
 	slices.SortStableFunc(all, func(a, b BriefCard) int {
 		switch {
@@ -203,7 +204,7 @@ func briefCards(found, decisions []BriefCard) []BriefCard {
 		placed = append(placed, BriefCard{Rule: "more", High: high, File: file, Text: strings.Join(lines, "\n")})
 	}
 	for i := range placed {
-		placed[i].ID = placed[i].id()
+		placed[i].ID = r.cardID(placed[i])
 	}
 	return placed
 }
@@ -211,6 +212,17 @@ func briefCards(found, decisions []BriefCard) []BriefCard {
 // id names the card for what it says, so a card asked again keeps its answer.
 func (c BriefCard) id() string {
 	return besideQuestion + "brief-" + hashBytes([]byte(c.Rule + "\x00" + c.File + "\x00" + strconv.Itoa(c.Line) + "\x00" + c.Text))[:10] + "-c"
+}
+
+// cardID is c's id on the review. An answer that sent the work back is used up,
+// so the next review asks the card under a new id, of the same family: that
+// closes the earlier card.
+func (r *Run) cardID(c BriefCard) string {
+	id := c.id()
+	if n := r.BriefBack[id]; n > 0 {
+		id += strconv.Itoa(n + 1)
+	}
+	return id
 }
 
 // question is the card as a question on the review.
@@ -252,7 +264,7 @@ func (d Deps) briefQuestions(ctx context.Context, r *Run) ([]review.QuestionSet,
 		return nil, err
 	}
 	decisions, _ := os.ReadFile(d.path(r, decisionsFile))
-	r.Brief = briefCards(found, briefDecisions(r, string(decisions)))
+	r.Brief = r.briefCards(found, briefDecisions(r, string(decisions)))
 	r.BriefFrom = tree + ":" + hashBytes(decisions)
 	var out []review.QuestionSet
 	for _, c := range r.Brief {
@@ -286,6 +298,10 @@ func (d Deps) briefAfterApproval(r *Run) (back []string, hold string) {
 				note += " They said: " + t
 			}
 			back = append(back, note)
+			if r.BriefBack == nil {
+				r.BriefBack = map[string]int{}
+			}
+			r.BriefBack[c.id()]++
 		case len(picked) == 0 && c.High:
 			open++
 		}
@@ -323,7 +339,7 @@ func (d Deps) briefChanged(ctx context.Context, r *Run, tree string) (bool, erro
 	for _, c := range r.Brief {
 		carried[c.ID] = true
 	}
-	for _, c := range briefCards(found, briefDecisions(r, string(decisions))) {
+	for _, c := range r.briefCards(found, briefDecisions(r, string(decisions))) {
 		if c.File != "" && !carried[c.ID] {
 			return true, nil
 		}
