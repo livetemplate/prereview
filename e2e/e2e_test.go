@@ -1058,7 +1058,7 @@ func TestE2E_Footer(t *testing.T) {
 	if !strings.Contains(footerText, "handcar") {
 		t.Errorf("footer text = %q, want it to start with the product name (handcar)%s", footerText, diag())
 	}
-	// The page's title and its favicon carry the name too (PLAN-handcar.md).
+	// The page's title and its favicon carry the name too (plans/PLAN-handcar.md).
 	var title string
 	var iconStatus int
 	if err := chromedp.Run(p.ctx,

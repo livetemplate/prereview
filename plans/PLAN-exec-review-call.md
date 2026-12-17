@@ -100,19 +100,19 @@ These are screenshots of the real review page at 390px. The code review is the p
 
 **A, at the code review.** The commit question is gone. The button names the action, and **Commit** is one tap.
 
-![The code review with Commit on the run header title line](mockups/review-call/code-review.png)
+![The code review with Commit on the run header title line](../mockups/review-call/code-review.png)
 
 **A + B + C, on a fix round.** The diff holds only this round's change. The header lists the round's files, the commit the agent will make, and whether the pull request text changed. One tap commits and pushes.
 
-![A fix round with its files, commit and pull request text on the header, and Commit and push](mockups/review-call/fix-round.png)
+![A fix round with its files, commit and pull request text on the header, and Commit and push](../mockups/review-call/fix-round.png)
 
 **A, on a review an agent opened with `--next "Start building"`.** The step sits in a slim bar under the toolbar.
 
-![A plain review with Start building in a slim bar under the toolbar](mockups/review-call/plain-review.png)
+![A plain review with Start building in a slim bar under the toolbar](../mockups/review-call/plain-review.png)
 
 **E, a pause with no new work.** No review opens. The question sits on the run page under the timeline, with no answer picked, and **Send** moves the run on.
 
-![The run page with the timeline and the pause question under it](mockups/review-call/run-page-question.png)
+![The run page with the timeline and the pause question under it](../mockups/review-call/run-page-question.png)
 
 ## Files
 
