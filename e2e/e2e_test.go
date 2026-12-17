@@ -586,6 +586,9 @@ func (p *runningPrereview) clickFile(path string) {
 		chromedp.WaitReady(
 			fmt.Sprintf(`main.viewer .file-head-name[title=%q]`, path),
 			chromedp.ByQuery),
+		// The same update scrolls the new file to its top, a moment after its
+		// header is in the page. A scroll before that would be lost.
+		chromedp.WaitNotPresent(`.file-select-form[aria-busy="true"]`, chromedp.ByQuery),
 	); err != nil {
 		p.t.Fatalf("clickFile %s: %v\nstderr: %s", path, err, p.stderr.String())
 	}

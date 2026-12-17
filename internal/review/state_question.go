@@ -26,8 +26,10 @@ type QuestionCard struct {
 	Rewrite *Rewrite
 	// Sent: the reviewer sent the answers; Done: the agent marked the set done.
 	// QueueState is the set's queue row state (queued, done), "" before Submit.
+	// Changeable: the reviewer can still take the sent answers back.
 	Sent       bool
 	Done       bool
+	Changeable bool
 	QueueState string
 	// Resolved and Hidden are the reviewer's resolve and hide (QuestionStatus).
 	// InThread: the card renders in a comment's, suggestion's or quiz
@@ -133,7 +135,7 @@ func answerText(st QuestionStep, a QuestionAnswer) string {
 // questionCard builds set's card from the review state.
 func (s HandcarState) questionCard(set QuestionSet, threads map[string][]ThreadEntry, awaiting map[string]bool) QuestionCard {
 	c := QuestionCard{QuestionSet: set, Sent: questionSetSent(set, s.QuestionAnswers),
-		Done: s.QuestionsDone[set.ID], Thread: threads[set.ID],
+		Done: s.QuestionsDone[set.ID], Changeable: s.questionChangeable(set), Thread: threads[set.ID],
 		QueueState: s.questionRowState(set, awaiting),
 		Resolved:   s.questionResolved(set), Hidden: s.QuestionStatus[set.ID].Hidden,
 		InThread: s.inThread(set), Replaced: s.questionReplaced(set)}

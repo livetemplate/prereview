@@ -225,6 +225,45 @@ func TestE2E_QuestionOther(t *testing.T) {
 	waitJSDiag(t, p, `document.querySelector("`+card+`").innerText.includes('Back off for a minute')`, "the card shows the typed answer", diag)
 }
 
+// TestE2E_QuestionChangeAfterDone: the tool that asked a NoWork set reads its
+// answer later, so the reviewer can change it after the agent marked it done.
+// The agent then reads the new answer.
+func TestE2E_QuestionChangeAfterDone(t *testing.T) {
+	p := bootChromeAgainstPrereview(t, 1200, 800, "--agent")
+	p.waitReady()
+	diag := captureDiag(t, p)
+	p.clickFile("edited.go")
+	if err := review.AppendJSONL(filepath.Join(p.repo, ".handcar", review.QuestionsFileName), review.QuestionSet{
+		ID: "q1", File: "edited.go", Kind: review.QuestionKindLine, FromLine: 3, ToLine: 3, Side: "new", NoWork: true,
+		Steps: []review.QuestionStep{{ID: "judge", Prompt: "Fine as is?", Options: []review.QuestionOption{{Label: "Fine as is"}, {Label: "Change it"}}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	card := `.question-card[data-key='question-q1']`
+	waitJSDiag(t, p, `!!document.querySelector("`+card+`")`, "the question", diag)
+	tapIn(t, p, card+` button[name='openQuestionOther']`, "Something else", diag)
+	waitJSDiag(t, p, `!!document.querySelector("`+card+` .question-other textarea")`, "the text box", diag)
+	if err := chromedp.Run(p.ctx,
+		chromedp.SendKeys(card+` .question-other textarea`, "Add it back", chromedp.ByQuery),
+		chromedp.Click(card+` button[name='answerQuestionOther']`, chromedp.ByQuery),
+	); err != nil {
+		t.Fatalf("type and send: %v%s", err, diag())
+	}
+	waitQuestions(t, p, "the typed answer", func(qs []review.StreamQuestion) bool {
+		return len(qs) == 1 && qs[0].Answers[0].Other == "Add it back"
+	}, diag)
+	mustCLI(t, p, "done", "--out", p.repo, "q1")
+	waitJSDiag(t, p, `(() => { const c = document.querySelector("`+card+`"); return !!c && c.classList.contains('is-done') && !!c.querySelector("button[name='changeQuestionAnswers']"); })()`, "done keeps Change", diag)
+
+	tapIn(t, p, card+` button[name='changeQuestionAnswers']`, "Change", diag)
+	waitJSDiag(t, p, `!!document.querySelector("`+card+` button[name='pickQuestionOption']")`, "the options again", diag)
+	tapIn(t, p, card+` button[name='pickQuestionOption']`, "Fine as is", diag)
+	waitQuestions(t, p, "the new answer", func(qs []review.StreamQuestion) bool {
+		return len(qs) == 1 && len(qs[0].Answers[0].Picked) == 1 && qs[0].Answers[0].Picked[0] == "Fine as is" && qs[0].Answers[0].Other == ""
+	}, diag)
+}
+
 // TestE2E_QuestionQueued: a submitted set is queue work like a comment. It
 // reads queued on its card and in the Queue, the row jumps to the card, the
 // agent's done turns both to done, and while the queue is paused a submitted

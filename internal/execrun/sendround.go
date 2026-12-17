@@ -109,7 +109,7 @@ func (r *Run) addSendCard(ctx context.Context, o *OpenRequest) error {
 		}
 	}
 	card := BriefCard{Rule: sendRule, File: file, Text: r.SendCard}
-	card.ID = card.id()
+	card.ID = r.cardID(card)
 	r.Brief = append(r.Brief, card)
 	o.Also = append(o.Also, card.question())
 	return nil
