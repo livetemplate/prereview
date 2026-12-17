@@ -29,7 +29,7 @@ builds:
   # prereview entry out of it; run as prereview, the new binary says the name
   # changed and puts a handcar beside itself (oldname.go). Drop this build,
   # its archive and the prereview Scoop manifest two minor releases after the
-  # rename (PLAN-handcar.md, decision 13).
+  # rename (plans/PLAN-handcar.md, decision 13).
   - id: prereview
     main: .
     binary: prereview

@@ -74,7 +74,7 @@ flowchart TD
   alternative: always land on the timeline.  
   because: decided by the user. Landing on the timeline adds a tap at every stop, and in the second real run the goal review did not say it was a goal.
 
-![A review with the run header above it](mockups/run-page/run-header.png)
+![A review with the run header above it](../mockups/run-page/run-header.png)
 - The page is a timeline: what happened, what is waiting for you, what comes next, and what your last answer did.
 - A page is pinned to its stop by its path (`/s/<id>/`), which its socket and posts use too. A request for any other id is refused.  
   alternative: pin by cookie.  
@@ -86,9 +86,9 @@ flowchart TD
   alternative: stop with the run.  
   because: the last thing worth seeing is how it ended. *Chosen during the build; rule on it at the audit.*
 
-The run page at phone width, drawn with prereview's own styles ([HTML mockup](mockups/run-page/run-page.html)):
+The run page at phone width, drawn with prereview's own styles ([HTML mockup](../mockups/run-page/run-page.html)):
 
-![The run page: a timeline with the code review waiting](mockups/run-page/run-page.png)
+![The run page: a timeline with the code review waiting](../mockups/run-page/run-page.png)
 
 ### The pull request
 

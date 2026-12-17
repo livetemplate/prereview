@@ -275,6 +275,6 @@ Drafts in `mockups/handcar/`: the icon (`icon.svg` and its tiles and
 mono cut), the icon sheet, and the landing-page hero in light and dark. At 16 px
 the two handles are barely visible, so the favicon may need a simpler cut.
 
-![Handcar icon sheet](mockups/handcar/icon-sheet.png)
+![Handcar icon sheet](../mockups/handcar/icon-sheet.png)
 
-![Landing-page hero, light](mockups/handcar/hero-light.png)
+![Landing-page hero, light](../mockups/handcar/hero-light.png)

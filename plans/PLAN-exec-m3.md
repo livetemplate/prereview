@@ -11,9 +11,9 @@ What the reviewer learned auditing milestone 2 on a real run (client issue 177, 
 5. **A pull request text that guides its reviewers**, with the organization's own tool when it has one.
 6. **The ticket the task came from kept up to date**, its state and a note at each step, on any tracker.
 
-The last review after this milestone, at phone width ([HTML mockup](mockups/run-page/last-review.html)):
+The last review after this milestone, at phone width ([HTML mockup](../mockups/run-page/last-review.html)):
 
-![The last review with evidence, a quiz and the pull request text](mockups/run-page/last-review.png)
+![The last review with evidence, a quiz and the pull request text](../mockups/run-page/last-review.png)
 
 ## Decisions
 
