@@ -6,10 +6,16 @@ name: CI
 # windows installs Scoop), so the package-manager defer gate is validated
 # against genuine /Cellar/ and \scoop\ layouts, not simulated paths.
 
+# plans/ holds plan documents only. No build, test or embed reads them, so a
+# change that touches nothing else skips CI. Other Markdown is NOT ignored:
+# prompts and the skill are embedded in the binary, and tests read README.md
+# and docs/.
 on:
   push:
     branches: [main]
+    paths-ignore: ['plans/**']
   pull_request:
+    paths-ignore: ['plans/**']
   # Manual only — runs the published-tap smoke (see `smoke-tap-install`), which
   # is otherwise reachable ONLY by pushing a release tag.
   workflow_dispatch:
