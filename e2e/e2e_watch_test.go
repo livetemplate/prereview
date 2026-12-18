@@ -266,7 +266,9 @@ func TestE2E_ExecRoundLimit(t *testing.T) {
 	  if (cs(document.body).backgroundColor !== cs(root).backgroundColor && root.getBoundingClientRect().bottom < document.documentElement.scrollHeight - 1) out.push('the page shows below its themed surface');
 	  if (root.scrollWidth > innerWidth + 1) out.push('the page is wider than the phone: ' + root.scrollWidth);
 	  if (!cs(root).fontFamily.startsWith('Geist') || !document.fonts.check('14px Geist')) out.push('the page is not in the review\'s font: ' + cs(root).fontFamily);
-	  if (!document.querySelector('header.bar .rp-title').getBoundingClientRect().width) out.push('the run\'s title is not on the toolbar');
+	  const run = document.querySelector('header.bar .rp-run');
+	  if (!run || !run.getBoundingClientRect().width || !/^r-\S+ · branch \S/.test(run.textContent)) out.push('the run\'s id and branch are not on the toolbar: ' + (run && run.textContent));
+	  if (run && run.getBoundingClientRect().bottom > document.querySelector('header.bar').getBoundingClientRect().bottom + 1) out.push('the run\'s id wraps under the toolbar');
 	  const opt = card.querySelector('.question-option');
 	  if (cs(opt).backgroundColor !== cs(root).backgroundColor) out.push('an option is ' + cs(opt).backgroundColor + ', the surface ' + cs(root).backgroundColor);
 	  const ws = [...new Set([...card.querySelectorAll('.question-option')].map(o => Math.round(o.getBoundingClientRect().width)))];
