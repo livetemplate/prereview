@@ -190,6 +190,8 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw 'install.ps1 exited 0 on a changed archive' }
           if (Test-Path (Join-Path $dir 'handcar.exe')) { throw 'install.ps1 installed a changed archive' }
           Write-Host 'checksum guard OK'
+          # The install above is meant to fail. Its exit code must not become the step's.
+          exit 0
 
   homebrew:
     name: Homebrew (${{ matrix.os }})
