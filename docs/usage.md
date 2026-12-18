@@ -81,9 +81,14 @@ A button on a desktop shows an icon and a word. Its key is in its tooltip and in
 **Shortcuts** (<kbd>?</kbd>). When the window is narrow, a whole group of buttons
 drops its words together and keeps the icons.
 
-The toolbar keeps what acts on the whole review: Search, Focus, Annotations,
-Understand, the color scheme and mode, Shortcuts, the Guide, the Library and the
-Queue. While a live site shows, it also has **Boxes** for the site's annotations.
+The toolbar keeps what acts on the whole review: Search, Annotations, the
+Library and the Queue as buttons, and two menus. **View** has Understand and
+Focus. **Settings** has the color scheme and mode, Shortcuts and the Guide.
+While a live site shows, the toolbar also has **Boxes** for the site's
+annotations.
+
+The agent's next step, such as **Start building**, is the last button on the
+toolbar.
 
 **Annotate an image region.** On an image, drag a rectangle to select an area
 and comment on it. The box is stored as fractions of the image, so it survives
@@ -364,7 +369,7 @@ button (with an **End session** button) instead of **Quit**:
 3. Prefer to batch? Open the **Queue** dropdown and hit **⏸ Pause** — comments
    are held until you **▶ Resume**, which releases them together.
 4. When it reads right, tap the agent's next step, such as **Start building**,
-   or press ⌘/Ctrl+D. It sits under the toolbar, and it ends the review approved.
+   or press ⌘/Ctrl+D. It is the last button on the toolbar, and it ends the review approved.
    If a question or a pick still waits, it asks first. **End session**, in the
    Queue menu, ends the review without approving it, and the agent asks you what
    comes next.
@@ -486,7 +491,7 @@ that comment: resolving the comment resolves the question too.
 
 ## Understand
 
-**Understand** in the toolbar (or <kbd>z</kbd>) opens a page for getting to
+**Understand**, in the toolbar's **View** menu (or <kbd>z</kbd>), opens a page for getting to
 grips with a change before you accept it. It has a walkthrough of the whole change,
 its flow diagrams when the agent drew any, and a quiz on the change.
 
@@ -812,8 +817,8 @@ shows them:
 
 ## Themes & modes
 
-The toolbar's scheme button, labelled with the current scheme, cycles the
-**color scheme** (Solarized, Gruvbox, Catppuccin), and the mode button cycles
+In the toolbar's **Settings** menu, **Scheme** cycles the
+**color scheme** (Solarized, Gruvbox, Catppuccin), and **Mode** cycles
 **Light / Dark / System**. Both the code
 syntax colors and the rest of the UI recolor instantly, with no reload. System
 mode follows your OS setting.

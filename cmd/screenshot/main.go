@@ -360,9 +360,9 @@ type labelGroup struct{ Sel, Label string }
 var toolbarGroups = []labelGroup{
 	{`header.bar .search-btn`, "Search the files' names and contents (⌘K)"},
 	{`.toolbar-inline .tb-annot`, "Annotations: every comment, suggestion and question in one list"},
-	{`.toolbar-inline .tb-views`, "Understand: a walkthrough of the change, and a quiz"},
-	{`.toolbar-inline .tb-nav`, "Focus, and the previous and next file"},
-	{`.toolbar-inline .tb-prefs`, "Colour scheme, light or dark, shortcuts and the guide"},
+	{`.toolbar-inline .tb-views`, "View: Understand (a walkthrough of the change, and a quiz) and Focus"},
+	{`.toolbar-inline .tb-nav`, "The previous and next file"},
+	{`.toolbar-inline .tb-prefs`, "Settings: colour scheme, light or dark, shortcuts and the guide"},
 	{`.library-trigger`, "The Library: your learnings, skills and checks"},
 	{`.queue-trigger`, "The Queue: whether your agent is connected, and what it's working on"},
 	{`header.file-head .file-head-view`, "This file: Preview or Raw, Diff, Whitespace, Fold, Annotate, Boxes"},

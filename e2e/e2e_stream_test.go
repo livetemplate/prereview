@@ -325,7 +325,7 @@ func TestE2E_StreamHandoff(t *testing.T) {
 	}
 }
 
-// headerText is what the run header's next step says, for a failure message.
+// headerText is what the toolbar says beside the next step, for a failure message.
 func headerText(p *runningPrereview) string {
 	var s string
 	_ = chromedp.Run(p.ctx, chromedp.Evaluate(`(document.querySelector('.next-step-hold, .next-step-why') || {textContent: ''}).textContent`, &s))

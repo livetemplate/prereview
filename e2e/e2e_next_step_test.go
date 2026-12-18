@@ -29,7 +29,7 @@ func TestE2E_NextStep(t *testing.T) {
 	}
 	ctx, cancel := within(p, 20*time.Second)
 	defer cancel()
-	const step = `.next-step-bar button[name='approveAndEnd']`
+	const step = `header.bar .next-step button[name='approveAndEnd']`
 	if err := chromedp.Run(ctx, chromedp.WaitVisible(step, chromedp.ByQuery)); err != nil {
 		t.Fatalf("no next step on the page: %v%s", err, diag())
 	}
@@ -38,7 +38,7 @@ func TestE2E_NextStep(t *testing.T) {
 	got := evalStr(t, p, `(() => {
 		const b = document.querySelector("`+step+`").getBoundingClientRect();
 		return [Math.round(b.left), Math.round(b.right), Math.round(b.height), window.innerWidth,
-			document.querySelectorAll('.next-step-bar button[name="endSession"]').length].join(',') })()`)
+			document.querySelectorAll('.next-step button[name="endSession"]').length + document.querySelectorAll('.next-step-bar').length].join(',') })()`)
 	var left, right, height, w, ends int
 	if _, err := fmt.Sscanf(got, "%d,%d,%d,%d,%d", &left, &right, &height, &w, &ends); err != nil || left < 0 || right > w || height > 40 || ends != 0 {
 		t.Errorf("the next step should be one small button within the screen, End session elsewhere (left, right, height, width, ends = %s)%s", got, diag())
@@ -101,7 +101,7 @@ func TestE2E_ApproveWithoutNextStep(t *testing.T) {
 	p := bootChromeAgainstPrereview(t, 1280, 900, "--agent")
 	diag := captureDiag(t, p)
 	p.waitReadyAt(1280, 900)
-	const step = `.next-step-bar button[name='approveAndEnd']`
+	const step = `header.bar .next-step button[name='approveAndEnd']`
 	if text := evalStr(t, p, `(document.querySelector("`+step+`") || {textContent: ''}).textContent.trim()`); text != "Approve" {
 		t.Fatalf("the approve button reads %q, want Approve%s", text, diag())
 	}
@@ -138,7 +138,7 @@ func TestE2E_NextStepShortcut(t *testing.T) {
 	p := bootChromeAgainstPrereview(t, 1280, 900, "--agent", "--next", "Commit")
 	diag := captureDiag(t, p)
 	p.waitReadyAt(1280, 900)
-	const step = `.next-step-bar button[name='approveAndEnd']`
+	const step = `header.bar .next-step button[name='approveAndEnd']`
 	if text := evalStr(t, p, `document.querySelector("`+step+`").textContent.trim()`); text != "Commit" {
 		t.Errorf("the next step's button reads %q%s", text, diag())
 	}
@@ -201,6 +201,10 @@ func TestE2E_NextStepHeldAndWaiting(t *testing.T) {
 
 	waitJSDiag(t, p, `(() => { const h = document.querySelector('.next-step-hold'); return !!h && h.textContent.includes('Answer the open question to go on') && !document.querySelector(".next-step button[name='approveAndEnd']"); })()`,
 		"no Commit while the question waits, and a note says why", diag)
+	// A phone's bar has no room for the note: the ⋯ menu carries it.
+	if got := evalStr(t, p, `(() => { const n = document.querySelector('header.bar .next-step-hold'), m = document.querySelector('.more-menu .menu-next-why'); return (n.checkVisibility() ? 'bar shows it' : 'bar hides it') + ': ' + (m ? m.textContent : 'no menu line') })()`); got != "bar hides it: Answer the open question to go on" {
+		t.Errorf("on a phone the reason = %q, want it in the ⋯ menu only%s", got, diag())
+	}
 
 	tapIn(t, p, card+` button[name='pickQuestionOption']`, "answer it", diag)
 	waitJSDiag(t, p, `(() => { const b = document.querySelector(".next-step button[name='approveAndEnd']"); const w = document.querySelector('.next-step-why'); return !!b && b.disabled && !!w && w.textContent.includes('Waiting on the agent'); })()`,

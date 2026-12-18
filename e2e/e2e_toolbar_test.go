@@ -96,9 +96,12 @@ func TestE2E_ToolbarButtons(t *testing.T) {
 		return evalStr(`document.querySelector('.theme-root')?.getAttribute('data-scheme') || ''`)
 	}
 
-	// 1. No View dropdown: the review-wide controls are toolbar buttons.
-	if evalBool(`!!document.querySelector('[aria-label="View options"]')`) {
-		t.Fatalf("the View dropdown should be gone%s", diag())
+	// 1. The review-wide controls are on the toolbar: Search and Annotations as
+	//    buttons, the rest in two menus, View (Understand, Focus) and Settings
+	//    (scheme, mode, Shortcuts, Guide), which leave room for a run's step and
+	//    the next step's button.
+	if got := evalStr(`[...document.querySelectorAll('header.bar .toolbar-inline .tb-menu > .tb-dropdown-panel')].map(p => p.getAttribute('aria-label') + ':' + [...p.querySelectorAll('.menu-item')].map(i => i.name || 'guide').join(',')).join(' ')`); got != "View:toggleUnderstand,toggleFocusMode Settings:cycleScheme,cycleTheme,toggleKeyboardHelp,guide" {
+		t.Fatalf("the toolbar's menus = %q%s", got, diag())
 	}
 	for _, name := range []string{"openSearch", "toggleFocusMode", "toggleCommentList", "toggleUnderstand", "cycleScheme", "cycleTheme", "toggleKeyboardHelp"} {
 		if !evalBool(fmt.Sprintf(`!!document.querySelector('header.bar button[name=%q]')`, name)) {
@@ -205,6 +208,8 @@ func TestE2E_ToolbarUnderstandDisabled(t *testing.T) {
 	var disabled, hoverReachesTitle bool
 	var title string
 	if err := chromedp.Run(p.ctx,
+		chromedp.Click(`header.bar .tb-views .tb-menu-trigger`, chromedp.ByQuery),
+		chromedp.WaitVisible(`header.bar .tb-views .tb-menu.open .tb-dropdown-panel`, chromedp.ByQuery),
 		chromedp.Evaluate(`document.querySelector('header.bar button[name="toggleUnderstand"]').disabled`, &disabled),
 		chromedp.Evaluate(`document.querySelector('header.bar button[name="toggleUnderstand"]').closest('form').title`, &title),
 		// A disabled button gets no hover in Safari or Firefox, so the pointer

@@ -246,16 +246,16 @@ func (e *execRun) end(p *runningPrereview, name string, want execrun.ReviewState
 	}
 }
 
-// approveOnHeader taps the next step's button on the run header, checks it
+// approveOnHeader taps the next step's button on the toolbar, checks it
 // reads label, waits for the review to end approved, and for the page to
 // open the run's timeline.
 func (e *execRun) approveOnHeader(p *runningPrereview, label string, diag func() string) execrun.ReviewOutcome {
 	e.t.Helper()
-	const button = `.run-header .next-step button[name='approveAndEnd']`
+	const button = `header.bar .next-step button[name='approveAndEnd']`
 	var text string
 	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(button, chromedp.ByQuery),
 		chromedp.Evaluate(`document.querySelector("`+button+`").firstChild.textContent`, &text)); err != nil {
-		e.t.Fatalf("no next step on the header: %v%s", err, diag())
+		e.t.Fatalf("no next step on the toolbar: %v%s", err, diag())
 	}
 	if strings.TrimSpace(text) != label {
 		e.t.Fatalf("the next step reads %q, not %q%s", text, label, diag())
@@ -551,15 +551,16 @@ func TestE2E_ExecCodeReview(t *testing.T) {
 	}
 	captureShot(t, p.ctx, "stop-code-review", dismissBanners)
 	captureTimeline(t, p.ctx, p.url, "timeline-3-review")
-	// The header is one row: the title and the call, one tap named for what
-	// it allows. No note under it, and no commit question.
+	// The run is on the toolbar: its step, which links to the timeline and
+	// names the page in its tooltip, and the call, one tap named for what it
+	// allows. No band under the toolbar, no note, and no commit question.
 	p.clickFile("done.txt")
-	var header string
-	if err := chromedp.Run(ctx, chromedp.Text(`.run-header`, &header, chromedp.ByQuery)); err != nil {
-		t.Fatalf("read the header: %v%s", err, diag())
-	}
-	if lines := strings.Fields(strings.ReplaceAll(header, " ", "_")); len(lines) != 3 || !strings.HasSuffix(header, "Commit") {
-		t.Errorf("the header should be the step, the title and Commit: %q", header)
+	header := evalStr(t, p, `(() => {
+	  const s = document.querySelector('header.bar a.tb-run-step'), b = document.querySelector('header.bar .next-step-go');
+	  if (!s || !b || !s.checkVisibility() || !b.checkVisibility()) return 'missing';
+	  return [s.getAttribute('href'), s.textContent.trim(), s.title, b.textContent.trim(), document.querySelectorAll('.run-header, .next-step-bar, header.bar .next-step-why, header.bar .next-step-hold').length].join('|') })()`)
+	if f := strings.Split(header, "|"); len(f) != 5 || f[0] != "/_run/" || !strings.Contains(f[1], "step 4 of 8") || !strings.HasPrefix(f[2], "Review the code") || f[3] != "Commit" || f[4] != "0" {
+		t.Errorf("the toolbar should hold the step (a link to the timeline, titled for the page) and Commit, and nothing else of the run: %q%s", header, diag())
 	}
 	if n := evalInt(t, p, `document.querySelectorAll('[id^="qs-exec-ship-"]').length`); n != 0 {
 		t.Errorf("the commit question is still asked (%d)%s", n, diag())

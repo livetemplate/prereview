@@ -48,26 +48,30 @@ func TestE2E_RunPage(t *testing.T) {
 		return body
 	}
 
-	// The address opens the review that waits, with the run's header above it,
+	// The address opens the review that waits, with the run's next step on the toolbar,
 	// at phone width, and the page is live.
 	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844), chromedp.Navigate(address)); err != nil {
 		t.Fatal(err)
 	}
-	see("the first stop", `.run-header`, "step 1 of 8", "Review the goal and plan", "Start building")
+	see("the first stop", `header.bar .next-step-go`, "Start building")
+	// A phone has no room for the run's step on the toolbar: it is first in
+	// the ⋯ menu, with the page's title, and links to the timeline.
+	if got := evalStr(t, p, `(() => { const a = document.querySelector('.more-menu a.menu-run'); return a ? a.getAttribute('href') + ' ' + a.textContent : '' })()`); !strings.HasPrefix(got, "/_run/ ") || !strings.Contains(got, "step 1 of 8") || !strings.Contains(got, "Review the goal and plan") {
+		t.Errorf("the ⋯ menu's run entry = %q, want the timeline link with the step and the title%s", got, full())
+	}
 	waitUpgraded(t, statuses, "the run page's socket", full)
 	// On a phone, the Queue button says it is the reviewer's turn; its menu says
-	// what is waiting and holds the approval. The header stays short.
+	// what is waiting and holds the approval. The run takes no band of its own:
+	// the toolbar stays one row.
 	var height int
 	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(`.queue-trigger`, chromedp.ByQuery),
-		chromedp.Evaluate(`document.querySelector('.run-header').offsetHeight`, &height),
+		chromedp.Evaluate(`document.querySelectorAll('.run-header, .next-step-bar').length * 1000 + document.querySelector('header.bar').offsetHeight`, &height),
 		chromedp.Click(`.queue-trigger`, chromedp.ByQuery),
 		chromedp.WaitVisible(`.queue-run-ready`, chromedp.ByQuery)); err != nil {
 		t.Fatalf("no sign on the Queue button, or nothing in its menu: %v%s", err, full())
 	}
-	// The next step sits on the title's line; while a question waits, one
-	// line says so.
-	if height > 135 {
-		t.Errorf("the run header takes %dpx of a phone screen", height)
+	if height > 60 {
+		t.Errorf("the toolbar with the next step takes %dpx of a phone screen, want one row and no band under it", height)
 	}
 	see("the queue menu", `.queue-run-ready`, "still to answer", "End session")
 	// The menu ends the session only: the next step is on the header.
@@ -107,7 +111,7 @@ func TestE2E_RunPage(t *testing.T) {
 	// A second tab keeps this first stop's page open while the run moves on.
 	old, cancelOld := chromedp.NewContext(p.ctx)
 	defer cancelOld()
-	if err := chromedp.Run(old, chromedp.Navigate(address), chromedp.WaitVisible(`.run-header`, chromedp.ByQuery), chromedp.Sleep(time.Second)); err != nil {
+	if err := chromedp.Run(old, chromedp.Navigate(address), chromedp.WaitVisible(`header.bar .next-step-go`, chromedp.ByQuery), chromedp.Sleep(time.Second)); err != nil {
 		t.Fatalf("second tab: %v%s", err, full())
 	}
 
@@ -177,7 +181,10 @@ func TestE2E_RunPage(t *testing.T) {
 	}
 	store := e.field(out, "STORE")
 	// The timeline page reloads itself into the review that now waits.
-	see("the next stop, without a click", `.run-header`, "step 4 of 8", "Review the code", "Commit")
+	see("the next stop, without a click", `header.bar .next-step-go`, "Commit")
+	if got := evalStr(t, p, `(document.querySelector('.more-menu a.menu-run') || {textContent: ''}).textContent`); !strings.Contains(got, "step 4 of 8") || !strings.Contains(got, "Review the code") {
+		t.Errorf("the ⋯ menu's run entry = %q, want step 4 of 8 and Review the code%s", got, full())
+	}
 
 	// The tab still showing the first stop cannot rule on this one.
 	var clicked bool

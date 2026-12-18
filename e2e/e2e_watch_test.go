@@ -148,7 +148,7 @@ func TestE2E_ExecWatch(t *testing.T) {
 		t.Fatalf("no merge review:\n%s", out)
 	}
 	p, diag = e.review(out, "merge.log")
-	e.open(p, `.run-header`, diag)
+	e.open(p, `header.bar .tb-run-step`, diag)
 	if c, _ := os.ReadFile(calls); strings.Contains(string(c), "pr merge") {
 		t.Fatal("merged before the approval")
 	}

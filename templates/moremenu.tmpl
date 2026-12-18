@@ -9,6 +9,8 @@
   role="menu"
   aria-label="More options"
 >
+  {{if .RunStep}}<a class="menu-run" href="/_run/" role="menuitem"><span class="menu-run-step">{{.RunStep}} · timeline</span><strong class="menu-run-title">{{.RunTitle}}</strong></a>{{end}}
+  {{- if and .ApproveLabel (not .SessionEnded)}}{{with or .NextStepHold .NextStepBlock}}<div class="menu-info menu-next-why">{{.}}</div>{{end}}{{end}}
   <div class="menu-info">{{len .Files}} files{{if gt .ChangedFilesCount 0}} · {{.ChangedFilesCount}} changed{{end}} · {{.ScopeViewedCount}}/{{.ScopeFileCount}} viewed
     {{- if gt .CommentCount 0}} · {{.CommentCount}} comment{{if ne .CommentCount 1}}s{{end}}{{end -}}
   </div>

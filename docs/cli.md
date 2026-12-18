@@ -618,10 +618,11 @@ keeps every question in the terminal.
 Each run has one address, kept for its whole life. `exec` prints it at every
 stop, and it works the same from your phone.
 
-- When something waits for you, the address opens that review. A header above
-  it says which step it is, with the next step as one button, such as
-  **Commit**. Tapping it opens the run's timeline. **End session** is in the
-  Queue menu.
+- When something waits for you, the address opens that review. Its toolbar
+  says which step it is, as a link to the run's timeline, and has the next
+  step as one button, such as **Commit**. Tapping the button opens the
+  timeline. On a phone the step is first in the ⋯ menu. **End session** is in
+  the Queue menu.
 - When nothing waits, it shows the run's timeline, with the goal, the plan and
   the agent's decisions. Each step shows when it started. The timeline reloads
   itself and moves to the next review when there is one.

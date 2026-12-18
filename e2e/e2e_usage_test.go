@@ -83,8 +83,9 @@ func TestE2E_UsagePage(t *testing.T) {
 		t.Fatalf("keyboard-help modal is missing the /_usage link%s", diag())
 	}
 
-	// 2. The desktop toolbar has a Guide link.
+	// 2. The desktop toolbar's Settings menu has a Guide link.
 	if err := chromedp.Run(p.ctx,
+		chromedp.Click(`header.bar .tb-prefs .tb-menu-trigger`, chromedp.ByQuery),
 		chromedp.WaitVisible(`header.bar .tb-prefs a[href="/_usage"]`, chromedp.ByQuery),
 	); err != nil {
 		t.Fatalf("toolbar is missing the Guide link: %v%s", err, diag())
