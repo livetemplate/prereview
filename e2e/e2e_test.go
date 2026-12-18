@@ -2328,6 +2328,24 @@ func clickMdBlock(p *runningPrereview, phrase string) bool {
 	return ok
 }
 
+// tinyPNG is a real 1×1 red PNG: the browser must decode it for naturalWidth > 0
+// to hold. Encoded at runtime, so no test trusts an opaque hex blob.
+func tinyPNG(t *testing.T) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
+	img.Set(0, 0, color.RGBA{R: 255, A: 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+	return buf.Bytes()
+}
+
+// awaitPromise makes chromedp.Evaluate wait for the promise its script returns.
+func awaitPromise(p *cdpruntime.EvaluateParams) *cdpruntime.EvaluateParams {
+	return p.WithAwaitPromise(true)
+}
+
 func jsStr(s string) string { return "\"" + strings.ReplaceAll(s, `"`, `\"`) + "\"" }
 
 // TestE2E_CommentReanchor_FollowsContent: comment on a sentence, then
@@ -4321,16 +4339,7 @@ func TestE2E_RelativeImageInMarkdown(t *testing.T) {
 	runCmd(t, dir, "git", "config", "user.name", "Test")
 	runCmd(t, dir, "git", "config", "commit.gpgsign", "false")
 
-	// Real 1×1 red PNG: the browser must successfully decode it for
-	// naturalWidth > 0 to hold. Generated at runtime so we're not
-	// trusting an opaque hex blob.
-	img := image.NewRGBA(image.Rect(0, 0, 1, 1))
-	img.Set(0, 0, color.RGBA{R: 255, A: 255})
-	var pngBuf bytes.Buffer
-	if err := png.Encode(&pngBuf, img); err != nil {
-		t.Fatalf("encode png: %v", err)
-	}
-	pngBytes := pngBuf.Bytes()
+	pngBytes := tinyPNG(t)
 	mustWrite(t, dir, "pixel.png", string(pngBytes))
 	// Mockups-shaped layout to mirror the motivating checklistkit case
 	// (PLAN.md referencing mockups/screenshots/*.png).

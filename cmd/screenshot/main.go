@@ -29,10 +29,11 @@ func main() {
 	outDir := flag.String("out", "/tmp/handcar-shots", "directory to write PNGs")
 	debug := flag.Bool("debug", false, "also dump hamburger HTML + computed style to stdout")
 	readme := flag.Bool("readme", false, "capture the curated README screenshot set (needs a demo-repo server; see `make screenshots`)")
-	gifFlow := flag.String("gif", "", "capture a single animated GIF flow (hero); needs a demo-repo server")
-	repo := flag.String("repo", "", "demo repo working tree (the hero flow edits payment.go here to show Claude's fix)")
+	gifFlow := flag.String("gif", "", "capture a single animated GIF flow (markdown, external, …); needs a demo-repo server")
+	repo := flag.String("repo", "", "demo repo working tree, for flows that edit its files")
 	bin := flag.String("bin", "", "handcar binary, for flows that drive agent-side subcommands (status/reply) — versions/thread")
 	timeline := flag.Bool("timeline", false, "write run-timeline.gif in --out from the run captures there (see `make shots`); no browser")
+	hero := flag.Bool("hero", false, "write hero.gif in --out from the scene GIFs there (see `make gifs`); no browser")
 	dump := flag.String("dump", "", "decode this GIF's frames to PNGs in --out, then exit (no browser)")
 	skipFirstLaunch := flag.Bool("skip-first-launch", false, "answer the first-launch offer (Not now) in $HANDCAR_LIBRARY_DIR, then exit (no browser)")
 	flag.Parse()
@@ -50,6 +51,10 @@ func main() {
 
 	if *timeline {
 		runTimeline(*outDir)
+		return
+	}
+	if *hero {
+		runHero(*outDir)
 		return
 	}
 	if *dump != "" {
@@ -86,8 +91,6 @@ func main() {
 		runGif(allocCtx, *url, *gifFlow, *repo, *bin, *outDir)
 		return
 	}
-
-
 
 	ctx, cancel := chromedp.NewContext(allocCtx)
 	defer cancel()
@@ -319,7 +322,7 @@ func main() {
 // created through the real UI — line, file, and image-area — so anchors are
 // authentic and nothing shows as "outdated". handcar's deep-link hash
 // (`#path`, `#path:Ln-Lm`) drives file/line navigation; clicks/drags handle the
-// rest. Run the server in --agent mode for the hero flow.
+// rest.
 
 const saveBtn = `button.save-btn[name="addComment"]`
 

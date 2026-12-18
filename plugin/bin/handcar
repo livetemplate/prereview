@@ -1,0 +1,63 @@
+#!/bin/sh
+# handcar's launcher inside the Claude Code plugin. Claude Code puts this
+# folder on the Bash tool's PATH, after the user's own PATH, so a handcar the
+# user installed themselves runs instead and this file is never reached.
+#
+# The plugin holds no program. On its first call the launcher downloads the
+# one release ../VERSION names, with install.sh beside it (which checks the
+# archive against the release's checksums.txt), and keeps it per user. Later
+# calls start that kept program directly.
+#
+# Settings (environment variables):
+#   HANDCAR_PLUGIN_HOME  keep the program under this folder
+#   HANDCAR_BASE_URL     passed on to install.sh: a mirror of the release
+set -eu
+
+# This part runs on every call, so it starts no other program.
+case "$0" in
+	*/*) here=${0%/*} ;;
+	*) here=. ;;
+esac
+version=
+IFS= read -r version <"$here/../VERSION" || :
+cr=$(printf '\r')
+version=${version%"$cr"}
+[ -n "$version" ] || {
+	echo "handcar: the plugin's VERSION file is empty; update the plugin." >&2
+	exit 1
+}
+
+if [ -n "${HANDCAR_PLUGIN_HOME:-}" ]; then
+	home="$HANDCAR_PLUGIN_HOME"
+elif [ "${OS:-}" = Windows_NT ] && [ -n "${LOCALAPPDATA:-}" ]; then
+	home="$LOCALAPPDATA/handcar/plugin"
+else
+	home="${XDG_DATA_HOME:-$HOME/.local/share}/handcar/plugin"
+fi
+# install.sh names the program: handcar, or handcar.exe on Windows.
+bin="$home/$version/handcar"
+[ -x "$bin" ] || [ ! -x "$bin.exe" ] || bin="$bin.exe"
+
+if [ ! -x "$bin" ]; then
+	echo "handcar: first run, downloading $version..." >&2
+	mkdir -p "$home"
+	# Installed into a folder of its own, then renamed into place: a second
+	# call that starts meanwhile never runs a half-written program.
+	stage="$home/.$version.$"
+	log="$stage.log"
+	trap 'rm -rf "$stage" "$log"' EXIT INT TERM
+	if ! HANDCAR_VERSION="$version" HANDCAR_INSTALL_DIR="$stage" sh "$here/install.sh" >"$log" 2>&1; then
+		cat "$log" >&2
+		echo "handcar: could not download $version. Nothing was installed." >&2
+		exit 1
+	fi
+	if [ ! -x "$bin" ] && [ ! -x "$bin.exe" ]; then
+		rm -rf "${home:?}/$version"
+		mv "$stage" "$home/$version"
+	fi
+	rm -rf "$stage" "$log"
+	trap - EXIT INT TERM
+	[ -x "$bin" ] || bin="$bin.exe"
+fi
+
+exec "$bin" "$@"

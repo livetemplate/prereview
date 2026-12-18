@@ -1,6 +1,6 @@
-// Terminal pane + compositor for the README hero GIF.
+// Terminal pane + compositor for the composite README GIFs.
 //
-// The hero GIF closes handcar's review→fix loop: the browser pane shows the
+// A composite GIF closes handcar's review→fix loop: the browser pane shows the
 // human commenting and handing off; this terminal pane shows the Claude Code
 // skill reading that comment and editing the file. The transcript is scripted
 // (deterministic — no live LLM call, so `make gifs` reproduces byte-for-byte)

@@ -106,6 +106,24 @@ jobs:
           "$dir/handcar" --version
           rm -f "$dir/handcar"
           echo "install.sh OK"
+          # The same release from a local mirror folder, then with one more
+          # byte in the archive: the checksum guard must install nothing.
+          mirror="$RUNNER_TEMP/mirror"
+          mkdir -p "$mirror"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$mirror" --pattern "handcar_*_$(uname -s | tr '[:upper:]' '[:lower:]')_*.tar.gz" --pattern 'checksums.txt'
+          HANDCAR_VERSION="$tag" HANDCAR_INSTALL_DIR="$dir" HANDCAR_BASE_URL="$mirror" sh ./install.sh
+          "$dir/handcar" --version
+          rm -f "$dir/handcar"
+          for f in "$mirror"/handcar_*.tar.gz; do printf x >>"$f"; done
+          if HANDCAR_VERSION="$tag" HANDCAR_INSTALL_DIR="$dir" HANDCAR_BASE_URL="$mirror" sh ./install.sh; then
+            echo "FAIL: install.sh exited 0 on a changed archive"
+            exit 1
+          fi
+          if [ -e "$dir/handcar" ]; then
+            echo "FAIL: install.sh installed a changed archive"
+            exit 1
+          fi
+          echo "mirror and checksum guard OK"
       - name: --uninstall removes an unmanaged (curl-style) binary
         shell: bash
         env:
@@ -130,6 +148,48 @@ jobs:
             exit 1
           fi
           echo "uninstall removal OK"
+
+  install-ps1:
+    name: install.ps1 (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install.ps1 installs the published release, and nothing on a bad checksum
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # Pinned to the latest tag through the gh CLI, as the install.sh job
+          # does, so the job avoids the unauthenticated API's rate limit.
+          $tag = gh release view --repo $env:GITHUB_REPOSITORY --json tagName -q .tagName
+          $dir = Join-Path $env:USERPROFILE 'hcbin'
+          $env:HANDCAR_VERSION = $tag
+          $env:HANDCAR_INSTALL_DIR = $dir
+          # No terminal answers a prompt here: -NonInteractive makes one an error.
+          pwsh -NoProfile -NonInteractive -File .\install.ps1
+          if ($LASTEXITCODE -ne 0) { throw "install.ps1 exited $LASTEXITCODE" }
+          & "$dir\handcar.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw 'the installed handcar.exe did not run' }
+          $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if (($userPath -split ';') -notcontains $dir) { throw "install.ps1 did not add $dir to the user's PATH" }
+          $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          if (($machinePath -split ';') -contains $dir) { throw "install.ps1 changed the machine's PATH" }
+          Write-Host 'install.ps1 OK'
+          # The same release from a local mirror folder, with one more byte in
+          # the archive: the checksum guard must install nothing.
+          $mirror = Join-Path $env:RUNNER_TEMP 'mirror'
+          New-Item -ItemType Directory -Path $mirror | Out-Null
+          gh release download $tag --repo $env:GITHUB_REPOSITORY --dir $mirror --pattern 'handcar_*_windows_amd64.zip' --pattern 'checksums.txt'
+          $zip = Get-ChildItem -Path $mirror -Filter '*.zip' | Select-Object -First 1
+          Add-Content -LiteralPath $zip.FullName -Value 'x' -NoNewline
+          $dir = Join-Path $env:USERPROFILE 'hcbad'
+          $env:HANDCAR_INSTALL_DIR = $dir
+          $env:HANDCAR_BASE_URL = $mirror
+          pwsh -NoProfile -NonInteractive -File .\install.ps1
+          if ($LASTEXITCODE -eq 0) { throw 'install.ps1 exited 0 on a changed archive' }
+          if (Test-Path (Join-Path $dir 'handcar.exe')) { throw 'install.ps1 installed a changed archive' }
+          Write-Host 'checksum guard OK'
 
   homebrew:
     name: Homebrew (${{ matrix.os }})

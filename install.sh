@@ -8,9 +8,13 @@
 # also work):
 #   HANDCAR_VERSION      install a specific tag (e.g. v0.3.6) instead of latest
 #   HANDCAR_INSTALL_DIR  install into this dir instead of the auto-picked one
+#   HANDCAR_BASE_URL     download the archive and checksums.txt from this URL
+#                        or local folder (a mirror) instead of the GitHub release
 #
-# Requires: curl or wget, tar, uname, and sha256sum or shasum.
-# Runtime prerequisite: git must be on your PATH for handcar to work.
+# Requires: curl or wget, tar, uname, and sha256sum or shasum. In Git Bash on
+# Windows it installs handcar.exe and needs unzip instead of tar.
+# A diff or a run needs git on your PATH; a review of a folder of documents
+# does not.
 # Uninstall later with `handcar --uninstall` (removes only the binary;
 # your review comments in each repo's .handcar/ are left untouched).
 set -eu
@@ -44,7 +48,8 @@ os=$(uname -s)
 case "$os" in
 	Linux) os="linux" ;;
 	Darwin) os="darwin" ;;
-	*) err "unsupported OS '$os'. On Windows use Scoop (see the README); otherwise download an archive from https://github.com/$OWNER/$REPO/releases" ;;
+	MINGW* | MSYS* | CYGWIN*) os="windows" ;;
+	*) err "unsupported OS '$os'. On Windows run install.ps1 (see the README); otherwise download an archive from https://github.com/$OWNER/$REPO/releases" ;;
 esac
 
 arch=$(uname -m)
@@ -53,6 +58,15 @@ case "$arch" in
 	aarch64 | arm64) arch="arm64" ;;
 	*) err "unsupported architecture '$arch'. Download an archive from https://github.com/$OWNER/$REPO/releases" ;;
 esac
+# Windows releases are a zip that holds handcar.exe, for amd64 only (arm64
+# Windows runs it).
+ext="tar.gz"
+exe=""
+if [ "$os" = windows ]; then
+	ext="zip"
+	exe=".exe"
+	arch="amd64"
+fi
 
 # --- resolve version -------------------------------------------------------
 tag="$VERSION"
@@ -72,7 +86,17 @@ fi
 # goreleaser strips the leading v from the archive name (tag v0.3.6 ->
 # handcar_0.3.6_...), but the release URL still uses the v-prefixed tag.
 version=${tag#v}
-base_url="https://github.com/$OWNER/$REPO/releases/download/$tag"
+base_url="${HANDCAR_BASE_URL:-https://github.com/$OWNER/$REPO/releases/download/$tag}"
+base_url=${base_url%/}
+
+# fetch emits one release file on stdout, from the mirror folder or the URL.
+fetch() {
+	if [ -d "$base_url" ]; then
+		cat "$base_url/$1"
+	else
+		dl "$base_url/$1"
+	fi
+}
 
 info "Installing $BIN $tag ($os/$arch)…"
 
@@ -81,15 +105,15 @@ tmp=$(mktemp -d 2>/dev/null || mktemp -d -t handcar)
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
 # A release from before the rename has only the old archive name.
-entry="$BIN"
-archive="${BIN}_${version}_${os}_${arch}.tar.gz"
-if ! dl "$base_url/$archive" >"$tmp/$archive" 2>/dev/null; then
-	entry="$OLD_BIN"
-	archive="${OLD_BIN}_${version}_${os}_${arch}.tar.gz"
-	dl "$base_url/$archive" >"$tmp/$archive" ||
+entry="$BIN$exe"
+archive="${BIN}_${version}_${os}_${arch}.$ext"
+if ! fetch "$archive" >"$tmp/$archive" 2>/dev/null; then
+	entry="$OLD_BIN$exe"
+	archive="${OLD_BIN}_${version}_${os}_${arch}.$ext"
+	fetch "$archive" >"$tmp/$archive" ||
 		err "download failed: $base_url/$archive (is $tag a real release?)"
 fi
-dl "$base_url/checksums.txt" >"$tmp/checksums.txt" ||
+fetch checksums.txt >"$tmp/checksums.txt" ||
 	err "could not download checksums.txt for $tag"
 
 # --- verify checksum -------------------------------------------------------
@@ -108,8 +132,12 @@ fi
 [ "$want" = "$got" ] || err "checksum mismatch for $archive (expected $want, got $got)"
 
 # --- extract ---------------------------------------------------------------
-tar -xzf "$tmp/$archive" -C "$tmp" "$entry" ||
-	err "could not extract $entry from $archive"
+if [ "$ext" = zip ]; then
+	unzip -q -o "$tmp/$archive" "$entry" -d "$tmp"
+else
+	tar -xzf "$tmp/$archive" -C "$tmp" "$entry"
+fi || err "could not extract $entry from $archive"
+BIN="$BIN$exe"
 [ "$entry" = "$BIN" ] || mv "$tmp/$entry" "$tmp/$BIN"
 
 # --- choose an install dir -------------------------------------------------
@@ -138,6 +166,6 @@ case ":$PATH:" in
 esac
 
 command -v git >/dev/null 2>&1 ||
-	info "Note: handcar needs git on your PATH at runtime; install git to use it."
+	info "Note: git is not on your PATH. handcar reviews a folder of documents without it; a diff or a run needs git."
 
-info "Run '$BIN --version' to confirm, then '$BIN' inside a git repo."
+info "Run '$BIN --version' to confirm, then '$BIN' in a repo or on a folder of documents."

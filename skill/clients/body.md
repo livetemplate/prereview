@@ -11,6 +11,9 @@ when finished. Two more lines follow: `REPO <dir>` names the directory the
 reviewed files are under (resolve each comment's `file` against it), and
 `STORE <dir>` names this review's store — pass that one to `--out`.
 
+If your app has its own browser pane and a tool that opens a page in it, open
+the link there too, whole, with its token. Still give the link in your message.
+
 When the reviewer asks for the link again later, or after you relaunched, run
 `handcar links --out <STORE>`: it prints the current `READY` and `ALT` links.
 Don't search the log for them or build one from the port.

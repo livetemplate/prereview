@@ -21,7 +21,8 @@ import (
 
 // TestE2E_LandingPage renders site/ as checked in, its img and fonts symlinks
 // included, at a phone and a desktop width. Nothing may scroll sideways, every image must load, and the console
-// must stay free of errors.
+// must stay free of errors. The page ships no script, so its hat tabs are radio
+// inputs and CSS: each tab must show its own panel and no other.
 func TestE2E_LandingPage(t *testing.T) {
 	var (
 		mu     sync.Mutex
@@ -111,8 +112,30 @@ func TestE2E_LandingPage(t *testing.T) {
 			if len(broken) > 0 {
 				t.Errorf("images that did not load: %v%s", broken, diag())
 			}
-			if !strings.Contains(h1, "An agent loop") {
+			if !strings.Contains(h1, "Refine your agent's work") {
 				t.Errorf("h1 = %q%s", h1, diag())
+			}
+			var hats []string
+			if err := chromedp.Run(ctx, chromedp.Evaluate(`[...document.querySelectorAll('.hats > input')].map(i => i.id)`, &hats)); err != nil || len(hats) == 0 {
+				t.Fatalf("no hat tabs on the page (err=%v)%s", err, diag())
+			}
+			for _, hat := range hats {
+				var shown []string
+				var checked, wide bool
+				if err := chromedp.Run(ctx,
+					chromedp.Click(`label[for="`+hat+`"]`, chromedp.ByQuery),
+					chromedp.Evaluate(`document.getElementById("`+hat+`").checked`, &checked),
+					chromedp.Evaluate(`[...document.querySelectorAll('.hat-panel')].filter(p => p.offsetHeight > 0).map(p => p.id)`, &shown),
+					chromedp.Evaluate(`document.documentElement.scrollWidth > window.innerWidth`, &wide),
+				); err != nil {
+					t.Fatalf("pick the %s tab: %v%s", hat, err, diag())
+				}
+				if want := "panel-" + strings.TrimPrefix(hat, "hat-"); !checked || len(shown) != 1 || shown[0] != want {
+					t.Errorf("the %s tab: checked=%v, panels shown %q, want only %s%s", hat, checked, shown, want, diag())
+				}
+				if wide {
+					t.Errorf("the page scrolls sideways at %dpx with the %s tab open%s", vp.w, hat, diag())
+				}
 			}
 			var bg string
 			_ = chromedp.Run(ctx, chromedp.Evaluate(`getComputedStyle(document.body).backgroundColor`, &bg))

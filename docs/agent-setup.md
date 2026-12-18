@@ -1,6 +1,7 @@
 # Set up handcar (instructions for a coding agent)
 
-You are a coding agent, and the user wants to review your changes in handcar.
+You are a coding agent, and the user wants to review your work in handcar: a
+document, a plan, a design or a code change.
 Follow these steps in order, then read the skill you installed for how to run a
 review. Every command here runs without a prompt, so none of them needs a
 terminal.
@@ -14,6 +15,9 @@ handcar --version
 If that prints a version, go to step 3. If the command isn't found, go to
 step 2.
 
+You do not need git for this. handcar reviews a file or a folder of documents
+without it. Only a diff, or a run from a prompt to a pull request, needs git.
+
 ## 2. Install the binary
 
 On macOS or Linux:
@@ -25,8 +29,22 @@ curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.s
 It downloads the latest release, checks its checksum, and installs into a
 folder you can write to (set `HANDCAR_INSTALL_DIR` to choose one). If the
 folder it reports isn't on your `PATH`, run the binary by its full path from
-then on. On Windows, use `scoop bucket add handcar https://github.com/livetemplate/handcar`
-and then `scoop install handcar/handcar`. With Go installed, you can also run
+then on.
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/livetemplate/handcar/main/install.ps1 | iex
+```
+
+It needs no admin rights and no package manager, and it asks nothing. It
+installs to `%LOCALAPPDATA%\Programs\handcar` and adds that folder to the
+user's `PATH`. A terminal that was already open does not see the new `PATH`, so
+run `"$env:LOCALAPPDATA\Programs\handcar\handcar.exe"` by its full path until
+you start a new one. If your shell on Windows is Git Bash, the `curl` command
+above works there too.
+
+With Go installed, you can also run
 `go install github.com/livetemplate/handcar@latest`.
 
 Run `handcar --version` again to confirm. Every install method, and behind a
@@ -78,7 +96,12 @@ for other sandboxes and when to add `--host 0.0.0.0`.
 ## 6. Read the skill, then start
 
 Read the installed file from your row in full. It explains how to start a
-review, wait for the user's comments, apply them, and mark each one done. Then
-tell the user handcar is set up, and how to start a review in your agent
-(Claude Code: `/handcar`, or "review my changes"; if Claude Code says the
-skill is unknown, the user runs `/reload`).
+review, wait for the user's comments, apply them, and mark each one done.
+
+If the user asked for a review in the same message, such as "then review my
+roadmap.md with it", start that review now, as the skill says, and give them
+the link. The file does not have to be in a git repository.
+
+Otherwise tell the user handcar is set up, and how to start a review in your
+agent. In Claude Code that is `/handcar`, or "review my roadmap.md with
+handcar". If Claude Code says the skill is unknown, the user runs `/reload`.
