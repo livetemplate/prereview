@@ -1,15 +1,15 @@
 {
-    "version": "0.47.0",
+    "version": "0.48.0",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/livetemplate/handcar/releases/download/v0.47.0/handcar_0.47.0_windows_amd64.zip",
+            "url": "https://github.com/livetemplate/handcar/releases/download/v0.48.0/handcar_0.48.0_windows_amd64.zip",
             "bin": [
                 "handcar.exe"
             ],
-            "hash": "60463057857f839ffecbef3b58e5e97edec6b406cb9c997818e9b42ec2c0b89c"
+            "hash": "d3d45e233e3702720101869bbbe2c2b2ae68075da64319108e328c440dcc8fdf"
         }
     },
     "homepage": "https://github.com/livetemplate/handcar",
     "license": "MIT",
-    "description": "An agent loop with human checkpoints"
+    "description": "Refine your agent's work without holding it all in your head"
 }
