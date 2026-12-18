@@ -43,7 +43,7 @@ func TestE2E_NextStep(t *testing.T) {
 	if _, err := fmt.Sscanf(got, "%d,%d,%d,%d,%d", &left, &right, &height, &w, &ends); err != nil || left < 0 || right > w || height > 40 || ends != 0 {
 		t.Errorf("the next step should be one small button within the screen, End session elsewhere (left, right, height, width, ends = %s)%s", got, diag())
 	}
-	if text := evalStr(t, p, `document.querySelector("`+step+`").firstChild.textContent.trim()`); text != "Start building" {
+	if text := evalStr(t, p, `document.querySelector("`+step+`").textContent.trim()`); text != "Start building" {
 		t.Errorf("the next step reads %q", text)
 	}
 
@@ -223,4 +223,11 @@ func TestE2E_NextStepHeldAndWaiting(t *testing.T) {
 	agent("status", "--out", p.store, "done", "Did what you picked")
 	waitJSDiag(t, p, `(() => { const b = document.querySelector(".next-step button[name='approveAndEnd']"); return !!b && !b.disabled && !document.querySelector('.next-step-why'); })()`,
 		"Commit can be tapped once the agent is done", diag)
+	// A phone's bar shows the step as an arrow; the ⋯ menu names it.
+	if got := evalStr(t, p, `(() => { const b = document.querySelector("header.bar .next-step-go"), r = b.getBoundingClientRect();
+	  return [b.querySelector('svg').checkVisibility() ? 'arrow' : 'no arrow', b.querySelector('.next-step-label').checkVisibility() ? 'name shows' : 'name hidden',
+	    b.getAttribute('aria-label') === b.querySelector('.next-step-label').textContent ? 'labelled' : 'not labelled', r.width <= 48 ? 'small' : 'wide ' + Math.round(r.width),
+	    document.querySelector('.more-menu .menu-next-label').textContent === b.getAttribute('aria-label') ? 'menu names it' : 'menu does not name it'].join(', ') })()`); got != "arrow, name hidden, labelled, small, menu names it" {
+		t.Errorf("on a phone the next step's button = %q, want an arrow the ⋯ menu names%s", got, diag())
+	}
 }

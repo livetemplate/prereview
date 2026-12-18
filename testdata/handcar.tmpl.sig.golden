@@ -945,6 +945,8 @@
   </div>{{end}}
 === iconAnnotate ===
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="1.5" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.6 2" fill="none"/><path d="M19 14v7M15.5 17.5h7" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none"/></svg>
+=== iconArrowRight ===
+<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" /></svg>
 === iconBook ===
 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h6v16H6a2 2 0 0 0-2 2zM20 5a2 2 0 0 0-2-2h-6v16h6a2 2 0 0 1 2 2z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round" /></svg>
 === iconChat14 ===
@@ -1233,7 +1235,7 @@
 === moreMenu ===
 <div class="more-menu-backdrop{{if .MoreMenuOpen}} is-open{{end}}" lvt-on:click="closeMoreMenu" aria-hidden="true"></div>
 <div class="more-menu{{if .MoreMenuOpen}} is-open{{end}}" role="menu" aria-label="More options">
-  {{if .RunStep}}<a class="menu-run" href="/_run/" role="menuitem"><span class="menu-run-step">{{.RunStep}} · timeline</span><strong class="menu-run-title">{{.RunTitle}}</strong></a>{{end}}{{if and .ApproveLabel (not .SessionEnded)}}{{with or .NextStepHold .NextStepBlock}}<div class="menu-info menu-next-why">{{.}}</div>{{end}}{{end}}
+  {{if .RunStep}}<a class="menu-run" href="/_run/" role="menuitem"><span class="menu-run-step">{{.RunStep}} · timeline</span><strong class="menu-run-title">{{.RunTitle}}</strong></a>{{end}}{{if and .ApproveLabel (not .SessionEnded)}}<div class="menu-info menu-next">{{template "iconArrowRight"}}<strong class="menu-next-label">{{.ApproveLabel}}</strong>{{with or .NextStepHold .NextStepBlock}}<span class="menu-next-why">{{.}}</span>{{end}}</div>{{end}}
   <div class="menu-info">{{len .Files}} files{{if gt .ChangedFilesCount 0}} · {{.ChangedFilesCount}} changed{{end}} · {{.ScopeViewedCount}}/{{.ScopeFileCount}} viewed{{if gt .CommentCount 0}} · {{.CommentCount}} comment{{if ne .CommentCount 1}}s{{end}}{{end}}</div>
   
   {{if and (gt (len .Files) 1) (not .LiveShowing)}}
@@ -1361,7 +1363,7 @@
   </a>
 </div>
 === nextStep ===
-{{if and .ApproveLabel (not .SessionEnded)}}{{with .NextStepHold}}<span class="next-step-hold" role="status" title="{{.}}">{{.}}</span>{{else}}<form method="POST" class="next-step"{{if and $.RunStep (not $.NextStepWaits)}} lvt-form:no-intercept{{end}}>{{with $.NextStepBlock}}<small class="next-step-why" role="status" title="{{.}}">{{.}}</small> {{end}}<button type="submit" name="approveAndEnd" class="contrast next-step-go"{{if $.NextStepBlock}} disabled{{end}}>{{$.ApproveLabel}}</button></form>{{end}}{{end}}
+{{if and .ApproveLabel (not .SessionEnded)}}{{with .NextStepHold}}<span class="next-step-hold" role="status" title="{{.}}">{{.}}</span>{{else}}<form method="POST" class="next-step"{{if and $.RunStep (not $.NextStepWaits)}} lvt-form:no-intercept{{end}}>{{with $.NextStepBlock}}<small class="next-step-why" role="status" title="{{.}}">{{.}}</small> {{end}}<button type="submit" name="approveAndEnd" class="contrast next-step-go" aria-label="{{$.ApproveLabel}}"{{if $.NextStepBlock}} disabled{{end}}><span class="next-step-label">{{$.ApproveLabel}}</span>{{template "iconArrowRight"}}</button></form>{{end}}{{end}}
 === nextStepDialog ===
 {{if and .ConfirmNextStep .ApproveLabel (not .SessionEnded)}}<dialog id="confirm-next-step" class="next-step-confirm" open><article>
   <header><strong>Still open: {{.NextStepWaitText}}</strong></header>

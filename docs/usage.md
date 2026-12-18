@@ -370,6 +370,7 @@ button (with an **End session** button) instead of **Quit**:
    are held until you **▶ Resume**, which releases them together.
 4. When it reads right, tap the agent's next step, such as **Start building**,
    or press ⌘/Ctrl+D. It is the last button on the toolbar, and it ends the review approved.
+   On a phone the button is an arrow, and the ⋯ menu names the step.
    If a question or a pick still waits, it asks first. **End session**, in the
    Queue menu, ends the review without approving it, and the agent asks you what
    comes next.

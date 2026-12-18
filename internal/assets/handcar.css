@@ -4696,20 +4696,28 @@ header.bar a.tb-run-step { max-width: none; color: var(--accent); }
 .next-step-go { flex: 0 0 auto; width: auto; margin: 0; padding: .2rem .75rem; font-size: .85rem; font-weight: 600; white-space: nowrap; } /* Pico's contrast button: readable in every scheme */
 /* The review's call is a filled button, Pico's contrast look, which is
    readable in every scheme (TestE2E_NextStep); :not(#_) lifts it over the
-   bar's one button recipe. On a phone it gives way before the bar
-   wraps: smaller type, and a long name such as "Commit and push" takes two
-   lines, so the reviewer reads all of what the tap does. The gaps tighten
-   too. The live site's bar is the fullest (Live and Annotate on top of the
-   rest), so there the Library gives its place to the button; the ⋯ menu has
-   the Library too (TestE2E_LiveToolbarFits). */
+   bar's one button recipe. A phone's bar has no room for a name such as
+   "Commit and push", so there the button is an arrow, and the ⋯ menu names
+   the step beside the same arrow (TestE2E_NextStep). The bar does not wrap
+   there and its gaps tighten. The live site's bar is the fullest (Live and
+   Annotate on top of the rest), so there the Library gives its place to
+   the button; the ⋯ menu has the Library too (TestE2E_LiveToolbarFits,
+   TestE2E_LiveMarkers). */
 header.bar .next-step-go { width: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 header.bar .next-step-go:not(#_) { background: var(--pico-contrast-background); border-color: var(--pico-contrast-border); color: var(--pico-contrast-inverse); }
 header.bar .next-step-go:not(#_):is(:hover, :focus-visible):not([disabled]) { background: var(--pico-contrast-hover-background); border-color: var(--pico-contrast-hover-border); }
+.next-step-go svg { flex: none; }
+@media (min-width: 900px) { .next-step-go svg { display: none; } }
 @media (max-width: 899px) {
+  header.bar .next-step-label { display: none; }
   header.bar:has(.next-step-go) { flex-wrap: nowrap; gap: .2rem; }
   header.bar:has(.live-toggle):has(.next-step-go) .library-form { display: none; }
-  header.bar .next-step-go { flex: 0 1 auto; min-width: 4rem; padding: .1rem .5rem; font-size: .75rem; line-height: 1.1; white-space: normal; }
 }
+.more-menu .menu-next { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; }
+.more-menu .menu-next svg { flex: none; }
+.more-menu .menu-next-label { color: var(--text-strong); }
+.more-menu .menu-next-why { flex: 1 0 100%; }
+@media (min-width: 900px) { .more-menu .menu-next { display: none; } }
 /* The toolbar's two menus (toolbarbuttons.tmpl): View, and Settings. The
    trigger is a toolbar button with a caret; View's takes the accent while
    Understand or Focus is on. */

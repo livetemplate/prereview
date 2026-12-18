@@ -53,7 +53,7 @@ func TestE2E_RunPage(t *testing.T) {
 	if err := chromedp.Run(p.ctx, chromedp.EmulateViewport(390, 844), chromedp.Navigate(address)); err != nil {
 		t.Fatal(err)
 	}
-	see("the first stop", `header.bar .next-step-go`, "Start building")
+	see("the first stop", `header.bar .next-step-go[aria-label="Start building"]`) // an arrow on a phone: its label names it
 	// A phone has no room for the run's step on the toolbar: it is first in
 	// the ⋯ menu, with the page's title, and links to the timeline.
 	if got := evalStr(t, p, `(() => { const a = document.querySelector('.more-menu a.menu-run'); return a ? a.getAttribute('href') + ' ' + a.textContent : '' })()`); !strings.HasPrefix(got, "/_run/ ") || !strings.Contains(got, "step 1 of 8") || !strings.Contains(got, "Review the goal and plan") {
@@ -181,7 +181,7 @@ func TestE2E_RunPage(t *testing.T) {
 	}
 	store := e.field(out, "STORE")
 	// The timeline page reloads itself into the review that now waits.
-	see("the next stop, without a click", `header.bar .next-step-go`, "Commit")
+	see("the next stop, without a click", `header.bar .next-step-go[aria-label="Commit"]`)
 	if got := evalStr(t, p, `(document.querySelector('.more-menu a.menu-run') || {textContent: ''}).textContent`); !strings.Contains(got, "step 4 of 8") || !strings.Contains(got, "Review the code") {
 		t.Errorf("the ⋯ menu's run entry = %q, want step 4 of 8 and Review the code%s", got, full())
 	}

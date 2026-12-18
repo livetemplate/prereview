@@ -435,7 +435,14 @@
   </div>
   
   
-  <div class="next-step-slot" data-key="next-step"><form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go">Approve</button></form></div>
+  <div class="next-step-slot" data-key="next-step"><form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go" aria-label="Approve"><span class="next-step-label">Approve</span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+  d="M5 12h14M13 6l6 6-6 6"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  fill="none"
+/></svg></button></form></div>
   
   <form method="POST" style="margin:0">
     <button
@@ -466,7 +473,14 @@
   role="menu"
   aria-label="More options"
 >
-  
+  <div class="menu-info menu-next"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+  d="M5 12h14M13 6l6 6-6 6"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  fill="none"
+/></svg><strong class="menu-next-label">Approve</strong></div>
   <div class="menu-info">2 files · 2 changed · 0/2 viewed · 2 comments</div>
   
   
