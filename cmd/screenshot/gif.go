@@ -12,7 +12,7 @@
 //
 // Usage (see cmd/screenshot/capture-gifs.sh):
 //
-//	go run ./cmd/screenshot --gif hero --url http://127.0.0.1:8765 --out docs
+//	go run ./cmd/screenshot --gif markdown --url http://127.0.0.1:8765 --out docs
 package main
 
 import (
@@ -39,16 +39,16 @@ import (
 // preserving the desktop three-column layout.
 const gifWidth = 760
 
-// Hero composite geometry. The hero stacks the browser pane above a terminal
-// pane (see terminal.go). heroWidth is its encoded width; the terminal tab is
+// Composite geometry. A composite flow stacks the browser pane above a terminal
+// pane (see terminal.go). compositeWidth is its encoded width; the terminal tab is
 // captured at termW×termH and stacked under the 1280×800 browser screenshot
-// with a heroGap-px gutter. Stacked (not side-by-side) keeps each pane full
+// with a compositeGap-px gutter. Stacked (not side-by-side) keeps each pane full
 // width — legible at GitHub's ~content-width image cap.
 const (
-	heroWidth = 820
-	heroGap   = 12
-	termW     = 1280
-	termH     = 392
+	compositeWidth = 820
+	compositeGap   = 12
+	termW          = 1280
+	termH          = 392
 )
 
 // gifRec accumulates paletted frames + per-frame delays (centiseconds).
@@ -69,14 +69,21 @@ func grab(ctx context.Context) (image.Image, error) {
 // addFrame downscales src to targetW, quantizes it, and appends it as a frame
 // held for holdCs centiseconds (1cs = 10ms).
 func (r *gifRec) addFrame(src image.Image, holdCs, targetW int) {
-	b := src.Bounds()
-	w := targetW
-	h := b.Dy() * w / b.Dx()
-	scaled := image.NewRGBA(image.Rect(0, 0, w, h))
-	xdraw.CatmullRom.Scale(scaled, scaled.Bounds(), src, b, xdraw.Over, nil)
+	r.addScaled(scaleToWidth(src, targetW), holdCs)
+}
 
-	r.frames = append(r.frames, quantizeFrame(scaled))
+// addScaled quantizes an image that already has its final size and appends it.
+func (r *gifRec) addScaled(img image.Image, holdCs int) {
+	r.frames = append(r.frames, quantizeFrame(img))
 	r.delays = append(r.delays, holdCs)
+}
+
+// scaleToWidth resamples src to w pixels wide, keeping its proportions.
+func scaleToWidth(src image.Image, w int) *image.RGBA {
+	b := src.Bounds()
+	scaled := image.NewRGBA(image.Rect(0, 0, w, b.Dy()*w/b.Dx()))
+	xdraw.CatmullRom.Scale(scaled, scaled.Bounds(), src, b, xdraw.Over, nil)
+	return scaled
 }
 
 // capture grabs the current viewport and appends it as a gifWidth frame.
@@ -90,7 +97,7 @@ func (r *gifRec) capture(ctx context.Context, holdCs int) error {
 }
 
 // captureComposite grabs both tabs, stacks browser-over-terminal, and appends
-// the result as a heroWidth frame.
+// the result as a compositeWidth frame.
 func (r *gifRec) captureComposite(browser, term context.Context, holdCs int) error {
 	top, err := grab(browser)
 	if err != nil {
@@ -100,7 +107,7 @@ func (r *gifRec) captureComposite(browser, term context.Context, holdCs int) err
 	if err != nil {
 		return err
 	}
-	r.addFrame(composeStacked(top, bottom, heroGap, color.White), holdCs, heroWidth)
+	r.addFrame(composeStacked(top, bottom, compositeGap, color.White), holdCs, compositeWidth)
 	return nil
 }
 
@@ -136,17 +143,16 @@ func (r *gifRec) encode(path string) error {
 }
 
 // runGif dispatches a single named flow against a running demo-repo server.
-// repo is the demo working tree; the hero flow needs it to apply the scripted
-// "Claude edit" on disk, and the versions/thread flows additionally need bin to
-// drive the agent-side subcommands (status/reply) that seed real state.
+// repo is the demo working tree, and the agent flows need bin to drive the
+// agent-side subcommands (status/reply) that seed real state.
 func runGif(allocCtx context.Context, url, name, repo, bin, outDir string) {
 	switch name {
-	case "hero":
-		gifHero(allocCtx, url, repo, outDir)
 	case "image":
 		gifImage(allocCtx, url, outDir)
 	case "markdown":
-		gifMarkdown(allocCtx, url, outDir)
+		gifDocBlock(allocCtx, url, outDir, docBlock{file: "guide.md", match: "validates the amount", comment: "Say which gateway errors are retryable here.", gif: "markdown-block.gif", phone: "hat-doc-mobile.png"})
+	case "roadmap":
+		gifDocBlock(allocCtx, url, outDir, docBlock{file: "roadmap.md", match: "CSV export", comment: "Move the CSV export to Q4: the API it needs ships in September.", gif: "roadmap.gif", phone: "hat-roadmap-mobile.png"})
 	case "external":
 		gifExternal(allocCtx, url, outDir)
 	case "suggestion":
@@ -172,7 +178,7 @@ func runGif(allocCtx context.Context, url, name, repo, bin, outDir string) {
 	case "annotations":
 		gifAnnotations(allocCtx, url, repo, bin, outDir)
 	default:
-		log.Fatalf("unknown gif flow %q (have: hero|image|markdown|external|suggestion|search|themes|versions|thread|checks|learning|understand|alternatives|questions|annotations)", name)
+		log.Fatalf("unknown gif flow %q (have: image|markdown|roadmap|external|suggestion|search|themes|versions|thread|checks|learning|understand|alternatives|questions|annotations)", name)
 	}
 }
 
@@ -231,7 +237,7 @@ func Refund(orderID string) error {
 // gifVersions — the artifact version store (#90/#155): the agent records a real
 // version (status working → edit payment.go → status done "<changelog>"), then the
 // reviewer opens the Versions panel to read the AI changelog and diff the baseline
-// against the current file. Composite (browser over terminal), like gifHero, to
+// against the current file. Composite (browser over terminal), to
 // show the version was produced by a finished agent batch. Runs against its OWN
 // fresh demo-repo server so the seeded state never bleeds into the other GIFs.
 func gifVersions(allocCtx context.Context, url, repo, bin, outDir string) {
@@ -480,241 +486,6 @@ func gifThread(allocCtx context.Context, url, repo, bin, outDir string) {
 	}
 }
 
-// heroFixedPayment is the scripted "Claude edit": it replaces the generic
-// retry error with the gateway's real error wrapped via fmt.Errorf %w —
-// exactly what the hero comment asks for ("surface the gateway's real error").
-// The fixture is never compiled, so the new fmt import is purely visual. Authored
-// (not a live LLM call) so `make gifs` reproduces the same diff every run.
-const heroFixedPayment = `package payment
-
-import (
-	"errors"
-	"fmt"
-)
-
-// Charge captures a payment for an order. Amount is in minor units (cents).
-func Charge(orderID string, cents int64) error {
-	if cents <= 0 {
-		return errors.New("amount must be positive")
-	}
-	if orderID == "" {
-		return errors.New("missing order id")
-	}
-	var lastErr error
-	for attempt := 0; attempt < maxRetries; attempt++ {
-		if err := gateway.Submit(orderID, cents); err == nil {
-			return nil
-		} else {
-			lastErr = err
-		}
-	}
-	return fmt.Errorf("charge failed after %d attempts: %w", maxRetries, lastErr)
-}
-
-// Refund reverses a prior capture in full.
-func Refund(orderID string) error {
-	return gateway.Reverse(orderID)
-}
-`
-
-// gifHero — the full review→fix loop, browser stacked over terminal. The human
-// comments and hands off (browser); the Claude Code skill reads the comment and
-// edits payment.go (terminal, scripted per skill/SKILL.md); the fixed diff
-// appears (browser); the human resolves the comment (browser). Per SKILL.md the
-// terminal never claims to resolve — resolving is the human's action.
-func gifHero(allocCtx context.Context, url, repo, outDir string) {
-	// Two tabs: browser (handcar) above, terminal (Claude) below.
-	bctx, bcancel := chromedp.NewContext(allocCtx)
-	defer bcancel()
-	bctx, bt := context.WithTimeout(bctx, 120*time.Second)
-	defer bt()
-	tctx, tcancel := chromedp.NewContext(allocCtx)
-	defer tcancel()
-	tctx, tt := context.WithTimeout(tctx, 120*time.Second)
-	defer tt()
-
-	rec := &gifRec{}
-
-	// Terminal pane: launched, idle, waiting for the snapshot. Mirrors the real
-	// skill flow — /handcar prints a review URL the user taps to open.
-	idle := []termLine{
-		{"$ claude", "dim"},
-		{"> /handcar", "prompt"},
-		{"● Review session live — open in your browser:", "bullet"},
-		{"  http://127.0.0.1:8420  (tap to open →)", "link"},
-		{"", "sp"},
-		{"watching the queue…", "dim"},
-	}
-	if err := chromedp.Run(tctx, chromedp.EmulateViewport(termW, termH)); err != nil {
-		fail("[gif:hero] term viewport: %v", err)
-		return
-	}
-	if err := termInit(tctx); err != nil {
-		fail("[gif:hero] term init: %v", err)
-		return
-	}
-	if err := termRender(tctx, idle); err != nil {
-		fail("[gif:hero] term render: %v", err)
-		return
-	}
-
-	// Browser: open payment.go's diff.
-	if err := chromedp.Run(bctx, base(url, "payment.go", 1280, 800)...); err != nil {
-		fail("[gif:hero] open diff: %v", err)
-		return
-	}
-	// The lead animation is in Catppuccin light, the brightest scheme.
-	if err := chromedp.Run(bctx, setTheme("catppuccin", "light")); err != nil {
-		fail("[gif:hero] theme: %v", err)
-		return
-	}
-	check(rec.captureComposite(bctx, tctx, 130)) // diff open, terminal idle
-
-	// Select the gateway.Submit line (L14) via the deep-link hash → composer
-	// opens. We anchor here, not on the return (L18), on purpose: Claude's fix
-	// rewrites the return line, which would mark a return-anchored comment
-	// "outdated" (can't render inline). The gateway.Submit line is byte-identical
-	// before and after the fix, so it re-anchors as "moved" and stays inline —
-	// letting the human resolve it visibly. It's also exactly what the comment is
-	// about ("surface the gateway's real error here").
-	step(bctx,
-		chromedp.Navigate(navURL(url, "payment.go:L14")),
-		chromedp.Sleep(700*time.Millisecond),
-		chromedp.WaitVisible(`.composer textarea`, chromedp.ByQuery),
-		scrollTo(`.composer`),
-		chromedp.Sleep(150*time.Millisecond),
-	)
-	check(rec.captureComposite(bctx, tctx, 80)) // empty composer
-
-	// Type the comment in two chunks for a "typing" feel.
-	step(bctx, chromedp.SendKeys(`.composer textarea`, "Surface the gateway's real error ", chromedp.ByQuery), chromedp.Sleep(150*time.Millisecond))
-	check(rec.captureComposite(bctx, tctx, 45))
-	step(bctx, chromedp.SendKeys(`.composer textarea`, "here, not a generic string.", chromedp.ByQuery), chromedp.Sleep(150*time.Millisecond))
-	check(rec.captureComposite(bctx, tctx, 140)) // full comment
-
-	// Save → the comment becomes an inline card and, in agent mode, is
-	// automatically streamed to the agent's queue (no explicit hand-off click).
-	step(bctx, chromedp.Click(saveBtn, chromedp.ByQuery), chromedp.Sleep(600*time.Millisecond))
-	check(rec.captureComposite(bctx, tctx, 110))
-	check(rec.captureComposite(bctx, tctx, 150)) // terminal still idle (event arriving)
-
-	// Terminal: Claude receives the snapshot and reads the comment. Keep the
-	// launch lines + review URL (first 4), drop the blank + "waiting…" lines.
-	recv := append(idle[:4:4],
-		termLine{"", "sp"},
-		termLine{"Read 1 comment — payment.go:14", "bullet"},
-		termLine{`  "Surface the gateway's real error here, not a generic string."`, "dim"},
-	)
-	check(termRender(tctx, recv))
-	check(rec.captureComposite(bctx, tctx, 150))
-
-	// Terminal: Claude edits the file (the diff it writes).
-	edit := append(recv[:len(recv):len(recv)],
-		termLine{"", "sp"},
-		termLine{"Edit payment.go", "bullet"},
-		termLine{`-   return errors.New("charge failed after retries")`, "del"},
-		termLine{`+   return fmt.Errorf("charge failed after %d attempts: %w", maxRetries, lastErr)`, "add"},
-	)
-	check(termRender(tctx, edit))
-	check(rec.captureComposite(bctx, tctx, 180))
-
-	// Apply the scripted edit on disk (no CSV surgery — Claude doesn't resolve).
-	if err := applyHeroFix(repo); err != nil {
-		fail("[gif:hero] apply fix: %v", err)
-		return
-	}
-	done := append(edit[:len(edit):len(edit)],
-		termLine{"", "sp"},
-		termLine{"Done — 1 file changed", "bullet"},
-	)
-	check(termRender(tctx, done))
-	check(rec.captureComposite(bctx, tctx, 120))
-
-	// Browser: force a real reload (bounce via about:blank — a same-document
-	// hash change would NOT re-Mount) so Mount re-reads the file; the diff cache
-	// busts on the new mtime and the fixed line now shows in the diff.
-	step(bctx,
-		chromedp.Navigate("about:blank"),
-		chromedp.Sleep(150*time.Millisecond),
-		chromedp.Navigate(navURL(url, "payment.go")),
-		chromedp.WaitVisible(`.code`, chromedp.ByQuery),
-		chromedp.Sleep(900*time.Millisecond),
-		scrollTo(`.inline-comment`),
-		chromedp.Sleep(200*time.Millisecond),
-	)
-	check(rec.captureComposite(bctx, tctx, 220)) // payoff: the fix landed
-
-	// The reviewer resolves the comment. The file's Annotations filter starts on
-	// Open, which hides it; All brings the struck-through card back.
-	step(bctx,
-		clickJS(`.inline-comment button[name="toggleResolved"]`),
-		chromedp.Sleep(300*time.Millisecond),
-		clickJS(`.ann-filter form:has(input[name="show"][value="all"]) button[name="setAnnShow"]`),
-		chromedp.WaitVisible(`.inline-comment.is-resolved`, chromedp.ByQuery),
-		closeMenus(),
-		scrollTo(`.inline-comment.is-resolved`),
-		chromedp.Sleep(250*time.Millisecond),
-	)
-	check(rec.captureComposite(bctx, tctx, 220)) // loop closed: comment resolved
-
-	// --- The other direction (issue #98): the agent PROPOSES a follow-up edit and
-	// the human accepts it inline. Seed a suggestion on the now-fixed payment.go
-	// (line 8, the doc comment); the running server surfaces it on the next load. ---
-	check(appendSuggestion(repo, `{"id":"hero-sg","file":"payment.go","from_line":8,"to_line":8,"original":"// Charge captures a payment for an order. Amount is in minor units (cents).","proposed":"// Charge captures a payment for an order, retrying transient gateway errors. Amount is in minor units (cents).","note":"note the retry behaviour"}`+"\n"))
-	propose := append(done[:len(done):len(done)],
-		termLine{"", "sp"},
-		termLine{"● Suggested an edit — payment.go:8", "bullet"},
-		termLine{"  note the retry behaviour in the doc comment", "dim"},
-	)
-	check(termRender(tctx, propose))
-	step(bctx,
-		chromedp.Navigate("about:blank"),
-		chromedp.Sleep(150*time.Millisecond),
-		chromedp.Navigate(navURL(url, "payment.go")),
-		chromedp.WaitVisible(`.inline-suggestion`, chromedp.ByQuery),
-		scrollTo(`.inline-suggestion`),
-		chromedp.Sleep(300*time.Millisecond),
-	)
-	check(rec.captureComposite(bctx, tctx, 220)) // the before→after suggestion box, agent waiting
-
-	step(bctx,
-		chromedp.Click(`.inline-suggestion button[name="acceptSuggestion"]`, chromedp.ByQuery),
-		chromedp.WaitVisible(`.inline-suggestion.is-decided.sg-accept`, chromedp.ByQuery),
-		chromedp.Sleep(300*time.Millisecond),
-		scrollTo(`.inline-suggestion`),
-		chromedp.Sleep(150*time.Millisecond),
-	)
-	check(rec.captureComposite(bctx, tctx, 300)) // accepted — the reverse loop closed, held longest
-
-	if err := rec.encode(filepath.Join(outDir, "hero.gif")); err != nil {
-		fail("[gif:hero] encode: %v", err)
-	}
-}
-
-// appendSuggestion writes one suggestion JSON line to the demo repo's
-// .handcar/suggestions.jsonl so the hero flow can show the agent proposing an
-// edit that the human then accepts (issue #98). The running server surfaces it on
-// the next navigation (Mount re-reads the file).
-func appendSuggestion(repo, line string) error {
-	dir := filepath.Join(repo, ".handcar")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(filepath.Join(dir, "suggestions.jsonl"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	_, err = f.WriteString(line)
-	return err
-}
-
-// applyHeroFix writes the scripted "Claude edit" into the demo repo's working
-// tree so handcar re-renders the improved diff on the next mount.
-func applyHeroFix(repo string) error {
-	return os.WriteFile(filepath.Join(repo, "payment.go"), []byte(heroFixedPayment), 0o644)
-}
-
 // gifImage — reviewing a NON-code artifact: drag a region on a binary image and
 // comment on it. Demonstrates that "review any artifact" is literal.
 func gifImage(allocCtx context.Context, url, outDir string) {
@@ -756,32 +527,57 @@ func gifImage(allocCtx context.Context, url, outDir string) {
 	})
 }
 
-// gifMarkdown — reviewing rendered prose: click a rendered Markdown block and
-// the comment anchors to the real source lines (block-level granularity).
-func gifMarkdown(allocCtx context.Context, url, outDir string) {
-	withCtx(allocCtx, "gif:markdown", func(ctx context.Context) error {
+// docBlock is one rendered-Markdown flow: open file, click the block whose
+// text matches, comment on it. phone names the PNG of the same page at phone
+// width, taken after the GIF's last frame.
+type docBlock struct {
+	file, match, comment, gif, phone string
+}
+
+// gifDocBlock — reviewing a rendered doc: click a block, comment on it.
+func gifDocBlock(allocCtx context.Context, url, outDir string, d docBlock) {
+	withCtx(allocCtx, "gif:"+d.gif, func(ctx context.Context) error {
 		rec := &gifRec{}
-		if err := chromedp.Run(ctx, base(url, "guide.md", 1280, 800)...); err != nil {
+		if err := chromedp.Run(ctx, base(url, d.file, 1280, 800)...); err != nil {
 			return err
 		}
 		if err := chromedp.Run(ctx, chromedp.WaitVisible(`.md-rendered`, chromedp.ByQuery), chromedp.Sleep(200*time.Millisecond)); err != nil {
 			return err
 		}
 		check(rec.capture(ctx, 140)) // the rendered doc
-		// Click the "A charge validates…" paragraph block → selectBlock opens
-		// the composer anchored to that block's source lines.
+		// Clicking a block opens the composer anchored to its source lines.
 		step(ctx,
-			chromedp.Evaluate(`(()=>{const els=[...document.querySelectorAll('.md-block .md-rendered')];const t=els.find(e=>/validates the amount/.test(e.textContent))||els[1];t.scrollIntoView({block:'center'});t.click();})()`, nil),
+			chromedp.Evaluate(fmt.Sprintf(`(()=>{const els=[...document.querySelectorAll('.md-block .md-rendered')];const t=els.find(e=>e.textContent.includes(%q))||els[1];t.scrollIntoView({block:'center'});t.click();})()`, d.match), nil),
 			chromedp.Sleep(500*time.Millisecond),
 			chromedp.WaitVisible(`.composer textarea`, chromedp.ByQuery),
 		)
 		check(rec.capture(ctx, 110)) // block selected, composer open
-		step(ctx, chromedp.SendKeys(`.composer textarea`, "Say which gateway errors are retryable here.", chromedp.ByQuery), chromedp.Sleep(150*time.Millisecond))
+		step(ctx, chromedp.SendKeys(`.composer textarea`, d.comment, chromedp.ByQuery), chromedp.Sleep(150*time.Millisecond))
 		check(rec.capture(ctx, 140)) // typed
 		step(ctx, chromedp.Click(saveBtn, chromedp.ByQuery), chromedp.Sleep(600*time.Millisecond))
 		check(rec.capture(ctx, 190)) // comment anchored under the block
-		return rec.encode(filepath.Join(outDir, "markdown-block.gif"))
+		if err := rec.encode(filepath.Join(outDir, d.gif)); err != nil {
+			return err
+		}
+		return phoneShot(ctx, filepath.Join(outDir, d.phone), `.inline-comment`)
 	})
+}
+
+// phoneShot writes a PNG of the open page at phone width, with the first
+// element matching sel scrolled into view.
+func phoneShot(ctx context.Context, path, sel string) error {
+	start := len(failures)
+	var buf []byte
+	if err := chromedp.Run(ctx,
+		chromedp.EmulateViewport(390, 844, chromedp.EmulateScale(2)),
+		chromedp.Sleep(700*time.Millisecond),
+		chromedp.Evaluate(fmt.Sprintf(`(()=>{const el=document.querySelector(%q);if(el)el.scrollIntoView({block:'center'});})()`, sel), nil),
+		chromedp.Sleep(300*time.Millisecond),
+		chromedp.CaptureScreenshot(&buf),
+	); err != nil {
+		return err
+	}
+	return writeImage(path, buf, len(failures)-start)
 }
 
 // gifExternal — reviewing a LIVE local site (`--external`): arm region select,
@@ -837,14 +633,17 @@ func gifExternal(allocCtx context.Context, url, outDir string) {
 			chromedp.Sleep(400*time.Millisecond),
 		)
 		check(rec.capture(ctx, 190)) // pinned annotation on the live page
-		return rec.encode(filepath.Join(outDir, "external-region.gif"))
+		if err := rec.encode(filepath.Join(outDir, "external-region.gif")); err != nil {
+			return err
+		}
+		return phoneShot(ctx, filepath.Join(outDir, "hat-design-mobile.png"), `.pin-layer .area-overlay`)
 	})
 }
 
 // gifSuggestion — the REVERSE loop (issue #98): the agent proposes an edit
 // (terminal, `handcar suggest`), it renders inline as a before→after box
 // (browser), and the human accepts it (browser). Composite (browser over
-// terminal), like gifHero, to show both sides of the round-trip. The suggestion
+// terminal), to show both sides of the round-trip. The suggestion
 // is seeded by capture-gifs.sh before this flow runs (a suggest subcommand call),
 // so the box is already present when the browser opens guide.md.
 func gifSuggestion(allocCtx context.Context, url, outDir string) {

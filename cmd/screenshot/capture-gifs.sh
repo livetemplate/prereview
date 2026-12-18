@@ -5,11 +5,13 @@
 #
 #   make gifs
 #
-# hero/image/markdown/suggestion/search/themes run against one agent-mode
+# image/markdown/suggestion/search/themes run against one agent-mode
 # demo-repo server; versions/thread run against a SECOND, throwaway demo-repo
 # server (so their seeded agent state — recorded versions, replies, status — never
-# bleeds into the other flows' captures); external runs against a demo static site
-# proxied by `handcar --external`.
+# bleeds into the other flows' captures); roadmap runs against a folder that is
+# not a git repository; external runs against a demo static site proxied by
+# `handcar --external`. hero is stitched last, from three of those GIFs and
+# the goal and plan shot that `make shots` writes.
 #
 # Requires a chromium/chrome on PATH (or the NixOS path the helper probes).
 set -euo pipefail
@@ -21,17 +23,19 @@ shot=$(mktemp -u /tmp/handcar-gifshot.XXXXXX)
 demo=$(mktemp -d /tmp/handcar-gifdemo.XXXXXX)
 demo2=$(mktemp -d /tmp/handcar-gifdemo2.XXXXXX)
 extout=$(mktemp -d /tmp/handcar-gifext.XXXXXX)
+docs=$(mktemp -d /tmp/handcar-gifdocs.XXXXXX)
+docslog=$(mktemp /tmp/handcar-gifdocs-log.XXXXXX)
 log=$(mktemp /tmp/handcar-gif-log.XXXXXX)
 log2=$(mktemp /tmp/handcar-gif-log2.XXXXXX)
 sitelog=$(mktemp /tmp/handcar-site-log.XXXXXX)
 extlog=$(mktemp /tmp/handcar-extui-log.XXXXXX)
 # Isolated per-user paths, the stand-in agent and wait_ready: see capture-env.sh.
 source cmd/screenshot/capture-env.sh
-srv=""; srv2=""; site=""; ext=""
+srv=""; srv2=""; site=""; ext=""; docsrv=""
 cleanup() {
 	stop_watch
-	for p in "$srv" "$srv2" "$site" "$ext"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done
-	rm -rf "$demo" "$demo2" "$extout" "$bin" "$shot" "$log" "$log2" "$sitelog" "$extlog" "$iso"
+	for p in "$srv" "$srv2" "$site" "$ext" "$docsrv"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done
+	rm -rf "$demo" "$demo2" "$extout" "$docs" "$docslog" "$bin" "$shot" "$log" "$log2" "$sitelog" "$extlog" "$iso"
 }
 trap cleanup EXIT
 
@@ -53,7 +57,7 @@ GOWORK=off go build -o "$bin" .
 GOWORK=off go build -o "$shot" ./cmd/screenshot
 "$shot" -skip-first-launch
 
-# ---- hero / image / markdown : one skill-mode demo-repo server ---------------
+# ---- image / markdown : one agent-mode demo-repo server ----------------------
 echo "› creating demo repo"
 bash cmd/screenshot/demo-repo.sh "$demo" "$(pwd)/e2e/testdata/areacomments/diagram.png"
 
@@ -72,16 +76,11 @@ echo "› seeding a suggestion"
 {"id":"sg-guide","file":"guide.md","from_line":12,"to_line":12,"original":"Transient gateway errors are retried with backoff.","proposed":"Transient gateway errors are retried with exponential backoff, up to maxRetries attempts.","note":"be specific about the backoff strategy"}
 JSON
 
-# image + the read-only flows (suggestion/search/themes) first — they read the
-# pristine demo tree. hero runs LAST because it edits payment.go on disk (the
-# scripted "Claude fix"); running it after the others keeps their diffs pristine.
 # suggestion runs before markdown so guide.md carries only the suggestion box
 # (no stray comment) in that capture.
 for flow in image suggestion search themes markdown; do
 	capture "$flow" --url "$url"
 done
-
-capture hero --url "$url" --repo "$demo"
 
 # ---- the agent flows: each on its OWN repo, server and per-user folders -----
 # These drive the agent-side subcommands and write state: versions edits
@@ -116,6 +115,36 @@ for flow in versions thread checks learning understand alternatives questions an
 done
 isolate_under base
 
+# ---- roadmap : a folder of documents that is not a git repository ----------
+echo "› creating the roadmap folder"
+cat >"$docs/roadmap.md" <<'MD'
+# Q3 roadmap
+
+What the team ships between July and September, and who owns each item.
+
+| Item | Owner | Ships |
+|---|---|---|
+| Saved searches | Priya | July |
+| CSV export | Tomás | August |
+| Team invites | Wen | September |
+
+## Risks
+
+The CSV export needs the reporting API, which is due in September.
+MD
+isolate_under roadmap
+"$shot" -skip-first-launch
+"$bin" --agent --port 0 --host 127.0.0.1 "$docs" >"$docslog" 2>&1 &
+docsrv=$!
+docsurl=$(wait_ready "$docslog")
+[ -n "$docsurl" ] || { echo "roadmap server failed:"; cat "$docslog"; exit 1; }
+start_watch "$docs"
+capture roadmap --url "$docsurl"
+stop_watch
+kill "$docsrv" 2>/dev/null || true
+docsrv=""
+isolate_under base
+
 # ---- external : demo static site proxied by handcar --external ------------
 echo "› starting demo site"
 GOWORK=off go run cmd/screenshot/demosite.go --port 0 >"$sitelog" 2>&1 &
@@ -131,6 +160,10 @@ exturl=$(wait_ready "$extlog")
 start_watch "$extout"
 
 capture external --url "$exturl"
+
+# ---- hero : the doc, plan, running-page and diff scenes, one after the other
+echo "› stitching gif:hero"
+"$shot" -hero -out docs || failed+=(hero)
 
 if [ ${#failed[@]} -gt 0 ]; then
 	echo "✗ ${#failed[@]} flow(s) failed, their GIFs left as they were: ${failed[*]}"

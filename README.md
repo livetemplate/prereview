@@ -1,30 +1,82 @@
 # handcar
 
-**An agent loop with human checkpoints.**
+**Refine your agent's work without holding it all in your head.**
 
 <p align="center">
-  <img src="docs/hero.gif" alt="A reviewer comments on a Go diff, the agent fixes it, and the reviewer accepts an edit the agent proposes" width="820">
+  <img src="docs/hero.gif" alt="The same review page on a doc, a plan, a running site and a diff, with a comment or a question on each" width="760">
 </p>
 
-```bash
-handcar "Fix the crash when a guest checks out with an empty cart"
+```
+"tighten docs/prd.md with handcar"
 ```
 
-handcar gives your coding agent a review page for anything that needs your
-judgment: a diff, a plan, a rendered doc, an image or a running site. You
-comment on a line, a phrase or a region, answer its questions, and accept or
-reject its edits. The agent acts on each one.
+handcar gives your agent UI tools that cut the mental load of refining its
+work. Whatever the agent made opens in your browser: a doc, a roadmap, a plan,
+a design, a running site or a diff.
 
-When the work ends in commits, handcar runs the loop. It drives the agent from
-your prompt or an issue to a pull request, and stops only where your judgment
-is needed.
+You converse with the agent on the exact line, phrase or region, and refine
+different parts of the work in parallel. In each thread it suggests a change,
+asks for guidance or explains what it did.
 
-Nothing is pushed until you approve the last review. It runs on your machine,
-needs no API key and makes no model calls of its own.
+handcar learns your judgment from those conversations, and the agent applies it
+to new work.
+
+You start it with a sentence in your agent session, like the one above. It
+works on a folder of documents as well as on code.
+
+When the work is code, handcar can also run the loop from an issue to a pull
+request, with a stop wherever your judgment is needed. It runs on your machine,
+needs no API key, and pushes nothing until you approve.
 
 ## Use cases
 
-Tell your agent what you want, in your own words. One-off work, such as a review, stays on a review page. Work that ends in commits becomes a run with the stops below, and the agent asks you first when it can't tell which you want.
+Pick the hat you wear for this task, and tell your agent what you want in your own words. The sentences below are examples. A folder of documents is enough: you need no code and no terminal.
+
+### Product manager
+
+You review a requirements doc or a spec, as the rendered page and not as its source.
+
+**Tighten a requirements doc or a spec.** Say `"tighten docs/prd.md with handcar"`. Comment on a block or a phrase of the rendered doc. When it reads right, the agent can upload it where your team keeps docs.
+
+<p align="center"><img src="docs/markdown-block.gif" alt="A comment on a block of a rendered doc" width="820"></p>
+
+**Take or refuse each edit.** Say `"suggest a shorter intro for docs/prd.md with handcar"`. The agent shows each change as a before and an after, and you accept or reject it.
+
+<p align="center"><img src="docs/suggestion.gif" alt="An edit the agent proposes, shown inline before and after" width="820"></p>
+
+Your team comments on a shared copy, such as a Google Doc or a wiki page? Say `"bring the comments on our Google Doc into handcar"`. If your agent can read that copy, its comments show on the same page, and the agent works on them like yours.
+
+[More for product managers](docs/hats/product-manager.md)
+
+### Project manager
+
+You review a roadmap, a timeline or a status report before it goes to the team.
+
+**Review a roadmap, a timeline or a status report.** Say `"review the Q3 roadmap with handcar"`. Comment on a row of a table, a paragraph or a phrase, and the agent updates the doc.
+
+<p align="center"><img src="docs/roadmap.gif" alt="A comment on one row of a roadmap table" width="820"></p>
+
+When the agent needs a date or an owner from you, it asks on the page, with options to tap.
+
+[More for project managers](docs/hats/project-manager.md)
+
+### Designer
+
+You review what a person sees: a running page, a mockup or an image.
+
+**Check a running page.** Say `"use handcar on my site at localhost:3000"`. Drag a box on the running page, and say what is wrong in that spot.
+
+<p align="center"><img src="docs/external-region.gif" alt="A box drawn on a running site, with a comment" width="820"></p>
+
+**Review a mockup or an image.** Say `"review mockups/home.png with handcar"`. Drag a box on the image, and comment on that area.
+
+<p align="center"><img src="docs/image-area.gif" alt="A box drawn on an image, with a comment" width="820"></p>
+
+[More for designers](docs/hats/designer.md)
+
+### Engineer
+
+One-off work, such as a review, stays on a review page. Work that ends in commits becomes a run, and the agent asks you first when it can't tell which you want. [How a run works](#how-a-run-works) is below.
 
 **Fix an issue or build a feature.** Say `"fix https://github.com/acme/app/issues/88 with handcar"`. Your agent writes a goal and a plan for you to approve, and builds the change in a worktree of its own. Once you approve the code, it sends the change the way your team does.
 
@@ -42,38 +94,19 @@ Tell your agent what you want, in your own words. One-off work, such as a review
 
 <p align="center"><img src="docs/questions.gif" alt="The agent asks a question with options on its plan" width="820"></p>
 
-**Edit docs and other prose.** Say `"tighten docs/onboarding.md with handcar"`. Comment on a block or a phrase of the rendered doc. When it reads right, the agent can upload it where your team keeps docs.
+[More for engineers](docs/hats/engineer.md)
 
-<p align="center"><img src="docs/markdown-block.gif" alt="A comment on a block of a rendered doc" width="820"></p>
+### Engineering manager
 
-**Check a UI.** Say `"use handcar on my dev site at localhost:3000"`. Drag a box on the running page, and say what is wrong in that spot.
-
-<p align="center"><img src="docs/external-region.gif" alt="A box drawn on a running site, with a comment" width="820"></p>
+You review work you did not write: a change from your team, or a plan before it is built.
 
 **Understand a change you didn't write.** Say `"walk me through this change with handcar"`. Follow the walkthrough step by step, or quiz yourself on the diff.
 
 <p align="center"><img src="docs/understand.gif" alt="A walkthrough of a change, step by step" width="820"></p>
 
-## How a run works
+A plan from your team is a doc like any other. Say `"review docs/plan.md with handcar"`, and comment on the decisions you disagree with.
 
-Most work is one-off. Your agent opens a review page when it needs your
-judgment, as in the use cases above, and that is all.
-
-Work that ends in commits becomes a run. Your agent starts one when it sees
-commits coming, and asks you when it can't tell. A run is one change, on its own
-branch in a git worktree of its own, and your checkout is left alone. It moves
-through these stops:
-
-<p align="center"><img src="docs/run-timeline.gif" alt="A run, stop by stop: the prompt, the goal and plan page, the build, the code review, the last review, and the pull request" width="820"></p>
-
-| Stop | Who | What happens |
-|---|---|---|
-| Prompt | You | A sentence, or a link to an issue. |
-| Goal | Agent | What done means, and the commands that check it. You approve it on a review page. |
-| Plan | Agent | The steps and the house rules it will follow. You approve it, or comment and it revises. |
-| Build | Agent | The agent works until the goal's commands pass. handcar runs them itself to decide. |
-| Review | You | You comment on the diff, and the agent answers each comment. You approve the code and the pull request text. |
-| Send | You | The change goes out the way your team sends changes: a pull request, or your own commands. |
+[More for engineering managers](docs/hats/engineering-manager.md)
 
 ## The review page
 
@@ -100,6 +133,76 @@ the page.
 restore.
 
 <p align="center"><img src="docs/versions.gif" alt="A file's versions, one per round of fixes" width="820"></p>
+
+## Install
+
+Paste this sentence into your agent, in any app that runs an agent on your own
+machine:
+
+```
+Read https://raw.githubusercontent.com/livetemplate/handcar/main/docs/agent-setup.md, install handcar, then review my roadmap.md with it.
+```
+
+The agent installs handcar and opens the review page. You type no command.
+
+In Claude Code you can install the plugin instead. Type these two lines in the
+chat:
+
+```
+/plugin marketplace add livetemplate/handcar
+/plugin install handcar@handcar
+```
+
+<details>
+<summary>From a terminal</summary>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
+handcar --install-skill --client=claude
+```
+
+```bash
+brew tap livetemplate/handcar https://github.com/livetemplate/handcar
+brew trust --formula livetemplate/handcar/handcar
+brew install livetemplate/handcar/handcar
+```
+
+```powershell
+irm https://raw.githubusercontent.com/livetemplate/handcar/main/install.ps1 | iex
+```
+
+```powershell
+scoop bucket add handcar https://github.com/livetemplate/handcar
+scoop install handcar/handcar
+```
+
+</details>
+
+handcar was called prereview up to v0.44;
+[how an install moves across](docs/install.md#from-prereview).
+
+## How a run works
+
+This part is for work on code.
+
+Most work is one-off. Your agent opens a review page when it needs your
+judgment, as in the use cases above, and that is all.
+
+Work that ends in commits becomes a run. Your agent starts one when it sees
+commits coming, and asks you when it can't tell. A run is one change, on its own
+branch in a git worktree of its own, and your checkout is left alone. It moves
+through these stops:
+
+<p align="center"><img src="docs/run-timeline.gif" alt="A run, stop by stop: the prompt, the goal and plan page, the build, the code review, the last review, and the pull request" width="820"></p>
+
+| Stop | Who | What happens |
+|---|---|---|
+| Prompt | You | A sentence, or a link to an issue. |
+| Goal | Agent | What done means, and the commands that check it. You approve it on a review page. |
+| Plan | Agent | The steps and the house rules it will follow. You approve it, or comment and it revises. |
+| Build | Agent | The agent works until the goal's commands pass. handcar runs them itself to decide. |
+| Review | You | You comment on the diff, and the agent answers each comment. You approve the code and the pull request text. |
+| Send | You | The change goes out the way your team sends changes: a pull request, or your own commands. |
 
 ## Stops and notifications
 
@@ -129,28 +232,18 @@ Details for each agent are in [docs/integrations.md](docs/integrations.md).
 - **Not a model client.** It needs no API key and makes no model calls. Your
   agent does the work, on the account it already uses.
 - **Not a chat bot.** You talk to the agent through comments on what it made.
-- **Not tied to GitHub.** It needs git. A run sends the change the way your team
-  does.
+- **Not tied to GitHub.** A run needs git, and sends the change the way your
+  team does. A folder of documents needs neither.
 
-## Install
+## Vision and roadmap
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
-handcar --install-skill --client=claude
-```
+Today handcar covers code, plans, docs, designs and running sites. Agents will
+do more kinds of work than these, and each kind needs its own way to be checked
+and refined.
 
-```bash
-brew tap livetemplate/handcar https://github.com/livetemplate/handcar
-brew trust --formula livetemplate/handcar/handcar
-brew install livetemplate/handcar/handcar
-```
+handcar aims to give the agent the right UI tool for each kind, so that one
+person can direct many agents without carrying the work in their head. Over
+time it should know your judgment well enough to apply it before you look.
 
-```powershell
-scoop bucket add handcar https://github.com/livetemplate/handcar
-scoop install handcar/handcar
-```
+The roadmap is in the [issues](https://github.com/livetemplate/handcar/issues).
 
-Or tell your agent: "Read
-https://raw.githubusercontent.com/livetemplate/handcar/main/docs/agent-setup.md
-and set up handcar." handcar was called prereview up to v0.44;
-[how an install moves across](docs/install.md#from-prereview).

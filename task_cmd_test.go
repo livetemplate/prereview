@@ -23,7 +23,7 @@ func TestBareTask(t *testing.T) {
 		{[]string{"https://github.com/acme/app/issues/88"}, true},
 		{[]string{"--agent", "Fix the crash when a guest checks out"}, true},
 		{[]string{filepath.Join(dir, "two words.md")}, false}, // a file, though it has a space
-		{[]string{"docs"}, false},                              // one word: a path, or a mistyped one
+		{[]string{"docs"}, false}, // one word: a path, or a mistyped one
 		{[]string{"done"}, false},
 		{[]string{"--agent", "."}, false},
 		{[]string{"--host", "127.0.0.1", "Fix the crash please"}, false}, // a review flag

@@ -103,5 +103,19 @@ ul.plain { padding-left: 20px; margin: 0; }
 ul.plain li { margin: 6px 0; }
 
 .install { display: grid; gap: 16px; }
+#install > p { margin: 16px 0 8px; }
+details summary { cursor: pointer; color: var(--link); padding: 12px 0; }
+
+/* The hat tabs need no script: a radio input picks the panel. With no
+   stylesheet every panel shows. */
+.hats { position: relative; display: flex; flex-wrap: wrap; gap: 8px; }
+.hats > input { position: absolute; opacity: 0; pointer-events: none; }
+.hats > label { cursor: pointer; padding: 10px 16px; border: 1px solid var(--border); border-radius: 999px; background: var(--raised); color: var(--strong); font-weight: 600; }
+.hats > input:checked + label { background: var(--strong); border-color: var(--strong); color: var(--surface); }
+.hats > input:focus-visible + label { outline: 2px solid var(--agent); outline-offset: 2px; }
+/* Each panel follows its own tab in the source; order puts it under the row
+   of tabs. */
+.hat-panel { display: none; order: 1; flex: 1 1 100%; min-width: 0; padding-top: 8px; }
+.hats > input:checked + label + .hat-panel { display: block; }
 
 footer { border-top: 1px solid var(--border); padding: 28px 0 48px; display: flex; flex-wrap: wrap; gap: 20px; font-size: 15px; }

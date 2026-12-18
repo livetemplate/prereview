@@ -1,4 +1,4 @@
-.PHONY: all build test tmpl-check sync-client build-handlers test-handlers install clean screenshots gifs shots
+.PHONY: all build test tmpl-check sync-client build-handlers test-handlers install clean screenshots gifs shots plugin
 
 BIN := handcar
 # The client is vendored from the @livetemplate/client version pinned in
@@ -51,6 +51,13 @@ install: sync-client build-handlers
 
 clean:
 	rm -f $(BIN) $(CLIENT_JS_DST) $(CLIENT_CSS_DST)
+
+# The Claude Code plugin (plugin/) holds copies of the skill and of install.sh,
+# because a plugin is installed as that folder alone. Run this after a change
+# to any of them; TestPluginSkillMatches fails until you do.
+plugin:
+	cp skill/SKILL.md skill/reference.md plugin/skills/handcar/
+	cp install.sh plugin/bin/install.sh
 
 # Regenerate the captioned README screenshots in docs/ (needs chromium).
 screenshots:

@@ -12,7 +12,7 @@ import (
 // TestReadmeMatchesLandingPage keeps README.md and the landing page
 // (site/index.html) saying the same thing. The README opens with the page's
 // sections, in the page's order, and carries every heading, paragraph, list
-// item, caption, table cell and command of the page word for word. Markup is
+// item, caption, table cell, tab label and command of the page word for word. Markup is
 // ignored: bold, code ticks, links and curly quotes. The README goes on with
 // reference sections the page doesn't have.
 func TestReadmeMatchesLandingPage(t *testing.T) {
@@ -50,7 +50,7 @@ func TestReadmeMatchesLandingPage(t *testing.T) {
 			case "h2":
 				headings = append(headings, nodeText(n))
 				return
-			case "h1", "h3", "p", "figcaption", "td", "th", "pre":
+			case "h1", "h3", "p", "figcaption", "td", "th", "pre", "label", "summary":
 				texts = append(texts, nodeText(n))
 				return
 			case "li":

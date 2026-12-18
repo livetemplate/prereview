@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>handcar: an agent loop with human checkpoints</title>
-<meta name="description" content="handcar gives your coding agent a review page for anything that needs your judgment, and drives it from a prompt to a pull request. Local, no API key.">
+<title>handcar: refine your agent's work without holding it all in your head</title>
+<meta name="description" content="handcar gives your agent UI tools that cut the mental load of refining its work: a doc, a roadmap, a plan, a design or a diff. Local, no API key.">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -15,8 +15,8 @@
   <a class="brand" href="#top"><img src="icon.svg" alt="">handcar</a>
   <div class="links">
     <a href="#uses">Use cases</a>
-    <a href="#how">How a run works</a>
     <a href="#install">Install</a>
+    <a href="#how">How a run works</a>
     <a href="https://github.com/livetemplate/handcar/tree/main/docs">Docs</a>
     <a href="https://github.com/livetemplate/handcar">GitHub</a>
   </div>
@@ -24,44 +24,72 @@
 
 <header class="hero" id="top">
   <div class="text">
-    <h1><span class="agent">An agent loop</span><br>with <span class="you">human checkpoints</span>.</h1>
-    <pre><code>handcar &quot;Fix the crash when a guest checks out with an empty cart&quot;</code></pre>
-    <p>handcar gives your coding agent a review page for anything that needs your judgment: a diff, a plan, a rendered doc, an image or a running site. You comment on a line, a phrase or a region, answer its questions, and accept or reject its edits. The agent acts on each one.</p>
-    <p>When the work ends in commits, handcar runs the loop. It drives the agent from your prompt or an issue to a pull request, and stops only where your judgment is needed.</p>
-    <p>Nothing is pushed until you approve the last review. It runs on your machine, needs no API key and makes no model calls of its own.</p>
+    <h1><span class="agent">Refine your agent's work</span><br>without holding it all <span class="you">in your head</span>.</h1>
+    <pre><code>&quot;tighten docs/prd.md with handcar&quot;</code></pre>
+    <p>handcar gives your agent UI tools that cut the mental load of refining its work. Whatever the agent made opens in your browser: a doc, a roadmap, a plan, a design, a running site or a diff.</p>
+    <p>You converse with the agent on the exact line, phrase or region, and refine different parts of the work in parallel. In each thread it suggests a change, asks for guidance or explains what it did.</p>
+    <p>handcar learns your judgment from those conversations, and the agent applies it to new work.</p>
+    <p>You start it with a sentence in your agent session, like the one above. It works on a folder of documents as well as on code.</p>
+    <p>When the work is code, handcar can also run the loop from an issue to a pull request, with a stop wherever your judgment is needed. It runs on your machine, needs no API key, and pushes nothing until you approve.</p>
   </div>
   <div class="shot">
-    <img src="img/hero.gif" alt="A reviewer comments on a Go diff, the agent fixes it, and the reviewer accepts an edit the agent proposes" width="820" height="771">
+    <img src="img/hero.gif" alt="The same review page on a doc, a plan, a running site and a diff, with a comment or a question on each" width="760" height="510">
   </div>
 </header>
 
 <section id="uses">
   <h2>Use cases</h2>
-  <p>Tell your agent what you want, in your own words. One-off work, such as a review, stays on a review page. Work that ends in commits becomes a run with the stops below, and the agent asks you first when it can't tell which you want.</p>
-  <div class="features">
-    <figure><img src="img/stop-goal-plan.png" alt="The goal and plan page of a run, with the commands that check the goal" loading="lazy"><figcaption><strong>Fix an issue or build a feature.</strong> Say <code>&quot;fix https://github.com/acme/app/issues/88 with handcar&quot;</code>. Your agent writes a goal and a plan for you to approve, and builds the change in a worktree of its own. Once you approve the code, it sends the change the way your team does.</figcaption></figure>
-    <figure><img src="img/annotations.gif" alt="Comments on a diff, each with the agent's answer" loading="lazy"><figcaption><strong>Review a change before you commit.</strong> Say <code>&quot;review my changes with handcar&quot;</code>. Comment on the diff your agent wrote, and it fixes the lines you flagged.</figcaption></figure>
-    <figure><img src="img/pr-review.png" alt="A pull request's GitHub review comments on its diff" loading="lazy"><figcaption><strong>Review someone else's pull request.</strong> Say <code>&quot;use handcar to review https://github.com/acme/app/pull/412&quot;</code>. Its comments come in, and you read the whole change on one page.</figcaption></figure>
-    <figure><img src="img/questions.gif" alt="The agent asks a question with options on its plan" loading="lazy"><figcaption><strong>Write a plan, then build it.</strong> Say <code>&quot;with handcar, write a plan for rate limiting in PLAN-ratelimit.md&quot;</code>. Comment until it reads right, then tap Implement it. The work becomes a run that keeps the plan you approved.</figcaption></figure>
-    <figure><img src="img/markdown-block.gif" alt="A comment on a block of a rendered doc" loading="lazy"><figcaption><strong>Edit docs and other prose.</strong> Say <code>&quot;tighten docs/onboarding.md with handcar&quot;</code>. Comment on a block or a phrase of the rendered doc. When it reads right, the agent can upload it where your team keeps docs.</figcaption></figure>
-    <figure><img src="img/external-region.gif" alt="A box drawn on a running site, with a comment" loading="lazy"><figcaption><strong>Check a UI.</strong> Say <code>&quot;use handcar on my dev site at localhost:3000&quot;</code>. Drag a box on the running page, and say what is wrong in that spot.</figcaption></figure>
-    <figure><img src="img/understand.gif" alt="A walkthrough of a change, step by step" loading="lazy"><figcaption><strong>Understand a change you didn't write.</strong> Say <code>&quot;walk me through this change with handcar&quot;</code>. Follow the walkthrough step by step, or quiz yourself on the diff.</figcaption></figure>
+  <p>Pick the hat you wear for this task, and tell your agent what you want in your own words. The sentences below are examples. A folder of documents is enough: you need no code and no terminal.</p>
+  <div class="hats">
+    <input type="radio" name="hat" id="hat-product-manager" checked><label for="hat-product-manager">Product manager</label>
+    <div class="hat-panel" id="panel-product-manager">
+      <p>You review a requirements doc or a spec, as the rendered page and not as its source.</p>
+      <div class="features">
+        <figure><img src="img/markdown-block.gif" alt="A comment on a block of a rendered doc" loading="lazy"><figcaption><strong>Tighten a requirements doc or a spec.</strong> Say <code>&quot;tighten docs/prd.md with handcar&quot;</code>. Comment on a block or a phrase of the rendered doc. When it reads right, the agent can upload it where your team keeps docs.</figcaption></figure>
+        <figure><img src="img/suggestion.gif" alt="An edit the agent proposes, shown inline before and after" loading="lazy"><figcaption><strong>Take or refuse each edit.</strong> Say <code>&quot;suggest a shorter intro for docs/prd.md with handcar&quot;</code>. The agent shows each change as a before and an after, and you accept or reject it.</figcaption></figure>
+      </div>
+      <p>Your team comments on a shared copy, such as a Google Doc or a wiki page? Say <code>&quot;bring the comments on our Google Doc into handcar&quot;</code>. If your agent can read that copy, its comments show on the same page, and the agent works on them like yours.</p>
+      <p><a href="https://github.com/livetemplate/handcar/blob/main/docs/hats/product-manager.md">More for product managers</a></p>
+    </div>
+    <input type="radio" name="hat" id="hat-project-manager"><label for="hat-project-manager">Project manager</label>
+    <div class="hat-panel" id="panel-project-manager">
+      <p>You review a roadmap, a timeline or a status report before it goes to the team.</p>
+      <div class="features">
+        <figure><img src="img/roadmap.gif" alt="A comment on one row of a roadmap table" loading="lazy"><figcaption><strong>Review a roadmap, a timeline or a status report.</strong> Say <code>&quot;review the Q3 roadmap with handcar&quot;</code>. Comment on a row of a table, a paragraph or a phrase, and the agent updates the doc.</figcaption></figure>
+      </div>
+      <p>When the agent needs a date or an owner from you, it asks on the page, with options to tap.</p>
+      <p><a href="https://github.com/livetemplate/handcar/blob/main/docs/hats/project-manager.md">More for project managers</a></p>
+    </div>
+    <input type="radio" name="hat" id="hat-designer"><label for="hat-designer">Designer</label>
+    <div class="hat-panel" id="panel-designer">
+      <p>You review what a person sees: a running page, a mockup or an image.</p>
+      <div class="features">
+        <figure><img src="img/external-region.gif" alt="A box drawn on a running site, with a comment" loading="lazy"><figcaption><strong>Check a running page.</strong> Say <code>&quot;use handcar on my site at localhost:3000&quot;</code>. Drag a box on the running page, and say what is wrong in that spot.</figcaption></figure>
+        <figure><img src="img/image-area.gif" alt="A box drawn on an image, with a comment" loading="lazy"><figcaption><strong>Review a mockup or an image.</strong> Say <code>&quot;review mockups/home.png with handcar&quot;</code>. Drag a box on the image, and comment on that area.</figcaption></figure>
+      </div>
+      <p><a href="https://github.com/livetemplate/handcar/blob/main/docs/hats/designer.md">More for designers</a></p>
+    </div>
+    <input type="radio" name="hat" id="hat-engineer"><label for="hat-engineer">Engineer</label>
+    <div class="hat-panel" id="panel-engineer">
+      <p>One-off work, such as a review, stays on a review page. Work that ends in commits becomes a run, and the agent asks you first when it can't tell which you want. <a href="#how">How a run works</a> is below.</p>
+      <div class="features">
+        <figure><img src="img/stop-goal-plan.png" alt="The goal and plan page of a run, with the commands that check the goal" loading="lazy"><figcaption><strong>Fix an issue or build a feature.</strong> Say <code>&quot;fix https://github.com/acme/app/issues/88 with handcar&quot;</code>. Your agent writes a goal and a plan for you to approve, and builds the change in a worktree of its own. Once you approve the code, it sends the change the way your team does.</figcaption></figure>
+        <figure><img src="img/annotations.gif" alt="Comments on a diff, each with the agent's answer" loading="lazy"><figcaption><strong>Review a change before you commit.</strong> Say <code>&quot;review my changes with handcar&quot;</code>. Comment on the diff your agent wrote, and it fixes the lines you flagged.</figcaption></figure>
+        <figure><img src="img/pr-review.png" alt="A pull request's GitHub review comments on its diff" loading="lazy"><figcaption><strong>Review someone else's pull request.</strong> Say <code>&quot;use handcar to review https://github.com/acme/app/pull/412&quot;</code>. Its comments come in, and you read the whole change on one page.</figcaption></figure>
+        <figure><img src="img/questions.gif" alt="The agent asks a question with options on its plan" loading="lazy"><figcaption><strong>Write a plan, then build it.</strong> Say <code>&quot;with handcar, write a plan for rate limiting in PLAN-ratelimit.md&quot;</code>. Comment until it reads right, then tap Implement it. The work becomes a run that keeps the plan you approved.</figcaption></figure>
+      </div>
+      <p><a href="https://github.com/livetemplate/handcar/blob/main/docs/hats/engineer.md">More for engineers</a></p>
+    </div>
+    <input type="radio" name="hat" id="hat-engineering-manager"><label for="hat-engineering-manager">Engineering manager</label>
+    <div class="hat-panel" id="panel-engineering-manager">
+      <p>You review work you did not write: a change from your team, or a plan before it is built.</p>
+      <div class="features">
+        <figure><img src="img/understand.gif" alt="A walkthrough of a change, step by step" loading="lazy"><figcaption><strong>Understand a change you didn't write.</strong> Say <code>&quot;walk me through this change with handcar&quot;</code>. Follow the walkthrough step by step, or quiz yourself on the diff.</figcaption></figure>
+      </div>
+      <p>A plan from your team is a doc like any other. Say <code>&quot;review docs/plan.md with handcar&quot;</code>, and comment on the decisions you disagree with.</p>
+      <p><a href="https://github.com/livetemplate/handcar/blob/main/docs/hats/engineering-manager.md">More for engineering managers</a></p>
+    </div>
   </div>
-</section>
-
-<section id="how">
-  <h2>How a run works</h2>
-  <p>Most work is one-off. Your agent opens a review page when it needs your judgment, as in the use cases above, and that is all.</p>
-  <p>Work that ends in commits becomes a run. Your agent starts one when it sees commits coming, and asks you when it can't tell. A run is one change, on its own branch in a git worktree of its own, and your checkout is left alone. It moves through these stops:</p>
-  <div class="timeline"><img src="img/run-timeline.gif" alt="A run, stop by stop: the prompt, the goal and plan page, the build, the code review, the last review, and the pull request" loading="lazy"></div>
-  <ol class="stops">
-    <li><span class="who you">You</span><h3>Prompt</h3>A sentence, or a link to an issue.</li>
-    <li><span class="who agent">Agent</span><h3>Goal</h3>What done means, and the commands that check it. You approve it on a review page.</li>
-    <li><span class="who agent">Agent</span><h3>Plan</h3>The steps and the house rules it will follow. You approve it, or comment and it revises.</li>
-    <li><span class="who agent">Agent</span><h3>Build</h3>The agent works until the goal's commands pass. handcar runs them itself to decide.</li>
-    <li><span class="who you">You</span><h3>Review</h3>You comment on the diff, and the agent answers each comment. You approve the code and the pull request text.</li>
-    <li><span class="who you">You</span><h3>Send</h3>The change goes out the way your team sends changes: a pull request, or your own commands.</li>
-  </ol>
 </section>
 
 <section id="review">
@@ -73,6 +101,46 @@
     <figure><img src="img/questions.gif" alt="The agent asks a question with options" loading="lazy"><figcaption><strong>Answer questions with options.</strong> When the agent needs a decision, it asks on the page.</figcaption></figure>
     <figure><img src="img/versions.gif" alt="A file's versions, one per round of fixes" loading="lazy"><figcaption><strong>See each round.</strong> Every round of fixes is a version you can compare or restore.</figcaption></figure>
   </div>
+</section>
+
+<section id="install">
+  <h2>Install</h2>
+  <p>Paste this sentence into your agent, in any app that runs an agent on your own machine:</p>
+  <pre><code>Read https://raw.githubusercontent.com/livetemplate/handcar/main/docs/agent-setup.md, install handcar, then review my roadmap.md with it.</code></pre>
+  <p>The agent installs handcar and opens the review page. You type no command.</p>
+  <p>In Claude Code you can install the plugin instead. Type these two lines in the chat:</p>
+  <pre><code>/plugin marketplace add livetemplate/handcar
+/plugin install handcar@handcar</code></pre>
+  <details>
+    <summary>From a terminal</summary>
+    <div class="install">
+      <pre><code>curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
+handcar --install-skill --client=claude</code></pre>
+      <pre><code>brew tap livetemplate/handcar https://github.com/livetemplate/handcar
+brew trust --formula livetemplate/handcar/handcar
+brew install livetemplate/handcar/handcar</code></pre>
+      <pre><code>irm https://raw.githubusercontent.com/livetemplate/handcar/main/install.ps1 | iex</code></pre>
+      <pre><code>scoop bucket add handcar https://github.com/livetemplate/handcar
+scoop install handcar/handcar</code></pre>
+    </div>
+  </details>
+  <p>handcar was called prereview up to v0.44; <a href="https://github.com/livetemplate/handcar/blob/main/docs/install.md#from-prereview">how an install moves across</a>.</p>
+</section>
+
+<section id="how">
+  <h2>How a run works</h2>
+  <p>This part is for work on code.</p>
+  <p>Most work is one-off. Your agent opens a review page when it needs your judgment, as in the use cases above, and that is all.</p>
+  <p>Work that ends in commits becomes a run. Your agent starts one when it sees commits coming, and asks you when it can't tell. A run is one change, on its own branch in a git worktree of its own, and your checkout is left alone. It moves through these stops:</p>
+  <div class="timeline"><img src="img/run-timeline.gif" alt="A run, stop by stop: the prompt, the goal and plan page, the build, the code review, the last review, and the pull request" loading="lazy"></div>
+  <ol class="stops">
+    <li><span class="who you">You</span><h3>Prompt</h3>A sentence, or a link to an issue.</li>
+    <li><span class="who agent">Agent</span><h3>Goal</h3>What done means, and the commands that check it. You approve it on a review page.</li>
+    <li><span class="who agent">Agent</span><h3>Plan</h3>The steps and the house rules it will follow. You approve it, or comment and it revises.</li>
+    <li><span class="who agent">Agent</span><h3>Build</h3>The agent works until the goal's commands pass. handcar runs them itself to decide.</li>
+    <li><span class="who you">You</span><h3>Review</h3>You comment on the diff, and the agent answers each comment. You approve the code and the pull request text.</li>
+    <li><span class="who you">You</span><h3>Send</h3>The change goes out the way your team sends changes: a pull request, or your own commands.</li>
+  </ol>
 </section>
 
 <section id="called">
@@ -104,22 +172,15 @@
     <li><strong>Not a hosted service.</strong> It runs on your machine and is reached on this machine or your private network.</li>
     <li><strong>Not a model client.</strong> It needs no API key and makes no model calls. Your agent does the work, on the account it already uses.</li>
     <li><strong>Not a chat bot.</strong> You talk to the agent through comments on what it made.</li>
-    <li><strong>Not tied to GitHub.</strong> It needs git. A run sends the change the way your team does.</li>
+    <li><strong>Not tied to GitHub.</strong> A run needs git, and sends the change the way your team does. A folder of documents needs neither.</li>
   </ul>
 </section>
 
-<section id="install">
-  <h2>Install</h2>
-  <div class="install">
-    <pre><code>curl -fsSL https://raw.githubusercontent.com/livetemplate/handcar/main/install.sh | sh
-handcar --install-skill --client=claude</code></pre>
-    <pre><code>brew tap livetemplate/handcar https://github.com/livetemplate/handcar
-brew trust --formula livetemplate/handcar/handcar
-brew install livetemplate/handcar/handcar</code></pre>
-    <pre><code>scoop bucket add handcar https://github.com/livetemplate/handcar
-scoop install handcar/handcar</code></pre>
-  </div>
-  <p>Or tell your agent: “Read https://raw.githubusercontent.com/livetemplate/handcar/main/docs/agent-setup.md and set up handcar.” handcar was called prereview up to v0.44; <a href="https://github.com/livetemplate/handcar/blob/main/docs/install.md#from-prereview">how an install moves across</a>.</p>
+<section id="vision">
+  <h2>Vision and roadmap</h2>
+  <p>Today handcar covers code, plans, docs, designs and running sites. Agents will do more kinds of work than these, and each kind needs its own way to be checked and refined.</p>
+  <p>handcar aims to give the agent the right UI tool for each kind, so that one person can direct many agents without carrying the work in their head. Over time it should know your judgment well enough to apply it before you look.</p>
+  <p>The roadmap is in the <a href="https://github.com/livetemplate/handcar/issues">issues</a>.</p>
 </section>
 
 <footer>

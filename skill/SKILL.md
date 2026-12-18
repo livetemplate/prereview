@@ -137,6 +137,12 @@ and the link carries the review's access token. If they agree, publish a short
 page with the link, and republish the same artifact with the new link after a
 relaunch.
 
+**In the Claude desktop app, open it in the browser pane.** Do this when you
+have a tool that opens a page in the app's own browser pane. The user then
+reviews beside the chat and never leaves the app. Open the link whole, token
+included. Still give the link in your message: the pane may
+refuse it, and the user may want the page on a phone.
+
 ## Start the background learner
 
 Right after you share the link, start **one background sub-agent** that learns

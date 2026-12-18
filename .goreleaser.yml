@@ -84,7 +84,7 @@ brews:
       name: handcar
     directory: Formula
     homepage: "https://github.com/livetemplate/handcar"
-    description: "An agent loop with human checkpoints"
+    description: "Refine your agent's work without holding it all in your head"
     license: "MIT"
     # git is a hard runtime prerequisite.
     dependencies:
@@ -110,7 +110,7 @@ scoops:
       name: handcar
     directory: bucket
     homepage: "https://github.com/livetemplate/handcar"
-    description: "An agent loop with human checkpoints"
+    description: "Refine your agent's work without holding it all in your head"
     license: "MIT"
   - <<: *scoop
     name: prereview
@@ -153,7 +153,7 @@ release:
   header: |
     ## handcar {{ .Tag }}
 
-    An agent loop with human checkpoints. Run it in your repo (or on any
+    Refine your agent's work without holding it all in your head. Run it in your repo (or on any
     file or directory), comment on what you want changed, and your coding
     agent picks the comments up.
 

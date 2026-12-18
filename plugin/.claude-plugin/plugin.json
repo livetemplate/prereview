@@ -1,0 +1,12 @@
+{
+  "name": "handcar",
+  "version": "0.46.1",
+  "description": "Review a doc, a plan, a design, a running site or a diff on one page, and have your agent act on each comment.",
+  "author": {
+    "name": "livetemplate",
+    "url": "https://github.com/livetemplate"
+  },
+  "homepage": "https://livetemplate.github.io/handcar/",
+  "repository": "https://github.com/livetemplate/handcar",
+  "license": "MIT"
+}

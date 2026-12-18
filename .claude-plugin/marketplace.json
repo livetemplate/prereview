@@ -1,0 +1,16 @@
+{
+  "name": "handcar",
+  "description": "handcar: a review page for the work your agent does.",
+  "owner": {
+    "name": "livetemplate",
+    "url": "https://github.com/livetemplate"
+  },
+  "plugins": [
+    {
+      "name": "handcar",
+      "source": "./plugin",
+      "description": "Review a doc, a plan, a design, a running site or a diff on one page, and have your agent act on each comment.",
+      "homepage": "https://livetemplate.github.io/handcar/"
+    }
+  ]
+}

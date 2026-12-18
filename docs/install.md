@@ -1,7 +1,12 @@
 # Installing handcar
 
-handcar is one Go binary with everything embedded. It needs `git` on your
-`$PATH`. Install it one of these ways, then install the integration for your agent.
+handcar is one Go binary with everything embedded. A review of a folder of
+documents needs nothing else. A diff, or a run from a prompt to a pull request,
+needs `git` on your `$PATH`.
+
+If you use Claude Code, the plugin is the shortest way: see
+[The Claude Code plugin](#the-claude-code-plugin). Otherwise install the binary
+one of these ways, then install the integration for your agent.
 
 ```bash
 # Quick install (macOS / Linux): downloads the latest release, checksum-verified
@@ -16,6 +21,12 @@ brew install livetemplate/handcar/handcar
 ```
 
 ```powershell
+# Windows: downloads the latest release, checksum-verified. No admin rights,
+# no questions, no package manager.
+irm https://raw.githubusercontent.com/livetemplate/handcar/main/install.ps1 | iex
+```
+
+```powershell
 # Windows (Scoop)
 scoop bucket add handcar https://github.com/livetemplate/handcar
 scoop install handcar/handcar
@@ -26,8 +37,17 @@ scoop install handcar/handcar
 go install github.com/livetemplate/handcar@latest
 ```
 
-The quick-install script takes two settings: `HANDCAR_INSTALL_DIR=/path` and
-`HANDCAR_VERSION=vX.Y.Z` (pin a release; leave it out for the latest).
+Both install scripts take the same settings, as environment variables:
+
+| Setting | What it does |
+|---|---|
+| `HANDCAR_INSTALL_DIR` | Install into this folder. |
+| `HANDCAR_VERSION` | Install this release, for example `v0.46.1`. Leave it out for the latest. |
+| `HANDCAR_BASE_URL` | Download the archive and `checksums.txt` from this address or local folder, for a team that mirrors releases. |
+
+On Windows, `install.ps1` installs to `%LOCALAPPDATA%\Programs\handcar` and adds
+that folder to your own `PATH`. It changes nothing else, and nothing that
+belongs to the whole machine. In Git Bash, `install.sh` works too.
 
 For what handcar reads, writes, connects to and runs, see
 [security.md](security.md).
@@ -59,6 +79,23 @@ cp skill/SKILL.md .claude/skills/handcar/SKILL.md
 
 The file name must be `SKILL.md`, in capitals: a lowercase `skill.md` is ignored.
 `skill/reference.md` (the CSV schema and file layout) is worth copying alongside.
+
+## The Claude Code plugin
+
+In Claude Code, in the terminal or in the desktop app, type these two lines:
+
+```text
+/plugin marketplace add livetemplate/handcar
+/plugin install handcar@handcar
+```
+
+The plugin holds the skill and a small launcher. The first time your agent runs
+handcar, the launcher downloads the release the plugin names, checks its
+checksum and keeps it under `~/.local/share/handcar/plugin/`
+(`%LOCALAPPDATA%\handcar\plugin\` on Windows). You install nothing else.
+
+If handcar is already installed on your `PATH`, that copy runs and the launcher
+downloads nothing. The plugin updates when you run `/plugin update handcar@handcar`.
 
 ## Behind a corporate proxy
 

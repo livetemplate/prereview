@@ -9,6 +9,11 @@ set -euo pipefail
 # .github/workflows/release.yml, which runs goreleaser to publish the
 # GitHub Release + cross-platform archives.
 #
+# The Claude Code plugin (plugin/) names the one release its launcher
+# downloads. When it does not name this version yet, the script writes it into
+# plugin/VERSION and plugin/.claude-plugin/plugin.json and stops: merge that
+# change, then run the script again to tag.
+#
 # Project rule: releases MUST go through this script. Never `git tag`
 # by hand.
 
@@ -48,6 +53,17 @@ TAG="v${VERSION}"
 if ! git diff-index --quiet HEAD --; then
     echo -e "${RED}Error: You have uncommitted changes. Commit or stash them first.${NC}"
     git status --short
+    exit 1
+fi
+
+# The plugin must name this release before it is tagged.
+if [ "$(tr -d ' \t\r\n' <plugin/VERSION)" != "$TAG" ] ||
+    ! grep -q "\"version\": \"$VERSION\"" plugin/.claude-plugin/plugin.json; then
+    printf '%s\n' "$TAG" >plugin/VERSION
+    sed -i.bak -E "s/\"version\": \"[^\"]*\"/\"version\": \"$VERSION\"/" plugin/.claude-plugin/plugin.json
+    rm -f plugin/.claude-plugin/plugin.json.bak
+    echo -e "${YELLOW}The plugin did not name $TAG. Wrote plugin/VERSION and plugin/.claude-plugin/plugin.json.${NC}"
+    echo "Commit and merge that change, then run this script again."
     exit 1
 fi
 
