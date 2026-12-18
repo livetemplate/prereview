@@ -274,6 +274,7 @@ func gifUnderstand(allocCtx context.Context, url, repo, bin, outDir string) {
 		step(ctx, settled())
 		check(rec.capture(ctx, 120)) // the diff
 		step(ctx,
+			chromedp.Click(`.toolbar-inline .tb-views .tb-menu-trigger`, chromedp.ByQuery),
 			chromedp.Click(`.toolbar-inline button[name="toggleUnderstand"]`, chromedp.ByQuery),
 			chromedp.WaitVisible(`button[name="requestExplain"]`, chromedp.ByQuery),
 			chromedp.Click(`button[name="requestExplain"]`, chromedp.ByQuery),

@@ -220,7 +220,7 @@ esac
 		t.Fatalf("no merge review:\n%s", out)
 	}
 	p, diag = e.review(out, "merge.log")
-	e.open(p, `.run-header`, diag)
+	e.open(p, `header.bar .tb-run-step`, diag)
 	const releaseCard = `[id^="qs-exec-page-release-now-"]`
 	if err := chromedp.Run(p.ctx, chromedp.WaitVisible(releaseCard, chromedp.ByQuery)); err != nil {
 		t.Fatalf("no release question on the merge review: %v%s", err, diag())
@@ -258,7 +258,7 @@ esac
 
 	// app's merge has no release to offer: nothing is merged after it.
 	p, diag = e.review(out, "merge.log")
-	e.open(p, `.run-header`, diag)
+	e.open(p, `header.bar .tb-run-step`, diag)
 	if n := evalInt(t, p, `document.querySelectorAll('`+releaseCard+`').length`); n != 0 {
 		t.Errorf("app's merge review offers a release%s", diag())
 	}

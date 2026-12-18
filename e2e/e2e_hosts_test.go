@@ -177,7 +177,7 @@ esac
 		t.Fatalf("no merge review:\n%s", out)
 	}
 	p, diag := e.review(out, "merge.log")
-	e.open(p, `.run-header`, diag)
+	e.open(p, `header.bar .tb-run-step`, diag)
 	e.end(p, "approveAndEnd", execrun.ReviewApproved, diag)
 	out = e.exec("next", e.id)
 	if !strings.Contains(out, "MERGE  https://git.example.com/acme/app/changes/7") || !strings.Contains(out, "removed the worktree and the branch") {

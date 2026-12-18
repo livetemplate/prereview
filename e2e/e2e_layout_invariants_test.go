@@ -172,8 +172,12 @@ func TestE2E_LiveToolbarFits(t *testing.T) {
 	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar .live-toggle').getBoundingClientRect().left - document.querySelector('header.bar .search-btn').getBoundingClientRect().right)`); gap < 40 {
 		t.Errorf("Live sits %dpx after Search; the spare width should fall between them%s", gap, diag())
 	}
-	if gap := evalInt(t, p, `Math.round(window.innerWidth - document.querySelector('header.bar .queue-trigger').getBoundingClientRect().right)`); gap > 16 {
-		t.Errorf("the Queue ends %dpx from the right edge; the controls should sit on the right%s", gap, diag())
+	// The next step's button is last, after the Queue.
+	if gap := evalInt(t, p, `Math.round(window.innerWidth - document.querySelector('header.bar .next-step-go').getBoundingClientRect().right)`); gap > 16 {
+		t.Errorf("the next step ends %dpx from the right edge; the controls should sit on the right%s", gap, diag())
+	}
+	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar .next-step-go').getBoundingClientRect().left - document.querySelector('header.bar .queue-trigger').getBoundingClientRect().right)`); gap < 0 || gap > 16 {
+		t.Errorf("the next step sits %dpx after the Queue; it should follow it%s", gap, diag())
 	}
 	if gap := evalInt(t, p, `Math.round(document.querySelector('header.bar button[name="toggleRegionSelect"]').getBoundingClientRect().left - document.querySelector('header.bar .live-toggle').getBoundingClientRect().right)`); gap > 40 {
 		t.Errorf("Annotate sits %dpx after Live; the review controls should follow it%s", gap, diag())

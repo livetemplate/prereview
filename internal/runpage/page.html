@@ -15,8 +15,7 @@ html,body{margin:0;padding:0}
    themed wrapper is a box that fills the screen. */
 .theme-root{display:block;min-height:100vh;background:var(--surface);color:var(--pico-color);font-family:var(--sans)}
 header.bar.rp-bar{flex-wrap:nowrap}
-.rp-bar .rp-title{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem;font-weight:600;color:var(--text-strong)}
-.rp .rp-run{display:block;margin:0 0 .8rem;font-size:.75rem}
+.rp-bar .rp-run{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.8rem;color:var(--text-muted)}
 .rp-bar form{margin:0}
 .rp{padding:1rem;max-width:44rem;margin:0 auto;font-size:.9rem}
 .rp h1{font-size:1.1rem;margin:0 0 .6rem}
@@ -52,13 +51,12 @@ header.bar.rp-bar{flex-wrap:nowrap}
 </head>
 <body>
 <div class="theme-root" data-scheme="{{.Theme.Scheme}}"{{with .Theme.Mode}} data-mode="{{.}}"{{end}}>
-<header class="bar rp-bar"><span class="rp-title" title="{{.Title}}">{{.Title}}</span>
+<header class="bar rp-bar"><span class="rp-run">{{.Run.ID}} · branch {{.Run.Branch}}</span>
 {{- if .CanTheme}}<div class="tb-group tb-prefs">
 <form method="POST" action="/_run/theme"><input type="hidden" name="back" value="{{.Back}}"><button type="submit" name="cycle" value="scheme" class="tb-btn" title="Color scheme: {{.Theme.SchemeLabel}}. Next: {{.Theme.NextSchemeLabel}}">{{block "iconPalette" .}}{{end}}<span class="tb-word">{{.Theme.SchemeLabel}}</span></button></form>
 <form method="POST" action="/_run/theme"><input type="hidden" name="back" value="{{.Back}}"><button type="submit" name="cycle" value="mode" class="tb-btn" title="Mode: {{.Theme.ModeLabel}}. Next: {{.Theme.NextModeLabel}}">{{if eq .Theme.Mode "light"}}{{block "iconThemeLight" .}}{{end}}{{else if eq .Theme.Mode "dark"}}{{block "iconThemeDark" .}}{{end}}{{else}}{{block "iconThemeSystem" .}}{{end}}{{end}}<span class="tb-word">{{.Theme.ModeLabel}}</span></button></form>
 </div>{{end}}</header>
 <main class="rp">
-<small class="rp-run">{{.Run.ID}} · branch {{.Run.Branch}}</small>
 {{if .FileName}}
 <p><a href="/_run/">‹ Timeline</a>{{if .Waiting}} · <a href="{{.Open}}">Back to the review</a>{{end}}</p>
 <h1>{{.FileName}}</h1>

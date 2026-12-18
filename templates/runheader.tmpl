@@ -1,18 +1,11 @@
-{{/* The header of a review that `handcar exec` opened: where the run is, what
-     this page is, and the next step's button on the title's line. Its words
-     come from exec at launch (--run-header), never from a file in the review.
-     End session is in the Queue menu. */}}
-{{define "runHeader"}}{{if .RunStep}}<div class="run-header" role="note">
-  <a class="run-header-step" href="/_run/">{{.RunStep}} · timeline</a>
-  <div class="run-header-title-row"><strong class="run-header-title">{{.RunTitle}}</strong>{{template "nextStep" $}}</div>
-</div>{{end}}{{end}}
-
-{{/* The review's call: one small button, named for the agent's next step
-     (--next) or "Approve" (ApproveLabel), which ends the review approved.
-     End session is in the Queue menu. In a run, the step posts a plain
+{{/* The review's call: one small button on the toolbar (toolbar.tmpl), named
+     for the agent's next step (--next) or "Approve" (ApproveLabel), which ends
+     the review approved. When it can't be tapped, the reason sits beside it on
+     a desktop and in the ⋯ menu on a phone. A phone's bar shows only the
+     arrow; the ⋯ menu there names the step. End session is in the Queue menu. In a run, the step posts a plain
      form, so the page can move to the run's timeline; while something waits,
      it goes over the socket and opens the dialog, whose "anyway" posts. */}}
-{{define "nextStep"}}{{if and .ApproveLabel (not .SessionEnded)}}{{with .NextStepHold}}<span class="next-step-hold" role="status">{{.}}</span>{{else}}<form method="POST" class="next-step"{{if and $.RunStep (not $.NextStepWaits)}} lvt-form:no-intercept{{end}}>{{with $.NextStepBlock}}<small class="next-step-why" role="status">{{.}}</small> {{end}}<button type="submit" name="approveAndEnd" class="contrast next-step-go"{{if $.NextStepBlock}} disabled{{end}}>{{$.ApproveLabel}}</button></form>{{end}}{{end}}{{end}}
+{{define "nextStep"}}{{if and .ApproveLabel (not .SessionEnded)}}{{with .NextStepHold}}<span class="next-step-hold" role="status" title="{{.}}">{{.}}</span>{{else}}<form method="POST" class="next-step"{{if and $.RunStep (not $.NextStepWaits)}} lvt-form:no-intercept{{end}}>{{with $.NextStepBlock}}<small class="next-step-why" role="status" title="{{.}}">{{.}}</small> {{end}}<button type="submit" name="approveAndEnd" class="contrast next-step-go" aria-label="{{$.ApproveLabel}}"{{if $.NextStepBlock}} disabled{{end}}><span class="next-step-label">{{$.ApproveLabel}}</span>{{template "iconArrowRight"}}</button></form>{{end}}{{end}}{{end}}
 
 {{/* Asked when the next step's button is tapped while something still waits
      on the reviewer. Rendered open by the server, at the page's top level
@@ -24,8 +17,3 @@
     <form method="POST"{{if .RunStep}} lvt-form:no-intercept{{end}}><input type="hidden" name="anyway" value="1"><button type="submit" name="approveAndEnd" class="contrast">{{.ApproveLabel}} anyway</button></form>
   </footer>
 </article></dialog>{{end}}{{end}}
-
-{{/* A review with no run header shows the next step in a slim bar of its own. */}}
-{{define "nextStepBar"}}{{if and .ApproveLabel (not .RunStep) (not .SessionEnded)}}<div class="next-step-bar">
-  <span class="next-step-bar-text">When it reads right:</span>{{template "nextStep" $}}
-</div>{{end}}{{end}}

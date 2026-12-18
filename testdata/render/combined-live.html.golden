@@ -208,76 +208,134 @@
       </form>
     </div>
     <div class="tb-group tb-views">
-      <form method="POST" title="No walkthrough or quiz yet, and no agent to make one">
+      <div
+        class="tb-dropdown tb-menu"
+        lvt-el:toggleClass:on:click="open"
+        lvt-el:removeClass:on:click-away="open"
+      >
         <button
-          type="submit"
-          name="toggleUnderstand"
-          class="tb-btn"
-          aria-pressed="false"
-          disabled
-        ><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><span class="tb-word">Understand</span></button>
-      </form>
-    </div>
-    <div class="tb-group tb-nav">
-      <form method="POST" title="Open a file to focus on it">
-        <button
-          type="submit"
-          name="toggleFocusMode"
-          class="tb-btn"
-          aria-pressed="false"
-          disabled
+          type="button"
+          class="tb-btn tb-menu-trigger"
+          aria-haspopup="menu"
+          title="View: Understand and Focus"
         ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+  d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"
+  stroke="currentColor"
+  stroke-width="1.8"
+  stroke-linejoin="round"
+  fill="none"
+/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8" fill="none"/></svg><span class="tb-word">View</span><span class="tb-caret"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
+  d="M6 9l6 6 6-6"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  fill="none"
+/></svg></span></button>
+        <div class="tb-dropdown-panel" role="menu" aria-label="View">
+          <form method="POST" title="No walkthrough or quiz yet, and no agent to make one">
+            <button
+              type="submit"
+              name="toggleUnderstand"
+              class="menu-item"
+              role="menuitemcheckbox"
+              aria-checked="false"
+              disabled
+            ><span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path><line x1="12" y1="17" x2="12.01" y2="17"></line></svg></span><span class="menu-label">Understand<small class="menu-why">No walkthrough or quiz yet, and no agent to make one</small></span></button>
+          </form>
+          <form method="POST" title="Open a file to focus on it">
+            <button
+              type="submit"
+              name="toggleFocusMode"
+              class="menu-item"
+              role="menuitemcheckbox"
+              aria-checked="false"
+              disabled
+            ><span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
   d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"
   stroke="currentColor"
   stroke-width="1.8"
   stroke-linecap="round"
   stroke-linejoin="round"
   fill="none"
-/></svg><span class="tb-word">Focus</span></button>
-      </form>
+/></svg></span><span class="menu-label">Focus<small class="menu-why">Open a file to focus on it</small></span></button>
+          </form>
+        </div>
+      </div>
     </div>
+    
     <div class="tb-group tb-prefs">
-      <form method="POST">
+      <div
+        class="tb-dropdown tb-menu"
+        lvt-el:toggleClass:on:click="open"
+        lvt-el:removeClass:on:click-away="open"
+      >
         <button
-          type="submit"
-          name="cycleScheme"
-          class="tb-btn"
-          title="Color scheme: Solarized. Next: Gruvbox"
+          type="button"
+          class="tb-btn tb-menu-trigger"
+          aria-haspopup="menu"
+          title="Settings: color scheme, mode, shortcuts and the guide"
         ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+  d="M4 6h8M16 6h4M4 12h2M10 12h10M4 18h10M18 18h2"
+  stroke="currentColor"
+  stroke-width="1.8"
+  stroke-linecap="round"
+  fill="none"
+/><circle cx="14" cy="6" r="2" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="8" cy="12" r="2" stroke="currentColor" stroke-width="1.8" fill="none"/><circle cx="16" cy="18" r="2" stroke="currentColor" stroke-width="1.8" fill="none"/></svg><span class="tb-word">Settings</span><span class="tb-caret"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path
+  d="M6 9l6 6 6-6"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  fill="none"
+/></svg></span></button>
+        <div class="tb-dropdown-panel" role="menu" aria-label="Settings">
+          <form method="POST">
+            <button
+              type="submit"
+              name="cycleScheme"
+              class="menu-item"
+              role="menuitem"
+              title="Color scheme: Solarized. Next: Gruvbox"
+            ><span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
   d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.9 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.1 0-1 .8-1.8 1.8-1.8H16a5 5 0 0 0 5-5c0-3.9-4-7-9-7Z"
   stroke="currentColor"
   stroke-width="1.8"
   fill="none"
   stroke-linejoin="round"
-/><circle cx="7.5" cy="11.5" r="1.2" fill="currentColor"/><circle cx="12" cy="8" r="1.2" fill="currentColor"/><circle cx="16.5" cy="11.5" r="1.2" fill="currentColor"/></svg><span class="tb-word">Solarized</span></button>
-      </form>
-      <form method="POST">
-        <button
-          type="submit"
-          name="cycleTheme"
-          class="tb-btn"
-          title="Mode: System. Next: Light"
-        ><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle
+/><circle cx="7.5" cy="11.5" r="1.2" fill="currentColor"/><circle cx="12" cy="8" r="1.2" fill="currentColor"/><circle cx="16.5" cy="11.5" r="1.2" fill="currentColor"/></svg></span><span class="menu-label">Scheme: Solarized</span><span class="menu-meta">Gruvbox →</span></button>
+          </form>
+          <form method="POST">
+            <button
+              type="submit"
+              name="cycleTheme"
+              class="menu-item"
+              role="menuitem"
+              title="Mode: System. Next: Light"
+            ><span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle
   cx="12"
   cy="12"
   r="8.5"
   stroke="currentColor"
   stroke-width="1.8"
   fill="none"
-/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor"/></svg><span class="tb-word">System</span></button>
-      </form>
-      <form method="POST">
-        <button
-          type="submit"
-          name="toggleKeyboardHelp"
-          class="tb-btn"
-          title="Keyboard shortcuts (?)"
-        ><span class="tb-glyph" aria-hidden="true">?</span><span class="tb-word">Shortcuts</span></button>
-      </form>
-      <a class="tb-btn" href="/_usage" target="_blank" rel="noopener" title="Usage guide (opens a new tab)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor"/></svg></span><span class="menu-label">Mode: System</span><span class="menu-meta">Light →</span></button>
+          </form>
+          <form method="POST">
+            <button
+              type="submit"
+              name="toggleKeyboardHelp"
+              class="menu-item"
+              role="menuitem"
+              title="Keyboard shortcuts (?)"
+            ><span class="menu-icon"><span class="tb-glyph" aria-hidden="true">?</span></span><span class="menu-label">Shortcuts</span></button>
+          </form>
+          <a class="menu-item" role="menuitem" href="/_usage" target="_blank" rel="noopener" title="Usage guide (opens a new tab)"><span class="menu-icon"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
     d="M4 5a2 2 0 0 1 2-2h6v16H6a2 2 0 0 0-2 2zM20 5a2 2 0 0 0-2-2h-6v16h6a2 2 0 0 1 2 2z"
     stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"
-  /></svg><span class="tb-word">Guide</span></a>
+  /></svg></span><span class="menu-label">Guide</span></a>
+        </div>
+      </div>
     </div>
 
   </div>
@@ -362,6 +420,15 @@
   </div>
   
   
+  <div class="next-step-slot" data-key="next-step"><form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go" aria-label="Approve"><span class="next-step-label">Approve</span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+  d="M5 12h14M13 6l6 6-6 6"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  fill="none"
+/></svg></button></form></div>
+  
   <form method="POST" style="margin:0">
     <button
       type="submit"
@@ -391,6 +458,14 @@
   role="menu"
   aria-label="More options"
 >
+  <div class="menu-info menu-next"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path
+  d="M5 12h14M13 6l6 6-6 6"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  fill="none"
+/></svg><strong class="menu-next-label">Approve</strong></div>
   <div class="menu-info">2 files · 2 changed · 0/2 viewed · 1 comment</div>
   
   
@@ -511,9 +586,7 @@
 </div>
 
 
-<div class="banner-slot" data-key="banners"><div class="next-step-bar">
-  <span class="next-step-bar-text">When it reads right:</span><form method="POST" class="next-step"><button type="submit" name="approveAndEnd" class="contrast next-step-go">Approve</button></form>
-</div>
+<div class="banner-slot" data-key="banners">
 
 
 

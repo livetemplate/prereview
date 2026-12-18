@@ -4672,19 +4672,65 @@ html[data-edit-typing] .ann-nav { display: none; }
   .code.editing { font-size: 16px; }
 }
 
-/* The header of a review a `handcar exec` run opened. */
-.run-header { display: flex; flex-direction: column; gap: .1rem; padding: .45rem .8rem; border-bottom: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); font-size: .85rem; flex: 0 0 auto; }
-.run-header-step { font-size: .75rem; }
-/* The next step's button (--next): small, on the run header's title line, or
-   in a slim bar of its own when the review has no run header. */
-.run-header-title-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
-.next-step { margin: 0; flex: 0 0 auto; display: flex; align-items: center; gap: .5rem; }
-.next-step-hold, .next-step-why { color: var(--text-muted); font-size: .8rem; white-space: nowrap; }
+/* A review a `handcar exec` run opened: the run's step, in the session
+   name's place on a desktop toolbar, is a link to the run's timeline. A phone
+   has it first in the ⋯ menu. */
+header.bar a.tb-run-step { max-width: none; color: var(--accent); }
+.more-menu a.menu-run { display: block; padding: .5rem .75rem; border-bottom: 1px solid var(--pico-muted-border-color); text-decoration: none; }
+.more-menu .menu-run-step { display: block; font-size: .75rem; text-decoration: underline; }
+.more-menu .menu-run-title { display: block; color: var(--text-strong); }
+/* The next step's button (--next): small, last on the toolbar. The slot and
+   the form have no box, so the button and the reason beside it are the bar's
+   own items: the reason takes only spare room (basis 0) and never wraps the
+   bar. A phone has no spare room, so the reason is in the ⋯ menu there. */
+.next-step-slot, .next-step { display: contents; }
+.next-step-hold, .next-step-why { flex: 1 1 0; min-width: 0; max-width: max-content; overflow: hidden; text-overflow: ellipsis; text-align: right; color: var(--text-muted); font-size: .8rem; white-space: nowrap; }
+@media (max-width: 899px) { header.bar :is(.next-step-hold, .next-step-why) { display: none; } }
+@media (min-width: 900px) {
+  header.bar :is(.next-step-hold, .next-step-why, .next-step-go) { order: 1; }
+  header.bar :is(.next-step-hold, .next-step-why, .next-step-go) { margin-left: var(--ctl-in); }
+}
 .next-step-confirm footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .next-step-confirm footer form { margin: 0; }
 .next-step-confirm footer button { width: auto; margin: 0; }
-.next-step-go { width: auto; margin: 0; padding: .2rem .75rem; font-size: .85rem; font-weight: 600; white-space: nowrap; } /* Pico's contrast button: readable in every scheme */
-.next-step-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .2rem .6rem; padding: .3rem .8rem; border-bottom: 1px solid var(--pico-muted-border-color); background: var(--surface); font-size: .85rem; }
+.next-step-go { flex: 0 0 auto; width: auto; margin: 0; padding: .2rem .75rem; font-size: .85rem; font-weight: 600; white-space: nowrap; } /* Pico's contrast button: readable in every scheme */
+/* The review's call is a filled button, Pico's contrast look, which is
+   readable in every scheme (TestE2E_NextStep); :not(#_) lifts it over the
+   bar's one button recipe. A phone's bar has no room for a name such as
+   "Commit and push", so there the button is an arrow, and the ⋯ menu names
+   the step beside the same arrow (TestE2E_NextStep). The bar does not wrap
+   there and its gaps tighten. The live site's bar is the fullest (Live and
+   Annotate on top of the rest), so there the Library gives its place to
+   the button; the ⋯ menu has the Library too (TestE2E_LiveToolbarFits,
+   TestE2E_LiveMarkers). */
+header.bar .next-step-go { width: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+header.bar .next-step-go:not(#_) { background: var(--pico-contrast-background); border-color: var(--pico-contrast-border); color: var(--pico-contrast-inverse); }
+header.bar .next-step-go:not(#_):is(:hover, :focus-visible):not([disabled]) { background: var(--pico-contrast-hover-background); border-color: var(--pico-contrast-hover-border); }
+.next-step-go svg { flex: none; }
+@media (min-width: 900px) { .next-step-go svg { display: none; } }
+@media (max-width: 899px) {
+  header.bar .next-step-label { display: none; }
+  header.bar:has(.next-step-go) { flex-wrap: nowrap; gap: .2rem; }
+  header.bar:has(.live-toggle):has(.next-step-go) .library-form { display: none; }
+}
+.more-menu .menu-next { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .4rem; }
+.more-menu .menu-next svg { flex: none; }
+.more-menu .menu-next-label { color: var(--text-strong); }
+.more-menu .menu-next-why { flex: 1 0 100%; }
+@media (min-width: 900px) { .more-menu .menu-next { display: none; } }
+/* The toolbar's two menus (toolbarbuttons.tmpl): View, and Settings. The
+   trigger is a toolbar button with a caret; View's takes the accent while
+   Understand or Focus is on. */
+header.bar .tb-menu-trigger .tb-caret { display: inline-flex; opacity: .7; }
+header.bar .tb-menu.open .tb-caret svg { transform: rotate(180deg); }
+header.bar .tb-menu-trigger.is-on { color: var(--accent); border-color: var(--accent); }
+.tb-dropdown-panel a.menu-item {
+  display: flex; align-items: center; gap: 0.6rem; padding: 0.55rem 0.65rem;
+  color: var(--pico-h1-color); border-radius: 4px; font-size: 0.9rem; font-weight: 500; text-decoration: none;
+}
+.tb-dropdown-panel a.menu-item:is(:hover, :focus) { background: var(--pico-card-sectioning-background-color); }
+.tb-dropdown-panel a.menu-item .menu-icon { flex: 0 0 1.2rem; display: inline-flex; align-items: center; justify-content: center; color: var(--pico-muted-color); }
+.tb-dropdown-panel a.menu-item .menu-icon svg { display: block; }
 .queue-run-ready { padding: .5rem .7rem; font-weight: 600; border-bottom: 1px solid var(--pico-muted-border-color); }
 .question-noted { display: block; opacity: .8; }
 .queue-end-btn.is-run { margin: 0 0 .5rem; padding: .55rem .6rem; font-size: .9rem; font-weight: 600; border-color: var(--accent); background: var(--accent); color: var(--pico-primary-inverse, var(--surface)); }

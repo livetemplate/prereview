@@ -3,9 +3,12 @@
   class="bar"
   lvt-fx:url-hash="setURLHash"
   data-lvt-url-hash="{{.URLHash}}"
->{{with .SessionName}}{{/* Which review this is, among the reviewer's others
+>{{if .RunStep}}{{/* A review `handcar exec` opened: where the run is, as a link to
+     its timeline (desktop only; a phone has it in the ⋯ menu). Its words come
+     from exec at launch (--run-header), never from a file in the review. */}}
+  <a class="tb-session tb-run-step" href="/_run/" title="{{.RunTitle}}. Open the run's timeline">{{.RunStep}}</a>{{else}}{{with .SessionName}}{{/* Which review this is, among the reviewer's others
      (desktop only; a phone has it in the tab's title). */}}
-  <span class="tb-session" title="{{.}}">{{.}}</span>{{end}}
+  <span class="tb-session" title="{{.}}">{{.}}</span>{{end}}{{end}}
   <form method="POST">
     <button
       type="submit"
@@ -67,6 +70,10 @@
     >Quit</button>
   </form>
   {{end}}
+  {{/* The review's call: the next step's button, last on the bar at every
+       width (runheader.tmpl). Its slot is always there, so the bar's children
+       never change in number and a morph pairs each with itself. */}}
+  <div class="next-step-slot" data-key="next-step">{{template "nextStep" $}}</div>
   {{/* 3-dots trigger — mobile only (hidden on desktop via CSS). Placed
        last so it visually anchors the right edge of the toolbar; the
        menu opens directly below it (also right-edge aligned). Uses an

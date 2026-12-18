@@ -619,7 +619,12 @@ func (p *runningPrereview) viewAction(name string) {
 		ctx, cancel := context.WithTimeout(p.ctx, 10*time.Second)
 		defer cancel()
 		sel := fmt.Sprintf(`header.bar button[name=%q], .file-head-view button[name=%q], .file-head-actions button[name=%q]`, name, name, name)
+		// A control in one of the toolbar's menus (View, Settings) shows once
+		// its menu is open.
+		openMenu := fmt.Sprintf(`(() => { const m = document.querySelector(%q)?.closest('.tb-menu'); if (m && !m.classList.contains('open')) m.querySelector('.tb-menu-trigger').click(); return true })()`, sel)
 		if err := chromedp.Run(ctx,
+			chromedp.WaitReady(sel, chromedp.ByQuery),
+			chromedp.Evaluate(openMenu, nil),
 			chromedp.WaitVisible(sel, chromedp.ByQuery),
 			chromedp.Evaluate(fmt.Sprintf(`document.querySelector(%q).click()`, sel), nil),
 		); err != nil {

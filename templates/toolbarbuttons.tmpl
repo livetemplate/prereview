@@ -1,7 +1,9 @@
 {{/* The desktop toolbar's buttons: the controls that act on the whole review,
      each an icon and one word; its key is in the title. The annotation controls (Annotate,
-     Annotations, Boxes) form one group, then Understand, then the navigation:
-     Focus and the previous and next file. A toggle carries aria-pressed. A button
+     Annotations, Boxes) form one group, then the View menu (Understand and
+     Focus), then the previous and next file, then the Settings menu (scheme,
+     mode, Shortcuts, Guide). The two menus make room for a run's step and the
+     next step's button (toolbar.tmpl). A toggle carries aria-pressed. A button
      that can't act right now stays in place, disabled, with a title saying why,
      so the bar never shifts. Called with the root state. */}}
 {{define "toolbarButtons"}}    <div class="tb-group tb-annot">
@@ -34,27 +36,42 @@
       {{- end}}
     </div>
     <div class="tb-group tb-views">
-      <form method="POST" title="{{if or .ShowUnderstandEntry .ShowUnderstand}}Walk through the whole change, and quiz yourself on it{{with index $.KeyHint "toggleUnderstand"}} ({{.}}){{end}}{{else}}No walkthrough or quiz yet, and no agent to make one{{end}}">
+      <div
+        class="tb-dropdown tb-menu"
+        lvt-el:toggleClass:on:click="open"
+        lvt-el:removeClass:on:click-away="open"
+      >
         <button
-          type="submit"
-          name="toggleUnderstand"
-          class="tb-btn"
-          aria-pressed="{{if .ShowUnderstand}}true{{else}}false{{end}}"
-          {{if not (or .ShowUnderstandEntry .ShowUnderstand)}}disabled{{end}}
-        >{{template "iconQuiz"}}<span class="tb-word">Understand</span>{{with .QuizScoreLabel}}<span class="tb-count">{{.}}</span>{{end}}</button>
-      </form>
+          type="button"
+          class="tb-btn tb-menu-trigger{{if or .ShowUnderstand .FocusMode}} is-on{{end}}"
+          aria-haspopup="menu"
+          title="View: Understand and Focus"
+        >{{template "iconView"}}<span class="tb-word">View</span><span class="tb-caret">{{template "iconChevronDown"}}</span></button>
+        <div class="tb-dropdown-panel" role="menu" aria-label="View">
+          <form method="POST" title="{{if or .ShowUnderstandEntry .ShowUnderstand}}Walk through the whole change, and quiz yourself on it{{with index $.KeyHint "toggleUnderstand"}} ({{.}}){{end}}{{else}}No walkthrough or quiz yet, and no agent to make one{{end}}">
+            <button
+              type="submit"
+              name="toggleUnderstand"
+              class="menu-item{{if .ShowUnderstand}} is-on{{end}}"
+              role="menuitemcheckbox"
+              aria-checked="{{if .ShowUnderstand}}true{{else}}false{{end}}"
+              {{if not (or .ShowUnderstandEntry .ShowUnderstand)}}disabled{{end}}
+            ><span class="menu-icon">{{template "iconQuiz"}}</span><span class="menu-label">Understand{{if not (or .ShowUnderstandEntry .ShowUnderstand)}}<small class="menu-why">No walkthrough or quiz yet, and no agent to make one</small>{{end}}</span>{{with .QuizScoreLabel}}<span class="menu-meta tb-count">{{.}}</span>{{end}}</button>
+          </form>
+          <form method="POST" title="{{if .FileShowing}}Focus: hide the side columns{{with index $.KeyHint "toggleFocusMode"}} ({{.}}){{end}}{{else}}Open a file to focus on it{{end}}">
+            <button
+              type="submit"
+              name="toggleFocusMode"
+              class="menu-item{{if .FocusMode}} is-on{{end}}"
+              role="menuitemcheckbox"
+              aria-checked="{{if .FocusMode}}true{{else}}false{{end}}"
+              {{if not .FileShowing}}disabled{{end}}
+            ><span class="menu-icon">{{template "iconFocus"}}</span><span class="menu-label">Focus{{if not .FileShowing}}<small class="menu-why">Open a file to focus on it</small>{{end}}</span></button>
+          </form>
+        </div>
+      </div>
     </div>
-    <div class="tb-group tb-nav">
-      <form method="POST" title="{{if .FileShowing}}Focus: hide the side columns{{with index $.KeyHint "toggleFocusMode"}} ({{.}}){{end}}{{else}}Open a file to focus on it{{end}}">
-        <button
-          type="submit"
-          name="toggleFocusMode"
-          class="tb-btn"
-          aria-pressed="{{if .FocusMode}}true{{else}}false{{end}}"
-          {{if not .FileShowing}}disabled{{end}}
-        >{{template "iconFocus"}}<span class="tb-word">Focus</span></button>
-      </form>
-      {{- if and (gt (len .Files) 1) (not .LiveShowing)}}
+    {{if and (gt (len .Files) 1) (not .LiveShowing)}}<div class="tb-group tb-nav">
       <form method="POST" class="nav-prev">
         <button
           type="submit"
@@ -73,33 +90,49 @@
           class="contrast"
         ><span class="tb-word">Next</span>{{template "iconChevronRight"}}</button>
       </form>
-      {{- end}}
-    </div>
+    </div>{{end}}
     <div class="tb-group tb-prefs">
-      <form method="POST">
+      <div
+        class="tb-dropdown tb-menu"
+        lvt-el:toggleClass:on:click="open"
+        lvt-el:removeClass:on:click-away="open"
+      >
         <button
-          type="submit"
-          name="cycleScheme"
-          class="tb-btn"
-          title="Color scheme: {{.SchemeLabel}}. Next: {{.NextSchemeLabel}}"
-        >{{template "iconPalette"}}<span class="tb-word">{{.SchemeLabel}}</span></button>
-      </form>
-      <form method="POST">
-        <button
-          type="submit"
-          name="cycleTheme"
-          class="tb-btn"
-          title="Mode: {{.ThemeModeLabel}}. Next: {{.NextThemeModeLabel}}"
-        >{{if eq .ThemeMode "light"}}{{template "iconThemeLight"}}{{else if eq .ThemeMode "dark"}}{{template "iconThemeDark"}}{{else}}{{template "iconThemeSystem"}}{{end}}<span class="tb-word">{{.ThemeModeLabel}}</span></button>
-      </form>
-      <form method="POST">
-        <button
-          type="submit"
-          name="toggleKeyboardHelp"
-          class="tb-btn"
-          title="Keyboard shortcuts{{with index $.KeyHint "toggleKeyboardHelp"}} ({{.}}){{end}}"
-        ><span class="tb-glyph" aria-hidden="true">?</span><span class="tb-word">Shortcuts</span></button>
-      </form>
-      <a class="tb-btn" href="/_usage" target="_blank" rel="noopener" title="Usage guide (opens a new tab)">{{template "iconBook"}}<span class="tb-word">Guide</span></a>
+          type="button"
+          class="tb-btn tb-menu-trigger"
+          aria-haspopup="menu"
+          title="Settings: color scheme, mode, shortcuts and the guide"
+        >{{template "iconSettings"}}<span class="tb-word">Settings</span><span class="tb-caret">{{template "iconChevronDown"}}</span></button>
+        <div class="tb-dropdown-panel" role="menu" aria-label="Settings">
+          <form method="POST">
+            <button
+              type="submit"
+              name="cycleScheme"
+              class="menu-item"
+              role="menuitem"
+              title="Color scheme: {{.SchemeLabel}}. Next: {{.NextSchemeLabel}}"
+            ><span class="menu-icon">{{template "iconPalette"}}</span><span class="menu-label">Scheme: {{.SchemeLabel}}</span><span class="menu-meta">{{.NextSchemeLabel}} →</span></button>
+          </form>
+          <form method="POST">
+            <button
+              type="submit"
+              name="cycleTheme"
+              class="menu-item"
+              role="menuitem"
+              title="Mode: {{.ThemeModeLabel}}. Next: {{.NextThemeModeLabel}}"
+            ><span class="menu-icon">{{if eq .ThemeMode "light"}}{{template "iconThemeLight"}}{{else if eq .ThemeMode "dark"}}{{template "iconThemeDark"}}{{else}}{{template "iconThemeSystem"}}{{end}}</span><span class="menu-label">Mode: {{.ThemeModeLabel}}</span><span class="menu-meta">{{.NextThemeModeLabel}} →</span></button>
+          </form>
+          <form method="POST">
+            <button
+              type="submit"
+              name="toggleKeyboardHelp"
+              class="menu-item"
+              role="menuitem"
+              title="Keyboard shortcuts{{with index $.KeyHint "toggleKeyboardHelp"}} ({{.}}){{end}}"
+            ><span class="menu-icon"><span class="tb-glyph" aria-hidden="true">?</span></span><span class="menu-label">Shortcuts</span></button>
+          </form>
+          <a class="menu-item" role="menuitem" href="/_usage" target="_blank" rel="noopener" title="Usage guide (opens a new tab)"><span class="menu-icon">{{template "iconBook"}}</span><span class="menu-label">Guide</span></a>
+        </div>
+      </div>
     </div>
 {{end}}
